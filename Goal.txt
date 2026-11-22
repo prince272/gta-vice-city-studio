@@ -1,0 +1,11 @@
+/goal Deliver the complete, working and verified Vice City Studio application according to the attached or repository-stored twelve-phase master prompt. Treat its requirements, architecture, dependencies, exclusions and acceptance criteria as authoritative.
+
+On every start or resumption, including a new chat, inspect the repository, game assets, existing implementation, test evidence and durable checkpoint. Preserve existing work and game files; resume from the earliest dependency-ready unmet requirement.
+
+Follow the required sequence: integrate and verify real adapted reVC WebAssembly → complete and continuously test the Visual Editor, isolated Design preview and embedded Play Game in the actual Windows Electron Studio → pass Gate A → implement Web ZIP export → pass Gate B through independent browser testing over HTTP(S).
+
+Implement, test, fix and retest every applicable requirement. Prioritize source code, APIs, CLI tools, scripts and reproducible programmatic testing. Use AI Computer Use only when a necessary external-application action has no available programmatic method and the environment permits it. Never substitute GUI interaction for required runtime verification evidence.
+
+Maintain the specification's coverage index, executable completion checker, cleanup policy and durable repository-based continuation records for cross-chat recovery.
+
+Complete only when both gates pass the final executable verification and all required deliverables work. If interrupted or blocked, preserve progress, continue independent work where possible and record the exact unfinished requirements and next action. Begin or resume implementation now.
