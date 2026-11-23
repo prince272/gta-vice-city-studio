@@ -1,0 +1,1088 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 7ce4ebb..531d613 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -48,6 +48,30 @@ if(${PROJECT}_VENDORED_LIBRW)
+ else()
+     find_package(librw REQUIRED)
+ endif()
++if(EMSCRIPTEN)
++    set(BUILD_SHARED_LIBS OFF)
++    set(RMLUI_SAMPLES OFF CACHE BOOL "" FORCE)
++    add_library(Freetype::Freetype INTERFACE IMPORTED)
++    set_target_properties(Freetype::Freetype PROPERTIES
++        INTERFACE_COMPILE_OPTIONS "-sUSE_FREETYPE=1" INTERFACE_LINK_OPTIONS "-sUSE_FREETYPE=1")
++    add_subdirectory(vendor/rmlui EXCLUDE_FROM_ALL)
++    set(BUZZ_SAMPLE "${CMAKE_CURRENT_SOURCE_DIR}/vendor/rmlui/Samples/basic/harfbuzz/src")
++    file(GLOB BUZZ_SOURCES "${BUZZ_SAMPLE}/*.cpp")
++    list(REMOVE_ITEM BUZZ_SOURCES "${BUZZ_SAMPLE}/main.cpp")
++    file(SHA256 "${STUDIO_FONT_FILE}" FACE_SHA)
++    if(NOT FACE_SHA STREQUAL "c46a806d7b51fd4987e5f0be449fe40a944cb407e43290ce1cdeed029a8cdc1d")
++        message(FATAL_ERROR "The pinned development face does not match its resource identity")
++    endif()
++    file(READ "${STUDIO_FONT_FILE}" FACE_HEX HEX)
++    string(REGEX REPLACE "(..)" "0x\\1," FACE_ARRAY "${FACE_HEX}")
++    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/studio-face.inc" "${FACE_ARRAY}")
++    add_library(studio-presentation STATIC studio-design/LogoDocument.cpp ${BUZZ_SOURCES})
++    target_compile_features(studio-presentation PRIVATE cxx_std_17)
++    target_include_directories(studio-presentation PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${BUZZ_SAMPLE}"
++        "${CMAKE_CURRENT_SOURCE_DIR}/vendor/rmlui/Source/Core")
++    target_compile_options(studio-presentation PRIVATE "-sUSE_HARFBUZZ=1" "-sUSE_FREETYPE=1")
++    target_link_libraries(studio-presentation PRIVATE RmlUi::Core)
++endif()
+ add_subdirectory(src)
+ 
+ if(${PROJECT}_INSTALL)
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index a6a7a5b..c00eff1 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -44,6 +44,15 @@ if(ANDROID)
+ endif()
+ 
+ if(EMSCRIPTEN)
++    add_executable(studio-design ../studio-design/presentation.cpp)
++    target_link_libraries(studio-design PRIVATE studio-presentation)
++    target_link_libraries(${EXECUTABLE} PRIVATE studio-presentation)
++    target_link_options(studio-design PRIVATE "-sUSE_FREETYPE=1" "-sUSE_HARFBUZZ=1")
++    target_link_options(${EXECUTABLE} PRIVATE "-sUSE_FREETYPE=1" "-sUSE_HARFBUZZ=1")
++    set_target_properties(studio-design PROPERTIES SUFFIX ".mjs")
++    target_link_options(studio-design PRIVATE "--no-entry" "-sMODULARIZE=1" "-sEXPORT_ES6=1"
++        "-sENVIRONMENT=web" "-sALLOW_MEMORY_GROWTH=1" "-sEXPORTED_RUNTIME_METHODS=HEAPF32,HEAPU8,HEAPU32,stringToUTF8"
++        "-sEXPORTED_FUNCTIONS=_studioFrame,_studioLogo,_studioLogoSubmissions,_studioText,_studioGlyphs,_studioAtlas,_malloc,_free")
+     # AL/efx.h shim — emscripten's OpenAL has no effects extension. See the header.
+     target_include_directories(${EXECUTABLE} PRIVATE
+         "${CMAKE_CURRENT_SOURCE_DIR}/audio/oal/emscripten")
+@@ -247,6 +256,11 @@ endif()
+ reVC_platform_target(${EXECUTABLE} INSTALL)
+ 
+ if(EMSCRIPTEN)
++    target_compile_definitions(${EXECUTABLE} PRIVATE STUDIO_ENGLISH_ONLY)
++    option(STUDIO_DIAGNOSTICS "Enable the embedded Studio test-control adapter" OFF)
++    if(STUDIO_DIAGNOSTICS)
++        target_compile_definitions(${EXECUTABLE} PRIVATE STUDIO_DIAGNOSTICS)
++    endif()
+     # The browser build. Notes on the non-obvious ones:
+     #   MODULARIZE/EXPORT_ES6 — the shell does `import("/reVC.js")` and calls the default export,
+     #     the same shape the Generals port uses.
+diff --git a/src/core/Frontend.cpp b/src/core/Frontend.cpp
+index 3f4efec..d3b43fd 100644
+--- a/src/core/Frontend.cpp
++++ b/src/core/Frontend.cpp
+@@ -35,6 +35,114 @@
+ #include "FileLoader.h"
+ #include "User.h"
+ #include "sampman.h"
++#include "../studio/MenuFrame.h"
++
++static float studioMainLogoX = 27.f, studioMainLogoY = 8.f;
++struct StudioRowMetrics { float x, y, scale; };
++static StudioRowMetrics studioMainRows[]={{320.f,170.f,.6f},{320.f,199.f,.6f},{320.f,228.f,.6f}};
++static bool isStudioMainRow(int screen,int slot) {
++    return screen==MENUPAGE_START_MENU && slot>=0 && slot<3;
++}
++static float effectiveRowX(int screen,int slot) {
++    return isStudioMainRow(screen,slot) ? studioMainRows[slot].x : aScreens[screen].m_aEntries[slot].m_X;
++}
++static float effectiveRowY(int screen,int slot) {
++    return isStudioMainRow(screen,slot) ? studioMainRows[slot].y : aScreens[screen].m_aEntries[slot].m_Y;
++}
++#ifdef __EMSCRIPTEN__
++#include <emscripten.h>
++void StudioDrawMenuText(const wchar* caption,float centre,float top,float scale);
++float StudioMenuTextWidth(const wchar* caption,int height);
++static int studioLoadedRevision = -1, studioDrawnRevision = -1;
++extern "C" EMSCRIPTEN_KEEPALIVE int StudioInitializeRevision(int revision, float logoX, float logoY,
++                                                            const float* metrics,int count)
++{
++    if (revision < 0 || revision < studioLoadedRevision ||
++        !(logoX >= -16384 && logoX <= 16384 && logoY >= -16384 && logoY <= 16384) ||
++        !metrics || count!=9)
++        return 0;
++    for(int i=0;i<count;i+=3) {
++        if(!(metrics[i]>=-16384 && metrics[i]<=16384 && metrics[i+1]>=-16384 && metrics[i+1]<=16384 &&
++             metrics[i+2]>=.01f && metrics[i+2]<=16.f)) return 0;
++    }
++    studioLoadedRevision = revision;
++    studioMainLogoX = logoX;
++    studioMainLogoY = logoY;
++    for(int i=0;i<3;i++) studioMainRows[i]={metrics[3*i],metrics[3*i+1],metrics[3*i+2]};
++    return 1;
++}
++#ifdef STUDIO_DIAGNOSTICS
++extern "C" EMSCRIPTEN_KEEPALIVE int StudioDrawnRevision() { return studioDrawnRevision; }
++#endif
++#endif
++
++#ifdef STUDIO_DIAGNOSTICS
++#include <emscripten.h>
++// A single outstanding request is consumed by the real frontend input tick.
++// Only the Options navigation fixture is supported by this initial adapter.
++static int studioPending, studioSequence, studioAck, studioExpectedScreen;
++static unsigned studioOptionsActions;
++static int studioTextRevision=-1, studioPresentedRevision=-1, studioFirstMainRevision=-1;
++static unsigned studioRevisionRaster;
++extern "C" unsigned StudioRasterSubmissions();
++extern "C" EMSCRIPTEN_KEEPALIVE int StudioFirstMainRevision() { return studioFirstMainRevision; }
++extern "C" EMSCRIPTEN_KEEPALIVE unsigned StudioRevisionRaster() { return studioRevisionRaster; }
++extern "C" EMSCRIPTEN_KEEPALIVE unsigned StudioOptionsActions() {return studioOptionsActions;}
++extern "C" EMSCRIPTEN_KEEPALIVE int StudioFocusedEntry() {return FrontEndMenuManager.m_nCurrOption;}
++static int studioRenderTarget = -1;
++extern "C" EMSCRIPTEN_KEEPALIVE int StudioMenuRequest(int sequence, int screen, int command)
++{
++    if (studioPending || studioRenderTarget >= 0 || sequence <= studioSequence || !FrontEndMenuManager.m_bMenuActive ||
++        FrontEndMenuManager.m_nCurrScreen != screen || FrontEndMenuManager.m_nMenuFadeAlpha != 255)
++        return 0;
++    if (!((screen == MENUPAGE_START_MENU && command == 1) ||
++          (screen == MENUPAGE_OPTIONS && command == 2)))
++        return 0;
++    studioPending = command;
++    studioExpectedScreen = screen;
++    studioSequence = sequence;
++    return 1;
++}
++extern "C" EMSCRIPTEN_KEEPALIVE int StudioMenuAck() { return studioAck; }
++extern "C" EMSCRIPTEN_KEEPALIVE int StudioInspectMenuCaption(int slot)
++{
++    const int screen = FrontEndMenuManager.m_nCurrScreen;
++    if (!FrontEndMenuManager.m_bMenuActive || screen < 0 || screen >= MENUPAGES ||
++        slot < -1 || slot >= NUM_MENUROWS) return 0;
++    const auto &menu = aScreens[screen];
++    if (slot >= 0 && menu.m_aEntries[slot].m_Action == MENUACTION_NOTHING) return 0;
++    const char *key = slot < 0 ? menu.m_ScreenName : menu.m_aEntries[slot].m_EntryName;
++    if (!key[0]) return 0;
++    const wchar *caption = TheText.Get(key);
++    EM_ASM(({
++        let text = '';
++        for (let i=0; i<256; i++) {
++            const unit = HEAPU16[($0 >> 1) + i];
++            if (!unit) break;
++            text += String.fromCharCode(unit);
++        }
++        Module['studioMenuCaption'] = { key: UTF8ToString($1, 8), text: text,
++            screen: $2, slot: $3, language: $4 };
++    }), caption, key, screen, slot, FrontEndMenuManager.m_PrefsLanguage);
++    return 1;
++}
++void StudioObserveMenuRaster()
++{
++    const int screen = FrontEndMenuManager.m_nCurrScreen;
++    if (screen==MENUPAGE_START_MENU && studioLoadedRevision>=0 && studioTextRevision==studioLoadedRevision &&
++        studioDrawnRevision==studioLoadedRevision && studioPresentedRevision!=studioLoadedRevision) {
++        studioPresentedRevision=studioLoadedRevision;
++        studioRevisionRaster=StudioRasterSubmissions();
++        if(studioFirstMainRevision<0) studioFirstMainRevision=studioLoadedRevision;
++    }
++    if (studioRenderTarget < 0 || screen == MENUPAGE_NONE)
++        return;
++    studioAck = screen == studioRenderTarget ? studioSequence : -studioSequence;
++    studioRenderTarget = -1;
++    printf("{\"event\":\"studio.menu.result\",\"sequence\":%d,\"screen\":%d,\"ack\":%d}\n",
++           studioSequence, screen, studioAck);
++}
++#endif
+ 
+ #ifdef __EMSCRIPTEN__
+ // VC greys the resolution option out once a game is loaded because applying one resets the RW
+@@ -436,6 +544,10 @@ void DoRWStuffEndOfFrame(void);
+ void
+ CMenuManager::SwitchToNewScreen(int8 screen)
+ {
++#ifdef STUDIO_ENGLISH_ONLY
++	if (screen == MENUPAGE_LANGUAGE_SETTINGS)
++		return;
++#endif
+ 	bMenuChangeOngoing = true;
+ 	DoRWStuffStartOfFrame(0, 0, 0, 0, 0, 0, 255);
+ 	DrawBackground(true);
+@@ -1410,10 +1522,14 @@ CMenuManager::DrawStandardMenus(bool activeScreen)
+ 					
+ 					wchar *curOptionName = TheText.Get(aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_EntryName);
+ 					float curOptionWidth = CFont::GetStringWidth(curOptionName, true);
++#ifdef __EMSCRIPTEN__
++                    if(isStudioMainRow(m_nCurrScreen,m_nCurrOption))
++                        curOptionWidth=StudioMenuTextWidth(curOptionName,int(SCREEN_HEIGHT))*studioMainRows[m_nCurrOption].scale/(0.6f*MENU_X(1.f));
++#endif
+ 
+ 					if (CFont::Details.centre) {
+-						leftXMax = Max(0, aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_X - curOptionWidth / 2.f);
+-						rightXMin = Min(DEFAULT_SCREEN_WIDTH, curOptionWidth / 2.f + aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_X);
++						leftXMax = Max(0, effectiveRowX(m_nCurrScreen,m_nCurrOption) - curOptionWidth / 2.f);
++						rightXMin = Min(DEFAULT_SCREEN_WIDTH, curOptionWidth / 2.f + effectiveRowX(m_nCurrScreen,m_nCurrOption));
+ 
+ 					} else if (!CFont::Details.rightJustify) {
+ 						leftXMax = aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_X;
+@@ -1438,7 +1554,7 @@ CMenuManager::DrawStandardMenus(bool activeScreen)
+ 						leftXMax = 40;
+ 					}
+ 
+-					int y = aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_Y MINUS_SCROLL_OFFSET;
++					int y = effectiveRowY(m_nCurrScreen,m_nCurrOption) MINUS_SCROLL_OFFSET;
+ 					int topYMax = y;
+ 					uint32 bottomYMin = y + MENU_DEFAULT_LINE_HEIGHT - 7; // Decreasing is not recommended. Because this actually is dependent to font scale, not line height.
+ 
+@@ -1503,6 +1619,17 @@ CMenuManager::DrawStandardMenus(bool activeScreen)
+ 
+ 				if (section == 1) {
+ 					if (leftText) {
++#ifdef __EMSCRIPTEN__
++                        if (isStudioMainRow(m_nCurrScreen,i)) {
++                            const StudioRowMetrics& row=studioMainRows[i];
++                            StudioDrawMenuText(leftText,MENU_X_LEFT_ALIGNED(row.x),
++                                MENU_Y(row.y MINUS_SCROLL_OFFSET),row.scale);
++#ifdef STUDIO_DIAGNOSTICS
++                            studioTextRevision=studioLoadedRevision;
++#endif
++                        }
++                        else
++#endif
+ 						CFont::PrintString(MENU_X_LEFT_ALIGNED(aScreens[m_nCurrScreen].m_aEntries[i].m_X), MENU_Y(aScreens[m_nCurrScreen].m_aEntries[i].m_Y MINUS_SCROLL_OFFSET), leftText);
+ 					}
+ 
+@@ -2307,6 +2434,17 @@ CMenuManager::DrawFrontEnd()
+ 	DrawBackground(false);
+ }
+ 
++static void DrawStudioMenuBorders(const MenuTrapezoid& geometry)
++{
++    const StudioPresentation::Corners corners = {
++        {geometry.topLeft_x, geometry.topLeft_y}, {geometry.topRight_x, geometry.topRight_y},
++        {geometry.bottomLeft_x, geometry.bottomLeft_y}, {geometry.bottomRight_x, geometry.bottomRight_y}
++    };
++    const auto frame = StudioPresentation::frame(SCREEN_WIDTH, SCREEN_HEIGHT, corners);
++    for (const auto& q : frame.borders)
++        CSprite2d::Draw2DPolygon(q.a.x, q.a.y, q.b.x, q.b.y, q.c.x, q.c.y, q.d.x, q.d.y, CRGBA(0, 0, 0, 255));
++}
++
+ void
+ CMenuManager::DrawBackground(bool transitionCall)
+ {
+@@ -2329,21 +2467,7 @@ CMenuManager::DrawBackground(bool transitionCall)
+ 			if (m_nCurrScreen == MENUPAGE_MAP)
+ 				PrintMap();
+ 
+-			// Left border
+-			CSprite2d::Draw2DPolygon(SCREEN_STRETCH_X(menuBg.bottomLeft_x), SCREEN_STRETCH_Y(menuBg.bottomLeft_y), 0.0f, SCREEN_HEIGHT,
+-				SCREEN_STRETCH_X(menuBg.topLeft_x), SCREEN_STRETCH_Y(menuBg.topLeft_y), 0.0f, 0.0f, CRGBA(0, 0, 0, 255));
+-
+-			// Top border
+-			CSprite2d::Draw2DPolygon(SCREEN_STRETCH_X(menuBg.topRight_x), SCREEN_STRETCH_Y(menuBg.topRight_y), 
+-				SCREEN_STRETCH_X(menuBg.topLeft_x), SCREEN_STRETCH_Y(menuBg.topLeft_y), SCREEN_WIDTH, 0.0f, 0.0f, 0.0f, CRGBA(0, 0, 0, 255));
+-
+-			// Bottom border
+-			CSprite2d::Draw2DPolygon(SCREEN_WIDTH, SCREEN_HEIGHT, 0.0f, SCREEN_HEIGHT, SCREEN_STRETCH_X(menuBg.bottomRight_x), SCREEN_STRETCH_Y(menuBg.bottomRight_y),
+-				SCREEN_STRETCH_X(menuBg.bottomLeft_x), SCREEN_STRETCH_Y(menuBg.bottomLeft_y), CRGBA(0, 0, 0, 255));
+-
+-			// Right border
+-			CSprite2d::Draw2DPolygon(SCREEN_WIDTH, SCREEN_HEIGHT, SCREEN_STRETCH_X(menuBg.bottomRight_x), SCREEN_STRETCH_Y(menuBg.bottomRight_y),
+-				SCREEN_WIDTH, 0.0f, SCREEN_STRETCH_X(menuBg.topRight_x), SCREEN_STRETCH_Y(menuBg.topRight_y), CRGBA(0, 0, 0, 255));
++			DrawStudioMenuBorders(menuBg);
+ 		} else {
+ 			m_nMenuFadeAlpha = 255;
+ 			m_firstStartCounter = 255;
+@@ -2351,21 +2475,7 @@ CMenuManager::DrawBackground(bool transitionCall)
+ 			if (m_nCurrScreen == MENUPAGE_MAP)
+ 				PrintMap();
+ 
+-			// Left border
+-			CSprite2d::Draw2DPolygon(SCREEN_STRETCH_X(menuBg.bottomLeft_x), SCREEN_STRETCH_Y(menuBg.bottomLeft_y), 0.0f, SCREEN_HEIGHT,
+-				SCREEN_STRETCH_X(menuBg.topLeft_x), SCREEN_STRETCH_Y(menuBg.topLeft_y), 0.0f, 0.0f, CRGBA(0, 0, 0, 255));
+-
+-			// Top border
+-			CSprite2d::Draw2DPolygon(SCREEN_STRETCH_X(menuBg.topRight_x), SCREEN_STRETCH_Y(menuBg.topRight_y),
+-				SCREEN_STRETCH_X(menuBg.topLeft_x), SCREEN_STRETCH_Y(menuBg.topLeft_y), SCREEN_WIDTH, 0.0f, 0.0f, 0.0f, CRGBA(0, 0, 0, 255));
+-
+-			// Bottom border
+-			CSprite2d::Draw2DPolygon(SCREEN_WIDTH, SCREEN_HEIGHT, 0.0f, SCREEN_HEIGHT, SCREEN_STRETCH_X(menuBg.bottomRight_x), SCREEN_STRETCH_Y(menuBg.bottomRight_y),
+-				SCREEN_STRETCH_X(menuBg.bottomLeft_x), SCREEN_STRETCH_Y(menuBg.bottomLeft_y), CRGBA(0, 0, 0, 255));
+-
+-			// Right border
+-			CSprite2d::Draw2DPolygon(SCREEN_WIDTH, SCREEN_HEIGHT, SCREEN_STRETCH_X(menuBg.bottomRight_x), SCREEN_STRETCH_Y(menuBg.bottomRight_y),
+-				SCREEN_WIDTH, 0.0f, SCREEN_STRETCH_X(menuBg.topRight_x), SCREEN_STRETCH_Y(menuBg.topRight_y), CRGBA(0, 0, 0, 255));
++			DrawStudioMenuBorders(menuBg);
+ 		}
+ 	} else {
+ 		menuBg.SaveCurrentCoors();
+@@ -2432,15 +2542,20 @@ CMenuManager::DrawBackground(bool transitionCall)
+ 					break;
+ 				}
+ #endif
+-				menuBg.topLeft_x = CGeneral::GetRandomNumber() % 40 + 65;
+-				menuBg.topLeft_y = CGeneral::GetRandomNumber() % 40 + 21;
+-				menuBg.topRight_x = CGeneral::GetRandomNumber() % 40 + 568;
+-				menuBg.topRight_y = CGeneral::GetRandomNumber() % 40 + 44;
+-				menuBg.bottomLeft_x = CGeneral::GetRandomNumber() % 40 + 36;
+-				menuBg.bottomLeft_y = CGeneral::GetRandomNumber() % 40 + 382;
+-				menuBg.bottomRight_x = CGeneral::GetRandomNumber() % 40 + 593;
+-				menuBg.bottomRight_y = CGeneral::GetRandomNumber() % 40 + 342;
+-				break;
++				{
++                    unsigned samples[8];
++                    for (auto& sample : samples) sample = CGeneral::GetRandomNumber();
++                    const auto target = StudioPresentation::randomTarget(samples);
++                    menuBg.topLeft_x = target.topLeft.x;
++                    menuBg.topLeft_y = target.topLeft.y;
++                    menuBg.topRight_x = target.topRight.x;
++                    menuBg.topRight_y = target.topRight.y;
++                    menuBg.bottomLeft_x = target.bottomLeft.x;
++                    menuBg.bottomLeft_y = target.bottomLeft.y;
++                    menuBg.bottomRight_x = target.bottomRight.x;
++                    menuBg.bottomRight_y = target.bottomRight.y;
++                }
++                break;
+ 		}
+ 
+ 		menuBg.UpdateMultipliers();
+@@ -2516,12 +2631,19 @@ CMenuManager::DrawBackground(bool transitionCall)
+ 	CFont::DrawFonts();
+ 	SetFrontEndRenderStates();
+ 
+-	if (m_nCurrScreen != MENUPAGE_OUTRO)
+-		if (m_firstStartCounter == 255) {
+-			m_aFrontEndSprites[MENUSPRITE_VCLOGO].Draw(CRect(SCREEN_STRETCH_X(27.0f), MENU_Y(8.0f), SCREEN_STRETCH_X(27.0f) + MENU_X(130.f), MENU_Y(138.0f)), CRGBA(255, 255, 255, 255));
+-		} else {
+-			m_aFrontEndSprites[MENUSPRITE_VCLOGO].Draw(CRect(SCREEN_STRETCH_X(27.0f), MENU_Y(8.0f), SCREEN_STRETCH_X(27.0f) + MENU_X(130.f), MENU_Y(138.0f)), CRGBA(255, 255, 255, FadeIn(255)));
+-		}
++	if (m_nCurrScreen != MENUPAGE_OUTRO) {
++        const bool main = m_nCurrScreen == MENUPAGE_START_MENU;
++        auto box = StudioPresentation::logo(SCREEN_WIDTH, MENU_X(1.f), MENU_Y(1.f),
++            main ? studioMainLogoX : 27.f, main ? studioMainLogoY : 8.f);
++#ifdef __EMSCRIPTEN__
++        box = StudioPresentation::renderLogo(int(SCREEN_WIDTH), int(SCREEN_HEIGHT), box);
++#endif
++        const uint8 alpha = m_firstStartCounter == 255 ? 255 : FadeIn(255);
++        m_aFrontEndSprites[MENUSPRITE_VCLOGO].Draw(CRect(box.left, box.top, box.right, box.bottom), CRGBA(255, 255, 255, alpha));
++#ifdef __EMSCRIPTEN__
++        if (main) studioDrawnRevision = studioLoadedRevision;
++#endif
++    }
+ 
+ 	if (m_ShowEmptyBindingError) {
+ 		static uint32 lastBindingError = CTimer::GetTimeInMillisecondsPauseMode();
+@@ -3198,6 +3320,9 @@ CMenuManager::LoadSettings()
+ 
+ 	m_lastWorking3DAudioProvider = m_nPrefsAudio3DProviderIndex;
+ 
++#ifdef STUDIO_ENGLISH_ONLY
++	m_PrefsLanguage = LANGUAGE_AMERICAN;
++#endif
+ 	if (m_PrefsLanguage == prevLang)
+ 		m_bLanguageLoaded = false;
+ 	else {
+@@ -4303,6 +4428,7 @@ CMenuManager::UserInput(void)
+ 
+ 	static int oldOption = -99;
+ 	oldOption = m_nCurrOption;
++	int pointerRow = -1;
+ #ifdef SCROLLABLE_PAGES
+ 	int firstOption = SCREEN_HAS_AUTO_SCROLLBAR ? m_nFirstVisibleRowOnList : 0;
+ 	int scrollOffset = aScreens[m_nCurrScreen].m_aEntries[firstOption].m_Y - aScreens[m_nCurrScreen].m_aEntries[0].m_Y;
+@@ -4317,11 +4443,12 @@ CMenuManager::UserInput(void)
+ 		// unused: CFont::GetStringWidth(TheText.Get(aScreens[m_nCurrScreen].m_aEntries[rowToCheck].m_EntryName), true);
+ 		// So they also wanted the compare X, but they abandoned the idea later on
+ 
+-		if (m_nMousePosY > MENU_Y(aScreens[m_nCurrScreen].m_aEntries[rowToCheck].m_Y MINUS_SCROLL_OFFSET) &&
+-			m_nMousePosY < MENU_Y(aScreens[m_nCurrScreen].m_aEntries[rowToCheck].m_Y MINUS_SCROLL_OFFSET PLUS_LINE_HEIGHT_ON_SCREEN)) {
++		if (m_nMousePosY > MENU_Y(effectiveRowY(m_nCurrScreen,rowToCheck) MINUS_SCROLL_OFFSET) &&
++			m_nMousePosY < MENU_Y(effectiveRowY(m_nCurrScreen,rowToCheck) MINUS_SCROLL_OFFSET PLUS_LINE_HEIGHT_ON_SCREEN)) {
+ 			static int oldScreen = m_nCurrScreen;
+ 
+ 			m_nOptionMouseHovering = rowToCheck;
++			pointerRow = rowToCheck;
+ 			if (m_nMouseOldPosX != m_nMousePosX || m_nMouseOldPosY != m_nMousePosY) {
+ 				m_nCurrOption = rowToCheck;
+ 				m_bShowMouse = true;
+@@ -4397,8 +4524,15 @@ CMenuManager::UserInput(void)
+ 		}
+ 
+ 		if (CPad::GetPad(0)->GetLeftMouseJustUp() && m_nCurrScreen != MENUPAGE_MAP) {
+-			if (m_nHoverOption == HOVEROPTION_RANDOM_ITEM)
+-				optionSelected = true;
++			if (m_nHoverOption == HOVEROPTION_RANDOM_ITEM) {
++				// Selection survives leaving a row. A release in a gap between
++				// Main Menu rows must not dispatch the last selected action.
++				if (m_nCurrScreen != MENUPAGE_START_MENU || pointerRow >= 0) {
++					if (m_nCurrScreen == MENUPAGE_START_MENU)
++						m_nCurrOption = pointerRow;
++					optionSelected = true;
++				}
++			}
+ 			else if (m_nHoverOption == HOVEROPTION_NEXT_RADIO)
+ 				ChangeRadioStation(1);
+ 			else if (m_nHoverOption == HOVEROPTION_PREV_RADIO)
+@@ -4562,7 +4696,33 @@ CMenuManager::UserInput(void)
+ 			DMAudio.PlayFrontEndSound(SOUND_FRONTEND_ENTER_OR_ADJUST, 0);
+ 		}
+ 	}
++#ifdef STUDIO_DIAGNOSTICS
++    int command = studioPending;
++    studioPending = 0;
++    if (command && m_nCurrScreen == studioExpectedScreen && m_nMenuFadeAlpha == 255) {
++        goDown = goUp = optionSelected = goBack = changeValueBy = 0;
++        if (command == 1) {
++            for (int i = 0; i < NUM_MENUROWS; ++i) {
++                const auto &entry = aScreens[m_nCurrScreen].m_aEntries[i];
++                if (entry.m_Action == MENUACTION_CHANGEMENU && entry.m_TargetMenu == MENUPAGE_OPTIONS) {
++                    m_nCurrOption = i;
++                    optionSelected = 1;
++                    break;
++                }
++            }
++        } else {
++            goBack = 1;
++        }
++    }
++#endif
+ 	ProcessUserInput(goDown, goUp, optionSelected, goBack, changeValueBy);
++#ifdef STUDIO_DIAGNOSTICS
++    if (command) {
++        // Back from Options goes through MENUPAGE_NONE. DrawFrontEnd resolves
++        // the appropriate menu on the next frame based on the game lifecycle.
++        studioRenderTarget = command == 1 ? MENUPAGE_OPTIONS : MENUPAGE_START_MENU;
++    }
++#endif
+ #ifdef CUSTOM_FRONTEND_OPTIONS
+ 	if (aScreens[m_nCurrScreen].m_aEntries[oldOption].m_Action < MENUACTION_NOTHING) {  // CFO check
+ 		CMenuScreenCustom::CMenuEntry &oldEntry = aScreens[m_nCurrScreen].m_aEntries[oldOption];
+@@ -4734,11 +4894,15 @@ CMenuManager::ProcessUserInput(uint8 goDown, uint8 goUp, uint8 optionSelected, u
+ 			case MENUACTION_CHANGEMENU:
+ 			case MENUACTION_YES:
+ 			case MENUACTION_NO:
++#ifdef STUDIO_DIAGNOSTICS
++                if (m_nCurrScreen==MENUPAGE_START_MENU && m_nCurrOption==1) ++studioOptionsActions;
++#endif
+ 				SwitchToNewScreen(aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_TargetMenu);
+ 				break;
+ 			case MENUACTION_RADIO:
+ 				ChangeRadioStation(1);
+ 				break;
++#ifndef STUDIO_ENGLISH_ONLY
+ 			case MENUACTION_LANG_ENG:
+ 				m_PrefsLanguage = LANGUAGE_AMERICAN;
+ 				m_bFrontEnd_ReloadObrTxtGxt = true;
+@@ -4776,6 +4940,7 @@ CMenuManager::ProcessUserInput(uint8 goDown, uint8 goUp, uint8 optionSelected, u
+ 				InitialiseChangedLanguageSettings();
+ 				SaveSettings();
+ 				break;
++#endif
+ #endif
+ 			case MENUACTION_CHECKSAVE:
+ 			{
+diff --git a/src/core/MenuScreens.cpp b/src/core/MenuScreens.cpp
+index f6dccad..8e86c56 100644
+--- a/src/core/MenuScreens.cpp
++++ b/src/core/MenuScreens.cpp
+@@ -74,6 +74,9 @@ CMenuScreen aScreens[] = {
+ #undef Y_OFFSET
+ 
+ 	// MENUPAGE_LANGUAGE_SETTINGS = 5
++#ifdef STUDIO_ENGLISH_ONLY
++	{ "", MENUPAGE_OPTIONS, 0, {} },
++#else
+ 	{ "FEH_LAN", MENUPAGE_OPTIONS, 3,
+ 		MENUACTION_LANG_ENG,	"FEL_ENG", SAVESLOT_NONE, MENUPAGE_LANGUAGE_SETTINGS, 320, 132, MENUALIGN_CENTER,
+ 		MENUACTION_LANG_FRE,	"FEL_FRE", SAVESLOT_NONE, MENUPAGE_LANGUAGE_SETTINGS, 0, 0, MENUALIGN_CENTER,
+@@ -86,6 +89,7 @@ CMenuScreen aScreens[] = {
+ 		MENUACTION_GOBACK,		"FEDS_TB", SAVESLOT_NONE, MENUPAGE_NONE, 0, 0, MENUALIGN_CENTER,
+ 	},
+ 
++#endif
+ 	// MENUPAGE_MAP = 6
+ 	{ "FEH_MAP", MENUPAGE_NONE, 2,
+ 		 MENUACTION_GOBACK,	"FEDS_TB", SAVESLOT_NONE, MENUPAGE_NONE, 70, 380, MENUALIGN_CENTER,
+@@ -240,7 +244,9 @@ CMenuScreen aScreens[] = {
+ 		 MENUACTION_CHANGEMENU,		"FEO_CON", SAVESLOT_NONE, MENUPAGE_CONTROLLER_PC, 320, 132, MENUALIGN_CENTER,
+ 		 MENUACTION_LOADRADIO,		"FEO_AUD", SAVESLOT_NONE, MENUPAGE_SOUND_SETTINGS, 0, 0, MENUALIGN_CENTER,
+ 		 MENUACTION_CHANGEMENU,		"FEO_DIS", SAVESLOT_NONE, MENUPAGE_DISPLAY_SETTINGS, 0, 0, MENUALIGN_CENTER,
++#ifndef STUDIO_ENGLISH_ONLY
+ 		 MENUACTION_CHANGEMENU,		"FEO_LAN", SAVESLOT_NONE, MENUPAGE_LANGUAGE_SETTINGS, 0, 0, MENUALIGN_CENTER,
++#endif
+ 		 MENUACTION_PLAYERSETUP,	"FET_PS", SAVESLOT_NONE, MENUPAGE_SKIN_SELECT, 0, 0, MENUALIGN_CENTER,
+ 		 MENUACTION_GOBACK,			"FEDS_TB", SAVESLOT_NONE, 0, 0, 0, MENUALIGN_CENTER,
+ 	},
+diff --git a/src/core/MenuScreensCustom.cpp b/src/core/MenuScreensCustom.cpp
+index ca3db58..32dab0e 100644
+--- a/src/core/MenuScreensCustom.cpp
++++ b/src/core/MenuScreensCustom.cpp
+@@ -472,6 +472,10 @@ CMenuScreenCustom aScreens[] = {
+ #endif
+ 
+ 	// MENUPAGE_LANGUAGE_SETTINGS = 5
++#ifdef STUDIO_ENGLISH_ONLY
++	// Preserve the enum slot and avoid the end-of-custom-screens sentinel.
++	{ "", MENUPAGE_OPTIONS, nil, nil, {} },
++#else
+ 	{ "FEH_LAN", MENUPAGE_OPTIONS, nil, nil,
+ 		MENUACTION_LANG_ENG,	"FEL_ENG", {nil, SAVESLOT_NONE, MENUPAGE_LANGUAGE_SETTINGS}, 320, 132, MENUALIGN_CENTER,
+ 		MENUACTION_LANG_FRE,	"FEL_FRE", {nil, SAVESLOT_NONE, MENUPAGE_LANGUAGE_SETTINGS}, 0, 0, MENUALIGN_CENTER,
+@@ -481,6 +485,7 @@ CMenuScreenCustom aScreens[] = {
+ 		MENUACTION_GOBACK,		"FEDS_TB", {nil, SAVESLOT_NONE, MENUPAGE_NONE}, 0, 0, MENUALIGN_CENTER,
+ 	},
+ 
++#endif
+ 	// MENUPAGE_MAP = 6
+ 	{ "FEH_MAP", MENUPAGE_NONE, nil, nil,
+ 		 MENUACTION_GOBACK,	"FEDS_TB", {nil, SAVESLOT_NONE, MENUPAGE_NONE}, 70, 380, MENUALIGN_CENTER,
+@@ -648,7 +653,9 @@ CMenuScreenCustom aScreens[] = {
+ #ifdef GRAPHICS_MENU_OPTIONS
+ 		 MENUACTION_CHANGEMENU,		"FET_GFX", {nil, SAVESLOT_NONE, MENUPAGE_GRAPHICS_SETTINGS}, 0, 0, MENUALIGN_CENTER,
+ #endif
++#ifndef STUDIO_ENGLISH_ONLY
+ 		 MENUACTION_CHANGEMENU,		"FEO_LAN", {nil, SAVESLOT_NONE, MENUPAGE_LANGUAGE_SETTINGS}, 0, 0, MENUALIGN_CENTER,
++#endif
+ 		 MENUACTION_PLAYERSETUP,	"FET_PS", {nil, SAVESLOT_NONE, MENUPAGE_SKIN_SELECT}, 0, 0, MENUALIGN_CENTER,
+ 		 MENUACTION_GOBACK,			"FEDS_TB", {nil, SAVESLOT_NONE, 0}, 0, 0, MENUALIGN_CENTER,
+    },
+diff --git a/src/core/config.h b/src/core/config.h
+index 8b04673..45b68ac 100644
+--- a/src/core/config.h
++++ b/src/core/config.h
+@@ -291,7 +291,9 @@ enum Config {
+ #endif
+ 
+ #define FIX_BUGS		// fixes bugs that we've came across during reversing. You can undefine this only on release builds.
++#ifndef STUDIO_ENGLISH_ONLY
+ #define MORE_LANGUAGES		// Add more translations to the game
++#endif
+ #define COMPATIBLE_SAVES // this allows changing structs while keeping saves compatible, and keeps saves compatible between platforms
+ #define FIX_INCOMPATIBLE_SAVES // try to fix incompatible saves, requires COMPATIBLE_SAVES
+ #define LOAD_INI_SETTINGS // as the name suggests. fundamental for CUSTOM_FRONTEND_OPTIONS
+diff --git a/src/core/re3.cpp b/src/core/re3.cpp
+index 979ebbf..cd15b11 100644
+--- a/src/core/re3.cpp
++++ b/src/core/re3.cpp
+@@ -92,6 +92,34 @@ mysrand(unsigned int seed)
+ #ifdef CUSTOM_FRONTEND_OPTIONS
+ #include "frontendoption.h"
+ 
++#ifdef STUDIO_DIAGNOSTICS
++#include <emscripten.h>
++// Snapshot the populated table before the frontend resolves automatic positions in place.
++static void StudioCaptureMenuCatalogue()
++{
++	EM_ASM(({ Module['studioMenuCatalogue'] = { added: $0, screens: [] }; }), numCustomFrontendOptions);
++	for (int screen = 0; screen < MENUPAGES; screen++) {
++		const CMenuScreenCustom &page = aScreens[screen];
++		EM_ASM(({
++			Module['studioMenuCatalogue'].screens.push({
++				screenNumber: $0, titleKey: UTF8ToString($1, 8), previous: $2, entries: []
++			});
++		}), screen, page.m_ScreenName, page.m_PreviousPage);
++		for (int slot = 0; slot < NUM_MENUROWS; slot++) {
++			const CMenuScreenCustom::CMenuEntry &entry = page.m_aEntries[slot];
++			if (entry.m_Action == MENUACTION_NOTHING)
++				break;
++			EM_ASM(({
++				Module['studioMenuCatalogue'].screens[$0].entries.push({
++					slot: $1, captionKey: UTF8ToString($2, 8), action: $3, target: $4,
++					save: $5, x: $6, y: $7, align: $8
++				});
++			}), screen, slot, entry.m_EntryName, entry.m_Action, entry.m_TargetMenu,
++				entry.m_SaveSlot, entry.m_X, entry.m_Y, entry.m_Align);
++		}
++	}
++}
++#endif
+ 
+ 
+ #ifdef MORE_LANGUAGES
+@@ -205,6 +233,9 @@ CustomFrontendOptionsPopulate(void)
+ #endif
+ #endif
+ 
++#ifdef STUDIO_DIAGNOSTICS
++	StudioCaptureMenuCatalogue();
++#endif
+ }
+ #endif
+ 
+@@ -547,7 +578,11 @@ bool LoadINISettings()
+ #endif
+ 	ReadIniIfExists("General", "SkinFile", FrontEndMenuManager.m_PrefsSkinFile, 256);
+ 	ReadIniIfExists("Controller", "Method", &FrontEndMenuManager.m_ControlMethod);
++#ifdef STUDIO_ENGLISH_ONLY
++	FrontEndMenuManager.m_PrefsLanguage = CMenuManager::LANGUAGE_AMERICAN;
++#else
+ 	ReadIniIfExists("General", "Language", &FrontEndMenuManager.m_PrefsLanguage);
++#endif
+ 	ReadIniIfExists("Display", "ShowHud", &FrontEndMenuManager.m_PrefsShowHud);
+ 	ReadIniIfExists("Display", "RadarMode", &FrontEndMenuManager.m_PrefsRadarMode);
+ 	ReadIniIfExists("Display", "ShowLegends", &FrontEndMenuManager.m_PrefsShowLegends);
+diff --git a/src/skel/sdl2/sdl2.cpp b/src/skel/sdl2/sdl2.cpp
+index 57ea51f..fd08968 100644
+--- a/src/skel/sdl2/sdl2.cpp
++++ b/src/skel/sdl2/sdl2.cpp
+@@ -28,6 +28,10 @@ long _dwOperatingSystemVersion;
+ /* Frame counter, exported so the page can tell "the loop is alive" from "the status line still
+    says Running". Learned from the Generals port: status lies, a counter does not. */
+ static volatile int reVCFrames = 0;
++#ifdef STUDIO_DIAGNOSTICS
++static unsigned studioRasterSubmissions;
++extern "C" EMSCRIPTEN_KEEPALIVE unsigned StudioRasterSubmissions() { return studioRasterSubmissions; }
++#endif
+ extern "C" EMSCRIPTEN_KEEPALIVE int ViceLogicFrame(void) { return reVCFrames; }
+ 
+ EM_ASYNC_JS(void, reVCYieldFrame, (), {
+@@ -53,6 +57,7 @@ EM_ASYNC_JS(void, reVCYieldFrame, (), {
+         requestAnimationFrame(finish);   // visible: the compositor sets the pace
+         g.__reVCWaiters.push(finish);    // hidden: the worker keeps it moving
+     });
++    if (g.studioPlayBarrier) await g.studioPlayBarrier;
+ });
+ #endif
+ #include <errno.h>
+@@ -86,6 +91,29 @@ EM_ASYNC_JS(void, reVCYieldFrame, (), {
+ #include "Font.h"
+ #include "MemoryMgr.h"
+ 
++#if defined(__EMSCRIPTEN__)
++#include <AL/alc.h>
++extern "C" EMSCRIPTEN_KEEPALIVE void StudioSuspendFrame(int suspend)
++{
++    static bool suspended = false;
++    if (suspended == bool(suspend) || !reVCFrames) return;
++    suspended = bool(suspend);
++    if (suspend) CTimer::Suspend();
++    else CTimer::Resume();
++    CPad::GetPad(0)->Clear(false);
++    CPad::GetPad(1)->Clear(false);
++    SDL_FlushEvents(SDL_KEYDOWN, SDL_MOUSEWHEEL);
++    auto context = alcGetCurrentContext();
++    if (context) {
++        auto device = alcGetContextsDevice(context);
++        using DeviceCommand = void (*)(ALCdevice*);
++        auto change = reinterpret_cast<DeviceCommand>(alcGetProcAddress(device,
++            suspend ? "alcDevicePauseSOFT" : "alcDeviceResumeSOFT"));
++        if (change) change(device);
++    }
++}
++#endif
++
+ #if defined ANDROID
+ #include "JavaWrapper.h"
+ extern char* StorageRootBuffer;
+@@ -169,6 +197,9 @@ void _psCreateFolder(const char *path)
+  */
+ static void viceLanguageFromBrowser(void)
+ {
++#ifdef STUDIO_ENGLISH_ONLY
++    FrontEndMenuManager.m_PrefsLanguage = CMenuManager::LANGUAGE_AMERICAN;
++#else
+     // LoadSettings leaves the working directory in userfiles, and the GXT check below is relative
+     // to the install root - without this it never finds a translation and always says English.
+     CFileMgr::SetDir("");
+@@ -210,6 +241,7 @@ static void viceLanguageFromBrowser(void)
+     FrontEndMenuManager.m_bFrontEnd_ReloadObrTxtGxt = true;
+     FrontEndMenuManager.InitialiseChangedLanguageSettings();
+     FrontEndMenuManager.SaveSettings();
++#endif
+ }
+ #endif
+ 
+@@ -283,6 +315,11 @@ psCameraShowRaster(RwCamera *camera)
+     else
+         RwCameraShowRaster(camera, PSGLOBAL(window), rwRASTERFLIPDONTWAIT);
+ 
++#ifdef STUDIO_DIAGNOSTICS
++    ++studioRasterSubmissions;
++    extern void StudioObserveMenuRaster();
++    StudioObserveMenuRaster();
++#endif
+     return;
+ }
+ 
+@@ -572,6 +609,14 @@ static const RwInt32 viceDefaultVideoMode = 6;   // 1280x720
+ // have. localStorage is the browser's equivalent and survives a reload just as well.
+ static RwInt32 viceLoadVideoMode(void)
+ {
++    // The editor chooses the initial camera raster for a test session. Match
++    // the engine's actual mode table without modifying a player preference.
++    const int previewWidth = EM_ASM_INT({ return Module['studioPreviewWidth'] | 0; });
++    const int previewHeight = EM_ASM_INT({ return Module['studioPreviewHeight'] | 0; });
++    for (RwInt32 i = 0; i < viceNumVideoModes; ++i)
++        if (viceVideoModes[i].w == previewWidth && viceVideoModes[i].h == previewHeight)
++            return i;
++
+     RwInt32 mode = EM_ASM_INT({
+         try {
+             var v = parseInt(localStorage.getItem("vice.mode"), 10);
+diff --git a/src/studio/GameMenuText.cpp b/src/studio/GameMenuText.cpp
+new file mode 100644
+index 0000000..ab33293
+--- /dev/null
++++ b/src/studio/GameMenuText.cpp
+@@ -0,0 +1,79 @@
++#ifdef __EMSCRIPTEN__
++#define FORCE_PC_SCALING
++#include "common.h"
++#include "Font.h"
++#include "Sprite2d.h"
++#include "MenuText.h"
++#include <emscripten.h>
++#include <string>
++
++namespace {
++CSprite2d atlasSprite;
++unsigned activeAtlas;
++unsigned submissions;
++
++void selectAtlas(unsigned id) {
++    if (activeAtlas==id && atlasSprite.m_pTexture) return;
++    const auto* page=StudioPresentation::studioAtlas(id);
++    if (!page) abort();
++    auto image=RwImageCreate(page->width,page->height,32);
++    RwImageSetPixels(image,const_cast<unsigned char*>(page->pixels));
++    RwImageSetStride(image,page->width*4);
++    RwInt32 w,h,depth,format;
++    RwImageFindRasterFormat(image,rwRASTERTYPETEXTURE,&w,&h,&depth,&format);
++    auto raster=RwRasterCreate(w,h,depth,format);
++    if (!raster || !RwRasterSetFromImage(raster,image)) abort();
++    RwImageDestroy(image);
++    atlasSprite.Delete();
++    atlasSprite.m_pTexture=RwTextureCreate(raster);
++    RwTextureSetFilterMode(atlasSprite.m_pTexture,rwFILTERLINEAR);
++    RwTextureSetAddressing(atlasSprite.m_pTexture,rwTEXTUREADDRESSCLAMP);
++    activeAtlas=id;
++}
++// GXT stores UTF-16 code units. Preserve the actual English caption.
++std::string captionUtf8(const wchar* text) {
++    std::string result;
++    for (;*text;++text) {
++        unsigned c=*text;
++        if (c>=0xd800 && c<=0xdbff && text[1]>=0xdc00 && text[1]<=0xdfff)
++            c=0x10000+((c-0xd800)<<10)+(*++text-0xdc00);
++        else if(c>=0xd800 && c<=0xdfff) c=0xfffd;
++        if(c<0x80) result.push_back(char(c));
++        else {
++            if(c>=0x10000) {result.push_back(char(0xf0|(c>>18)));result.push_back(char(0x80|((c>>12)&63)));}
++            else if(c>=0x800) result.push_back(char(0xe0|(c>>12)));
++            else result.push_back(char(0xc0|(c>>6)));
++            if(c>=0x800) result.push_back(char(0x80|((c>>6)&63)));
++            result.push_back(char(0x80|(c&63)));
++        }
++    }
++    return result;
++}
++}
++
++float StudioMenuTextWidth(const wchar* caption,int height) {
++    return StudioPresentation::textWidth(captionUtf8(caption).c_str(),height);
++}
++
++void StudioDrawMenuText(const wchar* caption, float centre, float top,float scale) {
++    using namespace StudioPresentation;
++    const unsigned count=studioText(int(SCREEN_WIDTH),int(SCREEN_HEIGHT),captionUtf8(caption).c_str(),centre,top,scale);
++    const Glyph* glyphs=studioGlyphs();
++    const float shadowX=SCREEN_SCALE_X(CFont::Details.dropShadowPosition);
++    const float shadowY=SCREEN_SCALE_Y(CFont::Details.dropShadowPosition);
++    for(int layer=CFont::Details.dropShadowPosition?0:1;layer<2;layer++) {
++        const float x=layer?0.f:shadowX, y=layer?0.f:shadowY;
++        for(unsigned i=0;i<count;i++) {
++            const auto& g=glyphs[i];
++            selectAtlas(g.texture);
++            atlasSprite.Draw(CRect(g.left+x,g.top+y,g.right+x,g.bottom+y),
++                layer?CFont::Details.color:CFont::Details.dropColor,
++                g.u0,g.v0,g.u1,g.v0,g.u0,g.v1,g.u1,g.v1);
++        }
++    }
++    if(count) ++submissions;
++}
++#ifdef STUDIO_DIAGNOSTICS
++extern "C" EMSCRIPTEN_KEEPALIVE unsigned StudioTextSubmissions(){return submissions;}
++#endif
++#endif
+diff --git a/src/studio/MenuFrame.h b/src/studio/MenuFrame.h
+new file mode 100644
+index 0000000..72329ff
+--- /dev/null
++++ b/src/studio/MenuFrame.h
+@@ -0,0 +1,37 @@
++#pragma once
++
++namespace StudioPresentation {
++struct Point { float x, y; };
++struct Quad { Point a, b, c, d; };
++struct Corners { Point topLeft, topRight, bottomLeft, bottomRight; };
++struct Frame { Quad borders[4]; };
++
++inline Corners randomTarget(const unsigned samples[8])
++{
++    return {{65.f + samples[0] % 40, 21.f + samples[1] % 40},
++            {568.f + samples[2] % 40, 44.f + samples[3] % 40},
++            {36.f + samples[4] % 40, 382.f + samples[5] % 40},
++            {593.f + samples[6] % 40, 342.f + samples[7] % 40}};
++}
++
++// Coordinates and winding match CSprite2d::Draw2DPolygon's four arguments.
++inline Frame frame(float width, float height, const Corners& corners)
++{
++    const auto scale = [=](Point p) -> Point { return {p.x * width / 640.f, p.y * height / 448.f}; };
++    const Point tl = scale(corners.topLeft), tr = scale(corners.topRight);
++    const Point bl = scale(corners.bottomLeft), br = scale(corners.bottomRight);
++    const Point a = {0, 0}, b = {width, 0}, c = {0, height}, d = {width, height};
++    return {{{bl, c, tl, a}, {tr, tl, b, a}, {d, c, br, bl}, {d, br, b, tr}}};
++}
++
++struct Rect { float left, top, right, bottom; };
++#ifdef __EMSCRIPTEN__
++Rect renderLogo(int width, int height, const Rect& requested);
++extern "C" unsigned studioLogoSubmissions();
++#endif
++inline Rect logo(float width, float menuScaleX, float menuScaleY, float x, float y)
++{
++    const float left = width * x / 640.f;
++    return {left, y * menuScaleY, left + 130.f * menuScaleX, (y + 130.f) * menuScaleY};
++}
++}
+diff --git a/src/studio/MenuText.h b/src/studio/MenuText.h
+new file mode 100644
+index 0000000..5438177
+--- /dev/null
++++ b/src/studio/MenuText.h
+@@ -0,0 +1,18 @@
++#pragma once
++
++namespace StudioPresentation {
++struct Glyph {
++    float left, top, right, bottom;
++    float u0, v0, u1, v1;
++    unsigned texture;
++};
++struct Atlas {
++    unsigned width, height;
++    const unsigned char* pixels;
++};
++// Screen coordinates in the same raster space as the native frontend calls.
++extern "C" unsigned studioText(int width,int height,const char* caption,float centreX,float top,float scale);
++extern "C" const Glyph* studioGlyphs();
++extern "C" const Atlas* studioAtlas(unsigned identity);
++float textWidth(const char* caption, int rasterHeight);
++}
+diff --git a/src/text/Text.cpp b/src/text/Text.cpp
+index 3c50192..a42f5d1 100644
+--- a/src/text/Text.cpp
++++ b/src/text/Text.cpp
+@@ -37,6 +37,9 @@ CText::Load(void)
+ 	Unload();
+ 
+ 	CFileMgr::SetDir("TEXT");
++#ifdef STUDIO_ENGLISH_ONLY
++	FrontEndMenuManager.m_PrefsLanguage = CMenuManager::LANGUAGE_AMERICAN;
++#endif
+ 	switch(FrontEndMenuManager.m_PrefsLanguage){
+ 	case CMenuManager::LANGUAGE_AMERICAN:
+ #ifdef GTA_PS2
+diff --git a/studio-design/LogoDocument.cpp b/studio-design/LogoDocument.cpp
+new file mode 100644
+index 0000000..f188c19
+--- /dev/null
++++ b/studio-design/LogoDocument.cpp
+@@ -0,0 +1,182 @@
++#include "../src/studio/MenuFrame.h"
++#include "../src/studio/MenuText.h"
++#include "FontEngineInterfaceHarfBuzz.h"
++#include <RmlUi/Core.h>
++#include <cmath>
++#include <cstring>
++#include <map>
++#include <vector>
++#include <algorithm>
++#include <cstdlib>
++
++namespace StudioPresentation {
++namespace {
++// The only document material in this increment is the VC logo. The native
++// game and the Design surface resolve that material in the connected TXD.
++constexpr Rml::TextureHandle LogoTexture = 1;
++const unsigned char face[] = {
++#include "studio-face.inc"
++};
++FontEngineInterfaceHarfBuzz fonts;
++struct Page {
++    std::vector<unsigned char> pixels;
++    Atlas atlas;
++};
++using Batch = std::vector<Glyph>;
++class LogoRenderer final : public Rml::RenderInterface {
++public:
++    Rect submitted{};
++    unsigned submissions = 0;
++    unsigned serial = 1;
++    unsigned textureGeneration = 0;
++    Batch glyphs;
++    std::map<unsigned,Page> textures;
++
++    Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex> vertices,
++                                                Rml::Span<const int> indices) override {
++        if (vertices.empty() || vertices.size()%4 || indices.size()!=vertices.size()/4*6) return 0;
++        auto batch = new Batch;
++        for (size_t i=0; i<vertices.size(); i+=4) {
++            const auto& a=vertices[i]; const auto& c=vertices[i+2];
++            batch->push_back({a.position.x,a.position.y,c.position.x,c.position.y,
++                a.tex_coord.x,a.tex_coord.y,c.tex_coord.x,c.tex_coord.y,0});
++        }
++        return reinterpret_cast<Rml::CompiledGeometryHandle>(batch);
++    }
++    void RenderGeometry(Rml::CompiledGeometryHandle geometry, Rml::Vector2f offset,
++                        Rml::TextureHandle texture) override {
++        if (!geometry || !texture) return;
++        const auto& batch=*reinterpret_cast<const Batch*>(geometry);
++        for (auto quad:batch) {
++            quad.left+=offset.x; quad.right+=offset.x; quad.top+=offset.y; quad.bottom+=offset.y;
++            if (texture==LogoTexture) {
++                submitted={quad.left,quad.top,quad.right,quad.bottom};
++                ++submissions;
++            } else {
++                quad.texture=unsigned(texture);
++                glyphs.push_back(quad);
++            }
++        }
++    }
++    void ReleaseGeometry(Rml::CompiledGeometryHandle geometry) override { delete reinterpret_cast<Batch*>(geometry); }
++    Rml::TextureHandle LoadTexture(Rml::Vector2i& size, const Rml::String& source) override {
++        if (source != "vc_logo") return 0;
++        size = {256, 256};
++        return LogoTexture;
++    }
++    Rml::TextureHandle GenerateTexture(Rml::Span<const Rml::byte> data, Rml::Vector2i size) override {
++        if (size.x<=0 || size.y<=0 || size.x>2048 || size.y>2048 || textures.size()>=32 ||
++            data.size()!=size_t(size.x)*size.y*4) return 0;
++        const unsigned id=++serial;
++        auto& page=textures[id];
++        page.pixels.assign(data.begin(),data.end());
++        // These glyphs use a monochrome coverage atlas. Both host backends
++        // modulate straight white by the scoped frontend colour and alpha.
++        for (size_t i=0;i<page.pixels.size();i+=4)
++            page.pixels[i]=page.pixels[i+1]=page.pixels[i+2]=255;
++        page.atlas={unsigned(size.x),unsigned(size.y),page.pixels.data()};
++        return id;
++    }
++    void ReleaseTexture(Rml::TextureHandle texture) override {
++        if(textures.erase(unsigned(texture))) ++textureGeneration;
++    }
++    void EnableScissorRegion(bool) override {}
++    void SetScissorRegion(Rml::Rectanglei) override {}
++};
++
++LogoRenderer renderer;
++Rml::Context* context;
++Rml::Element* element;
++Rect previous{};
++int previousWidth, previousHeight;
++
++void initialise(int width, int height) {
++    Rml::SetRenderInterface(&renderer);
++    Rml::SetFontEngineInterface(&fonts);
++    if (!Rml::Initialise()) std::abort();
++    fonts.RegisterLanguage("en","Latn",TextFlowDirection::LeftToRight);
++    if (!fonts.LoadFontFace({face,sizeof(face)},0,"bowlby one",Rml::Style::FontStyle::Normal,
++                            Rml::Style::FontWeight::Normal,false)) std::abort();
++    context = Rml::CreateContext("studio-menu", {width, height});
++    if (!context) std::abort();
++    auto document = context->LoadDocumentFromMemory(
++        "<rml><head></head><body style='margin:0;width:100%;height:100%;overflow:visible;'>"
++        "<img id='logo' src='vc_logo' style='position:absolute;'/></body></rml>", "studio.rml");
++    if (!document || !(element = document->GetElementById("logo"))) std::abort();
++    document->Show();
++}
++}
++
++Rect renderLogo(int width, int height, const Rect& requested) {
++    if (!context) initialise(width,height);
++    if (width != previousWidth || height != previousHeight ||
++        previous.left != requested.left || previous.top != requested.top ||
++        previous.right != requested.right || previous.bottom != requested.bottom) {
++        context->SetDimensions({width,height});
++        const auto px = [](float value){return Rml::Property(value,Rml::Unit::PX);};
++        element->SetProperty(Rml::PropertyId::Left, px(requested.left));
++        element->SetProperty(Rml::PropertyId::Top, px(requested.top));
++        element->SetProperty(Rml::PropertyId::Width, px(requested.right-requested.left));
++        element->SetProperty(Rml::PropertyId::Height, px(requested.bottom-requested.top));
++        context->Update();
++        previous = requested; previousWidth = width; previousHeight = height;
++    }
++    // An offscreen, culled image contributes an empty output rectangle.
++    renderer.submitted = {};
++    context->Render();
++    return renderer.submitted;
++}
++extern "C" unsigned studioLogoSubmissions() {return renderer.submissions;}
++
++static Rml::FontFaceHandle faceForHeight(int height) {
++    const int size=std::clamp(int(std::lround(height*21.0/448.0)),8,128);
++    auto handle=fonts.GetFontFaceHandle("bowlby one",Rml::Style::FontStyle::Normal,Rml::Style::FontWeight::Normal,size);
++    if (!handle) std::abort();
++    return handle;
++}
++const Rml::String english="en";
++// Matched to the measured ink bounds of the unedited reVC Options label.
++// These factors describe this provisional face and ordinary menu role only.
++constexpr float headingX=80.f/111.f, headingY=15.f/24.f;
++static float faceAdvance(const char* caption,int rasterHeight) {
++    if(!context) initialise(640,rasterHeight);
++    return float(fonts.GetStringWidth(faceForHeight(rasterHeight),{caption,caption+std::strlen(caption)},
++        {english,Rml::Style::Direction::Ltr},Rml::Character(0)));
++}
++float textWidth(const char* caption,int rasterHeight) {return faceAdvance(caption,rasterHeight)*headingX;}
++extern "C" unsigned studioText(int width,int height,const char* caption,float centreX,float top,float scale) {
++    if(!context) initialise(width,height);
++    static Rml::String savedCaption;
++    static int savedWidth=0,savedHeight=0;
++    static float savedX=0,savedY=0,savedScale=0;
++    static unsigned savedGeneration=0;
++    if(width==savedWidth && height==savedHeight && centreX==savedX && top==savedY &&
++       scale==savedScale && savedGeneration==renderer.textureGeneration && savedCaption==caption)
++        return unsigned(renderer.glyphs.size());
++    renderer.glyphs.clear();
++    const auto handle=faceForHeight(height);
++    const auto& metrics=fonts.GetFontMetrics(handle);
++    Rml::TexturedMeshList meshes;
++    auto& manager=context->GetRenderManager();
++    fonts.GenerateString(manager,handle,0,{caption,caption+std::strlen(caption)},{centreX-faceAdvance(caption,height)*0.5f,top+metrics.ascent},
++        Rml::ColourbPremultiplied(255,255,255,255),1.f,{english,Rml::Style::Direction::Ltr},meshes);
++    for(auto& part:meshes) {
++        auto geometry=manager.MakeGeometry(std::move(part.mesh));
++        geometry.Render({0,0},part.texture);
++    }
++    for(auto& quad:renderer.glyphs) {
++        quad.left=centreX+(quad.left-centreX)*(scale/0.6f)*headingX;
++        quad.right=centreX+(quad.right-centreX)*(scale/0.6f)*headingX;
++        quad.top=top+(quad.top-top)*headingY-height*(1.47f/720.f);
++        quad.bottom=top+(quad.bottom-top)*headingY-height*(1.47f/720.f);
++    }
++    savedWidth=width; savedHeight=height; savedX=centreX; savedY=top;
++    savedScale=scale; savedCaption=caption; savedGeneration=renderer.textureGeneration;
++    return unsigned(renderer.glyphs.size());
++}
++extern "C" const Glyph* studioGlyphs(){return renderer.glyphs.data();}
++extern "C" const Atlas* studioAtlas(unsigned id){
++    const auto page=renderer.textures.find(id);
++    return page==renderer.textures.end() ? nullptr : &page->second.atlas;
++}
++}
+diff --git a/studio-design/presentation.cpp b/studio-design/presentation.cpp
+new file mode 100644
+index 0000000..7b50ca3
+--- /dev/null
++++ b/studio-design/presentation.cpp
+@@ -0,0 +1,20 @@
++#include "../src/studio/MenuFrame.h"
++
++using namespace StudioPresentation;
++
++// Isolated sample of the source's random target. No input, game clock,
++// player settings or game loop is linked to this presentation-only module.
++extern "C" const Frame* studioFrame(int width, int height)
++{
++    static Frame output;
++    const unsigned samples[] = {17, 4, 26, 7, 19, 11, 9, 24};
++    output = frame(float(width), float(height), randomTarget(samples));
++    return &output;
++}
++extern "C" const Rect* studioLogo(int width, int height, float x, float y)
++{
++    static Rect rect;
++    const float scaleX = float(height) * (4.f / 3.f) / 640.f;
++    rect = renderLogo(width,height,logo(float(width), scaleX, float(height) / 448.f, x, y));
++    return &rect;
++}

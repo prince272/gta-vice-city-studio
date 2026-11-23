@@ -1,0 +1,26 @@
+{
+  "reference": "37427af853c07feaa8dff958c82230b62a360d0ff65c936b3544e5b795e07c53",
+  "sourceProfile": "9187bb5d61c487a4716215257b7484750a0d11e2d4add19d8f0633f75fc1b85f",
+  "current": "815fc63b0a021e2f124cbefd591fe59fd396eb18b68ac3d8b75af81a1626281e",
+  "candidate": "c013977cde3684f56de3572877d0afbc745d08890794e6880a5a68f460d22d72",
+  "caption": "Options",
+  "referenceRaster": [
+    1280,
+    720
+  ],
+  "stock": {
+    "left": 583.5908596300326,
+    "top": 325.17954298150164,
+    "width": 111.42546245919478,
+    "height": 20.892274211099018,
+    "pixels": 889
+  },
+  "adapted": {
+    "left": 583.5908596300326,
+    "top": 325.17954298150164,
+    "width": 112.8182807399347,
+    "height": 20.892274211099018,
+    "pixels": 551
+  },
+  "status": "Measurement only. Authenticated retail equivalence remains open."
+}

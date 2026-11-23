@@ -1,0 +1,59 @@
+// Decode the PC D3D8 native DXT textures used by the installed fronten1.txd.
+// ImageData is an editor surface upload. The connected TXD stays read-only.
+export function frontendTextures(bytes: Uint8Array<ArrayBuffer>) {
+  const view = new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength)
+  const u32 = (at: number) => view.getUint32(at,true)
+  function* chunks(start:number, end:number) {
+    while (start < end) {
+      if (start+12 > end) throw Error("Incomplete texture dictionary header")
+      const kind = u32(start), first = start+12, limit = first+u32(start+4)
+      if (limit > end) throw Error("Incomplete texture dictionary data")
+      yield {kind,first,limit}
+      start = limit
+    }
+  }
+  const dictionary = chunks(0,bytes.byteLength).next().value
+  if (!dictionary || dictionary.kind!==22) throw Error("Invalid frontend texture dictionary")
+  const result = new Map<string,ImageData>()
+  const decoder = new TextDecoder("ascii")
+  for (const entry of chunks(dictionary.first,dictionary.limit)) {
+    if (entry.kind!==21) continue
+    const native = chunks(entry.first,entry.limit).next().value
+    if (!native || native.kind!==1 || native.first+92>native.limit) throw Error("Incomplete native texture")
+    const start = native.first
+    const name = decoder.decode(bytes.subarray(start+8,start+40)).split("\0")[0].toLowerCase()
+    if (!["vc_logo","background","mouse"].includes(name)) continue
+    const w=view.getUint16(start+80,true), h=view.getUint16(start+82,true)
+    const compression=bytes[start+87], blockSize=compression===1 ? 8 : 16
+    const size=u32(start+88)
+    if (u32(start)!==8 || ![1,3].includes(compression) || !w || !h || w>4096 || h>4096 ||
+        size!==Math.ceil(w/4)*Math.ceil(h/4)*blockSize || start+92+size>native.limit)
+      throw Error("Unsupported native texture in fronten1.txd: " + name)
+    const pixels=new ImageData(w,h)
+    let offset=start+92
+    for (let y=0;y<h;y+=4) for (let x=0;x<w;x+=4,offset+=blockSize) {
+      const colorOffset = offset+blockSize-8
+      const c0=view.getUint16(colorOffset,true), c1=view.getUint16(colorOffset+2,true)
+      const rgb=(c:number) => {
+        const r=(c>>11)&31, g=(c>>5)&63, b=c&31
+        return [(r<<3)|(r>>2),(g<<2)|(g>>4),(b<<3)|(b>>2)]
+      }
+      const a=rgb(c0), b=rgb(c1), four=c0>c1 || compression!==1
+      const palette=[a,b,a.map((v,i)=>Math.floor(four?(2*v+b[i])/3:(v+b[i])/2)),
+        a.map((v,i)=>four?Math.floor((v+2*b[i])/3):0)]
+      const indices=u32(colorOffset+4)
+      for (let i=0;i<16;i++) {
+        const px=x+i%4, py=y+Math.floor(i/4)
+        if (px>=w || py>=h) continue
+        const code=(indices>>>(2*i))&3
+        const alpha=compression===3 ? ((bytes[offset+(i>>1)]>>((i%2)*4))&15)*17 :
+          !four&&code===3 ? 0 : 255
+        const dest=(py*w+px)*4
+        pixels.data.set(palette[code],dest)
+        pixels.data[dest+3]=alpha
+      }
+    }
+    result.set(name,pixels)
+  }
+  return result
+}

@@ -1,0 +1,159 @@
+"""Account for the development checkout without traversing reparse points."""
+import ctypes
+import json
+import os
+import shutil
+import stat
+import struct
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+STATE = ROOT / "docs/local-state"
+GIB = 1024**3
+
+
+def allocated_bytes(path, size):
+    if os.name != "nt":
+        return path.stat().st_blocks * 512
+    import msvcrt
+    from ctypes import wintypes
+
+    class StandardInfo(ctypes.Structure):
+        _fields_ = [("allocation", ctypes.c_int64), ("end", ctypes.c_int64),
+                    ("links", wintypes.DWORD), ("deletePending", ctypes.c_ubyte),
+                    ("directory", ctypes.c_ubyte)]
+
+    with path.open("rb") as stream:
+        data = StandardInfo()
+        handle = wintypes.HANDLE(msvcrt.get_osfhandle(stream.fileno()))
+        if not ctypes.windll.kernel32.GetFileInformationByHandleEx(
+                handle, 1, ctypes.byref(data), ctypes.sizeof(data)):
+            raise ctypes.WinError()
+    return data.allocation
+
+
+def save(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = tempfile.NamedTemporaryFile("w",encoding="utf-8",dir=path.parent,prefix=path.name+".",delete=False)
+    try:
+        with tmp:
+            json.dump(value, tmp, ensure_ascii=True, indent=2,allow_nan=False)
+            tmp.write("\n")
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        os.replace(tmp.name, path)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+
+
+def linked(info):
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & 1024)
+
+
+def nt_tree(path, seen, result):
+    # FILE_ID_BOTH_DIR_INFO retrieves sizes and file IDs in batches without
+    # opening every SDK header and node module (or reading their contents).
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.restype = wintypes.HANDLE
+    volume = path.stat().st_dev
+    buffer = ctypes.create_string_buffer(65536)
+    pending = [path]
+    while pending:
+        directory = pending.pop()
+        raw = kernel.CreateFileW(str(directory), 1, 7, None, 3, 0x02200000, None)
+        if raw == wintypes.HANDLE(-1).value:
+            raise ctypes.WinError(ctypes.get_last_error())
+        handle = wintypes.HANDLE(raw)
+        try:
+            while kernel.GetFileInformationByHandleEx(handle, 10, buffer, len(buffer)):
+                offset = 0
+                while True:
+                    step, = struct.unpack_from("<I", buffer, offset)
+                    logical, allocated, flags, length = struct.unpack_from("<QQII", buffer, offset + 40)
+                    identity, = struct.unpack_from("<Q", buffer, offset + 96)
+                    name = buffer[offset+104:offset+104+length].decode("utf-16le")
+                    if name not in (".", ".."):
+                        if flags & 1024:
+                            result["skipped"].append((directory / name).relative_to(path).as_posix())
+                        elif flags & 16:
+                            pending.append(directory / name)
+                        else:
+                            result["files"] += 1
+                            result["logical"] += logical
+                            key = volume, identity
+                            if key not in seen:
+                                seen.add(key)
+                                result["uniqueAllocated"] += allocated
+                    if not step:
+                        break
+                    offset += step
+            error = ctypes.get_last_error()
+            if error != 18:  # ERROR_NO_MORE_FILES
+                raise ctypes.WinError(error)
+        finally:
+            kernel.CloseHandle(handle)
+    return result
+
+
+def measure(path, seen):
+    result = dict(files=0, logical=0, uniqueAllocated=0, skipped=[])
+    if not path.exists():
+        return result
+    if os.name == "nt" and path.is_dir() and not linked(path.lstat()):
+        return nt_tree(path, seen, result)
+    pending = [path]
+    while pending:
+        item = pending.pop()
+        info = item.lstat()
+        if linked(info):
+            result["skipped"].append(item.name)
+        elif item.is_dir():
+            pending.extend(item.iterdir())
+        elif item.is_file():
+            result["files"] += 1
+            result["logical"] += info.st_size
+            key = info.st_dev, info.st_ino
+            if key in seen:
+                continue
+            seen.add(key)
+            result["uniqueAllocated"] += allocated_bytes(item, info.st_size)
+    return result
+
+
+def preflight():
+    # Both paths are fixed across runs. A refresh never deletes an ambiguous tree.
+    paths = {
+        "game-data": "protected connected retail inputs",
+        ".git": "protected version history",
+        ".vs": "existing IDE metadata, ownership deferred",
+        "engine/revc": "protected upstream source and adaptations",
+        "vendors": "protected dependencies and toolchain",
+        "out/game-builds": "incremental reVC build, retained for next compile",
+        "out/asset-bases": "verified independently materialized runtime inputs, reused across sessions",
+        "out/qa-installation": "isolated authoring fixture, read-only resource aliases into the independent base",
+        "node_modules": "local Studio build and runtime dependencies",
+        "out/test-runs": "isolated test profile and evidence",
+        "out/studio-build": "Studio dependencies and build",
+    }
+    seen = set()
+    roots = {name: dict(policy=policy, **measure(ROOT / name, seen))
+             for name, policy in paths.items()}
+    temp = Path(tempfile.gettempdir())
+    ambiguous = {p.name: measure(p, seen) for p in temp.iterdir()
+                 if any(k in p.name.lower() for k in ("vice-city", "revc", "emsdk"))}
+    free = shutil.disk_usage(ROOT).free
+    estimate = 16 * GIB
+    reserve = 8 * GIB
+    save(STATE / "storage.json", dict(roots=roots, deferredTemp=ambiguous,
+         freeBytes=free, tempFreeBytes=shutil.disk_usage(temp).free,
+         capacityEstimateBytes=estimate, reserveBytes=reserve,
+         estimateBasis="Conservative initial aggregate ceiling for one SDK, dependency set and Release build; refine from measured peaks.",
+         exclusions="Directory metadata unmeasured. No registered prior jobs or disposable fixtures on initial inventory."))
+    if free < estimate + reserve:
+        raise RuntimeError("Insufficient free space for the initial source and build allocation")
+
+
+if __name__ == "__main__":
+    preflight()

@@ -1,0 +1,13 @@
+{
+  "upstream": "acde392e0ba582156fcf516dbaeb73b73adebb3e",
+  "sdk": "c0bb220cb6e6f4e0fabb6f6db9efd53390ef5e56",
+  "patch": "5ad855f28e751eb275b52e531d08263d1f22e1d340e424984fb8ff53920e62dd",
+  "compileCommands": "001da2687bb530f8844d791751a5e2e903a00b33ef43adf5404810c81d4bb183",
+  "design": "a7e88fbc3aa48c83443a5fcfdc3dd4b7488383aa6ddd829f46d44f4a8fb18dad",
+  "designLoader": "a4ec64fb9a0971a34f5007061056be9aed2ca7f38279838fadcb03f3638e7546",
+  "rmlui": "ba95ffe8bfb6370efb2cdcca927eaad4710c5413",
+  "artifacts": {
+    "reVC.js": "64f7c5c3526a327db98b9b3620d8fca65584caafcc799fb70b9350c8e1507378",
+    "reVC.wasm": "cb4a52a715bac89030f4959c6fbbfc2e060f6e947689f806e8484983493d9606"
+  }
+}

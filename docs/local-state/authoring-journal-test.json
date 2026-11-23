@@ -1,0 +1,9 @@
+{
+  "exitCode": 0,
+  "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.089s\n\nOK",
+  "test": "80f0affc194e9a3e7b6e4a6ced039adeb114fe822b7ae7748a83b5e52547f653",
+  "inputs": {
+    "src/services/authoring.py": "360d98c78235b28aa869ea3f2efeed67a48cd242a878693fcfc9acf7e8e3f3f7",
+    "src/services/connect.py": "3da49ef6efb53c40cea6926a006ecb3a6a555c36eee7bb4482523fdf61fb6aed"
+  }
+}

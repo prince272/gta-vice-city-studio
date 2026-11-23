@@ -144,6 +144,7 @@ _TeamCity*
 
 # Coverlet is a free, cross platform Code Coverage Tool
 coverage*.json
+!/docs/coverage.json
 coverage*.xml
 coverage*.info
 
@@ -364,3 +365,9 @@ FodyWeavers.xsd
 
 # Local game installation
 /game-data/*
+/out/
+/vendors/emsdk/
+/engine/revc/
+/vendors/wasm-com-br/
+/vendors/iii-vc-sa-windowed-mode/
+__pycache__/

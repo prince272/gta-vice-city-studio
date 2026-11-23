@@ -1,0 +1,332 @@
+import assert from "node:assert/strict"
+import {createHash} from "node:crypto"
+import fs from "node:fs/promises"
+import path from "node:path"
+import {formatStudioNumber} from "../../src/core/number-format.ts"
+import {button,chooseZoom,connect,designRaster,editorFailure,expectedNumber,journal,stoppedEditor,store,trackedEdits,until} from "./stopped-editor.mjs"
+
+const output=process.argv[2], profile=path.join(path.dirname(output),"numeric-format-profile")
+const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
+const editor=stoppedEditor(evidence), edits=trackedEdits(evidence)
+const main="MENUPAGE_START_MENU", logo=main+"/image/vc_logo", start=main+"/entry/0", options=main+"/entry/1"
+let page, owner, baseline
+const panel=()=>page.getByRole("region",{name:"Selected properties"})
+const field=name=>panel().getByLabel(name,{exact:true})
+const row=id=>page.locator('[data-instance-id="'+id+'"]')
+const canvas=()=>page.locator("canvas.design-surface")
+const act=(name,run,step)=>edits.action(owner,name,run,step)
+const reset=name=>act("Reset "+name,()=>button(panel(),"Reset "+name+" to Original").click())
+const undo=()=>act("Undo",()=>button(page,"Undo").click(),-1)
+const redo=()=>act("Redo",()=>button(page,"Redo").click())
+async function launch(first) {
+  page=await editor.launch(profile)
+  await connect(page,first)
+  if (await row(main).getAttribute("aria-expanded")==="false") await row(main).locator(".disclosure").click()
+  if (first) {
+    await button(page,"Preview Size").click()
+    await page.getByRole("menuitemradio",{name:"800 × 600",exact:true}).click()
+    await chooseZoom(page,75)
+  }
+  await page.locator('canvas[width="800"][height="600"][data-zoom="0.75"][data-drawn="true"]').waitFor()
+}
+async function select(id) {
+  owner=id
+  await row(id).click()
+  await until(async()=>await row(id).getAttribute("aria-selected")==="true","selected owner")
+}
+async function enter(name,typed) {
+  await act("Enter "+name+" = "+typed,async()=>{
+    await field(name).fill(typed)
+    await field(name).press("Tab")
+  })
+}
+async function visibleValue(name,expected) {
+  await until(async()=>{
+    const value=await field(name).evaluate(node=>node.tagName==="OUTPUT" ? node.textContent.trim() : node.value)
+    return value===expected
+  },"visible "+name+" = "+expected)
+}
+async function exactDesign(attribute,value) {
+  await until(async()=>await canvas().getAttribute(attribute)===String(value),attribute+" = "+value)
+}
+async function logoValue(value,display) {
+  await visibleValue("X",display)
+  await exactDesign("data-logo-x",value)
+  const record=await store()
+  assert.equal(record.overrides[logo]?.["layout.x"]??27,value)
+  assert.equal(await field("Y").inputValue(),"8")
+}
+async function quietFocus(name) {
+  const unchanged=await journal()
+  const pixels=await designRaster(page)
+  await field(name).focus()
+  await field(name).press("Enter")
+  await field(name).press("Tab")
+  assert.deepEqual(await journal(),unchanged)
+  assert.equal(await designRaster(page),pixels)
+}
+async function reopen() {
+  await editor.close()
+  await launch(false)
+  assert.equal(await row(owner).getAttribute("aria-selected"),"true")
+}
+async function showInsets() {
+  const control=button(panel(),"Hit Insets")
+  if (await control.getAttribute("aria-expanded")!=="true") await control.click()
+  return control.locator(".property-summary")
+}
+async function snapshot() {
+  const rowMetrics={}
+  for (const id of [start,options,main+"/entry/2"]) {
+    await row(id).click()
+    const box=page.locator('.design-selection[data-owner="'+id+'"]')
+    rowMetrics[id]=await until(async()=>{
+      const value=await box.evaluate(node=>({width:node.style.width,height:node.style.height}))
+      return parseFloat(value.width)>0 && parseFloat(value.height)>0 && value
+    },"measured row glyph extent")
+  }
+  await row(logo).click()
+  const node=await canvas().evaluate(c=>({png:c.toDataURL("image/png"),metrics:{...c.dataset},width:c.width,height:c.height}))
+  const pixels=Buffer.from(node.png.slice(node.png.indexOf(",")+1),"base64")
+  const sha256=createHash("sha256").update(pixels).digest("hex")
+  assert.ok(Number(node.metrics.glyphs)>0)
+  return {pixels,details:{sha256,rowMetrics,metrics:node.metrics,width:node.width,height:node.height}}
+}
+async function sameSnapshot(expected,name) {
+  const current=await snapshot()
+  evidence.checks.push({action:name,expected:expected.details,observed:current.details})
+  try { await until(async()=>await designRaster(page)===expected.details.sha256,name+" at the pinned raster") }
+  catch(error) {
+    await fs.writeFile(path.join(path.dirname(output),"number-format-"+name+"-expected.png"),expected.pixels)
+    const final=await snapshot()
+    await fs.writeFile(path.join(path.dirname(output),"number-format-"+name+"-observed.png"),final.pixels)
+    throw error
+  }
+}
+async function observeLogo() {
+  await canvas().evaluate(c=>{
+    const sequence=[c.dataset.logoX]
+    function collect(records) {
+      for(const record of records)sequence.push(record.oldValue)
+      sequence.push(c.dataset.logoX)
+    }
+    const observer=new MutationObserver(collect)
+    observer.observe(c,{attributes:true,attributeFilter:["data-logo-x"],attributeOldValue:true})
+    globalThis.endNumberFormatPaintTrace=()=>{
+      collect(observer.takeRecords())
+      observer.disconnect()
+      return [...new Set(sequence.filter(v=>v!=null))]
+    }
+  })
+}
+async function measuredWidth() {
+  return page.locator('.design-selection[data-owner="'+options+'"]').evaluate(node=>{
+    const c=document.querySelector("canvas.design-surface")
+    return parseFloat(node.style.width)*480/(Number(c.dataset.zoom)*c.height)
+  })
+}
+async function checkMeasuredWidth() {
+  const readout=field("Width")
+  assert.equal(await readout.evaluate(node=>node.tagName),"OUTPUT")
+  const calculated=await measuredWidth()
+  const canonical=Number(expectedNumber(calculated))
+  assert.ok(Math.abs(calculated-canonical)>.0005,"Expected a sub-hundredth source measurement")
+  await visibleValue("Width",expectedNumber(calculated))
+  const margin=calculated-canonical
+  assert.ok(margin>0 && margin<.005,"Options source width must round down for the near-empty hit rectangle")
+  await act("Use Insets on measured Content",async()=>{
+    await field("Hit Area").click()
+    await page.getByRole("option",{name:"Insets",exact:true}).click()
+  })
+  await showInsets()
+  await enter("Hit Inset Left",String(canonical))
+  const hitWidth=await page.locator(".design-hit-region").evaluate(node=>{
+    const c=document.querySelector("canvas.design-surface")
+    return parseFloat(node.style.width)*480/(Number(c.dataset.zoom)*c.height)
+  })
+  assert.ok(hitWidth>0 && Math.abs(hitWidth-margin)<.0002)
+  const protectedJournal=await journal()
+  await field("Sizing").click()
+  const fixedOption=page.getByRole("option",{name:"Fixed",exact:true})
+  assert.ok(await fixedOption.isDisabled(),"Fixed must reject a zero-width authored hit rectangle")
+  const item=await fixedOption.boundingBox()
+  await page.mouse.click(item.x+item.width/2,item.y+item.height/2)
+  await page.keyboard.press("Escape")
+  assert.equal((await field("Sizing").innerText()).trim(),"Content")
+  assert.deepEqual(await journal(),protectedJournal)
+  await reset("Hit Inset Left")
+  await reset("Hit Area")
+  evidence.checks.push({owner:options,action:"Prevent Fixed from collapsing a positive Content hit width",calculated,canonical,hitWidth})
+  const frozen=await act("Materialize measured size",async()=>{
+    await field("Sizing").click()
+    await page.getByRole("option",{name:"Fixed",exact:true}).click()
+  })
+  const captured=frozen.originals[options]["layout.width"]
+  assert.ok(Math.abs(captured-calculated)<.0002)
+  assert.notEqual(captured,canonical)
+  assert.equal(frozen.overrides[options]["layout.width"],canonical)
+  assert.equal(frozen.history[frozen.cursor-1].after["layout.width"],canonical)
+  await until(async()=>Math.abs(await measuredWidth()-canonical)<.0002,"canonical Fixed box")
+  await reset("Size Width")
+  await until(async()=>Math.abs(await measuredWidth()-captured)<.0002,"original source width")
+  const after=await journal()
+  await quietFocus("Width")
+  assert.deepEqual(await journal(),after)
+  await reset("Size Height")
+  await reset("Sizing")
+  await visibleValue("Width",expectedNumber(captured))
+  assert.deepEqual((await store()).overrides,baseline.overrides)
+  evidence.checks.push({owner:options,field:"layout.width",action:"Full-precision Content and original baseline, canonical Fixed authoring",calculated,captured,canonical})
+}
+try {
+  assert.equal(process.platform,"win32")
+  const unroundedTotal=123.456+0.006
+  assert.ok(Math.abs(unroundedTotal-123.462)<1e-12)
+  for (const [amount,shown] of [[100,"$100"],[122.1,"$122.1"],[123.456,"$123.46"],[unroundedTotal,"$123.46"]]) {
+    assert.equal(formatStudioNumber(amount,"USD"),shown)
+  }
+  assert.equal(formatStudioNumber(123.46+0.01,"USD"),"$123.47")
+  evidence.checks.push({action:"Shared USD display formatter",unroundedTotal,displayedTotal:formatStudioNumber(unroundedTotal,"USD")})
+  await launch(true)
+  baseline=await edits.start()
+  for (const id of [logo,start,options]) assert.equal(baseline.overrides[id],undefined,"Expected stock QA authoring fixture")
+  await select(logo)
+  const stockPixels=await snapshot()
+  const examples=[["100.00","100"],["122.10","122.1"],["2322.12","2322.12"],["2232.0","2232"],["-0.0041","0"],["123.456","123.46"]]
+  for (const [typed,shown] of examples) {
+    const canonical=Number(shown)
+    await observeLogo()
+    const bytes=await journal()
+    if (typed==="123.456") {
+      await field("X").fill(typed)
+      assert.equal(await field("X").inputValue(),typed)
+      await exactDesign("data-logo-x",canonical)
+      await field("X").press("Escape")
+      await logoValue(0,"0")
+      assert.deepEqual(await journal(),bytes)
+    }
+    const accepted=await act("Enter X = "+typed,async()=>{
+      await field("X").fill(typed)
+      if (typed==="123.456") assert.equal(await field("X").inputValue(),typed)
+      await exactDesign("data-logo-x",canonical)
+      await field("X").press("Enter")
+      await field("X").press("Tab")
+    })
+    await logoValue(canonical,shown)
+    await quietFocus("X")
+    await logoValue(canonical,shown)
+    const painted=await page.evaluate(()=>globalThis.endNumberFormatPaintTrace())
+    assert.ok(painted.includes(String(canonical)))
+    assert.ok(painted.every(v=>String(Number(expectedNumber(Number(v))))===v),JSON.stringify(painted))
+    const transaction=accepted.history[accepted.cursor-1]
+    assert.equal(transaction.after["layout.x"],canonical)
+    evidence.checks.push({owner:logo,field:"layout.x",typed,shown,stored:canonical,painted,transaction})
+  }
+  const precisionPixels=await snapshot()
+  await act("Paste at visible end",async()=>{
+    const input=field("X")
+    await input.focus()
+    await input.evaluate(node=>{
+      node.setSelectionRange(node.value.length,node.value.length)
+      const data=new DataTransfer()
+      data.setData("text/plain","7")
+      // Exercise the renderer's paste handler and replacement at the actual
+      // selection without overwriting the Windows clipboard.
+      const event=new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true})
+      if (node.dispatchEvent(event)) document.execCommand("insertText",false,"7")
+    })
+    assert.equal(await input.inputValue(),"123.467")
+    await exactDesign("data-logo-x",123.47)
+    await input.press("Tab")
+  })
+  await logoValue(123.47,"123.47")
+  await undo()
+  await logoValue(123.46,"123.46")
+  await act("Step canonical X",()=>field("X").press("ArrowUp"))
+  await logoValue(124.46,"124.46")
+  await undo()
+  await logoValue(123.46,"123.46")
+  await undo()
+  await logoValue(0,"0")
+  await redo()
+  await logoValue(123.46,"123.46")
+  const saved=await journal()
+  await reopen()
+  await logoValue(123.46,"123.46")
+  assert.deepEqual(await journal(),saved)
+  await sameSnapshot(precisionPixels,"reopen")
+  await quietFocus("X")
+  await reset("Location X")
+  await logoValue(27,"27")
+  await sameSnapshot(stockPixels,"reset")
+  await undo()
+  await logoValue(123.46,"123.46")
+  await redo()
+  await logoValue(27,"27")
+  evidence.checks.push({owner:logo,action:"Canonical authored value and pixels survived Undo, Redo, reopen and child Reset",stockPixels:stockPixels.details.sha256,precisionPixels:precisionPixels.details.sha256})
+
+  await select(start)
+  await enter("X","322.126")
+  await select(options)
+  await visibleValue("X","322.13")
+  assert.equal(await field("X").evaluate(node=>node.tagName),"OUTPUT")
+  await exactDesign("data-options-x",322.13)
+  assert.equal((await store()).overrides[options],undefined)
+  await select(start)
+  await reset("Location X")
+  await exactDesign("data-options-x",320)
+  evidence.checks.push({owner:options,field:"layout.x",derived:true,shown:"322.13",design:322.13})
+
+  await select(options)
+  await checkMeasuredWidth()
+  const hit=()=>panel().getByRole("combobox",{name:"Hit Area",exact:true})
+  await act("Use Insets",async()=>{
+    await hit().click()
+    await page.getByRole("option",{name:"Insets",exact:true}).click()
+  })
+  const summary=await showInsets()
+  const rect=()=>page.locator(".design-hit-region").evaluate(node=>({
+    width:parseFloat(node.style.width),height:parseFloat(node.style.height),
+    zoom:Number(document.querySelector("canvas.design-surface").dataset.zoom),rasterHeight:document.querySelector("canvas.design-surface").height,
+  }))
+  const original=await rect()
+  await enter("Hit Inset Left","4.567")
+  await visibleValue("Hit Inset Left","4.57")
+  assert.equal(await summary.innerText(),"L 4.57 · T 0 · R 0 · B 0 px")
+  const changed=await rect()
+  const delta=(original.width-changed.width)*480/(original.rasterHeight*original.zoom)
+  assert.ok(Math.abs(delta-4.57)<.001,JSON.stringify({original,changed,delta}))
+  assert.equal((await store()).overrides[options]["input.insetLeft"],4.57)
+  await quietFocus("Hit Inset Left")
+  await enter("Hit Inset Right","4.567")
+  assert.equal(await summary.innerText(),"H 4.57 · V 0 px")
+  for (const side of ["Top","Bottom"]) await enter("Hit Inset "+side,"4.567")
+  assert.equal(await summary.innerText(),"All 4.57 px")
+  const fields=(await store()).overrides[options]
+  for (const side of ["Left","Top","Right","Bottom"]) assert.equal(fields["input.inset"+side],4.57)
+  await reset("Hit Inset Left")
+  assert.equal(await summary.innerText(),"L 0 · T 4.57 · R 4.57 · B 4.57 px")
+  for (const side of ["Top","Right","Bottom"]) await reset("Hit Inset "+side)
+  await reset("Hit Area")
+  assert.deepEqual((await store()).overrides,baseline.overrides)
+  evidence.checks.push({owner:options,action:"All, axes and four-edge summaries",shown:"4.57",stored:4.57,measuredInset:delta})
+  evidence.outcome="Passed"
+  delete evidence.step
+} catch (error) {
+  evidence.failure=String(error).split("Browser logs:")[0]
+  evidence.inspectorFailure=await editorFailure(page).catch(error=>({error:String(error)}))
+  console.error(evidence.step,evidence.failure)
+  process.exitCode=1
+  try {
+    if (page?.isClosed()) await launch(false)
+    await edits.restoreFailedEdits(page)
+  } catch(recovery) { evidence.recoveryFailure=String(recovery) }
+} finally {
+  try { await editor.close() }
+  finally {
+    const final=await store()
+    evidence.finalRevision=final.revision
+    evidence.finalOverrides=final.overrides
+    await fs.writeFile(output,JSON.stringify(evidence,null,2))
+  }
+}

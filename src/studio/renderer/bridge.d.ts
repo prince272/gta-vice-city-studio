@@ -1,0 +1,30 @@
+type StudioAppearance = {theme:"light"|"dark"|"system";dark:boolean}
+interface Window {
+  studio: {
+    preferences(): Promise<StudioAppearance & { recent: string; layouts:Partial<Record<"across"|"down",Record<string,number>>> }>
+    layout(group:"across"|"down",value:Record<string,number>):Promise<void>
+    camera(session:string,id:string,view:import("../../core/menu-document").CanvasView):Promise<void>
+    documentWorkspace(session:string,state:import("../../core/menu-document").DocumentWorkspace):Promise<void>
+    theme(value: StudioAppearance["theme"]): Promise<StudioAppearance>
+    browse(): Promise<string | null>
+    droppedFolder(file:File):Promise<string>
+    disconnect(session:string):Promise<void>
+    beginGameDialog(session:string):Promise<string|null>
+    endGameDialog(token:string,bounds:DOMRectInit):Promise<boolean>
+    cancelConnection(id:string): Promise<boolean>
+    connectionCommit(callback:(id:string)=>void):()=>void
+    connect(folder: string, id:string): Promise<{ name: string; files: number; identity: string; screens: import("../../core/menu-document").MenuDocument[];
+      authored:import("../../core/menu-document").AuthoredRevision;views:Record<string,import("../../core/menu-document").CanvasView>;
+      documents:import("../../core/menu-document").DocumentWorkspace } | null>
+    edit(command:import("../../core/menu-document").EditCommand & {identity:string;revision:number}):
+      Promise<import("../../core/menu-document").AuthoredRevision>
+    play(bounds: DOMRectInit): Promise<void>
+    bounds(bounds: DOMRectInit): Promise<void>
+    design(): Promise<{module:Uint8Array<ArrayBuffer>; dictionary:Uint8Array<ArrayBuffer>}>
+    hide(): Promise<void>
+    stop(): Promise<void>
+    exit(): Promise<void>
+    appearance(callback: (value:StudioAppearance) => void): () => void
+    gameFailure(callback: (reason: string) => void): () => void
+  }
+}

@@ -1,0 +1,14 @@
+# Main Menu font evidence
+
+The installed English GXT supplies Options through key `FEP_OPT`. The original texture dictionary is a protected comparison input. Its SHA-256 is `789de34eb6982e7f38e452dbf7758f2bf88aa3d0799719ec7ad13090e19469a4`. The English GXT SHA-256 is `5a779f819502afa6b5d1d820bda212518df8e930194912a8e93012a08ae3e41b`. The selected installation contains no scalable font file.
+
+| Face | Source and decision |
+|---|---|
+| Pricedown | The foundry lists nine styles and directs embedding customers to its distributors. No purchased or otherwise authorized application and browser binary was supplied. Live menu role and contour match remain unverified. [Typodermic](https://typodermicfonts.com/pricedown/) |
+| Rage Italic | Microsoft identifies Ron Zwingelberg M.W. as the designer and lists separate redistribution licensing information. The logo in this installation is a texture. A script face for the logo would not identify the clickable Options lettering. [Microsoft Typography](https://learn.microsoft.com/en-us/typography/font-list/rage-italic) |
+| SF Arborcrest | ShyFoundry describes distinct website and application licences. No exact face/version, authorization to redistribute a particular binary, or per-role match was verified. [ShyFoundry licensing help](https://shyfoundry.com/help) |
+| Bowlby One Regular | Development face from Vernon Adams, weight 400. The checked-in binary, OFL and distributor metadata are under `resources/fonts/bowlby-one`. Source commit `8e8163e23a6573833332ef4f10b2c48d78be2c7b`. Google Fonts snapshot `622e423dfc26f899eb30e52c3f20a092b138b739`. Binary SHA-256 `c46a806d7b51fd4987e5f0be449fe40a944cb407e43290ce1cdeed029a8cdc1d`. [Upstream source](https://github.com/googlefonts/bowlbyone/tree/8e8163e23a6573833332ef4f10b2c48d78be2c7b) · [Distributor files and licence](https://github.com/google/fonts/tree/622e423dfc26f899eb30e52c3f20a092b138b739/ofl/bowlbyone) |
+
+The retained reference under `out/test-runs/source-reference` was captured inside the embedded diagnostic engine before replacing the original Options glyph path. Its metadata binds the exact loader, WASM, game state and capture. Retail provenance and equivalent reference frames for headings, HUD, subtitles, credits and other contexts are outstanding.
+
+`node tools/menu_text_reference.mjs` measures pink foreground ink in the Options row at full fade, expressed in 1280 × 720 game pixels. Before calibration the source bounds measured 111.43 × 20.89 pixels and the development face measured 154.60 × 33.43. The source top was 325.18 and the development face top was 330.75. The C++ ordinary-row preset uses those measured width, height and baseline differences. The current comparison is in `docs/local-state/options-font-comparison.json`. Bounding-box agreement covers placement and extent only. Matching individual letter contours and establishing equivalence across the specification's reference sizes remain open.

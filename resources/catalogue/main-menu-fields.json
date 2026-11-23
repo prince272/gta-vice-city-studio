@@ -1,0 +1,53 @@
+{
+  "MENUPAGE_START_MENU/image/vc_logo": {
+    "layout.x": {"original": 27, "min": -16384, "max": 16384},
+    "layout.y": {"original": 8, "min": -16384, "max": 16384},
+    "layout.width": {"original": 130, "min": 0, "max": 16384},
+    "layout.height": {"original": 130, "min": 0, "max": 16384}
+  },
+  "MENUPAGE_START_MENU/entry/0": {
+    "layout.x": {"original": 320, "min": -16384, "max": 16384},
+    "layout.y": {"original": 170, "min": -16384, "max": 16384},
+    "layout.paddingLeft": {"original": 0, "min": 0, "max": 16384},
+    "layout.paddingTop": {"original": 0, "min": 0, "max": 16384},
+    "layout.paddingRight": {"original": 0, "min": 0, "max": 16384},
+    "layout.paddingBottom": {"original": 0, "min": 0, "max": 16384},
+    "input.insetLeft": {"original": 0, "min": -16384, "max": 16384},
+    "input.insetTop": {"original": 0, "min": -16384, "max": 16384},
+    "input.insetRight": {"original": 0, "min": -16384, "max": 16384},
+    "input.insetBottom": {"original": 0, "min": -16384, "max": 16384},
+    "layout.width": {"min": 0, "max": 16384},
+    "layout.height": {"min": 0, "max": 16384},
+    "text.scaleX": {"original": 0.6, "min": 0.01, "max": 16}
+  },
+  "MENUPAGE_START_MENU/entry/1": {
+    "layout.x": {"original": 320, "min": -16384, "max": 16384},
+    "layout.y": {"original": 199, "min": -16384, "max": 16384},
+    "layout.paddingLeft": {"original": 0, "min": 0, "max": 16384},
+    "layout.paddingTop": {"original": 0, "min": 0, "max": 16384},
+    "layout.paddingRight": {"original": 0, "min": 0, "max": 16384},
+    "layout.paddingBottom": {"original": 0, "min": 0, "max": 16384},
+    "input.insetLeft": {"original": 0, "min": -16384, "max": 16384},
+    "input.insetTop": {"original": 0, "min": -16384, "max": 16384},
+    "input.insetRight": {"original": 0, "min": -16384, "max": 16384},
+    "input.insetBottom": {"original": 0, "min": -16384, "max": 16384},
+    "layout.width": {"min": 0, "max": 16384},
+    "layout.height": {"min": 0, "max": 16384},
+    "text.scaleX": {"original": 0.6, "min": 0.01, "max": 16}
+  },
+  "MENUPAGE_START_MENU/entry/2": {
+    "layout.x": {"original": 320, "min": -16384, "max": 16384},
+    "layout.y": {"original": 228, "min": -16384, "max": 16384},
+    "layout.paddingLeft": {"original": 0, "min": 0, "max": 16384},
+    "layout.paddingTop": {"original": 0, "min": 0, "max": 16384},
+    "layout.paddingRight": {"original": 0, "min": 0, "max": 16384},
+    "layout.paddingBottom": {"original": 0, "min": 0, "max": 16384},
+    "input.insetLeft": {"original": 0, "min": -16384, "max": 16384},
+    "input.insetTop": {"original": 0, "min": -16384, "max": 16384},
+    "input.insetRight": {"original": 0, "min": -16384, "max": 16384},
+    "input.insetBottom": {"original": 0, "min": -16384, "max": 16384},
+    "layout.width": {"min": 0, "max": 16384},
+    "layout.height": {"min": 0, "max": 16384},
+    "text.scaleX": {"original": 0.6, "min": 0.01, "max": 16}
+  }
+}

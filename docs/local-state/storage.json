@@ -1,0 +1,107 @@
+{
+  "roots": {
+    "game-data": {
+      "policy": "protected connected retail inputs",
+      "files": 1433,
+      "logical": 1723725680,
+      "uniqueAllocated": 1726602688,
+      "skipped": []
+    },
+    ".git": {
+      "policy": "protected version history",
+      "files": 773,
+      "logical": 6963910,
+      "uniqueAllocated": 7806312,
+      "skipped": []
+    },
+    ".vs": {
+      "policy": "existing IDE metadata, ownership deferred",
+      "files": 24,
+      "logical": 323799570,
+      "uniqueAllocated": 323834600,
+      "skipped": []
+    },
+    "engine/revc": {
+      "policy": "protected upstream source and adaptations",
+      "files": 3261,
+      "logical": 145546518,
+      "uniqueAllocated": 151660224,
+      "skipped": []
+    },
+    "vendors": {
+      "policy": "protected dependencies and toolchain",
+      "files": 27731,
+      "logical": 2280773394,
+      "uniqueAllocated": 2329162888,
+      "skipped": []
+    },
+    "out/game-builds": {
+      "policy": "incremental reVC build, retained for next compile",
+      "files": 573,
+      "logical": 76048138,
+      "uniqueAllocated": 77142784,
+      "skipped": []
+    },
+    "out/asset-bases": {
+      "policy": "verified independently materialized runtime inputs, reused across sessions",
+      "files": 1407,
+      "logical": 1688540367,
+      "uniqueAllocated": 1691395784,
+      "skipped": []
+    },
+    "out/qa-installation": {
+      "policy": "isolated authoring fixture, read-only resource aliases into the independent base",
+      "files": 1434,
+      "logical": 1723836612,
+      "uniqueAllocated": 35348664,
+      "skipped": []
+    },
+    "node_modules": {
+      "policy": "local Studio build and runtime dependencies",
+      "files": 17920,
+      "logical": 612290986,
+      "uniqueAllocated": 643450544,
+      "skipped": []
+    },
+    "out/test-runs": {
+      "policy": "isolated test profile and evidence",
+      "files": 2619,
+      "logical": 403682329,
+      "uniqueAllocated": 404953904,
+      "skipped": []
+    },
+    "out/studio-build": {
+      "policy": "Studio dependencies and build",
+      "files": 8,
+      "logical": 900061,
+      "uniqueAllocated": 914672,
+      "skipped": []
+    }
+  },
+  "deferredTemp": {
+    "grouped-vice-city-inspector-review.png": {
+      "files": 1,
+      "logical": 51885,
+      "uniqueAllocated": 53248,
+      "skipped": []
+    },
+    "vice-city-inspector-layout-01a20473.png": {
+      "files": 1,
+      "logical": 53960,
+      "uniqueAllocated": 57344,
+      "skipped": []
+    },
+    "vice-city-property-previews-review.html": {
+      "files": 1,
+      "logical": 304861,
+      "uniqueAllocated": 307200,
+      "skipped": []
+    }
+  },
+  "freeBytes": 838793396224,
+  "tempFreeBytes": 838793396224,
+  "capacityEstimateBytes": 17179869184,
+  "reserveBytes": 8589934592,
+  "estimateBasis": "Conservative initial aggregate ceiling for one SDK, dependency set and Release build; refine from measured peaks.",
+  "exclusions": "Directory metadata unmeasured. No registered prior jobs or disposable fixtures on initial inventory."
+}

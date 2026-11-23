@@ -1,0 +1,14 @@
+[
+  {"path": "backdrop", "parent": "", "name": "Menu Backdrop", "type": "Backdrop", "role": "Menu transition", "source": "menuBg"},
+  {"path": "backdrop/image", "parent": "backdrop", "name": "Background Image", "type": "Image", "role": "Backdrop artwork", "source": "FRONTEN1/background"},
+  {"path": "backdrop/frame/left", "parent": "backdrop", "name": "Left Frame", "type": "Polygon", "role": "Framing polygon", "source": "StudioPresentation::frame / borders[0]"},
+  {"path": "backdrop/frame/top", "parent": "backdrop", "name": "Top Frame", "type": "Polygon", "role": "Framing polygon", "source": "StudioPresentation::frame / borders[1]"},
+  {"path": "backdrop/frame/bottom", "parent": "backdrop", "name": "Bottom Frame", "type": "Polygon", "role": "Framing polygon", "source": "StudioPresentation::frame / borders[2]"},
+  {"path": "backdrop/frame/right", "parent": "backdrop", "name": "Right Frame", "type": "Polygon", "role": "Framing polygon", "source": "StudioPresentation::frame / borders[3]"},
+  {"path": "image/vc_logo", "parent": "", "name": "Vice City Logo", "type": "Image", "role": "Menu artwork", "source": "FRONTEN1/vc_logo / vc_logom"},
+  {"path": "heading", "parent": "", "name": "Main Menu Heading", "type": "Text", "role": "Screen heading", "source": "FEM_MM"},
+  {"path": "highlight", "parent": "", "name": "Selection Highlight", "type": "Highlight", "role": "Menu focus indicator", "source": "menuOptionHighlight"},
+  {"path": "cursor", "parent": "", "name": "Game Cursor", "type": "Cursor", "role": "Pointer feedback", "source": "CMenuManager::DrawFrontEnd"},
+  {"path": "cursor/sprite", "parent": "cursor", "name": "Cursor Sprite", "type": "Image", "role": "Pointer artwork", "source": "FRONTEN1/mouse / mousea"},
+  {"path": "cursor/shadow", "parent": "cursor", "name": "Cursor Shadow", "type": "Image", "role": "Pointer shadow", "source": "MENUSPRITE_MOUSE / shad"}
+]
