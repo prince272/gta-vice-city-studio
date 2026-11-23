@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { documentRows, mainHeading, mainLogo, type BrowserRow, type DocumentWorkspace, type MenuDocument, type EditorProperties } from "../../core/menu-document"
+import { changeMenuAction, documentRows, mainHeading, mainLogo, type AuthoredInstances, type BrowserRow, type DocumentWorkspace, type MenuDocument, type EditorProperties, type NavigationBindings } from "../../core/menu-document"
 import { AppWindow, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuGroup, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu"
@@ -7,14 +7,20 @@ import { TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
-function resolveDesignNavigationTarget(screens:MenuDocument[], owner:string, instance:string) {
-  const entry=screens.find(screen=>screen.id===owner)?.entries.find(row=>row.id===instance)
-  if(entry?.action!=="MENUACTION_CHANGEMENU") return
-  return screens.find(target=>target.id===entry.target) ?? null
+function resolveDesignNavigationTarget(screens:MenuDocument[], row:BrowserRow, bindings?:NavigationBindings) {
+  const target=row.entry?.action===changeMenuAction?row.entry.target:bindings?.[row.id]?.["behavior.target"]
+  if(target===undefined)return
+  return screens.find(screen=>screen.id===target) ?? null
 }
 
-export function useDocuments(identity:string, report:(message:string)=>void, pendingEdit:()=>Promise<boolean>|null, editor?:EditorProperties) {
-  const [screens,setScreens] = useState<MenuDocument[]>([])
+export function useDocuments(identity:string, report:(message:string)=>void, pendingEdit:()=>Promise<boolean>|null,
+                             editor?:EditorProperties, dictionary?:Readonly<Record<string,string>>, instances?:AuthoredInstances,
+                             bindings?:NavigationBindings) {
+  const [sourceScreens,setScreens] = useState<MenuDocument[]>([])
+  const screens=useMemo(()=>dictionary?sourceScreens.map(screen=>({...screen,
+    titleCaption:dictionary[screen.titleKey]??screen.titleCaption,
+    entries:screen.entries.map(entry=>({...entry,caption:dictionary[entry.captionKey]??entry.caption})),
+  })):sourceScreens,[sourceScreens,dictionary])
   const [tabs,setTabs] = useState<string[]>([])
   const [active,setActive] = useState("")
   const [selection,setSelection] = useState<Record<string,string>>({})
@@ -25,9 +31,8 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
     if(identity) window.studio.documentWorkspace(identity,{tabs,active,selection,elementsExpanded,numericDrafts,previewSize}).catch(e=>report(String(e)))
   },[identity,tabs,active,selection,elementsExpanded,numericDrafts,previewSize,report])
   const screen = screens.find(s=>s.id === active)
-  const selected = selection[active] || active
-  const row = screen?.entries.find(entry=>entry.id === selected)
-  const owners=useMemo(()=>documentRows(screens,"",editor),[screens,editor])
+  const owners=useMemo(()=>documentRows(screens,"",editor,instances),[screens,editor,instances])
+  const selected = owners.has(selection[active]) ? selection[active] : active
   const selectedOwner=owners.get(selected)
   const navigation=useRef(0)
   const [blocked,setBlocked]=useState("")
@@ -47,14 +52,21 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
     const item=owners.get(id)
     if(item) select(item)
   }
+  function revealInstance(id:string, parent:string) {
+    open(parent)
+    setSelection(old=>({...old,[parent]:id}))
+    setElementsExpanded(old=>old.includes(parent)?old:[...old,parent])
+  }
   async function navigate(owner:string, instance:string) {
-    const target=resolveDesignNavigationTarget(screens,owner,instance)
+    const row=owners.get(instance)
+    if(!row || row.screen?.id!==owner)return
+    const target=resolveDesignNavigationTarget(screens,row,bindings)
     if(target===undefined) return
     if(target===null){report("The assigned screen is unavailable in this installation.");return}
-    const origin=screens.find(s=>s.id===owner)
-    const owners=[selected,instance,...(origin?.entries.map(entry=>entry.id)??[])]
-    if(owner==="MENUPAGE_START_MENU") owners.push(mainLogo,mainHeading)
-    const unfinished=owners.find(id=>numericDrafts[id])
+    const editableOwners=[selected,instance,...row.screen.entries.map(entry=>entry.id),
+      ...Object.entries(instances??{}).filter(([,item])=>item.parent===owner).map(([id])=>id)]
+    if(owner==="MENUPAGE_START_MENU") editableOwners.push(mainLogo,mainHeading)
+    const unfinished=editableOwners.find(id=>numericDrafts[id])
     if(unfinished){
       if(unfinished!==selected){
         open(owner)
@@ -105,8 +117,8 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
       target?.focus()
     })
   }
-  return {screens,tabs,screen,row,active,selected,selectedOwner,editor,open,close,connect,disconnect,select,selectInstance,navigate,blocked,elementsExpanded,setElementsExpanded,
-    fieldDrafts:numericDrafts[selected]??{},setFieldDraft,previewSize,setPreviewSize}
+  return {screens,tabs,screen,active,selected,selectedOwner,editor,open,close,connect,disconnect,select,selectInstance,navigate,blocked,elementsExpanded,setElementsExpanded,
+    fieldDrafts:numericDrafts[selected]??{},setFieldDraft,revealInstance,previewSize,setPreviewSize}
 }
 export function DocumentsBar({docs}:{docs:ReturnType<typeof useDocuments>}) {
   const strip=useRef<HTMLDivElement>(null)

@@ -14,15 +14,21 @@ interface Window {
     cancelConnection(id:string): Promise<boolean>
     connectionCheck(callback:(value:{id:string;check:"folder"|"executable"})=>void):()=>void
     connectionCommit(callback:(id:string)=>void):()=>void
+    gameText(callback:(value:{identity:string;gameText:import("../../core/game-text").GameTextInventory})=>void):()=>void
     connect(folder: string, id:string): Promise<{ name: string; files: number; identity: string; screens: import("../../core/menu-document").MenuDocument[];
       englishText:Record<string,string>;
+      gameText:import("../../core/game-text").GameTextInventory;
       authored:import("../../core/menu-document").AuthoredRevision;views:Record<string,import("../../core/menu-document").CanvasView>;
       documents:import("../../core/menu-document").DocumentWorkspace } | null>
     edit(command:import("../../core/menu-document").EditCommand & {identity:string;revision:number}):
       Promise<import("../../core/menu-document").AuthoredRevision>
     play(bounds: DOMRectInit): Promise<void>
     bounds(bounds: DOMRectInit): Promise<void>
-    design(): Promise<{module:Uint8Array<ArrayBuffer>; dictionary:Uint8Array<ArrayBuffer>}>
+    fontFaces(session:string):Promise<import("../../core/font-resources").StudioFontFace[]>
+    designFace(session:string,id:import("../../core/font-resources").FontFaceId,saved:boolean):
+      Promise<import("../../core/font-resources").StudioFontData>
+    design(): Promise<{module:Uint8Array<ArrayBuffer>; dictionary:Uint8Array<ArrayBuffer>;
+      fonts:import("../../core/font-resources").StudioFontData[]}>
     hide(): Promise<void>
     stop(): Promise<void>
     exit(): Promise<void>

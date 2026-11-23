@@ -10,6 +10,7 @@ from ctypes import wintypes
 
 from storage import ROOT, STATE, save
 from installation import digest
+from gxt import main_strings
 
 BUILD = ROOT / "out/game-builds/wasm-release"
 SDK = ROOT / "vendors/emsdk"
@@ -70,6 +71,16 @@ def enums(nodes):
     return values
 
 
+def english_extensions(engine):
+    source = (engine / "utils/gxt/american.txt").read_bytes()
+    _, marker, extension = source.partition(b"{ reVC updates }")
+    if not marker:
+        raise ValueError("The English reVC extension section is missing")
+    _, compiled = main_strings((engine / "gamefiles/TEXT/american.gxt").read_bytes())
+    keys = (match.decode("ascii") for match in re.findall(rb"^\[([A-Z0-9_]{1,7})\]", extension, re.M))
+    return {key: compiled[key] for key in keys if key in compiled and not key.startswith("FEL_")}
+
+
 def project():
     declarations = {}
     for symbol in ("aScreens", "eMenuScreen", "eMenuAction", "eSaveSlot"):
@@ -127,7 +138,8 @@ def project():
                             previousValue=screens.get(previous_value,previous_value), entries=entries))
     output = ROOT / "resources/catalogue/wasm-menus.json"
     save(output, dict(schema=1, upstream="acde392e0ba582156fcf516dbaeb73b73adebb3e",
-         profile="Emscripten / GL3 / SDL2 / OpenAL / English", screens=layouts))
+         profile="Emscripten / GL3 / SDL2 / OpenAL / English", screens=layouts,
+         englishExtensions=english_extensions(ROOT / "engine/revc")))
     save(STATE / "catalogue-build.json", dict(table=digest(ROOT / "engine/revc/src/core/MenuScreensCustom.cpp"),
          flags=digest(BUILD / "compile_commands.json"), output=digest(output)))
     print(f"{len(layouts)} active layouts; {sum(len(s['entries']) for s in layouts)} static rows")

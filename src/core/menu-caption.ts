@@ -1,12 +1,57 @@
 import format from "../../resources/catalogue/menu-caption-format.json"
 import {formatStudioNumber} from "./number-format"
 
+export const textSize = "text.size"
+export const defaultMenuFontSize = 21
+
 export type CaptionMode = "literal" | "gxt" | "formatted"
 export type CaptionField = "text.mode" | "text.key" | "text.literal" | "text.formatted" | "text.fallback"
 export type CaptionContentField = "text.literal" | "text.formatted" | "text.fallback"
-export type CaptionValues = Partial<Record<Exclude<CaptionField,"text.mode">,string>> & {"text.mode"?:CaptionMode}
+export type CaptionValues = Partial<Record<Exclude<CaptionField,"text.mode">,string>> & {
+  "text.mode"?:CaptionMode
+  "text.languageModes"?:Record<string,CaptionMode>
+}
+export type TranslationField = Exclude<CaptionContentField,"text.fallback">
+export const translationFields = ["text.literal", "text.formatted"] as const
+export function isTranslationField(field:string|undefined):field is TranslationField {
+  return field==="text.literal" || field==="text.formatted"
+}
+type Translation = {field:TranslationField;values:Partial<Record<TranslationField,string>>}
+export type LocalizedCaption = {
+  key:string
+  original:{language:string;field:TranslationField;value:string}
+  translations:Record<string,Translation>
+}
+
+export function captionContent(mode:CaptionMode|undefined):TranslationField|undefined {
+  if(mode==="literal") return "text.literal"
+  if(mode==="formatted") return "text.formatted"
+}
+
+export function localizeCaption(values:CaptionValues, caption:LocalizedCaption|undefined, language:string) {
+  const local={...values}
+  delete local["text.languageModes"]
+  const englishVariant=caption?.translations.american
+  const english={...values,...englishVariant?.values}
+  if(language!=="american") {
+    for(const field of translationFields) delete local[field]
+    const modes=values["text.languageModes"]
+    if(modes && Object.hasOwn(modes,language)) local["text.mode"]=modes[language]
+  }
+  Object.assign(local,caption?.translations[language]?.values)
+  function fallback() {
+    if(language!=="american") {
+      const field=captionContent(values["text.mode"])??englishVariant?.field
+      if(field && english[field]!==undefined)
+        return {field,value:english[field],source:"english"} as const
+    }
+    if(caption && caption.original.language!==language)
+      return {...caption.original,source:"original"} as const
+  }
+  return {local,fallback}
+}
 export const captionLabels:Record<CaptionMode,string> = {
-  literal:"Literal Text", gxt:"English Text Resource", formatted:"Formatted Text",
+  literal:"Literal Text", gxt:"Game Text Resource", formatted:"Formatted Text",
 }
 export const captionModes = (format.modes as CaptionMode[]).map(value=>({value,label:captionLabels[value]}))
 const fields = ["text.mode","text.key","text.literal","text.formatted","text.fallback"]
@@ -67,15 +112,20 @@ export function captionError(value:string, formatted:boolean) {
   return null
 }
 
-export function resolveCaption(values:CaptionValues, english:Readonly<Record<string,string>>) {
+export function resolveCaption(values:CaptionValues, dictionary:Readonly<Record<string,string>>,
+                               fallback?:Readonly<Record<string,string>>) {
   const mode=values["text.mode"]??"gxt"
   const key=values["text.key"]??""
-  const fromResource=mode==="gxt" && Object.hasOwn(english,key) ? english[key] : undefined
-  const unavailable=mode==="gxt" && (fromResource===undefined || !!captionError(fromResource,true))
+  const localized=mode==="gxt" && Object.hasOwn(dictionary,key) ? dictionary[key] : undefined
+  const primary=localized!==undefined && !captionError(localized,true) ? localized : undefined
+  const english=fallback && Object.hasOwn(fallback,key) ? fallback[key] : undefined
+  const fromResource=primary??(english!==undefined && !captionError(english,true) ? english : undefined)
+  const unavailable=mode==="gxt" && fromResource===undefined
   const text=mode==="literal" ? values["text.literal"]??"" :
-    mode==="formatted" ? values["text.formatted"]??"" : unavailable ? values["text.fallback"]??"" : fromResource!
+    mode==="formatted" ? values["text.formatted"]??"" : fromResource??values["text.fallback"]??""
   const lines=parseCaption(text,mode!=="literal" && !unavailable)
-  return {mode,key,lines,text:lines.map(line=>line.map(run=>run.text).join("")).join("\n"),unavailable}
+  return {mode,key,lines,text:lines.map(line=>line.map(run=>run.text).join("")).join("\n"),unavailable,
+    usedEnglishFallback:mode==="gxt" && primary===undefined && fromResource!==undefined}
 }
 
 export const formattedCaptionHelp = "Use ~n~ for a new line, ~~ for a tilde, and ~s~ to restore the text colour. Colour codes: "+

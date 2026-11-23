@@ -17,9 +17,18 @@ from storage import ROOT, STATE, save
 CASE = re.compile(r"^\|\s*(?:\*\*)?`?([A-Z][A-Z0-9]*(?:-[A-Z]+)*-\d+[A-Z]?)(?:\b|\s)")
 FIELD = re.compile(r"^\| `([a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9_-]+)+)`")
 
+# Keep recorded evidence addressable when a specification label changes.
+REQUIREMENT_SLUGS = {
+    "multilingual-game-text-policy": "english-only-product-policy",
+    "multilingual-runtime-implementation": "english-only-runtime-implementation",
+    "multilingual-game-text-and-supported-preview-state": "english-text-and-supported-preview-state",
+    "enter-incomplete-game-text-or-unicode-user-input": "enter-incomplete-english-product-text-or-unicode-user-input",
+}
+
 
 def slug(label):
-    return re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")
+    generated = re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")
+    return REQUIREMENT_SLUGS.get(generated, generated)
 
 
 def discover(lines):
@@ -77,6 +86,9 @@ def discover(lines):
 
 
 EDITOR_AREAS = {
+    "caption-translations": ("tests/e2e/caption-translations.mjs",
+                             ("case/GXT-03", "case/ELTREE-03", "field/behavior.action", "field/behavior.trigger", "field/behavior.target")),
+    "game-language": ("tests/e2e/game-language.mjs", ("case/GXT-01", "case/GXT-02", "field/game.language")),
     "studio-feedback": ("tests/e2e/studio-feedback.mjs", ("case/CONN-02", "case/CONN-09", "case/CAPTION-05")),
     "studio-tabs": ("tests/e2e/studio-tabs.mjs", ("case/TAB-01", "case/TAB-04", "case/TAB-06")),
     "main-menu-padding": ("tests/e2e/main-menu-padding.mjs",
@@ -89,9 +101,30 @@ EDITOR_AREAS = {
     "main-menu-text": ("tests/e2e/main-menu-text.mjs",
                        ("field/text.mode", "field/text.literal", "field/text.key", "field/text.formatted",
                         "field/text.fallback", "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
+    "main-menu-font-size": ("tests/e2e/main-menu-font-size.mjs",
+                            ("field/text.size", "case/FONT-03", "case/FONT-05", "case/PROP-UX-03",
+                             "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
+    "main-menu-font-family": ("tests/e2e/main-menu-font-family.mjs",
+                              ("field/text.face", "case/FONT-03", "case/FONT-05", "case/PROP-UX-04",
+                               "case/PROP-UX-05", "case/PROP-UX-08")),
+    "design-text-density": ("tests/e2e/design-text-density.mjs", ("case/FONT-06",)),
     "main-menu-appearance": ("tests/e2e/main-menu-appearance.mjs",
                              ("field/text.color", "case/APPEAR-01", "case/PROP-UX-04", "case/PROP-UX-05",
                               "case/PROP-UX-08", "case/PROP-UX-10")),
+    "main-menu-preview-state": ("tests/e2e/main-menu-preview-state.mjs", ("case/MENU-UX-07", "case/MENU-UX-10")),
+    "main-menu-logo-appearance": ("tests/e2e/main-menu-logo-appearance.mjs", ("field/surface.opacity", "field/image.filter",
+                                 "case/APPEAR-01", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
+    "main-menu-backdrop-opacity": ("tests/e2e/main-menu-backdrop-opacity.mjs", ("field/surface.opacity",
+                                    "case/APPEAR-01", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
+    "main-menu-image-layout": ("tests/e2e/main-menu-image-layout.mjs", ("field/image.fit", "field/image.alignX",
+                                "field/image.alignY", "field/image.filter", "field/image.cropX", "field/image.cropY",
+                                "field/image.cropWidth", "field/image.cropHeight", "case/APPEAR-01", "case/PROP-UX-05")),
+    "main-menu-image-resources": ("tests/e2e/main-menu-image-resources.mjs",
+                                  ("field/sp.backdrop.image.texture", "field/sp.menu.logo.texture", "field/image.mask",
+                                   "case/PROP-UX-04", "case/PROP-UX-05")),
+    "main-menu-image-tint": ("tests/e2e/main-menu-image-tint.mjs",
+                             ("field/image.tint", "case/APPEAR-01", "case/PROP-UX-04",
+                              "case/PROP-UX-05", "case/PROP-UX-08")),
     "main-menu-placement": ("tests/e2e/main-menu-placement.mjs",
                             ("field/layout.placement", "field/layout.x", "field/layout.y",
                              "case/PROP-UX-02", "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),

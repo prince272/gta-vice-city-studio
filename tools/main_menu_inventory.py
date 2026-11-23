@@ -87,11 +87,60 @@ def geometry_contract(field, entry, specs, original):
     return base
 
 
+def image_appearance_contract(part, field, specs, original):
+    spec = specs[field]
+    base = dict(reset="Reset to Original at this instance and field", scope="instance",
+                editableWhen="Writable source-owned instance in stopped Design",
+                recordedOriginal=original.get(field, spec["original"]))
+    if field == "surface.opacity":
+        effect = {
+            "backdrop": "Apply group opacity once to the composited backdrop image and framing polygons.",
+            "backdrop/image": "Apply opacity to the background texture before each of the frames is painted.",
+            "image/vc_logo": "Multiply the composited artwork once without changing the hit bounds.",
+        }.get(part, "Apply opacity within the source polygon while preserving the other backdrop draws.")
+        return dict(base, control="PropertyNumberField", unit="Percent (stored as a factor)", default=1,
+                    limits=[spec["min"], spec["max"]], calculatedIn=[],
+                    designEffect=effect)
+    if field == "image.filter":
+        return dict(base, control="Select", unit=None, options=["Nearest", "Linear"], default="Linear",
+                    dependentFields=False, designEffect="Select the texture sampler for this draw only.")
+    if field == "image.fit":
+        return dict(base, control="Select", unit=None, options=["Fit", "Fill/Crop", "Stretch", "Center", "Tile"],
+                    default="Stretch", optionConditions={"Tile": "Effective repeatable image without a mask"},
+                    designEffect="Fit or repeat the sampled image within the existing destination bounds.")
+    if field.startswith("image.crop"):
+        return dict(base, control="PropertyNumberField", unit="source texels", default=spec["original"],
+                    limits=[spec["min"], spec["max"]], calculatedIn=[],
+                    validation="Whole texels. Origin plus size must fit within both source dimensions.",
+                    designEffect="Sample this source rectangle before fitting to unchanged destination bounds.")
+    horizontal = field == "image.alignX"
+    return dict(base, control="Select", unit=None, options=["Left", "Center", "Right"] if horizontal else ["Top", "Middle", "Bottom"],
+                default="Center" if horizontal else "Middle", dependentFields=False,
+                editableWhen="Fit, Fill/Crop or Center on a writable source image instance",
+                designEffect="Align fitted artwork within the clipped destination without moving the element.")
+
+
+def image_resource_contract(field, owner, resources):
+    image = field != "image.mask"
+    stock = resources["images"][owner["image"]]
+    return dict(control="Combobox", unit=None, calculatedIn=[], scope="instance",
+                reset="Reset to Original at this instance and field",
+                options=list(resources["images"]) if image else ["No Mask", *resources["masks"]],
+                default=owner["image"] if image else stock["embeddedMask"],
+                editableWhen="Writable source-owned instance in stopped Design",
+                validation=("Registered connected image with compatible mask and crop" if image
+                            else "Optional same-size mask from the connected texture dictionary"),
+                designEffect=("Resolve the new raster at the same fixed destination" if image
+                              else "Apply optional coverage once, preserving embedded alpha when cleared"))
+
+
 def property_journey(contract, observation):
     required = {"control", "effective-value"}
     if contract["control"] == "Select":
         if contract["reset"]:
-            required.update(("dependent-fields", "setter", "single-commit", "design", "scoped-reset", "undo-redo", "reopen", "sibling-preserved", "cancel"))
+            required.update(("setter", "single-commit", "design", "scoped-reset", "undo-redo", "reopen", "sibling-preserved", "cancel"))
+            if contract.get("dependentFields", True):
+                required.add("dependent-fields")
     else:
         required.update(("setter", "design", "invalid-recovery", "preview", "cancel", "single-commit", "scoped-reset",
                          "sibling-preserved", "undo-redo", "reopen"))
@@ -144,17 +193,17 @@ def inventory():
         fields[key] = dict(line=line, domain="Inspector blueprint", observation=observation)
         return key
 
-    transforms = {named(key, 2612, effect) for key, effect in {
+    transforms = {named(key, 2620, effect) for key, effect in {
         "transform.rotation":"Rotate around the same pivot in both hosts.",
         "transform.flipX":"Reflect horizontally, including the transformed child bounds.",
         "transform.flipY":"Reflect vertically, including the transformed child bounds."}.items()}
-    blend = named("surface.blend", 2614, "Compare source compositing at a translucent overlap.")
-    stroke_position = named("surface.strokePosition", 2616, "Change the painted stroke extent while retaining the chosen input policy.")
-    source_size = named("source.rasterSize", 2705, "Report the selected decoded sprite's actual width and height.")
-    resolved_caption = named("source.resolvedCaption", 2698, "Show the English caption supplied to measurement and drawing.")
-    source_bounds = named("source.bounds", 2723, "Report host-evaluated bounds at the selected viewport and pose.")
-    pointer_position = named("source.pointerPosition", 2724, "Track the active host pointer without writing a transaction.")
-    placement_readouts = {named(field, 2700, effect) for field, effect in {
+    blend = named("surface.blend", 2622, "Compare source compositing at a translucent overlap.")
+    stroke_position = named("surface.strokePosition", 2624, "Change the painted stroke extent while retaining the chosen input policy.")
+    source_size = named("source.rasterSize", 2713, "Report the selected decoded sprite's actual width and height.")
+    resolved_caption = named("source.resolvedCaption", 2706, "Show the active-language caption supplied to measurement and drawing.")
+    source_bounds = named("source.bounds", 2731, "Report host-evaluated bounds at the selected viewport and pose.")
+    pointer_position = named("source.pointerPosition", 2732, "Track the active host pointer without writing a transaction.")
+    placement_readouts = {named(field, 2708, effect) for field, effect in {
         "source.placementRule":"Show the captured row placement rule.",
         "source.declaredLocation":"Show the compiled entry coordinates before evaluation.",
         "source.evaluatedLocation":"Show the evaluated original row coordinates.",
@@ -186,7 +235,7 @@ def inventory():
     button |= text | surface | prefix("button") | prefix("state") | {"runtime.enabled"}
     image_art = (image - {"image.source"}) | {"button.art"}
     states = ("selected","hovered","focused","pressed","disabled")
-    state_style = set("text.color text.backgroundColor text.shadowColor text.outlineColor button.art surface.fill surface.color surface.backImage surface.opacity surface.borderColor image.tint image.source".split())
+    state_style = set("text.face text.size text.color text.backgroundColor text.shadowColor text.outlineColor button.art surface.fill surface.color surface.backImage surface.opacity surface.borderColor image.tint image.source".split())
     readonly = provenance | set("text.font polygon.order state.pressScale sp.highlight.binding sp.highlight.phase sp.backdrop.phase sp.cursor.visible".split())
     readonly |= {source_size,resolved_caption,source_bounds,pointer_position} | placement_readouts
     bindings = []
@@ -203,7 +252,24 @@ def inventory():
     padding_area, padding_checks = editor_evidence(coverage, "A/field/layout.paddingLeft", "main-menu-padding", candidate)
     caption_area, caption_checks = editor_evidence(coverage, "A/field/text.mode", "main-menu-text", candidate)
     appearance_area, appearance_checks = editor_evidence(coverage, "A/field/text.color", "main-menu-appearance", candidate)
-    colour_source = load(CATALOGUE / "main-menu-appearance.json")["sourceColour"]
+    logo_appearance_area, logo_appearance_checks = editor_evidence(
+        coverage, "A/field/surface.opacity", "main-menu-logo-appearance", candidate)
+    backdrop_opacity_area, backdrop_opacity_checks = editor_evidence(
+        coverage, "A/field/surface.opacity", "main-menu-backdrop-opacity", candidate)
+    image_layout_area, image_layout_checks = editor_evidence(
+        coverage, "A/field/image.fit", "main-menu-image-layout", candidate)
+    image_resource_area, image_resource_checks = editor_evidence(
+        coverage, "A/field/image.mask", "main-menu-image-resources", candidate)
+    image_tint_area, image_tint_checks = editor_evidence(
+        coverage, "A/field/image.tint", "main-menu-image-tint", candidate)
+    font_size_area, font_size_checks = editor_evidence(coverage, "A/field/text.size", "main-menu-font-size", candidate)
+    font_family_area, font_family_checks = editor_evidence(coverage, "A/field/text.face", "main-menu-font-family", candidate)
+    typography_checks = {(check["owner"], check["field"], check["state"], check["scope"]): check["verified"]
+                         for check in font_size_checks + font_family_checks if check.get("id") == "property-observations"}
+    image_resources = load(CATALOGUE / "frontend-image-resources.json")
+    appearance = load(CATALOGUE / "main-menu-appearance.json")
+    colour_source = appearance["sourceColour"]
+    image_tint = appearance["imageTint"]
     colour_checks = {(check["owner"], check.get("state", "normal").lower()) for check in appearance_checks
                      if check.get("id") in {"base-colour", "state-colour"}}
     colour_lifecycle = {(check["owner"], check["state"].lower()) for check in appearance_checks
@@ -215,7 +281,8 @@ def inventory():
                     if check.get("id") == "original-source-value"}
     checked_source_owners = {owner["id"] for check in source_checks if check["id"]=="main-menu-owners" for owner in check["owners"]}
     tested_fields = {}
-    for check in placement_checks + sizing_checks + hit_checks + padding_checks:
+    for check in (placement_checks + sizing_checks + hit_checks + padding_checks + logo_appearance_checks +
+                  backdrop_opacity_checks + image_layout_checks + image_resource_checks + image_tint_checks):
         if check.get("id") != "property-observations":
             continue
         evidence = tested_fields.setdefault((check["owner"], check["field"]), {})
@@ -268,7 +335,7 @@ def inventory():
             applicable |= button | image_art | (placement_readouts - {"source.placement"})
         if family == "Highlight":
             applicable |= prefix("sp.highlight") | stroke | {"motion.style","surface.backImage","surface.opacity",source_bounds}
-            applicable |= {named("highlight.shadow",2723,"Observe the separately evaluated shadow of the focus polygon.")}
+            applicable |= {named("highlight.shadow",2731,"Observe the separately evaluated shadow of the focus polygon.")}
         if family == "Cursor":
             applicable |= (prefix("sp.cursor") - {"sp.cursor.image.texture","sp.cursor.tint","sp.cursor.shadowX","sp.cursor.shadowY","sp.cursor.shadow"})
             applicable |= {pointer_position}
@@ -305,17 +372,50 @@ def inventory():
                 for scope in scopes:
                     supported = state=="normal" and scope=="instance" and field in baseline_fields.get(id_,{})
                     registered_geometry = (state == "normal" and (scope == "instance" or fixed_logo_placement)
-                                           and id_ in baseline_fields and (field in GEOMETRY_FIELDS or
+                                           and "layout.x" in baseline_fields.get(id_, {}) and (field in GEOMETRY_FIELDS or
                                                id_ in entries and (field in HIT_FIELDS or field in PADDING_FIELDS)))
                     registered_caption = (state == "normal" and scope == "instance" and field in CAPTION_FIELDS
                                           and (id_ in entries or part == "heading"))
                     registered_colour = (scope == "instance" and field == "text.color"
                                          and (id_ in entries or part == "heading" and state == "normal"))
+                    resource_owner = image_resources["owners"].get(id_, {})
+                    registered_resource = (scope == "instance" and state == "normal" and resource_owner.get("field")
+                                           and field in (resource_owner["field"], "image.mask"))
+                    registered_tint = (scope == "instance" and state == "normal" and resource_owner.get("field")
+                                       and field == image_tint["field"])
+                    typography_owner = "text.size" in baseline_fields.get(id_, {})
+                    registered_face = typography_owner and field == "text.face" and state == "normal" and scope == "instance"
+                    registered_role = typography_owner and field == "text.font" and scope == "source"
                     journey = {}
                     if registered_geometry:
                         contract = geometry_contract(field, entries.get(id_), baseline_fields[id_], recorded_originals.get(id_, {}))
                         observation = tested_fields.get((id_, field), {})
                         journey = dict(contract=contract, editorJourney=property_journey(contract, observation))
+                    if supported and (field in {"surface.opacity", "image.filter", "image.fit", "image.alignX", "image.alignY"}
+                                      or field.startswith("image.crop")):
+                        contract = image_appearance_contract(part, field, baseline_fields[id_], recorded_originals.get(id_, {}))
+                        journey = dict(contract=contract, editorJourney=property_journey(contract, tested_fields.get((id_, field), {})))
+                    if registered_resource:
+                        contract = image_resource_contract(field, resource_owner, image_resources)
+                        journey = dict(contract=contract, editorJourney=property_journey(contract, tested_fields.get((id_, field), {})))
+                    if registered_tint:
+                        contract = dict(control="PropertyColour", unit="RGBA8 sRGB", limits=[0, 255], calculatedIn=[],
+                                        scope="instance", default=image_tint["sourceColour"],
+                                        reset="Reset to Original at this instance and field",
+                                        editableWhen="Writable source-owned image in stopped Design",
+                                        designEffect="Modulate the selected image RGB and alpha independently of surface opacity.")
+                        journey = dict(contract=contract, editorJourney=property_journey(contract, tested_fields.get((id_, field), {})))
+                    if registered_face or field == "text.size" and supported:
+                        verified = typography_checks.get((id_, field, state, scope), [])
+                        role = "Heading" if part == "heading" else "Standard"
+                        contract = dict(scope=scope, reset="Reset to Original at this instance and field",
+                                        editableWhen="Writable caption owner in stopped Design",
+                                        control="Font Family Combobox" if registered_face else "NumberField",
+                                        unit=None if registered_face else "design pixels",
+                                        default=role if registered_face else baseline_fields[id_][field]["original"],
+                                        designEffect="Remeasure and paint the caption using native scalable glyphs.")
+                        journey = dict(contract=contract, editorJourney=dict(outcome="Partial" if verified else "Pending",
+                            verified=verified, pending=["Complete the applicable editor journey for this owner and scope."]))
                     if registered_caption:
                         observed = tested_captions.get(id_, {})
                         assertions = observed.get("assertions", [])
@@ -355,9 +455,10 @@ def inventory():
                             witness = "embedded-logo"
                     identity_readout = mode=="read" and (field in provenance or field=="core.parent")
                     identity_proven = identity_readout and (id_ in checked_owners or source_is_current and id_ in checked_source_owners)
-                    source_readout = (field==resolved_caption and family in {"Button","Text"}
+                    source_readout = (registered_role or field==resolved_caption and family in {"Button","Text"}
                                       or field==source_size and family=="Image" or field in placement_readouts)
-                    source_verified = (id_,field) in source_pairs
+                    source_verified = ((id_,field) in source_pairs or registered_role and
+                                       bool(typography_checks.get((id_,field,state,scope))))
                     runtime_applicable = mode=="edit" or (mode=="read" and not identity_readout
                         and field!=source_size and field not in placement_readouts and not fixed_logo_placement)
                     # The pre-inventory inspector displayed the descriptor on
@@ -373,7 +474,7 @@ def inventory():
                         identityReadout=identity_readout,readoutProven=(identity_proven or source_verified or
                             fixed_logo_placement and journey["editorJourney"]["outcome"]=="Passed"),
                         nameConsumer=field=="core.name",lockConsumer=field=="editor.lock",
-                        editorImplementation="Implemented" if supported or registered_geometry or registered_caption or registered_colour or identity_readout or source_readout
+                        editorImplementation="Implemented" if supported or registered_geometry or registered_caption or registered_colour or registered_resource or registered_tint or registered_face or identity_readout or source_readout
                             or field in {"core.name","editor.lock"} else "Open",
                         editorVerification="Passed" if identity_proven or source_verified else journey.get("editorJourney",{}).get("outcome","Pending"),
                         runtimeIntegration=("Partial" if supported and part.startswith("entry/") and field in {"layout.x","layout.y"}
@@ -391,7 +492,8 @@ def inventory():
                             or field=="editor.lock" and id_ in locked_owners and lock_current)))
     counts = Counter(b["access"] for b in bindings)
     return dict(screen=SCREEN,profile=load(CATALOGUE/"wasm-menus.json")["profile"],
-        specification=specification,historicalCoverageSpecification=coverage["specification"],
+        specification=specification,
+        historicalCoverageSpecification=coverage.get("productEvidenceSpecification", coverage["specification"]),
         owners=owners,fields={f:fields[f] for f in sorted(used)},bindings=bindings,
         counting="One row per distinct owner, canonical field, applicable state and edit scope. Original/default is the reset source, not another editable slot. Guards in the field's domain still apply.",
         counts=dict(bindings=len(bindings),owners=len(owners),access=dict(counts),
@@ -410,6 +512,12 @@ def inventory():
         readoutEvidence=dict(path=str(owner_proof.relative_to(ROOT)),build=proof.get("build"),current=bool(checked_owners)),
         sourceEvidence=source_area, placementEvidence=placement_area, sizingEvidence=sizing_area, hitAreaEvidence=hit_area,
         paddingEvidence=padding_area, captionEvidence=caption_area, appearanceEvidence=appearance_area,
+        logoAppearanceEvidence=logo_appearance_area,
+        backdropOpacityEvidence=backdrop_opacity_area,
+        imageLayoutEvidence=image_layout_area,
+        imageResourceEvidence=image_resource_area,
+        imageTintEvidence=image_tint_area,
+        fontSizeEvidence=font_size_area, fontFamilyEvidence=font_family_area,
         rowEvidence=dict(path=str(row_proof.relative_to(ROOT)),build=row_run.get("studio"),engine=row_run.get("engine"),current=row_current),
         nameEvidence=dict(path=str(name_proof.relative_to(ROOT)),build=name_run.get("studio"),current=name_current),
         lockEvidence=dict(path=str(lock_proof.relative_to(ROOT)),build=lock_run.get("studio"),current=lock_current),

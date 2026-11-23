@@ -15,7 +15,7 @@ const owners=[
   [screen+"/heading","MAIN MENU"], [screen+"/entry/0","Start Game"],
   [screen+"/entry/1","Options"], [screen+"/entry/2","Quit Game"],
 ]
-const modes=["Literal Text","English Text Resource","Formatted Text"]
+const modes=["Literal Text","Game Text Resource","Formatted Text"]
 const colourTokens={
   b:"#1b5982",g:"#ff96e1",h:"#e1e1e1",l:"#000000",o:"#e57d7e",p:"#a86efc",
   q:"#c790cb",r:"#ff96e1",t:"#56d492",w:"#afafaf",x:"#00ffff",y:"#ffe34f",
@@ -170,7 +170,7 @@ async function checkFormattedBoundaries(empty) {
   }
   const maximum="é".repeat(2048)
   await typeText("text.formatted",maximum)
-  assert.equal((await store()).overrides[owner]["text.formatted"],maximum)
+  assert.equal((await store()).overrides[owner]["text.caption"].translations.american.values["text.formatted"],maximum)
   await readout(maximum)
   await differentRaster(empty)
   await reset("Formatted Text")
@@ -223,7 +223,7 @@ async function checkUnavailableResource() {
       const previous=JSON.parse(before)
       const expected={...previous.overrides,[id]:{"text.fallback":fallback}}
       const picker=field("text.key").getByRole("combobox")
-      const problem=panel().getByText("The English text resource is unavailable for this caption.",{exact:true})
+      const problem=panel().getByText("The game text resource is unavailable for this caption.",{exact:true})
       await problem.waitFor()
       assert.equal(await picker.inputValue(),key)
       assert.equal(await picker.getAttribute("aria-invalid"),"true")
@@ -234,7 +234,7 @@ async function checkUnavailableResource() {
       const unavailableRaster=await designRaster(page)
       assert.deepEqual(await snapshot(),before)
 
-      await button(panel(),"Reset English Text Resource to Original").click()
+      await button(panel(),"Reset Game Text Resource to Original").click()
       await readout(stock)
       const originalRaster=await differentRaster(unavailableRaster)
       await problem.waitFor({state:"hidden"})
@@ -286,7 +286,7 @@ try {
 
     const picker=()=>field("text.key").getByRole("combobox")
     await picker().fill("definitely missing key")
-    await page.getByText("No matching English text",{exact:true}).waitFor()
+    await page.getByText("No matching game text",{exact:true}).waitFor()
     await picker().press("Escape")
     assert.deepEqual(await journal(),untouched)
     await edit("Choose ACCURA",async()=>{
@@ -295,10 +295,10 @@ try {
     })
     await readout("Accuracy")
     const resourceRaster=await differentRaster(stockRaster)
-    await undo("English Text Resource")
+    await undo("Game Text Resource")
     await readout(stock)
     await raster(stockRaster)
-    await redo("English Text Resource")
+    await redo("Game Text Resource")
     await readout("Accuracy")
     await raster(resourceRaster)
 
@@ -312,7 +312,7 @@ try {
     await readout("Accuracy")
     await raster(resourceRaster)
     await reopen()
-    await activeMode("English Text Resource","text.key")
+    await activeMode("Game Text Resource","text.key")
     assert.equal(await picker().inputValue(),"ACCURA")
     assert.equal(await fallbackInput().inputValue(),fallback)
     await readout("Accuracy")
@@ -320,13 +320,13 @@ try {
     await reset("Fallback Text")
     await until(async()=>await fallbackInput().inputValue()==="","empty fallback after Reset")
     assert.equal(await picker().inputValue(),"ACCURA")
-    await reset("English Text Resource")
+    await reset("Game Text Resource")
     await readout(stock)
     await raster(stockRaster)
 
     await choose("Literal Text","text.literal")
     await undo("Literal Text Mode")
-    await activeMode("English Text Resource","text.key")
+    await activeMode("Game Text Resource","text.key")
     await readout(stock)
     await redo("Literal Text Mode")
     await activeMode("Literal Text","text.literal")
@@ -399,7 +399,7 @@ try {
     await activeMode("Formatted Text","text.formatted")
     await readout("Empty")
     await redo("Reset Text Mode")
-    await activeMode("English Text Resource","text.key")
+    await activeMode("Game Text Resource","text.key")
     await readout(stock)
     await raster(stockRaster)
     assert.deepEqual((await store()).overrides,baseline.overrides)

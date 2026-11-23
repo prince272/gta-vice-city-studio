@@ -4,6 +4,7 @@ import json
 import struct
 from pathlib import Path
 
+from gxt import is_dictionary_name, main_strings
 from storage import ROOT, STATE, linked, save
 
 
@@ -23,29 +24,6 @@ def archive(directory, image):
     return len(records) // 32
 
 
-def main_strings(data):
-    def chunk(offset, expected):
-        tag, size = struct.unpack_from("<4sI", data, offset)
-        start = offset + 8
-        if tag != expected or start + size > len(data):
-            raise ValueError(f"Invalid English GXT chunk {expected!r}")
-        return data[start:start + size]
-
-    tables = dict(struct.iter_unpack("<8sI", chunk(0, b"TABL")))
-    offset = tables[b"MAIN".ljust(8, b"\x00")]
-    keys = chunk(offset, b"TKEY")
-    strings = chunk(offset + 8 + len(keys), b"TDAT")
-    values = {}
-    for start, raw in struct.iter_unpack("<I8s", keys):
-        end = start
-        while end + 2 <= len(strings) and strings[end:end + 2] != b"\0\0":
-            end += 2
-        if end + 2 > len(strings) or start % 2:
-            raise ValueError("Invalid English GXT text offset")
-        values[raw.rstrip(b"\0").decode("ascii")] = strings[start:end].decode("utf-16le")
-    return len(tables), values
-
-
 # Whole-file fingerprints of the inspected classic PC dictionaries in this
 # installation. The English digest covers mission tables as well as MAIN.
 ENGLISH_GXT = "5a779f819502afa6b5d1d820bda212518df8e930194912a8e93012a08ae3e41b"
@@ -55,6 +33,16 @@ TRANSLATED_GXT = {
     "7300bdfe42b5f68352114a353b4b5c2e0bb714c878c6ff868629d0baf355f7a1": "Italian",
     "24304c1fdd710260d0c9e985f1197997628bcac8fb9b5a45001f8d0ae622718a": "Spanish",
 }
+STOCK_GXT = {"american": ENGLISH_GXT, **{name.lower(): identity for identity, name in TRANSLATED_GXT.items()}}
+
+
+def direct_dictionary(path):
+    parts = path.split("/")
+    return len(parts) == 2 and parts[0].casefold() == "text" and is_dictionary_name(parts[1])
+
+
+def resource_fingerprint(entries):
+    return hashlib.sha256(json.dumps(entries, separators=(",", ":")).encode()).hexdigest()
 
 
 def verified_english(root):
@@ -113,7 +101,7 @@ def textures(data):
     return items
 
 
-def inventory(root):
+def inventory(root, dictionaries=None):
     if linked(root.lstat()):
         raise ValueError("Installation root is a link")
     for known in ("data/gta_vc.dat", "models/gta3.img", "text/american.gxt"):
@@ -124,6 +112,14 @@ def inventory(root):
     for directory, folders, files in root.walk():
         if directory == root:
             folders[:] = [n for n in folders if n.lower() != ".vice-city-studio"]
+        if dictionaries is not None and directory.parent == root and directory.name.casefold() == "text":
+            folders[:] = [name for name in folders if not is_dictionary_name(name)]
+            files = [name for name in files if not is_dictionary_name(name)]
+            for language in dictionaries:
+                name = language["filename"]
+                relative = f"{directory.name}/{name}"
+                by_name[relative.lower()] = directory / name
+                entries.append(dict(path=relative, size=language["size"], sha256=language["sha256"]))
         for name in folders + files:
             if linked((directory / name).lstat()):
                 raise ValueError(f"Unexpected link: {(directory / name).relative_to(root)}")
@@ -152,11 +148,22 @@ def inventory(root):
                 refs.append(name)
     archives = {k: archive(by_name[k + ".dir"], by_name[k + ".img"])
                 for k in ("models/gta3", "anim/cuts")}
-    tables, english = main_strings(by_name["text/american.gxt"].read_bytes())
-    fingerprint = hashlib.sha256(json.dumps(entries, separators=(",", ":")).encode()).hexdigest()
+    if dictionaries is None:
+        tables, english = main_strings(by_name["text/american.gxt"].read_bytes())
+    else:
+        english_dictionary = next(item for item in dictionaries if item["id"].casefold() == "american")
+        tables, english = english_dictionary["tables"], english_dictionary["strings"]
+    fingerprint = resource_fingerprint(entries)
+    project_entries = [entry for entry in entries if not direct_dictionary(entry["path"])]
+    # Legacy journals used every installed asset. Also recognize the same
+    # installation before a newly copied dictionary was added to its stock set.
+    stock_entries = [entry for entry in entries if not direct_dictionary(entry["path"])
+                     or STOCK_GXT.get(Path(entry["path"]).stem.casefold()) == entry["sha256"]]
     artwork = {f: textures(by_name["models/" + f + ".txd"].read_bytes())
                for f in ("fronten1", "fronten2", "fonts", "hud")}
-    return dict(schema=1, sha256=fingerprint, files=len(entries), bytes=sum(x["size"] for x in entries),
+    return dict(schema=1, sha256=fingerprint, projectIdentity=resource_fingerprint(project_entries),
+                legacyBases=sorted({fingerprint, resource_fingerprint(stock_entries)}),
+                files=len(entries), bytes=sum(x["size"] for x in entries),
                 operations=["read"], authoredStorePresent=(root / ".vice-city-studio").exists(),
                 datReferences=refs, archiveEntries=archives, englishTables=tables,
                 frontendTextures=artwork,

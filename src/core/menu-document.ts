@@ -1,8 +1,10 @@
 import fields from "../../resources/catalogue/main-menu-fields.json"
 import mainMenuParts from "../../resources/catalogue/main-menu-parts.json"
+import presets from "../../resources/catalogue/element-presets.json"
 import { normalizeAuthoredNumber } from "./number-format"
-import type { CaptionField, CaptionValues, CaptionLines } from "./menu-caption"
+import type { CaptionField, CaptionValues, CaptionLines, LocalizedCaption } from "./menu-caption"
 import type { AppearanceField, AppearanceValues, Rgba8 } from "./menu-appearance"
+import { frontendImages, imageOwner, type ImageId, type MaskId, type ImageResourceField, type ImageResourceValues } from "./image-resources"
 
 export interface MenuEntry {
   id: string
@@ -25,17 +27,85 @@ export interface MenuDocument {
   entries: MenuEntry[]
 }
 export const mainLogo = "MENUPAGE_START_MENU/image/vc_logo"
+export const mainMenu = "MENUPAGE_START_MENU"
 export const mainOptions = "MENUPAGE_START_MENU/entry/1"
 export const mainHeading = "MENUPAGE_START_MENU/heading"
-export const mainMenuTextures: Readonly<Record<string, string>> = {
-  "MENUPAGE_START_MENU/backdrop/image": "background",
-  [mainLogo]: "vc_logo",
-  "MENUPAGE_START_MENU/cursor/sprite": "mouse",
-  "MENUPAGE_START_MENU/cursor/shadow": "mouse",
+export const mainBackdrop = `${mainMenu}/backdrop`
+export const mainBackground = `${mainBackdrop}/image`
+// Frame order matches StudioPresentation::frame.
+export const mainFrames = ["left", "top", "bottom", "right"].map(side => `${mainBackdrop}/frame/${side}`)
+export const surfaceOpacity = "surface.opacity"
+export const textureFilter = "image.filter"
+export enum TextureFilter { Nearest = 0, Linear = 1 }
+export const textureAddress = "image.address"
+// RenderWare address values. The frontend sets Clamp before binding a raster;
+// the texture's Border declaration is the captured source rule for Reset.
+export enum TextureAddress { Wrap = 1, Clamp = 3, SourceBorder = 4 }
+export const imageFit = "image.fit"
+export const imageAlignX = "image.alignX"
+export const imageAlignY = "image.alignY"
+export const imageCropFields = {
+  x:"image.cropX", y:"image.cropY", width:"image.cropWidth", height:"image.cropHeight",
+} as const
+export type ImageCrop = Point & LayoutSize
+export enum ImageFit { Stretch = 0, Fit = 1, FillCrop = 2, Center = 3, Tile = 4 }
+export enum ImageAlignment { Start = 0, Center = 1, End = 2 }
+export type ImageLayout={fit:ImageFit;alignX:ImageAlignment;alignY:ImageAlignment;filter:TextureFilter;
+  address:TextureAddress;crop?:ImageCrop;tint?:Rgba8}
+export const stockImageLayout:ImageLayout={
+  fit:ImageFit.Stretch,alignX:ImageAlignment.Center,alignY:ImageAlignment.Center,filter:TextureFilter.Linear,
+  address:TextureAddress.SourceBorder,
 }
-export type MovableElement=keyof typeof fields
-export function movable(id:string):id is MovableElement {return Object.hasOwn(fields,id)}
-export type MenuTextRow={id:Exclude<MovableElement,typeof mainLogo>;caption:CaptionLines;x:number;y:number;scale:number;colour:string}
+export function imageCrop(owner:string, image:ImageId|undefined, values:Record<string,number>|undefined,
+                          originals:Record<string,number>|undefined):ImageCrop|undefined {
+  const {x,y,width,height}=imageCropFields
+  if(originals?.[width]===undefined) return
+  const raster=image && image!==imageOwner(owner)?.image ? frontendImages[image] : undefined
+  return {
+    x:values?.[x]??(raster?0:originals[x]), y:values?.[y]??(raster?0:originals[y]),
+    width:values?.[width]??raster?.width??originals[width], height:values?.[height]??raster?.height??originals[height],
+  }
+}
+
+export function imageCropError(crop:ImageCrop,source:LayoutSize) {
+  if(crop.x+crop.width>source.width) return "Crop X and Crop Width must fit within the source width."
+  if(crop.y+crop.height>source.height) return "Crop Y and Crop Height must fit within the source height."
+  return null
+}
+export const elementPresets = presets
+export type ElementPresetId=keyof typeof elementPresets
+export type InstanceId=`${typeof mainMenu}/instance/${string}`
+export type AuthoredInstance={parent:string;preset:ElementPresetId;name:string}
+export type AuthoredInstances=Record<string,AuthoredInstance>
+export function authoredInstance(id:string):id is InstanceId {
+  return /^MENUPAGE_START_MENU\/instance\/[a-f0-9]{32}$/u.test(id)
+}
+export function eligiblePresets(parent:string) {
+  return (Object.keys(elementPresets) as ElementPresetId[]).filter(id=>
+    elementPresets[id].policy==="public" && elementPresets[id].parents.includes(parent))
+}
+export function isMenuTextButton(instance?:AuthoredInstance) {
+  return !!instance && elementPresets[instance.preset].type==="ButtonElement"
+}
+export function canAssignMenuNavigation(instance?:AuthoredInstance) {
+  return !!instance && elementPresets[instance.preset].capabilities?.includes("registered-navigation")
+}
+export type NumberSpec={original?:number;min:number;max:number;integer?:boolean}
+type SourceMovable = {[Id in keyof typeof fields]: "layout.x" extends keyof (typeof fields)[Id] ? Id : never}[keyof typeof fields]
+export type MovableElement=SourceMovable|InstanceId
+const sourceNumbers:Partial<Record<string,Record<string,NumberSpec>>>=fields
+export function movable(id:string):id is MovableElement {
+  return authoredInstance(id) || Object.hasOwn(sourceNumbers[id]??{}, "layout.x")
+}
+const presetNumbers=Object.fromEntries((Object.keys(presets) as ElementPresetId[]).map(id=>[id,
+  Object.fromEntries(Object.entries(fields["MENUPAGE_START_MENU/entry/0"])
+    .filter(([field])=>Object.hasOwn(presets[id].defaults,field)))]))
+export function elementNumbers(id:MovableElement,preset?:ElementPresetId):Record<string,NumberSpec>
+export function elementNumbers(id:string,preset?:ElementPresetId):Record<string,NumberSpec>|undefined
+export function elementNumbers(id:string,preset:ElementPresetId="text"):Record<string,NumberSpec>|undefined {
+  return authoredInstance(id)?presetNumbers[preset]:Object.hasOwn(sourceNumbers,id)?sourceNumbers[id]:undefined
+}
+export type MenuTextRow={id:Exclude<MovableElement,typeof mainLogo>;caption:CaptionLines;x:number;y:number;scale:number;size:number;colour:string;face?:number}
 export interface Point {x:number;y:number}
 // Stable overlay discriminants. The original menu table uses a coordinate
 // sentinel; an explicit authored origin has to survive independently of it.
@@ -54,11 +124,13 @@ export interface RowHitSettings { mode:HitArea; insets:HitInsets }
 export interface HitRegion { mode:HitArea; left:number; top:number; right:number; bottom:number }
 export interface LayoutSize { width:number; height:number }
 export interface SizeMeasurement {
+  face?:import("./font-resources").FontFaceId
   width:number
   height:number
   originalWidth:number
   originalHeight:number
   scale?:number
+  size?:number
 }
 export interface MenuGeometry extends Point {
   placement: PlacementMode
@@ -127,8 +199,8 @@ export function rowContentBox(position:Point, outer:LayoutSize, padding:BoxEdges
 export function mainMenuHitSettings(element:MovableElement, overrides:FieldValues, originals:FieldValues):RowHitSettings {
   const fields = {...originals[element], ...overrides[element]}
   const {left, top, right, bottom} = hitInsetFields
-  return {mode:fields["input.hitBounds"], insets:{
-    left:fields[left], top:fields[top], right:fields[right], bottom:fields[bottom],
+  return {mode:fields["input.hitBounds"]??HitArea.ElementBounds, insets:{
+    left:fields[left]??0, top:fields[top]??0, right:fields[right]??0, bottom:fields[bottom]??0,
   }}
 }
 
@@ -170,7 +242,7 @@ export function containsRowPoint(region:HitRegion|null, point:Point) {
 
 export function offsetPosition(id:MovableElement,start:Point,delta:Point):Point {
   const axis=(key:"x"|"y")=>{
-    const spec=fields[id][key==="x"?"layout.x":"layout.y"]
+    const spec=elementNumbers(id)[key==="x"?"layout.x":"layout.y"]
     if (delta[key]===0) return start[key]
     return normalizeAuthoredNumber(Math.max(spec.min,Math.min(spec.max,start[key]+delta[key])))
   }
@@ -187,40 +259,71 @@ export interface DocumentWorkspace {
 export interface CanvasView {zoom:number|null;panX:number;panY:number}
 export const fitView:CanvasView={zoom:null,panX:0,panY:0}
 export const zoomPresets=[0.125,0.25,0.5,0.75,1,1.5,2,3,4,8]
+export const changeMenuAction="MENUACTION_CHANGEMENU"
+export type NavigationBinding={
+  "behavior.action":typeof changeMenuAction;
+  "behavior.trigger":"activate";
+  "behavior.target":string;
+}
+export type NavigationBindings=Record<string,NavigationBinding>
+export function supportedMenuTargets(screens:MenuDocument[],owner:MenuDocument) {
+  const ids=new Set(owner.entries.filter(entry=>entry.action===changeMenuAction).map(entry=>entry.target))
+  return screens.filter(screen=>ids.has(screen.id))
+}
+
 export interface AuthoredRevision {
   revision:number
   runtimeRevision:number
+  language:string
   editor:EditorProperties
+  instances:AuthoredInstances
   canUndo:boolean
   canRedo:boolean
   overrides:FieldValues
   originals:FieldValues
   captionOverrides:Record<string,CaptionValues>
   captionOriginals:Record<string,CaptionValues>
+  localizedCaptions:Record<string,LocalizedCaption>
   appearanceOverrides:Record<string,AppearanceValues>
   appearanceOriginals:Record<string,AppearanceValues>
+  imageOverrides:Record<string,ImageResourceValues>
+  fontOverrides:Record<string,import("./font-resources").FontFaceId>
+  fontOriginals:Record<string,import("./font-resources").FontFaceId>
+  importedFonts:import("./font-resources").FontFaceId[]
+  bindings:NavigationBindings
+  bindingOriginals:NavigationBindings
   history:{element:string;command:string;fields:string[];revision:number|null;time:string|null;applied:boolean}[]
 }
 export type EditorProperties=Record<string,{"core.name"?:string;"editor.lock"?:true}>
 const mainPartParents=new Map(mainMenuParts.map(part=>["MENUPAGE_START_MENU/"+part.path,
   part.parent?"MENUPAGE_START_MENU/"+part.parent:"MENUPAGE_START_MENU"]))
 export function lockingOwner(id:string, editor?:EditorProperties):string|undefined {
-  for(let owner:string|undefined=id;owner;owner=mainPartParents.get(owner)){
+  for(let owner:string|undefined=id;owner;owner=authoredInstance(owner)?mainMenu:mainPartParents.get(owner)){
     if(editor?.[owner]?.["editor.lock"])return owner
   }
 }
 export function validInstanceName(name:string) {
   return !!name.trim() && Array.from(name).length<=128 && !/[\p{Cc}\p{Cs}]/u.test(name)
 }
-export type EditCommand = {command:"rename";element:string;value:string|null} | {command:"lock";element:string;value:boolean} | {
-  command:"set";element:string;field:CaptionField;value:string;measurement?:SizeMeasurement
+export type EditCommand = {command:"language";value:string|null} |
+  {command:"import-font";bytes:Uint8Array<ArrayBuffer>;authorized:true} |
+  {command:"behavior";element:string;target:string|null} |
+  {command:"insert";parent:string;preset:ElementPresetId;language:string} |
+  {command:"duplicate";element:string} |
+  {command:"rename";element:string;value:string|null} | {command:"lock";element:string;value:boolean} | {
+  command:"set";element:string;field:"text.face";value:import("./font-resources").FontFaceId;measurement?:SizeMeasurement
+} | {
+  command:"set";element:string;field:CaptionField;value:string;language?:string;measurement?:SizeMeasurement
 } | {
   command:"set";element:string;field:AppearanceField;value:Rgba8;measurement?:SizeMeasurement
+} | {
+  command:"set";element:string;field:ImageResourceField;value:ImageId|MaskId|null;measurement?:SizeMeasurement
 } | {
   command:"set"|"move"|"reset"|"undo"|"redo"
   element?:string
   field?:string
   value?:number
+  language?:string
   measurement?:SizeMeasurement
   position?:{x:number;y:number}
 }
@@ -230,14 +333,16 @@ export type EditCommand = {command:"rename";element:string;value:string|null} | 
 export interface BrowserRow {
   id: string
   label: string
-  kind: "root" | "workflow" | "screen" | "entry" | "image" | "part"
+  kind: "root" | "workflow" | "screen" | "entry" | "image" | "part" | "instance"
   children: string[]
   screen?: MenuDocument
   entry?: MenuEntry
   part?: typeof mainMenuParts[number]
+  instance?: AuthoredInstance
   parent?: string
 }
 export function rowDescriptor(row:BrowserRow) {
+  if(row.instance) return isMenuTextButton(row.instance)?presets["menu-text-button"].visualDescriptor:presets[row.instance.preset].label
   if(row.part) return row.part.type
   if(row.kind==="screen") return "Screen"
   if(row.kind==="image") return "Image"
@@ -247,23 +352,26 @@ export function rowDescriptor(row:BrowserRow) {
 
 export function sourceProperties(row:BrowserRow) {
   if(!row.screen) return []
-  const screen=row.screen, entry=row.entry,part=row.part
+  const screen=row.screen, entry=row.entry,part=row.part,instance=row.instance
   const type=part?.type??(entry?entry.action==="MENUACTION_CHANGEMENU"?"Button":"Menu Entry":"Screen")
-  const descriptor=entry?.action==="MENUACTION_CHANGEMENU"?"Text / Menu Text":rowDescriptor(row)
-  const source=part?.source??(entry?`${screen.id} · slot ${entry.slot} · ${entry.captionKey}`:`${screen.id} · ${screen.titleKey}`)
-  const role=part?.role??(entry?entry.action:"Screen document")
+  const menuButton=isMenuTextButton(instance)
+  const descriptor=menuButton || entry?.action===changeMenuAction?"Text / Menu Text":rowDescriptor(row)
+  const source=instance?"Created in Studio":part?.source??(entry?`${screen.id} · slot ${entry.slot} · ${entry.captionKey}`:`${screen.id} · ${screen.titleKey}`)
+  const role=instance?(menuButton?"Activation":"Display"):part?.role??(entry?entry.action:"Screen document")
   return [
-    {id:"core.id",label:entry||part?"Element ID":"Screen ID",value:row.id},
-    {id:"core.type",label:"Technical Type",value:type==="Screen"?type:type==="Menu Entry"?"MenuEntry":type+"Element"},
+    {id:"core.id",label:entry||part||instance?"Element ID":"Screen ID",value:row.id},
+    {id:"core.type",label:"Technical Type",value:instance?presets[instance.preset].type:
+      type==="Screen"?type:type==="Menu Entry"?"MenuEntry":type+"Element"},
     {id:"core.source",label:"Source Identity",value:source},
     {id:"core.descriptor",label:"Type",value:descriptor},
+    ...(instance?[{id:"core.preset",label:"Preset",value:presets[instance.preset].label}]:[]),
     {id:"core.role",label:"Interaction Role",value:role},
     {id:"core.screen",label:"Screen",value:screen.name},
     ...(row.parent?[{id:"core.parent",label:"Owner",value:row.parent}]:[]),
   ]
 }
 
-export function documentRows(screens: MenuDocument[], search: string, editor?:EditorProperties) {
+export function documentRows(screens: MenuDocument[], search: string, editor?:EditorProperties, instances?:AuthoredInstances) {
   const root: BrowserRow = {id: "root", label: "Elements", kind: "root", children: []}
   const rows = new Map<string, BrowserRow>([[root.id, root]])
   const query = search.toLowerCase().trim()
@@ -277,7 +385,10 @@ export function documentRows(screens: MenuDocument[], search: string, editor?:Ed
       id:screen.id+"/"+part.path, parent:part.parent?screen.id+"/"+part.parent:screen.id,
       label:part.name,kind:part.type==="Image"?"image":"part",children:[],screen,part,
     })):[]
-    const children=[...parts,...entries]
+    const authored:BrowserRow[]=Object.entries(instances??{}).filter(([,item])=>item.parent===screen.id).map(([id,instance])=>({
+      id, label:instance.name, kind:"instance", children:[], parent:instance.parent, screen, instance,
+    }))
+    const children=[...parts,...entries,...authored]
     for(const child of children) child.label=editor?.[child.id]?.["core.name"]??child.label
     const byId=new Map(children.map(item=>[item.id,item]))
     for(const item of children) byId.get(item.parent!)?.children.push(item.id)

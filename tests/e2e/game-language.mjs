@@ -1,0 +1,285 @@
+import assert from "node:assert/strict"
+import {spawn} from "node:child_process"
+import {once} from "node:events"
+import {createHash} from "node:crypto"
+import fs from "node:fs/promises"
+import path from "node:path"
+import {createInterface} from "node:readline"
+import {fileURLToPath} from "node:url"
+import {button, connect, designRaster, editorFailure, journal, stoppedEditor, until} from "./stopped-editor.mjs"
+
+const output=process.argv[2]
+const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
+const editor=stoppedEditor(evidence)
+const profile=path.join(path.dirname(output),"language-profile")
+const fixture=spawn("python",[fileURLToPath(new URL("./caption-fallback-fixture.py",import.meta.url)),
+  path.dirname(output),"game-language"],{windowsHide:true})
+const complete=once(fixture,"close").then(([code])=>code)
+const ready=createInterface({input:fixture.stdout})
+let errors=""
+fixture.stderr.setEncoding("utf8").on("data",data=>{errors+=data})
+let page
+const main="MENUPAGE_START_MENU"
+const tree=id=>page.locator('[data-instance-id="'+id+'"]')
+const panel=()=>page.getByRole("region",{name:"Selected properties"})
+const language=()=>panel().getByRole("combobox",{name:"Language",exact:true})
+
+async function showLanguage(filename) {
+  await panel().getByRole("textbox",{name:"Search Properties"}).fill("Language")
+  await panel().getByText(filename,{exact:true}).waitFor({timeout:10000})
+  assert.equal(await language().count(),1)
+}
+
+async function choose(name,filename) {
+  await language().click()
+  const option=page.getByRole("option",{name,exact:true})
+  assert.equal(await option.getAttribute("title"),filename)
+  await option.click()
+  await showLanguage(filename)
+}
+
+async function caption(text) {
+  await panel().getByRole("textbox",{name:"Search Properties"}).fill("Resolved Caption")
+  const readout=panel().locator('[data-property-id="source.resolvedCaption"] dd')
+  await until(async()=>await readout.innerText({timeout:3000})===text,"resolved caption "+text)
+}
+
+async function width() {
+  await panel().getByRole("textbox",{name:"Search Properties"}).fill("Size")
+  const field=panel().getByLabel("Width",{exact:true})
+  return until(async()=>Number(await field.innerText())||null,"calculated text width")
+}
+
+const optionsCanvas=()=>page.locator('canvas[aria-label="Options Design canvas"][data-drawn="true"]')
+async function optionsPixels() {
+  return optionsCanvas().evaluate(async canvas=>{
+    const {width,height}=canvas
+    // Read from a separate surface so repeated sampling does not switch the
+    // production canvas from GPU to software rendering between two frames.
+    const snapshot=new OffscreenCanvas(width,height)
+    const ctx=snapshot.getContext("2d",{willReadFrequently:true})
+    ctx.drawImage(canvas,0,0)
+    const regions={title:[0.62,0,0.38,0.14],audio:[0.25,154/448,0.5,34/448],
+      graphics:[0.25,214/448,0.5,30/448],helper:[0.57,420/448,0.43,28/448]}
+    let graphicsInk=0
+    const pixels=await Promise.all(Object.entries(regions).map(async ([name,[x,y,w,h]])=>{
+      const {data}=ctx.getImageData(Math.floor(x*width),Math.floor(y*height),Math.floor(w*width),Math.floor(h*height))
+      if(name==="graphics"){
+        for(let at=0;at<data.length;at+=4){
+          if(data[at]===255 && data[at+1]===150 && data[at+2]===225 && data[at+3]===255) graphicsInk++
+        }
+      }
+      const bytes=new Uint8Array(await crypto.subtle.digest("SHA-256",data))
+      return [name,Array.from(bytes,byte=>byte.toString(16).padStart(2,"0")).join("")]
+    }))
+    return {...Object.fromEntries(pixels),graphicsInk}
+  })
+}
+
+async function previewState(name) {
+  const view=button(page,"View Options")
+  await view.click()
+  await page.getByRole("menuitem",{name:"Preview State",exact:true}).press("ArrowRight")
+  await page.getByRole("menuitemradio",{name,exact:true}).press("Enter")
+  await until(async()=>await view.getAttribute("aria-expanded")==="false","closed Preview State menu")
+}
+
+async function stockHashes(text) {
+  const result={}
+  for (const name of ["american.gxt","french.gxt","german.gxt","italian.gxt","spanish.gxt"]) {
+    result[name]=createHash("sha256").update(await fs.readFile(path.join(text,name))).digest("hex")
+  }
+  return result
+}
+
+try {
+  assert.equal(process.platform,"win32")
+  const originalQA=await journal()
+  const [line]=await Promise.race([once(ready,"line"),
+    complete.then(code=>{throw Error("The QA fixture exited early ("+code+"): "+errors)})])
+  const {path:installation}=JSON.parse(line)
+  const text=path.join(installation,"TEXT")
+  const copied="StudioFrench.GxT"
+  const renamed="StudioRenamed.gXt"
+  const copiedPath=path.join(text,copied)
+  const readRecord=async()=>JSON.parse(await fs.readFile(path.join(installation,".vice-city-studio","installation.json")))
+  const stock=await stockHashes(text)
+  page=await editor.launch(profile)
+  await page.getByLabel("Installation Folder").fill(installation)
+  await connect(page,false)
+  if(await tree(main).getAttribute("aria-expanded")==="false") await tree(main).locator(".disclosure").click()
+  await tree(main+"/entry/0").click()
+  await showLanguage("american.gxt")
+  assert.equal(await language().innerText(),"English")
+  await caption("Start Game")
+  const englishWidth=await width()
+  const englishRaster=await designRaster(page)
+  const baseline=await readRecord()
+
+  await showLanguage("american.gxt")
+  await fs.writeFile(copiedPath,Buffer.from("TABL"),{flag:"wx"})
+  await panel().getByText(copied+" · Missing TABL chunk",{exact:true}).waitFor({timeout:10000})
+  await language().click()
+  assert.equal(await page.getByRole("option",{name:"StudioFrench",exact:true}).count(),0)
+  await page.keyboard.press("Escape")
+  const french=await fs.readFile(path.join(text,"french.gxt"))
+  await fs.writeFile(copiedPath,french)
+  await panel().getByText(copied+" · Missing TABL chunk",{exact:true}).waitFor({state:"hidden",timeout:10000})
+  await choose("StudioFrench",copied)
+  await caption("Commencer partie")
+  const frenchWidth=await width()
+  const frenchRaster=await designRaster(page)
+  assert.notEqual(frenchWidth,englishWidth)
+  assert.notEqual(frenchRaster,englishRaster)
+  const selected=await readRecord()
+  assert.equal(selected.revision,baseline.revision+1)
+  assert.deepEqual(selected.history.slice(0,-1),baseline.history)
+  assert.deepEqual(selected.overrides,baseline.overrides)
+  assert.equal(selected.project.game["game.language"],"StudioFrench")
+  evidence.checks.push({step:"Validated later copy and Main Menu reflow",filename:copied,englishWidth,frenchWidth,englishRaster,frenchRaster})
+
+  await editor.close()
+  page=await editor.launch(profile)
+  const browser=await page.context().newCDPSession(page)
+  await browser.send("Emulation.setLocaleOverride",{locale:"de_DE"})
+  await browser.send("Emulation.setUserAgentOverride",{
+    userAgent:await page.evaluate(()=>navigator.userAgent),acceptLanguage:"de-DE",
+  })
+  const locale=await page.evaluate(()=>({language:navigator.language,format:Intl.NumberFormat().resolvedOptions().locale}))
+  assert.deepEqual(locale,{language:"de-DE",format:"de-DE"})
+  await connect(page,false)
+  await showLanguage(copied)
+  await caption("Commencer partie")
+  assert.deepEqual(await readRecord(),selected)
+  evidence.checks.push({step:"Saved French under a German browser locale",locale,filename:copied})
+
+  const german=await fs.readFile(path.join(text,"german.gxt"))
+  await fs.writeFile(copiedPath,german)
+  await caption("Spiel starten")
+  assert.deepEqual(await readRecord(),selected)
+  await showLanguage(copied)
+  await fs.rename(copiedPath,path.join(text,renamed))
+  await panel().getByText("Saved language StudioFrench is unavailable. Showing English.",{exact:true}).waitFor({timeout:10000})
+  await caption("Start Game")
+  await showLanguage("american.gxt")
+  await choose("StudioRenamed",renamed)
+  await caption("Spiel starten")
+  await showLanguage(renamed)
+  await fs.unlink(path.join(text,renamed))
+  await showLanguage("american.gxt")
+  await panel().getByText("Saved language StudioRenamed is unavailable. Showing English.",{exact:true}).waitFor({timeout:10000})
+  await caption("Start Game")
+  evidence.checks.push({step:"Watched replacement, rename and removal",renamed,storedWhileMissing:(await readRecord()).project.game["game.language"]})
+
+  await showLanguage("american.gxt")
+  await choose("French","french.gxt")
+  await caption("Commencer partie")
+  const options="MENUPAGE_OPTIONS"
+  const audioId=options+"/entry/1"
+  await tree(options).click()
+  if(await tree(options).getAttribute("aria-expanded")==="false") await tree(options).locator(".disclosure").click()
+  const graphics=tree(options+"/entry/3")
+  await graphics.click()
+  await caption("GRAPHICS SETUP")
+  assert.equal(await graphics.getAttribute("aria-label"),"GRAPHICS SETUP")
+  const audio=page.getByRole("treeitem",{name:"Configuration audio",exact:true})
+  await audio.click()
+  await caption("Configuration audio")
+  await showLanguage("french.gxt")
+  const beforeSample=await readRecord()
+  const frenchNormal=await optionsPixels()
+  assert.ok(frenchNormal.graphicsInk>0,"English extension painted in French Options Design")
+  const selection=page.locator('.design-selection[data-owner="'+audioId+'"]')
+  await selection.waitFor()
+  const frenchBounds=await selection.boundingBox()
+  assert.ok(frenchBounds && frenchBounds.width>0)
+  await previewState("Disabled")
+  await until(async()=>await optionsCanvas().getAttribute("aria-description")==="PAS DE MATERIEL AUDIO","French audio helper")
+  const frenchUnavailable=await until(async()=>{
+    const pixels=await optionsPixels()
+    return pixels.audio!==frenchNormal.audio && pixels.helper!==frenchNormal.helper && pixels
+  },"dimmed Audio Setup and French provider pixels")
+  evidence.optionsSamples={frenchNormal,frenchUnavailable}
+  assert.equal(frenchUnavailable.title,frenchNormal.title)
+  assert.deepEqual(await readRecord(),beforeSample)
+  await tree(options+"/entry/0").click()
+  await until(async()=>await optionsCanvas().getAttribute("aria-description")===null,"helper hidden on a different Options row")
+  const away=await until(async()=>{
+    const pixels=await optionsPixels()
+    return pixels.helper===frenchNormal.helper && pixels
+  },"Options provider helper removed from canvas")
+  assert.equal(away.audio,frenchUnavailable.audio)
+  await tree(audioId).click()
+  await showLanguage("french.gxt")
+  await until(async()=>(await optionsPixels()).helper===frenchUnavailable.helper,"return to the sampled Audio Setup row")
+  assert.deepEqual(await readRecord(),beforeSample)
+
+  await button(panel(),"Reset Language to English").click()
+  await showLanguage("american.gxt")
+  await caption("Audio Setup")
+  await until(async()=>await optionsCanvas().getAttribute("aria-description")==="NO AUDIO HARDWARE","English audio helper")
+  const englishUnavailable=await until(async()=>{
+    const pixels=await optionsPixels()
+    return pixels.audio!==frenchUnavailable.audio && pixels.helper!==frenchUnavailable.helper && pixels
+  },"Options rows and audio helper repaint in English")
+  assert.equal(englishUnavailable.title,frenchUnavailable.title)
+  assert.equal(englishUnavailable.graphics,frenchUnavailable.graphics)
+  const englishBounds=await until(async()=>{
+    const bounds=await selection.boundingBox()
+    return bounds && bounds.width>0 && bounds.width!==frenchBounds.width && bounds
+  },"localized Options selection width")
+  await button(page,"Undo").click()
+  await caption("Configuration audio")
+  await until(async()=>(await optionsPixels()).helper===frenchUnavailable.helper,"Undo restores the French provider pixels")
+  assert.deepEqual(await optionsPixels(),frenchUnavailable)
+  await button(page,"Redo").click()
+  await caption("Audio Setup")
+  await until(async()=>(await optionsPixels()).helper===englishUnavailable.helper,"Redo restores the English provider pixels")
+  assert.deepEqual(await optionsPixels(),englishUnavailable)
+  await showLanguage("american.gxt")
+  await choose("German","german.gxt")
+  await caption("Audio-Setup")
+  await until(async()=>await optionsCanvas().getAttribute("aria-description")==="KEINE AUDIO HARDWARE","German audio helper")
+  const germanUnavailable=await until(async()=>{
+    const pixels=await optionsPixels()
+    return pixels.title!==englishUnavailable.title && pixels.helper!==englishUnavailable.helper && pixels
+  },"Options heading and provider repaint in German")
+  assert.equal(germanUnavailable.graphics,frenchUnavailable.graphics)
+  await button(page,"Undo").click()
+  await caption("Audio Setup")
+  await until(async()=>(await optionsPixels()).helper===englishUnavailable.helper,"Undo German selection")
+  const beforeNormal=await readRecord()
+  await previewState("Normal")
+  const englishNormal=await until(async()=>{
+    const pixels=await optionsPixels()
+    return pixels.helper===frenchNormal.helper && pixels.audio!==englishUnavailable.audio && pixels
+  },"normal Options sample")
+  assert.deepEqual(await readRecord(),beforeNormal)
+  evidence.checks.push({step:"Localized Options Design rows, heading and contextual audio provider sample",
+    frenchNormal,frenchUnavailable,englishUnavailable,germanUnavailable,englishNormal,
+    frenchWidth:frenchBounds.width,englishWidth:englishBounds.width,noSampleTransactions:true})
+  const final=await readRecord()
+  assert.deepEqual(final.overrides,baseline.overrides)
+  assert.deepEqual(final.history.slice(0,baseline.cursor),baseline.history)
+  assert.deepEqual(await stockHashes(text),stock)
+  assert.deepEqual(await journal(),originalQA)
+  evidence.checks.push({step:"Shared selection, reopen, scoped reset, Undo and Redo",finalRevision:final.revision,stock})
+  await editor.close()
+  evidence.outcome="Passed"
+} catch(error) {
+  evidence.failure=String(error).split("Call log:")[0]
+  if(page && !page.isClosed()) evidence.editor=await editorFailure(page)
+  process.exitCode=1
+  console.error(error)
+} finally {
+  try {await editor.close()}
+  finally {
+    fixture.stdin.end()
+    if(await complete!==0) {
+      evidence.outcome="Failed"
+      evidence.fixtureFailure=errors
+      process.exitCode=1
+    }
+    await fs.writeFile(output,JSON.stringify(evidence,null,2))
+  }
+}

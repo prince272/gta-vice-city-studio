@@ -1,6 +1,10 @@
 {
   "baseField": "text.color",
   "sourceColour": [255, 150, 225, 255],
+  "imageTint": {
+    "field": "image.tint",
+    "sourceColour": [255, 255, 255, 255]
+  },
   "states": [
     {"id": "selected", "label": "Selected"},
     {"id": "hovered", "label": "Hovered"},

@@ -34,7 +34,7 @@ index 7ce4ebb..531d613 100644
  
  if(${PROJECT}_INSTALL)
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index a6a7a5b..c00eff1 100644
+index a6a7a5b..6a8c780 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
 @@ -44,6 +44,15 @@ if(ANDROID)
@@ -49,7 +49,7 @@ index a6a7a5b..c00eff1 100644
 +    set_target_properties(studio-design PROPERTIES SUFFIX ".mjs")
 +    target_link_options(studio-design PRIVATE "--no-entry" "-sMODULARIZE=1" "-sEXPORT_ES6=1"
 +        "-sENVIRONMENT=web" "-sALLOW_MEMORY_GROWTH=1" "-sEXPORTED_RUNTIME_METHODS=HEAPF32,HEAPU8,HEAPU32,stringToUTF8"
-+        "-sEXPORTED_FUNCTIONS=_studioFrame,_studioLogo,_studioLogoSubmissions,_studioText,_studioGlyphs,_studioAtlas,_malloc,_free")
++        "-sEXPORTED_FUNCTIONS=_studioFrame,_studioLogo,_studioLogoSubmissions,_studioDesignFont,_studioDesignFace,_studioEnableDesignFallback,_studioDesignCoverage,_studioText,_studioGlyphs,_studioAtlas,_malloc,_free")
      # AL/efx.h shim — emscripten's OpenAL has no effects extension. See the header.
      target_include_directories(${EXECUTABLE} PRIVATE
          "${CMAKE_CURRENT_SOURCE_DIR}/audio/oal/emscripten")
@@ -836,7 +836,7 @@ index 0000000..72329ff
 +}
 diff --git a/src/studio/MenuText.h b/src/studio/MenuText.h
 new file mode 100644
-index 0000000..5438177
+index 0000000..3d844fe
 --- /dev/null
 +++ b/src/studio/MenuText.h
 @@ -0,0 +1,18 @@
@@ -853,7 +853,7 @@ index 0000000..5438177
 +    const unsigned char* pixels;
 +};
 +// Screen coordinates in the same raster space as the native frontend calls.
-+extern "C" unsigned studioText(int width,int height,const char* caption,float centreX,float top,float scale);
++extern "C" unsigned studioText(int width,int height,const char* caption,float centreX,float top,float scale,int weight=0,float designSize=21.f,unsigned exact=0);
 +extern "C" const Glyph* studioGlyphs();
 +extern "C" const Atlas* studioAtlas(unsigned identity);
 +float textWidth(const char* caption, int rasterHeight);
@@ -874,13 +874,15 @@ index 3c50192..a42f5d1 100644
  #ifdef GTA_PS2
 diff --git a/studio-design/LogoDocument.cpp b/studio-design/LogoDocument.cpp
 new file mode 100644
-index 0000000..f188c19
+index 0000000..118d8a3
 --- /dev/null
 +++ b/studio-design/LogoDocument.cpp
-@@ -0,0 +1,182 @@
+@@ -0,0 +1,283 @@
 +#include "../src/studio/MenuFrame.h"
 +#include "../src/studio/MenuText.h"
 +#include "FontEngineInterfaceHarfBuzz.h"
++#include "FontEngineDefault/FreeTypeInterface.h"
++#include "FreeTypeInterface.h"
 +#include <RmlUi/Core.h>
 +#include <cmath>
 +#include <cstring>
@@ -898,6 +900,12 @@ index 0000000..f188c19
 +#include "studio-face.inc"
 +};
 +FontEngineInterfaceHarfBuzz fonts;
++std::map<int,std::vector<Rml::byte>> designFaces;
++struct ExactFace {
++    std::vector<Rml::byte> bytes;
++    int index;
++};
++std::map<unsigned,ExactFace> exactFaces;
 +struct Page {
 +    std::vector<unsigned char> pixels;
 +    Atlas atlas;
@@ -1008,9 +1016,93 @@ index 0000000..f188c19
 +}
 +extern "C" unsigned studioLogoSubmissions() {return renderer.submissions;}
 +
-+static Rml::FontFaceHandle faceForHeight(int height) {
-+    const int size=std::clamp(int(std::lround(height*21.0/448.0)),8,128);
-+    auto handle=fonts.GetFontFaceHandle("bowlby one",Rml::Style::FontStyle::Normal,Rml::Style::FontWeight::Normal,size);
++extern "C" bool studioDesignFont(const Rml::byte* data, unsigned length, int weight) {
++    if (!data || !length || weight < 1 || weight > 1000 || designFaces.count(weight)) return false;
++    if (!context) initialise(640,448);
++    // FreeType retains a view of the font file for the lifetime of the face.
++    auto& bytes = designFaces[weight];
++    bytes.assign(data,data+length);
++    if (fonts.LoadFontFace({bytes.data(),bytes.size()},0,"pricedown",Rml::Style::FontStyle::Normal,
++                           Rml::Style::FontWeight(weight),false)) return true;
++    designFaces.erase(weight);
++    return false;
++}
++
++static Rml::String exactFamily(unsigned id) {
++    return "studio-face-" + std::to_string(id);
++}
++
++extern "C" unsigned studioDesignFace(const Rml::byte* data,unsigned length,int index) {
++    if (!data || !length || index<0) return 0;
++    if (!context) initialise(640,448);
++    const auto id=unsigned(exactFaces.size()+1);
++    auto& [bytes,faceIndex]=exactFaces[id];
++    faceIndex=index;
++    bytes.assign(data,data+length);
++    // Each alias identifies one collection member, independent of style matching.
++    if (fonts.LoadFontFace({bytes.data(),bytes.size()},index,exactFamily(id),
++                           Rml::Style::FontStyle::Normal,Rml::Style::FontWeight::Normal,false))
++        return id;
++    exactFaces.erase(id);
++    return 0;
++}
++
++// Bowlby One is distributed with its SIL Open Font License in resources/fonts.
++// Register it through the existing HarfBuzz cluster fallback for Design.
++extern "C" bool studioEnableDesignFallback() {
++    if (!context) initialise(640,448);
++    static const bool enabled=fonts.LoadFontFace({face,sizeof(face)},0,"studio-design-fallback",
++        Rml::Style::FontStyle::Normal,Rml::Style::FontWeight::Normal,true);
++    return enabled;
++}
++
++extern "C" bool studioDesignCoverage(unsigned exact,int weight,unsigned* characters,unsigned count) {
++    if (!characters || count>4096 || !studioEnableDesignFallback()) return false;
++    Rml::Span<const Rml::byte> data{face,sizeof(face)};
++    int index=0;
++    if (exact) {
++        const auto selected=exactFaces.find(exact);
++        if (selected==exactFaces.end()) return false;
++        const auto& selectedFace=selected->second;
++        data={selectedFace.bytes.data(),selectedFace.bytes.size()};
++        index=selectedFace.index;
++    } else if (weight) {
++        const auto selected=designFaces.find(weight);
++        if (selected==designFaces.end()) return false;
++        data={selected->second.data(),selected->second.size()};
++    }
++    // Use the same FreeType face loader and cmap as the HarfBuzz adapter.
++    // Coverage only needs the cmap. Release both handles after the query.
++    auto primary=Rml::FreeType::LoadFace(data,"Design coverage",index);
++    auto fallback=Rml::FreeType::LoadFace({face,sizeof(face)},"Bowlby One coverage",0);
++    if (primary && fallback) {
++        for (unsigned i=0;i<count;++i) {
++            const auto character=Rml::Character(characters[i]);
++            characters[i]=FreeType::GetGlyphIndexFromCharacter(primary,character) ? 0 :
++                FreeType::GetGlyphIndexFromCharacter(fallback,character) ? 1 : 2;
++        }
++    }
++    if (primary) Rml::FreeType::ReleaseFace(primary);
++    if (fallback) Rml::FreeType::ReleaseFace(fallback);
++    return primary && fallback;
++}
++
++constexpr float defaultDesignSize=21.f;
++struct FontSizing {
++    int rasterSize;
++    float glyphScale;
++};
++static FontSizing fontSizing(int height,float designSize) {
++    const int baseSize=std::clamp(int(std::lround(height*defaultDesignSize/448.0)),8,128);
++    const float target=baseSize*(designSize/defaultDesignSize);
++    // Keep the atlas bounded. Scale the quads to retain fractional sizes and
++    // cover the design range beyond the supported glyph raster sizes.
++    const int rasterSize=std::clamp(int(std::lround(target)),8,128);
++    return {rasterSize,target/rasterSize};
++}
++static Rml::FontFaceHandle faceForHeight(FontSizing sizing,int weight,unsigned exact=0) {
++    auto handle=fonts.GetFontFaceHandle(exact ? exactFamily(exact) : weight ? "pricedown" : "bowlby one",Rml::Style::FontStyle::Normal,
++                                        weight ? Rml::Style::FontWeight(weight) : Rml::Style::FontWeight::Normal,sizing.rasterSize);
 +    if (!handle) std::abort();
 +    return handle;
 +}
@@ -1018,40 +1110,49 @@ index 0000000..f188c19
 +// Matched to the measured ink bounds of the unedited reVC Options label.
 +// These factors describe this provisional face and ordinary menu role only.
 +constexpr float headingX=80.f/111.f, headingY=15.f/24.f;
-+static float faceAdvance(const char* caption,int rasterHeight) {
-+    if(!context) initialise(640,rasterHeight);
-+    return float(fonts.GetStringWidth(faceForHeight(rasterHeight),{caption,caption+std::strlen(caption)},
++static float faceAdvance(Rml::FontFaceHandle handle,const char* caption) {
++    return float(fonts.GetStringWidth(handle,{caption,caption+std::strlen(caption)},
 +        {english,Rml::Style::Direction::Ltr},Rml::Character(0)));
 +}
-+float textWidth(const char* caption,int rasterHeight) {return faceAdvance(caption,rasterHeight)*headingX;}
-+extern "C" unsigned studioText(int width,int height,const char* caption,float centreX,float top,float scale) {
++float textWidth(const char* caption,int rasterHeight) {
++    if(!context) initialise(640,rasterHeight);
++    return faceAdvance(faceForHeight(fontSizing(rasterHeight,defaultDesignSize),0),caption)*headingX;
++}
++extern "C" unsigned studioText(int width,int height,const char* caption,float centreX,float top,float scale,int weight,float designSize,unsigned exact) {
 +    if(!context) initialise(width,height);
++    if(!std::isfinite(designSize) || designSize<1.f || designSize>1024.f) designSize=defaultDesignSize;
 +    static Rml::String savedCaption;
-+    static int savedWidth=0,savedHeight=0;
-+    static float savedX=0,savedY=0,savedScale=0;
-+    static unsigned savedGeneration=0;
++    static int savedWidth=0,savedHeight=0,savedWeight=0;
++    static float savedX=0,savedY=0,savedScale=0,savedDesignSize=0;
++    static unsigned savedGeneration=0,savedFace=0;
 +    if(width==savedWidth && height==savedHeight && centreX==savedX && top==savedY &&
-+       scale==savedScale && savedGeneration==renderer.textureGeneration && savedCaption==caption)
++       scale==savedScale && designSize==savedDesignSize && weight==savedWeight && exact==savedFace &&
++       savedGeneration==renderer.textureGeneration && savedCaption==caption)
 +        return unsigned(renderer.glyphs.size());
++    // Editing size and changing display density can create many raster sizes.
++    // Leave atlas headroom before shaping with a new handle.
++    if(renderer.textures.size()>=24) Rml::ReleaseFontResources();
 +    renderer.glyphs.clear();
-+    const auto handle=faceForHeight(height);
++    const auto sizing=fontSizing(height,designSize);
++    const auto handle=faceForHeight(sizing,weight,exact);
 +    const auto& metrics=fonts.GetFontMetrics(handle);
 +    Rml::TexturedMeshList meshes;
 +    auto& manager=context->GetRenderManager();
-+    fonts.GenerateString(manager,handle,0,{caption,caption+std::strlen(caption)},{centreX-faceAdvance(caption,height)*0.5f,top+metrics.ascent},
++    fonts.GenerateString(manager,handle,0,{caption,caption+std::strlen(caption)},{centreX-faceAdvance(handle,caption)*0.5f,top+metrics.ascent},
 +        Rml::ColourbPremultiplied(255,255,255,255),1.f,{english,Rml::Style::Direction::Ltr},meshes);
 +    for(auto& part:meshes) {
 +        auto geometry=manager.MakeGeometry(std::move(part.mesh));
 +        geometry.Render({0,0},part.texture);
 +    }
 +    for(auto& quad:renderer.glyphs) {
-+        quad.left=centreX+(quad.left-centreX)*(scale/0.6f)*headingX;
-+        quad.right=centreX+(quad.right-centreX)*(scale/0.6f)*headingX;
-+        quad.top=top+(quad.top-top)*headingY-height*(1.47f/720.f);
-+        quad.bottom=top+(quad.bottom-top)*headingY-height*(1.47f/720.f);
++        quad.left=centreX+(quad.left-centreX)*(scale/0.6f)*headingX*sizing.glyphScale;
++        quad.right=centreX+(quad.right-centreX)*(scale/0.6f)*headingX*sizing.glyphScale;
++        quad.top=top+(quad.top-top)*headingY*sizing.glyphScale-height*(1.47f/720.f);
++        quad.bottom=top+(quad.bottom-top)*headingY*sizing.glyphScale-height*(1.47f/720.f);
 +    }
 +    savedWidth=width; savedHeight=height; savedX=centreX; savedY=top;
-+    savedScale=scale; savedCaption=caption; savedGeneration=renderer.textureGeneration;
++    savedScale=scale; savedDesignSize=designSize; savedWeight=weight;
++    savedCaption=caption; savedGeneration=renderer.textureGeneration; savedFace=exact;
 +    return unsigned(renderer.glyphs.size());
 +}
 +extern "C" const Glyph* studioGlyphs(){return renderer.glyphs.data();}

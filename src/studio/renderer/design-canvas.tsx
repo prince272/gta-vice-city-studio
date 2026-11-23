@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { frontendTextures } from "../../designer/texture-dictionary"
-import {measureMenuText,textSurface,type TextPresenter} from "../../designer/menu-text"
-import {rowContentBox,type BoxEdges} from "../../core/menu-document"
+import { frontendImages, frontendMasks, imageMaskError, resolveImage, type ImageId, type ImageSelection } from "../../core/image-resources"
+import {inspectMenuGlyphs,measureMenuText,registerDesignFace,registerDesignFonts,textSurface,type MenuTextRole,type TextPresenter} from "../../designer/menu-text"
+import type {FontFaceId} from "../../core/font-resources"
+import {drawMenuImage,type PaintContext} from "../../designer/menu-image"
+import {rowContentBox,stockImageLayout,type ImageLayout,type BoxEdges} from "../../core/menu-document"
 import {normalizeAuthoredNumber} from "../../core/number-format"
-import type { CaptionLines } from "../../core/menu-caption"
-import {mainLogo,mainOptions,movable,offsetPosition,containsRowPoint,mainMenuHitRegion,HitArea,type mainMenuHitSettings,type CanvasView,type MenuDocument,type MenuTextRow,type MovableElement,type Point} from "../../core/menu-document"
+import {observeDesignViewport,paintDesignForeground,prepareDesignDetail} from "./design-zoom"
+import { defaultMenuFontSize, resolveCaption, type CaptionLines } from "../../core/menu-caption"
+import {authoredInstance,mainBackground,mainHeading,mainLogo,mainOptions,movable,offsetPosition,containsRowPoint,mainMenuHitRegion,HitArea,type mainMenuHitSettings,type CanvasView,type MenuDocument,type MenuTextRow,type MovableElement,type Point} from "../../core/menu-document"
 
 interface FramePresenter extends TextPresenter {
   _studioFrame(width:number,height:number):number
@@ -13,55 +17,139 @@ interface FramePresenter extends TextPresenter {
 }
 
 let resourceGeneration=0
-async function loadDesign(){
+async function loadDesign(identity:string){
   const generation=++resourceGeneration
   const resources=await window.studio.design()
   const url=new URL("presentation/studio-design.mjs",document.baseURI).href
   const {default:createPresenter}=await import(/* @vite-ignore */ url)
-  const presenter:FramePresenter=await createPresenter({wasmBinary:resources.module})
-  const textures=frontendTextures(resources.dictionary)
-  const [background,logo]=await Promise.all(["background","vc_logo"].map(key=>createImageBitmap(textures.get(key)!)))
-  const sizes=new Map(Array.from(textures,([name,{width,height}])=>[name,{width,height}] as const))
-  return {presenter,background,logo,sizes,drawText:textSurface(presenter),generation}
+  const textures=frontendTextures(resources.dictionary,frontendImages,frontendMasks)
+  const images=new Map<ImageId,ImageBitmap>()
+  let presenter:FramePresenter
+  try {
+    presenter=await createPresenter({wasmBinary:resources.module})
+    if (!presenter._studioEnableDesignFallback()) throw new Error("Design couldn’t open the fallback font.")
+    registerDesignFonts(presenter,resources.fonts)
+    for (const [id,pixels] of textures) images.set(id,await createImageBitmap(pixels))
+  } catch(error) {
+    for(const bitmap of images.values()) bitmap.close()
+    throw error
+  }
+  const composites=new Map<string,ImageBitmap>()
+  function raster({image,mask}:ImageSelection) {
+    const bitmap=images.get(image)!
+    if (!mask || frontendImages[image].embeddedMask===mask) return bitmap
+    const error=imageMaskError(image,mask)
+    if(error) throw Error(error)
+    const key=JSON.stringify([image,mask])
+    const cached=composites.get(key)
+    if(cached) return cached
+    const surface=new OffscreenCanvas(bitmap.width,bitmap.height)
+    const context=surface.getContext("2d")!
+    context.drawImage(bitmap,0,0)
+    context.globalCompositeOperation="destination-in"
+    context.drawImage(images.get(frontendMasks[mask].carrier as ImageId)!,0,0)
+    const combined=surface.transferToImageBitmap()
+    composites.set(key,combined)
+    return combined
+  }
+  function close(){
+    for(const bitmap of images.values()) bitmap.close()
+    for(const bitmap of composites.values()) bitmap.close()
+  }
+  const pricedown=resources.fonts.length>0
+  const faces=new Map<FontFaceId,Promise<number>>()
+  function loadFace(id:FontFaceId,saved:boolean) {
+    const cached=faces.get(id)
+    if (cached) return cached
+    const projectFace=resources.fonts.find(face=>face.id===id)
+    const result=(projectFace?Promise.resolve(projectFace):window.studio.designFace(identity,id,saved))
+      .then(face=>registerDesignFace(presenter,face.bytes,face.index))
+    faces.set(id,result)
+    result.catch(()=>faces.delete(id))
+    return result
+  }
+  return {presenter,raster,close,pricedown,drawText:textSurface(presenter,pricedown),generation,loadFace}
 }
 let cached:{identity:string;resources:ReturnType<typeof loadDesign>}|undefined
 export function releaseDesignResources(){
   const previous=cached
   cached=undefined
-  previous?.resources.then(({background,logo})=>{background.close();logo.close()},()=>{})
+  previous?.resources.then(({close})=>close(),()=>{})
 }
 function designResources(identity:string){
   if (cached?.identity===identity) return cached.resources
   releaseDesignResources()
-  const resources=loadDesign()
+  const resources=loadDesign(identity)
   cached={identity,resources}
   resources.catch(()=>{if(cached?.resources===resources) cached=undefined})
   return resources
 }
 
-export async function designTextureSize(identity:string, name:string) {
-  return (await designResources(identity)).sizes.get(name)
+export async function designImageRaster(identity:string, selection:ImageSelection) {
+  return (await designResources(identity)).raster(selection)
+}
+export async function loadDesignFace(identity:string,id:FontFaceId,saved:boolean) {
+  return (await designResources(identity)).loadFace(id,saved)
+}
+
+export function useDesignGlyphCoverage(identity:string,text:string|undefined,role:MenuTextRole,face:number|undefined) {
+  const [sample,setSample]=useState<{key:string;messages:string[]}>()
+  const key=identity && text ? JSON.stringify([identity,text,role,face]) : undefined
+  useEffect(()=>{
+    if (!key || !text) return
+    let active=true
+    designResources(identity).then(({presenter,pricedown})=>{
+      if (!active) return
+      const {fallback,missing}=inspectMenuGlyphs(presenter,text,pricedown,role,face)
+      const names=(characters:string[])=>characters.map(character=>
+        `${character} (U+${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4,"0")})`).join(", ")
+      const messages=[]
+      if (fallback.length) messages.push(`Bowlby One supplies glyphs for ${names(fallback)}.`)
+      if (missing.length) messages.push(`No available glyphs for ${names(missing)}.`)
+      setSample({key,messages})
+    }).catch(()=>{if (active)setSample({key,messages:["Design couldn’t check glyph coverage."]})})
+    return ()=>{active=false}
+  },[key,identity,text,role,face])
+  return sample?.key===key?sample?.messages:undefined
+}
+
+export async function validateDesignFont(identity:string,bytes:Uint8Array) {
+  const {presenter}=await designResources(identity)
+  registerDesignFace(presenter,bytes,0)
+}
+export async function paintFontSample(identity:string,id:FontFaceId,canvas:HTMLCanvasElement,colour:string,signal:AbortSignal) {
+  const {loadFace,drawText}=await designResources(identity)
+  const face=await loadFace(id,false)
+  if(signal.aborted) return
+  const ctx=canvas.getContext("2d")!
+  ctx.clearRect(0,0,canvas.width,canvas.height)
+  drawText(ctx,[[{text:"Options Aa 123"}]],canvas.width/2,4,0.8,colour,"sample",67,undefined,face)
 }
 
 type Extent={width:number;height:number}
+const stockBackground=resolveImage(mainBackground)!
+const stockLogo=resolveImage(mainLogo)!
+export const optionsScreen="MENUPAGE_OPTIONS"
+type MeasureCaption=(caption:CaptionLines,role?:MenuTextRole,size?:number,face?:number)=>Extent
 export function useDesignContent(identity:string,screen:MenuDocument|undefined,raster:Extent){
-  type Sample={identity:string;screen:MenuDocument;raster:Extent;logo?:Extent;measure?:(caption:CaptionLines)=>Extent}
+  type Sample={identity:string;screen:MenuDocument;raster:Extent;logo?:Extent;measure?:MeasureCaption}
   const [sample,setSample]=useState<Sample>()
   useEffect(()=>{
-    if(!identity || screen?.id!=="MENUPAGE_START_MENU")return
+    if(!identity || !screen || (screen.id!=="MENUPAGE_START_MENU" && screen.id!==optionsScreen))return
     let active=true
-    designResources(identity).then(({presenter,logo})=>{
+    designResources(identity).then(({presenter,raster:source,pricedown})=>{
       if(!active)return
       const cache=new Map<string,Extent>()
-      function measure(caption:CaptionLines) {
-        const key=JSON.stringify(caption.map(line=>line.map(run=>run.text).join("")))
+      function measure(caption:CaptionLines,role:MenuTextRole="row",size=defaultMenuFontSize,face?:number) {
+        const key=JSON.stringify([role,size,face,...caption.map(line=>line.map(run=>run.text).join(""))])
         const known=cache.get(key)
         if (known) return known
-        const extent=measureMenuText(presenter,raster,caption,1)
+        const extent=measureMenuText(presenter,raster,caption,1,pricedown,role,size,face)
         if(cache.size>=64) cache.clear()
         cache.set(key,extent)
         return extent
       }
+      const logo=source(stockLogo)
       setSample({identity,screen,raster,logo:{width:logo.width,height:logo.height},measure})
     }).catch(()=>{if(active)setSample({identity,screen,raster})})
     return ()=>{active=false}
@@ -69,12 +157,142 @@ export function useDesignContent(identity:string,screen:MenuDocument|undefined,r
   return sample?.identity===identity && sample.screen===screen && sample.raster===raster?sample:undefined
 }
 
+type BackdropOpacity={group:number;image:number;frames:readonly number[]}
+const stockBackdropOpacity:BackdropOpacity={group:1,image:1,frames:[1,1,1,1]}
+
+function paintMenuBackdrop(ctx:PaintContext,presenter:FramePresenter,background:ImageBitmap,
+                           opacity=stockBackdropOpacity,imageLayout=stockImageLayout){
+  const {width,height}=ctx.canvas
+  ctx.clearRect(0,0,width,height)
+  ctx.save()
+  ctx.globalAlpha=opacity.image
+  drawMenuImage(ctx,background,{x:0,y:0},{width,height},{width:640,height:448},imageLayout)
+  const offset=presenter._studioFrame(width,height)/4
+  const quads=presenter.HEAPF32.subarray(offset,offset+32)
+  ctx.fillStyle="#000"
+  for (let i=0;i<32;i+=8) {
+    ctx.globalAlpha=opacity.frames[i/8]
+    // Same triangle-fan winding as CSprite2d::SetVertices.
+    ctx.beginPath()
+    ctx.moveTo(quads[i+4],quads[i+5]); ctx.lineTo(quads[i+6],quads[i+7])
+    ctx.lineTo(quads[i+2],quads[i+3]); ctx.lineTo(quads[i],quads[i+1])
+    ctx.closePath(); ctx.fill()
+  }
+  ctx.restore()
+}
+
+// Options uses the default layout in DrawStandardMenus. The compiled table
+// supplies the explicit first anchor and the zero-coordinate inheritance.
+const optionLineHeight=29
+function optionsRows(screen:MenuDocument){
+  let previous:Point|undefined
+  return screen.entries.map(entry=>{
+    const automatic=entry.x===0 && entry.y===0
+    const x=automatic?previous?.x??320:entry.x
+    const y=entry.y===0?(previous?previous.y+optionLineHeight:100):entry.y
+    previous={x,y}
+    return {...entry,x,y}
+  })
+}
+
+export function OptionsDesignCanvas({identity,screen,dictionary,english,preview,view,zoom,selected,measure,audioUnavailable,select,navigate,changeView}:{
+  identity:string;screen:MenuDocument;dictionary:Readonly<Record<string,string>>;english:Readonly<Record<string,string>>;
+  preview:Extent;view:CanvasView;zoom:number;selected:string;audioUnavailable:boolean;
+  measure?:MeasureCaption;select:(id:string)=>void;navigate:(id:string)=>void;changeView:(view:CanvasView)=>void;
+}) {
+  const surface=useRef<HTMLCanvasElement>(null)
+  const detailSurface=useRef<HTMLCanvasElement>(null)
+  const [error,setError]=useState("")
+  const [pan,setPan]=useState<{start:Point;delta:Point}|null>(null)
+  const panX=view.panX+(pan?.delta.x??0), panY=view.panY+(pan?.delta.y??0)
+  const rows=useMemo(()=>optionsRows(screen),[screen])
+  const selection=rows.find(row=>row.id===selected)
+  const showAudioHelper=audioUnavailable && selection?.action==="MENUACTION_LOADRADIO"
+  const audioHelper=useMemo(()=>showAudioHelper?resolveCaption({"text.key":"FEA_NAH"},dictionary,english):undefined,
+    [showAudioHelper,dictionary,english])
+  const scaleX=preview.height/480, scaleY=preview.height/448
+  const selectedExtent=selection && measure?.(resolveCaption({"text.key":selection.captionKey},dictionary,english).lines)
+
+  useEffect(()=>{
+    let active=true
+    async function paint(){
+      const {presenter,raster,drawText}=await designResources(identity)
+      if(!active || !surface.current || !detailSurface.current) return
+      const background=raster(stockBackground), logo=raster(stockLogo)
+      const canvas=surface.current
+      const ctx=canvas.getContext("2d")
+      if(!ctx) throw Error("The Design canvas could not initialize")
+      const caption=(key:string)=>resolveCaption({"text.key":key},dictionary,english).lines
+      const {width,height}=canvas
+      paintMenuBackdrop(ctx,presenter,background)
+      const detail=prepareDesignDetail(canvas,detailSurface.current,zoom)
+      detail?.context.drawImage(canvas,0,0)
+      const right=width-10*width/640
+      drawText(ctx,caption(screen.titleKey),right,10*scaleY,1,"#ff96e1","heading",undefined,detail)
+      for(const row of rows){
+        const dimmed=audioUnavailable && row.action==="MENUACTION_LOADRADIO"
+        drawText(ctx,caption(row.captionKey),width/2+(row.x-320)*scaleX,row.y*scaleY,0.6,dimmed?"#c35aa5":"#ff96e1",undefined,undefined,detail)
+      }
+      if(audioHelper) drawText(ctx,audioHelper.lines,right,height-18*scaleY,0.3,"#fff","helper",undefined,detail)
+      const at=presenter._studioLogo(width,height,27,8)/4
+      const [left,top,edge,bottom]=presenter.HEAPF32.subarray(at,at+4)
+      paintDesignForeground(ctx,detail,target=>target.drawImage(logo,left,top,edge-left,bottom-top))
+      canvas.dataset.drawn="true"
+    }
+    setError("")
+    const repaint=()=>void paint().catch(reason=>{if(active)setError(String(reason))})
+    repaint()
+    const stop=surface.current && observeDesignViewport(surface.current,repaint)
+    return ()=>{active=false;stop?.()}
+  },[identity,rows,screen.titleKey,audioUnavailable,audioHelper,dictionary,english,preview,scaleX,scaleY,zoom,panX,panY])
+
+  return error?<p role="alert">{error}</p>:<>
+    <canvas ref={surface} width={preview.width} height={preview.height} tabIndex={0}
+      aria-label="Options Design canvas" aria-description={audioHelper?.text} className="design-surface" data-zoom={zoom}
+      data-pan-x={view.panX} data-pan-y={view.panY}
+      style={{transform:`translate(-50%, -50%) translate(${panX}px,${panY}px) scale(${zoom})`}}
+      onPointerDown={event=>{
+        if(event.button!==1)return
+        event.preventDefault()
+        event.currentTarget.setPointerCapture(event.pointerId)
+        setPan({start:{x:event.clientX,y:event.clientY},delta:{x:0,y:0}})
+      }}
+      onPointerMove={event=>{if(pan)setPan({...pan,delta:{x:event.clientX-pan.start.x,y:event.clientY-pan.start.y}})}}
+      onPointerUp={event=>{
+        if(!pan || event.button!==1)return
+        const clamp=(n:number)=>Math.max(-100000,Math.min(100000,n))
+        changeView({...view,panX:clamp(view.panX+event.clientX-pan.start.x),panY:clamp(view.panY+event.clientY-pan.start.y)})
+        setPan(null)
+      }}
+      onLostPointerCapture={()=>setPan(null)}
+      onAuxClick={event=>{if(event.button===1)event.preventDefault()}}
+      onClick={event=>{
+        const bounds=event.currentTarget.getBoundingClientRect()
+        const y=(event.clientY-bounds.top)*448/bounds.height
+        const row=rows.find(item=>y>item.y && y<item.y+optionLineHeight)
+        if(row){select(row.id);if(event.detail===2)navigate(row.id)}
+      }}/>
+    <canvas ref={detailSurface} className="design-detail" aria-hidden="true" hidden/>
+    {selection && selectedExtent && <div className="design-selection" data-owner={selected} aria-hidden="true" style={{
+      left:`calc(50% + ${panX+(selection.x-320-selectedExtent.width*0.3)*scaleX*zoom}px)`,
+      top:`calc(50% + ${panY+(selection.y*scaleY-preview.height/2)*zoom}px)`,
+      width:selectedExtent.width*0.6*scaleX*zoom,height:selectedExtent.height*scaleY*zoom,
+    }}/>}
+  </>
+}
+
 type Gesture={kind:"pan"|MovableElement;startX:number;startY:number;dx:number;dy:number}
 const directions:Record<string,Point>={ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0},ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1}}
 type KeyGesture={element:MovableElement;delta:Point;keys:Set<string>}
-export function DesignCanvas({identity,x:sourceX,y:sourceY,heading,headingColour,resolveRows,extent,paddingFor,hitSettings,lineHeight,select,navigate,view,zoom,preview,selected,nudge,changeView,move,locked}:{identity:string;x:number;y:number;
+export function DesignCanvas({identity,x:sourceX,y:sourceY,logoOpacity,images,imageLayouts,backdropOpacity,heading,headingColour,headingSize,headingFace,headingExtent,resolveRows,extent,paddingFor,hitSettings,lineHeight,select,navigate,view,zoom,preview,selected,nudge,changeView,move,locked}:{identity:string;x:number;y:number;logoOpacity:number;
+  backdropOpacity:BackdropOpacity;
+  images:{logo:ImageSelection;background:ImageSelection};
+  imageLayouts:{logo:ImageLayout;background:ImageLayout};
   heading:CaptionLines;
   headingColour?:string;
+  headingSize:number;
+  headingFace?:number;
+  headingExtent?:Extent;
   resolveRows:(positions?:ReadonlyMap<MovableElement,Point>)=>MenuTextRow[];
   extent:(element:MovableElement)=>Extent|undefined;
   paddingFor:(element:MenuTextRow["id"])=>BoxEdges;
@@ -87,6 +305,10 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,heading,headingColour
   select:(id:string)=>void;view:CanvasView;zoom:number;changeView:(view:CanvasView)=>void;
   move:(element:MovableElement,position:Point)=>Promise<void>}) {
   const surface = useRef<HTMLCanvasElement>(null)
+  const detailSurface = useRef<HTMLCanvasElement>(null)
+  const hasGroupOpacity=backdropOpacity.group!==1
+  const backdropGroup=useMemo(()=>hasGroupOpacity?new OffscreenCanvas(preview.width,preview.height):null,
+    [hasGroupOpacity,preview.width,preview.height])
   const logoRect = useRef<number[]>([])
   const [error,setError] = useState("")
   const [drag,setDrag]=useState<Gesture|null>(null)
@@ -124,6 +346,7 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,heading,headingColour
   const panX=view.panX+(drag?.kind==="pan"?drag.dx:0),panY=view.panY+(drag?.kind==="pan"?drag.dy:0)
   const selectionLeft=selection && layout ? (selected===mainLogo?selection.x*preview.width/640:
     preview.width/2+(selection.x-320-layout.width/2)*scaleX):0
+  const headingRight=preview.width-10*preview.width/640
   const hitFor=(row:MenuTextRow)=>mainMenuHitRegion(row,extent(row.id),hitSettings(row.id),lineHeight)
   const selectedRow=drawnRows.find(row=>row.id===selected)
   const insetRegion=selectedRow && hitSettings(selectedRow.id).mode===HitArea.Insets?hitFor(selectedRow):null
@@ -140,7 +363,9 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,heading,headingColour
     if(r>l && b>t && px>=l && px<=r && py>=t && py<=b) return mainLogo
     if(px<0 || px>=preview.width || py<0 || py>=preview.height) return null
     const point={x:320+(px-preview.width/2)/scaleX,y:py/scaleY}
-    return drawnRows.find(row=>{
+    const authored=drawnRows.filter(row=>authoredInstance(row.id)).reverse()
+    const source=drawnRows.filter(row=>!authoredInstance(row.id))
+    return [...authored,...source].find(row=>{
       const region=hitFor(row)
       return region && containsRowPoint(region,point)
     })?.id??null
@@ -148,30 +373,36 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,heading,headingColour
   useEffect(()=>{
     let active=true
     async function paint() {
-      const {presenter,background,logo,drawText,generation}=await designResources(identity)
-      if (!active || !surface.current) return
+      const {presenter,raster,drawText,generation}=await designResources(identity)
+      if (!active || !surface.current || !detailSurface.current) return
+      const background=raster(images.background), logo=raster(images.logo)
       const canvas=surface.current
       const ctx=canvas.getContext("2d")
       if (!ctx) throw Error("The Design canvas could not initialize")
       const {width,height}=canvas
-      ctx.drawImage(background,0,0,width,height)
-      const offset=presenter._studioFrame(width,height)/4
-      const quads=presenter.HEAPF32.subarray(offset,offset+32)
-      ctx.fillStyle="#000"
-      for (let i=0;i<32;i+=8) {
-        // Same triangle-fan winding as CSprite2d::SetVertices.
-        ctx.beginPath()
-        ctx.moveTo(quads[i+4],quads[i+5]); ctx.lineTo(quads[i+6],quads[i+7])
-        ctx.lineTo(quads[i+2],quads[i+3]); ctx.lineTo(quads[i],quads[i+1])
-        ctx.closePath(); ctx.fill()
+      if(backdropGroup){
+        const groupContext=backdropGroup.getContext("2d")
+        if(!groupContext) throw Error("The Design backdrop could not initialize")
+        // Composite the backdrop as one image so overlapping children share one group alpha.
+        paintMenuBackdrop(groupContext,presenter,background,backdropOpacity,imageLayouts.background)
+        ctx.clearRect(0,0,width,height)
+        ctx.save()
+        ctx.globalAlpha=backdropOpacity.group
+        ctx.drawImage(backdropGroup,0,0)
+        ctx.restore()
+      }else{
+        paintMenuBackdrop(ctx,presenter,background,backdropOpacity,imageLayouts.background)
       }
-      if(headingColour) drawText(ctx,heading,width-10*width/640,10*scaleY,1,headingColour,true)
+      const detail=prepareDesignDetail(canvas,detailSurface.current,zoom)
+      detail?.context.drawImage(canvas,0,0)
+      if(headingColour) drawText(ctx,heading,headingRight,10*scaleY,1,headingColour,"heading",headingSize,detail,headingFace)
       for(const row of drawnRows){
         const outer=extent(row.id)
         const box=outer && rowContentBox(row,outer,paddingFor(row.id))
         const centre=width/2+((box?.centerX??row.x)-320)*scaleX
         const glyphs=box && (box.width===0 || box.height===0)?0:
-          drawText(ctx,row.caption,centre,(box?.top??row.y)*scaleY,row.scale,row.colour)
+          drawText(ctx,row.caption,centre,(box?.top??row.y)*scaleY,row.scale,row.colour,
+            authoredInstance(row.id)?"newCaption":"row",row.size,detail,row.face)
         if(row.id===mainOptions){
           canvas.dataset.glyphs=String(glyphs)
           canvas.dataset.optionsY=String(row.y)
@@ -185,7 +416,13 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,heading,headingColour
         [width*x/640,y*scaleY,width*x/640+logoSize.width*scaleX,(y+logoSize.height)*scaleY]
       const [left,top,right,bottom]=rect
       logoRect.current=rect
-      ctx.drawImage(logo,left,top,right-left,bottom-top)
+      paintDesignForeground(ctx,detail,target=>{
+        target.save()
+        target.globalAlpha=logoOpacity
+        drawMenuImage(target,logo,{x:left,y:top},{width:right-left,height:bottom-top},
+          logoSize??{width:130,height:130},imageLayouts.logo)
+        target.restore()
+      })
       canvas.dataset.logoX=String(x)
       canvas.dataset.logoY=String(y)
       canvas.dataset.resourceGeneration=String(generation)
@@ -194,9 +431,11 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,heading,headingColour
       canvas.dataset.drawn="true"
     }
     setError("")
-    paint().catch(e=>{ if (active) setError(String(e)) })
-    return ()=>{ active=false }
-  },[identity,x,y,heading,headingColour,rows,drag,keyPreview,pendingKeys,preview,zoom,logoSize?.width,logoSize?.height])
+    const repaint=()=>void paint().catch(e=>{if(active)setError(String(e))})
+    repaint()
+    const stop=surface.current && observeDesignViewport(surface.current,repaint)
+    return ()=>{active=false;stop?.()}
+  },[identity,x,y,logoOpacity,images,imageLayouts,backdropOpacity,backdropGroup,heading,headingColour,headingRight,headingSize,headingFace,rows,drag,keyPreview,pendingKeys,preview,zoom,panX,panY,logoSize?.width,logoSize?.height])
   return error ? <p role="alert">{error}</p> :
     <><canvas ref={surface} width={preview.width} height={preview.height} tabIndex={0} aria-label="Main Menu Design canvas" className="design-surface"
       data-zoom={zoom} data-pan-x={view.panX} data-pan-y={view.panY}
@@ -275,10 +514,16 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,heading,headingColour
         clickHit.current=id
         if(id){select(id);if(!locked(id))begin(id)}
       }}/>
+      <canvas ref={detailSurface} className="design-detail" aria-hidden="true" hidden/>
       {selection && layout && <div className="design-selection" data-owner={selected} aria-hidden="true" style={{
         left:`calc(50% + ${panX+(selectionLeft-preview.width/2)*zoom}px)`,
         top:`calc(50% + ${panY+(selection.y*scaleY-preview.height/2)*zoom}px)`,
         width:layout.width*scaleX*zoom,height:layout.height*scaleY*zoom,
+      }}/>}
+      {selected===mainHeading && headingExtent && <div className="design-selection" data-owner={selected} aria-hidden="true" style={{
+        left:`calc(50% + ${panX+(headingRight-preview.width/2-headingExtent.width*scaleX)*zoom}px)`,
+        top:`calc(50% + ${panY+(10*scaleY-preview.height/2)*zoom}px)`,
+        width:headingExtent.width*scaleX*zoom,height:headingExtent.height*scaleY*zoom,
       }}/>}
       {insetRegion && <div className="design-hit-region" aria-hidden="true" style={{
         left:`calc(50% + ${panX+(insetRegion.left-320)*scaleX*zoom}px)`,

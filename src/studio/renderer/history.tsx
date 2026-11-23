@@ -1,16 +1,18 @@
 import {useState} from "react"
 import {Input} from "@/components/ui/input"
 import {ScrollArea} from "@/components/ui/scroll-area"
-import {mainLogo,mainOptions,type AuthoredRevision} from "../../core/menu-document"
+import {authoredInstance,mainLogo,mainOptions,type AuthoredRevision} from "../../core/menu-document"
 import {formatStudioNumber} from "../../core/number-format"
 
-const names:Record<string,string>={[mainLogo]:"Vice City Logo",[mainOptions]:"Options"}
-const fields:Record<string,string>={"layout.x":"X","layout.y":"Y","text.scaleX":"Horizontal Font Scale","core.name":"Rename","editor.lock":"Editor Locking"}
+const names:Record<string,string>={[mainLogo]:"Vice City Logo",[mainOptions]:"Options",game:"Game","studio.fonts":"Fonts"}
+const fields:Record<string,string>={"layout.x":"X","layout.y":"Y","text.face":"Font Family","text.scaleX":"Horizontal Font Scale","text.size":"Font Size","core.name":"Rename","editor.lock":"Editor Locking","game.language":"Language"}
+const commands:Record<string,string>={move:"Move",insert:"Add Element",duplicate:"Duplicate",behavior:"Change Action","import-font":"Import Font"}
 export function History({authored}:{authored:AuthoredRevision|null}){
   const [query,setQuery]=useState("")
   if(!authored) return null
   const entries=authored.history.map((entry,index)=>{
-    const change=entry.command==="reset"?"Reset to Original":entry.command==="move"?"Move":entry.fields.map(f=>fields[f]??f).join(", ")
+    const change=entry.command==="reset"?(authoredInstance(entry.element)?"Reset to Creation Defaults":"Reset to Original"):
+      commands[entry.command]??entry.fields.map(f=>fields[f]??f).join(", ")
     return {...entry,index,label:`${names[entry.element]??entry.element} · ${change}`}
   }).reverse().filter(entry=>entry.label.toLowerCase().includes(query.toLowerCase()))
   return <div className="flex h-full min-h-0 flex-col gap-1 px-3 py-1">

@@ -1,0 +1,188 @@
+"""Exercise the authored text encoding independently of the editor journal."""
+import hashlib
+import json
+import struct
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "src/services"))
+from authoring import HEADING, ROW_IDS, TEXT_CAPTION, apply, open_record, source_originals
+from connect import directory_identity, refresh_dictionaries
+from gxt import authored_main, discover, main_strings
+from storage import save
+
+
+class AuthoredDictionary(unittest.TestCase):
+    def test_main_uses_sorted_keys_and_byte_offsets(self):
+        strings = {"Z000003": "", "Z000002": "Café\u00a0– 雪", "Z000001": "😀 ~n~ Menu"}
+        payload = authored_main(strings)
+        self.assertEqual(struct.unpack_from("<4sI8sI4sI", payload),
+                         (b"TABL", 12, b"MAIN\0\0\0\0", 20, b"TKEY", 36))
+        offsets = list(struct.iter_unpack("<I8s", payload[28:64]))
+        self.assertEqual([key.rstrip(b"\0") for _, key in offsets],
+                         [b"Z000001", b"Z000002", b"Z000003"])
+        self.assertEqual(offsets[1][0], len((strings["Z000001"] + "\0").encode("utf-16le")))
+        self.assertEqual(main_strings(payload, western=False), (1, strings))
+
+    def test_rejects_incomplete_or_invalid_text(self):
+        for strings in ({}, {"8LETTERS": "Long key"}, {"Z000001": "zero\0byte"}):
+            with self.subTest(strings=strings), self.assertRaises(ValueError):
+                authored_main(strings)
+        with self.assertRaises(ValueError):
+            main_strings(authored_main({"Z000001": "complete"})[:-2], western=False)
+
+    def test_first_translation_migrates_legacy_english_in_one_reversible_edit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            source, studio = root / "TEXT", root / ".vice-city-studio"
+            source.mkdir()
+            studio.mkdir()
+            stock = {"FET_STA": "Start Game"}
+            for name in ("american.gxt", "FrEnCh.GxT"):
+                (source / name).write_bytes(authored_main(stock))
+            journal = studio / "installation.json"
+            published = studio / "assets/TEXT"
+            legacy = {"text.mode": "literal", "text.literal": "Keep ~n~ verbatim", "text.formatted": "~r~Dormant~s~"}
+            first = dict(element=HEADING, before={}, after=legacy, command="set", revision=1)
+            save(journal, dict(schema=1, base="fixture", revision=1, cursor=1, history=[first],
+                               originals=source_originals(), overrides={HEADING: legacy}))
+            revision = 1
+
+            def edit(command, **details):
+                nonlocal revision
+                state = apply(root, dict(command=command, element=HEADING, identity="fixture", revision=revision,
+                                         **details))
+                self.assertEqual(state["revision"], revision + 1)
+                revision += 1
+                return state
+
+            def dictionary(name):
+                return main_strings((published / name).read_bytes(), western=False)[1]
+
+            with patch("authoring.verified_english", return_value=(None, stock)):
+                edit("language", value="FrEnCh")
+                mode = edit("set", field="text.mode", value="formatted")
+                self.assertEqual(mode["captionOverrides"][HEADING]["text.mode"], "literal")
+                self.assertEqual(mode["captionOverrides"][HEADING]["text.languageModes"], {"french": "formatted"})
+                before = json.loads(journal.read_bytes())
+                french = "~y~Lancer~s~~n~la partie"
+                migrated = edit("set", field="text.formatted", value=french, language="FrEnCh")
+                caption = migrated["localizedCaptions"][HEADING]
+                key = caption["key"]
+                self.assertEqual(caption["translations"], {
+                    "american": {"field": "text.literal", "values": {
+                        "text.literal": legacy["text.literal"], "text.formatted": legacy["text.formatted"]}},
+                    "french": {"field": "text.formatted", "values": {"text.formatted": french}},
+                })
+                self.assertEqual(caption["original"], {"language": "american", "field": "text.literal",
+                                                       "value": legacy["text.literal"]})
+                after = json.loads(journal.read_bytes())
+                self.assertEqual(after["history"][:-1], before["history"])
+                self.assertEqual(after["history"][-1]["before"], before["overrides"][HEADING])
+                self.assertNotIn("text.literal", after["overrides"][HEADING])
+                self.assertNotIn("text.formatted", after["overrides"][HEADING])
+                self.assertEqual(dictionary("american.gxt"), {key: legacy["text.literal"]})
+                self.assertEqual(dictionary("FrEnCh.GxT"), {key: french})
+                edit("undo")
+                self.assertEqual(open_record(studio, "fixture")["overrides"], before["overrides"])
+                self.assertFalse(list(published.glob("*.gxt")))
+                edit("redo")
+                self.assertEqual(open_record(studio, "fixture")["overrides"][HEADING][TEXT_CAPTION], caption)
+                self.assertEqual(dictionary("american.gxt"), {key: legacy["text.literal"]})
+                self.assertEqual(dictionary("FrEnCh.GxT"), {key: french})
+                edit("language", value="american")
+                edit("set", field="text.mode", value="formatted")
+                self.assertEqual(dictionary("american.gxt"), {key: legacy["text.formatted"]})
+                self.assertEqual(dictionary("FrEnCh.GxT"), {key: french})
+                before_refresh = journal.read_bytes()
+                candidate = {"directory": directory_identity(root), "projectIdentity": "fixture"}
+                renamed = source / "french.gxt"
+                (source / "FrEnCh.GxT").rename(source / "renaming.tmp")
+                (source / "renaming.tmp").rename(renamed)
+                refreshed = refresh_dictionaries(root, candidate)
+                self.assertEqual(refreshed["diagnostics"], [])
+                self.assertEqual({file.name for file in published.iterdir()}, {"american.gxt", "french.gxt"})
+                self.assertEqual(dictionary("french.gxt"), {key: french})
+                stock_french = renamed.read_bytes()
+                renamed.write_bytes(authored_main({key: "Conflicting stock key"}))
+                diagnostic = refresh_dictionaries(root, candidate)["diagnostics"]
+                self.assertEqual(diagnostic[0]["filename"], "Authored dictionaries")
+                self.assertIn(key, diagnostic[0]["message"])
+                self.assertEqual(dictionary("french.gxt"), {key: french})
+                renamed.unlink()
+                self.assertEqual(refresh_dictionaries(root, candidate)["diagnostics"], [])
+                self.assertFalse((published / "french.gxt").exists())
+                renamed.write_bytes(stock_french)
+                self.assertEqual(refresh_dictionaries(root, candidate)["diagnostics"], [])
+                self.assertEqual(dictionary("french.gxt"), {key: french})
+                self.assertEqual(journal.read_bytes(), before_refresh)
+
+    def test_caption_history_publication_and_mission_collision(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            source, studio = root / "TEXT", root / ".vice-city-studio"
+            source.mkdir()
+            studio.mkdir()
+            stock = {"FET_STA": "Start Game"}
+            main = authored_main(stock)[20:]
+            collision = "S" + hashlib.sha256(f"{HEADING}:0".encode()).hexdigest()[:6].upper()
+            mission = authored_main({collision: "Mission text"})[20:]
+            french = (struct.pack("<4sI8sI8sI", b"TABL", 24, b"MAIN", 32, b"MISSION", 32 + len(main))
+                      + main + b"MISSION\0" + mission)
+            (source / "american.gxt").write_bytes(authored_main(stock))
+            (source / "FrEnCh.GxT").write_bytes(french)
+            self.assertEqual([(item["id"], item["normalizedId"]) for item in discover(root)["languages"]],
+                             [("american", "american"), ("FrEnCh", "french")])
+            published = studio / "assets/TEXT"
+            record = studio / "installation.json"
+            revision = 0
+
+            def edit(command, element=HEADING, **details):
+                nonlocal revision
+                result = apply(root, dict(command=command, element=element, identity="fixture", revision=revision,
+                                          **details))
+                revision = result["revision"]
+                return result
+
+            def dictionary(name):
+                return main_strings((published / name).read_bytes(), western=False)[1]
+
+            with patch("authoring.verified_english", return_value=(None, stock)):
+                edit("set", field="text.mode", value="literal")
+                state = edit("set", field="text.literal", value="Start ~ now", language="american")
+                key = state["localizedCaptions"][HEADING]["key"]
+                self.assertNotEqual(key, collision)
+                self.assertEqual(dictionary("american.gxt"), {key: "Start ~ now"})
+                edit("language", value="FrEnCh")
+                before = record.read_bytes()
+                with self.assertRaisesRegex(ValueError, "available Language"):
+                    edit("set", field="text.literal", value="Wrong language", language="american")
+                self.assertEqual(record.read_bytes(), before)
+                original_write = (published / "american.gxt").read_bytes()
+                with patch("authoring.save", side_effect=OSError("Storage error")), self.assertRaises(OSError):
+                    edit("set", field="text.literal", value="Réessayer", language="FrEnCh")
+                self.assertEqual(record.read_bytes(), before)
+                self.assertEqual((published / "american.gxt").read_bytes(), original_write)
+                state = edit("set", field="text.literal", value="", language="FrEnCh")
+                self.assertEqual(dictionary("FrEnCh.GxT"), {key: ""})
+                self.assertEqual(state["localizedCaptions"][HEADING]["key"], key)
+                self.assertEqual(json.loads(record.read_bytes())["history"][-1]["language"], "FrEnCh")
+                edit("undo")
+                self.assertFalse((published / "FrEnCh.GxT").exists())
+                edit("redo")
+                self.assertEqual(dictionary("FrEnCh.GxT"), {key: ""})
+                edit("reset", field="text.literal", language="FrEnCh")
+                self.assertFalse((published / "FrEnCh.GxT").exists())
+                self.assertEqual(dictionary("american.gxt"), {key: "Start ~ now"})
+                row = ROW_IDS[0]
+                edit("set", row, field="text.mode", value="formatted")
+                peer = edit("set", row, field="text.formatted", value="~r~Café~s~", language="FrEnCh")
+                peer_key = peer["localizedCaptions"][row]["key"]
+                self.assertNotEqual(peer_key, key)
+                self.assertEqual(dictionary("FrEnCh.GxT"), {peer_key: "~r~Café~s~"})
+            self.assertEqual((source / "FrEnCh.GxT").read_bytes(), french)

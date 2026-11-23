@@ -1,0 +1,18 @@
+{
+  "dictionary": "models/fronten1.txd",
+  "images": {
+    "FRONTEN1/background": {"entry": "background", "label": "Background", "width": 512, "height": 512, "compression": 1, "embeddedMask": null, "repeatable": true},
+    "FRONTEN1/vc_logo": {"entry": "vc_logo", "label": "Vice City Logo", "width": 256, "height": 256, "compression": 3, "embeddedMask": "FRONTEN1/vc_logom", "repeatable": false},
+    "FRONTEN1/mouse": {"entry": "mouse", "label": "Mouse", "width": 32, "height": 32, "compression": 3, "embeddedMask": "FRONTEN1/mousea", "repeatable": false}
+  },
+  "masks": {
+    "FRONTEN1/vc_logom": {"entry": "vc_logom", "label": "Vice City Logo Mask", "carrier": "FRONTEN1/vc_logo"},
+    "FRONTEN1/mousea": {"entry": "mousea", "label": "Mouse Mask", "carrier": "FRONTEN1/mouse"}
+  },
+  "owners": {
+    "MENUPAGE_START_MENU/backdrop/image": {"image": "FRONTEN1/background", "field": "sp.backdrop.image.texture"},
+    "MENUPAGE_START_MENU/image/vc_logo": {"image": "FRONTEN1/vc_logo", "field": "sp.menu.logo.texture"},
+    "MENUPAGE_START_MENU/cursor/sprite": {"image": "FRONTEN1/mouse", "field": null},
+    "MENUPAGE_START_MENU/cursor/shadow": {"image": "FRONTEN1/mouse", "field": null}
+  }
+}

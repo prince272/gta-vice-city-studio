@@ -1,21 +1,23 @@
 import appearance from "../../resources/catalogue/main-menu-appearance.json"
 
 export const textColour = appearance.baseField as "text.color"
+export const imageTint = appearance.imageTint.field as "image.tint"
 export type AppearanceState = "selected" | "hovered" | "focused" | "pressed" | "disabled"
 export type AppearanceSample = "normal" | AppearanceState
-export type AppearanceField = typeof textColour | `state.${AppearanceState}.${typeof textColour}`
+type StateTextColour = `state.${AppearanceState}.${typeof textColour}`
+export type AppearanceField = typeof textColour | typeof imageTint | StateTextColour
 export type Rgba8 = readonly [number, number, number, number]
 export type AppearanceValues = Partial<Record<AppearanceField, Rgba8>>
 export const appearanceStates = appearance.states as readonly {id: AppearanceState; label: string}[]
 export const appearanceSamples = [{id: "normal" as const, label: "Normal"}, ...appearanceStates]
 export const colourChannels = ["hex", "red", "green", "blue", "alpha"] as const
 
-export function stateTextColour(state: AppearanceState): AppearanceField {
+export function stateTextColour(state: AppearanceState): StateTextColour {
   return `state.${state}.${textColour}`
 }
 
 export function isAppearanceField(field: string | undefined): field is AppearanceField {
-  return field === textColour || appearanceStates.some(state => stateTextColour(state.id) === field)
+  return field === textColour || field === imageTint || appearanceStates.some(state => stateTextColour(state.id) === field)
 }
 
 const sampleStates: Record<AppearanceSample, readonly AppearanceState[]> = {

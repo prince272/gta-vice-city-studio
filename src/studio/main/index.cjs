@@ -1,5 +1,6 @@
 const { app, BrowserWindow, WebContentsView, ipcMain, dialog, nativeTheme, Menu, crashReporter, screen } = require("electron")
 const path = require("node:path")
+const { watch } = require("node:fs")
 const fs = require("node:fs/promises")
 const { pathToFileURL } = require("node:url")
 const { randomUUID, createHash } = require("node:crypto")
@@ -7,8 +8,11 @@ const { spawn } = require("node:child_process")
 const { createInterface } = require("node:readline")
 const { formatStudioNumber } = require("../../core/number-format.ts")
 const { openHost } = require("../runtime-host/server.cjs")
+const fonts = require("./font-library.cjs")
 const propertyCatalogue = require("../../../resources/catalogue/main-menu-fields.json")
+const elementPresets = require("../../../resources/catalogue/element-presets.json")
 const mainMenuParts = require("../../../resources/catalogue/main-menu-parts.json")
+const { dictionary: frontendDictionary, owners: frontendImageOwners } = require("../../../resources/catalogue/frontend-image-resources.json")
 const menuAppearance = require("../../../resources/catalogue/main-menu-appearance.json")
 const previewSizes = require("../../../resources/catalogue/preview-sizes.json")
 const log = require("pino")({ name: "vice-city-studio" })
@@ -93,6 +97,69 @@ function stop() {
   host = undefined
 }
 
+function watchGameText(owner) {
+  const folder = path.join(owner.root, "TEXT")
+  const snapshotKey = ({languages,diagnostics}) => JSON.stringify([
+    languages.map(({filename,sha256})=>[filename,sha256]),diagnostics,
+  ])
+  let signature = snapshotKey(owner.gameText)
+  let watcher, timer, closed = false
+  let changes = 0
+
+  function schedule(delay=200) {
+    if (closed) return
+    clearTimeout(timer)
+    timer = setTimeout(refresh, delay)
+  }
+
+  async function refresh() {
+    timer = undefined
+    if (closed) return
+    if (owner.gameTextRefresh || editing || connecting) { schedule(); return }
+    if (!watcher) {
+      try {
+        watcher = watch(folder, (_event, filename) => {
+          if (!filename || /\.gxt$/i.test(filename)) {
+            changes++
+            schedule()
+          }
+        })
+        watcher.on("error", () => {
+          watcher?.close()
+          watcher = undefined
+          changes++
+          schedule()
+        })
+      } catch {
+        // The directory may be temporarily unavailable during a replacement.
+      }
+    }
+    const startedAt = changes
+    owner.gameTextRefresh = python("src/services/connect.py", ["dictionaries",owner.root],
+      {directory:owner.manifest.directory,projectIdentity:owner.manifest.projectIdentity})
+      .catch(error=>({languages:[],diagnostics:[{filename:"TEXT",message:error.message}]}))
+    try {
+      const gameText = await owner.gameTextRefresh
+      if (closed || connection !== owner || win.isDestroyed() || startedAt !== changes) return
+      const next = snapshotKey(gameText)
+      if (next === signature) return
+      signature = next
+      owner.gameText = gameText
+      win.webContents.send("studio:gameText", {identity:owner.session, gameText})
+    } finally {
+      owner.gameTextRefresh = undefined
+      if (!watcher && !timer) schedule(1000)
+    }
+  }
+
+  schedule()
+  return () => {
+    closed = true
+    clearTimeout(timer)
+    watcher?.close()
+  }
+}
+
 function bounds(b) {
   if (!guest || !b || !["x", "y", "width", "height"].every(k => Number.isFinite(b[k]))) return
   const [w, h] = win.getContentSize()
@@ -158,14 +225,14 @@ expose("camera",(session,id,view)=>{
   cameras[id]={zoom:view.zoom,panX:view.panX,panY:view.panY}
   persist()
 })
-function restoreDocuments(saved, screens) {
+function restoreDocuments(saved, screens, instances = {}) {
   const ids=new Set(screens.map(screen=>screen.id))
   const tabs=Array.isArray(saved?.tabs) ? [...new Set(saved.tabs.filter(id=>ids.has(id)))] : ["MENUPAGE_START_MENU"]
   const active=tabs.includes(saved?.active) ? saved.active : tabs[0] || ""
   const selection={}
   for(const screen of screens){
     const id=saved?.selection?.[screen.id]
-    if(id===screen.id || screen.entries.some(entry=>entry.id===id) ||
+    if(id===screen.id || instances[id]?.parent===screen.id || screen.entries.some(entry=>entry.id===id) ||
        (screen.id==="MENUPAGE_START_MENU" && mainMenuParts.some(part=>id===screen.id+"/"+part.path))) selection[screen.id]=id
   }
   const branches=new Set(ids)
@@ -179,31 +246,45 @@ function restoreDocuments(saved, screens) {
   const elementsExpanded=Array.isArray(saved?.elementsExpanded) ?
     [...new Set(saved.elementsExpanded.filter(id=>branches.has(id)))] : ["MENUPAGE_START_MENU"]
   const numericDrafts={}
-  for(const [element,specs] of Object.entries(propertyCatalogue)){
+  const authoredCatalogue=Object.fromEntries(Object.entries(instances).map(([element,item])=>[element,
+    Object.fromEntries(Object.entries(propertyCatalogue["MENUPAGE_START_MENU/entry/0"]).filter(([field])=>
+      Object.hasOwn(elementPresets[item.preset].defaults,field)))]))
+  for(const [element,specs] of Object.entries({...propertyCatalogue,...authoredCatalogue})){
     for(const field of Object.keys(specs)){
       const text=saved?.numericDrafts?.[element]?.[field]
       if(typeof text==="string" && text.length<=128) (numericDrafts[element]??={})[field]=text
     }
   }
+  function restoreColourDrafts(element,fields){
+    for(const field of fields){
+      for(const channel of ["hex","red","green","blue","alpha"]){
+        const key=`${field}.draft.${channel}`
+        const text=saved?.numericDrafts?.[element]?.[key]
+        if(typeof text==="string" && text.length<=9) (numericDrafts[element]??={})[key]=text
+      }
+    }
+  }
+  for(const [element,resource] of Object.entries(frontendImageOwners)){
+    if(resource.field) restoreColourDrafts(element,[menuAppearance.imageTint.field])
+  }
   const captions=screens.find(screen=>screen.id==="MENUPAGE_START_MENU")
   if(captions){
-    const elements=[captions.id+"/heading",...captions.entries.map(entry=>entry.id)]
+    const elements=[captions.id+"/heading",...captions.entries.map(entry=>entry.id),...Object.keys(instances)]
     for(const element of elements){
       for(const field of ["text.literal","text.formatted","text.fallback"]){
         const text=saved?.numericDrafts?.[element]?.[field]
         if(typeof text==="string" && text.length<=8192) (numericDrafts[element]??={})[field]=text
       }
+      for(const [field,text] of Object.entries(saved?.numericDrafts?.[element]??{})){
+        if(/^text\.(literal|formatted)@.{1,502}$/u.test(field) && typeof text==="string" && text.length<=8192)
+          (numericDrafts[element]??={})[field]=text
+      }
       const appearanceFields=[menuAppearance.baseField]
-      if(element!==captions.id+"/heading"){
+      const instance=instances[element]
+      if(element!==captions.id+"/heading" && (!instance || elementPresets[instance.preset].type==="ButtonElement")){
         appearanceFields.push(...menuAppearance.states.map(state=>`state.${state.id}.${menuAppearance.baseField}`))
       }
-      for(const field of appearanceFields){
-        for(const channel of ["hex","red","green","blue","alpha"]){
-          const key=`${field}.draft.${channel}`
-          const text=saved?.numericDrafts?.[element]?.[key]
-          if(typeof text==="string" && text.length<=9) (numericDrafts[element]??={})[key]=text
-        }
-      }
+      restoreColourDrafts(element,appearanceFields)
     }
   }
   const previewSize=Object.hasOwn(previewSizes,saved?.previewSize)?saved.previewSize:"standard"
@@ -211,7 +292,7 @@ function restoreDocuments(saved, screens) {
 }
 expose("documentWorkspace",(session,state)=>{
   if(!connection || session!==connection.session) throw new Error("The document workspace changed")
-  prefs.workspaces[connection.folderId]=restoreDocuments(state,connection.manifest.screens)
+  prefs.workspaces[connection.folderId]=restoreDocuments(state,connection.manifest.screens,connection.manifest.authored.instances)
   persist()
 })
 expose("theme", theme => {
@@ -258,19 +339,22 @@ expose("connect", async (selected,id) => {
     if (connecting !== pending || pending.controller.signal.aborted) return null
     pending.committing = true
     win.webContents.send("studio:connectionCommit",id)
+    await connection?.gameTextRefresh
     manifest.authored = await python("src/services/connect.py", ["initialize",root],
-      {directory:manifest.directory,sha256:manifest.sha256})
+      {directory:manifest.directory,projectIdentity:manifest.projectIdentity,legacyBases:manifest.legacyBases})
     manifest.revision = manifest.authored.runtimeRevision
     if (win.isDestroyed() || win.webContents.isDestroyed()) return null
     stop()
-    connection = { root, manifest,session:randomUUID(),folderId }
+    connection?.closeGameText()
+    connection = { root, manifest, gameText:manifest.gameText, session:randomUUID(), folderId }
+    connection.closeGameText = watchGameText(connection)
     prefs.recent = root
     persist()
     log.info({connectionId:connection.session,assets:manifest.sha256,files:manifest.files},"Connected installation")
     return { name: path.basename(root), files: manifest.files, identity: connection.session,
-      screens: manifest.screens, englishText:manifest.englishText,
+      screens: manifest.screens, englishText:manifest.englishText, gameText:manifest.gameText,
       authored: manifest.authored,views:prefs.documentViews[folderId]??{},
-      documents:restoreDocuments(prefs.workspaces[folderId],manifest.screens) }
+      documents:restoreDocuments(prefs.workspaces[folderId],manifest.screens,manifest.authored.instances) }
   } catch(error) {
     if (pending.controller.signal.aborted) return null
     throw error
@@ -280,6 +364,7 @@ expose("disconnect",session=>{
   if(!connection || session!==connection.session || starting || connecting || editing || dialogLease)
     throw new Error("The connection is changing")
   stop()
+  connection.closeGameText()
   connection=undefined
   win.webContents.focus()
   log.info({connectionId:session},"Disconnected installation")
@@ -329,23 +414,56 @@ expose("edit", async request => {
     throw new Error("The selected document changed. Reopen the current revision.")
   editing = true
   try {
-    const authored = await python("src/services/authoring.py", [connection.root], {...request,identity:connection.manifest.sha256})
+    await connection.gameTextRefresh
+    if (request.command === "language" && request.value !== null &&
+        !connection.gameText.languages.some(language=>language.id === request.value))
+      throw new Error("This language is unavailable. Choose a validated dictionary.")
+    if (request.command === "set" && request.field === "text.face") {
+      const face=await fonts.getFace(connection.root,request.value,false,connection.manifest.authored.importedFonts)
+      await fonts.manageFace(connection.root,face)
+    }
+    if (request.command === "import-font") {
+      if (request.authorized!==true) throw Error("Confirm that you have permission to use this font.")
+      const face=fonts.importedFace(request.bytes)
+      await fonts.manageFace(connection.root,face)
+      request={command:request.command,revision:request.revision,value:face.id}
+    }
+    const authored = await python("src/services/authoring.py", [connection.root],
+      {...request,identity:connection.manifest.projectIdentity,imageDictionary:frontendResource(connection.manifest).sha256})
     connection.manifest.authored = authored
     connection.manifest.revision = authored.runtimeRevision
     return authored
   } finally { editing = false }
 })
+function frontendResource(manifest) {
+  return manifest.entries.find(entry => entry.path.toLowerCase() === frontendDictionary)
+}
+function fontProject(session) {
+  if (!connection || connection.session!==session)
+    throw new Error("Reconnect the installation to access its font library.")
+  return connection
+}
+expose("fontFaces",session=>{
+  const {root,manifest}=fontProject(session)
+  return fonts.listFaces(root,manifest.authored.importedFonts)
+})
+expose("designFace",(session,id,saved)=>{
+  const {root,manifest}=fontProject(session)
+  return fonts.getFace(root,id,saved===true,manifest.authored.importedFonts)
+})
 expose("design", async () => {
   if (!connection) throw new Error("Connect an installation to open Design")
   const {root,manifest} = connection
-  const resource = manifest.entries.find(e => e.path.toLowerCase() === "models/fronten1.txd")
+  const resource = frontendResource(manifest)
   const asset = path.resolve(root,resource.path)
   if (await fs.realpath(asset) !== asset) throw new Error("The frontend texture path changed")
   const dictionary = await fs.readFile(asset)
   if (createHash("sha256").update(dictionary).digest("hex") !== resource.sha256)
     throw new Error("The frontend texture dictionary changed. Reconnect to refresh it.")
-  const module = await fs.readFile(path.join(workspace,"out/game-builds/wasm-release/src/studio-design.wasm"))
-  return {module,dictionary}
+  const [module,projectFaces] = await Promise.all([
+    fs.readFile(path.join(workspace,"out/game-builds/wasm-release/src/studio-design.wasm")),fonts.projectFaces(),
+  ])
+  return {module,dictionary,fonts:projectFaces}
 })
 async function parkGuest(view) {
   await view.webContents.executeJavaScript("globalThis.studioPause()")
@@ -420,6 +538,7 @@ app.whenReady().then(async () => {
   nativeTheme.on("updated",refreshAppearance)
   win.on("close", () => {
     if (connecting && !connecting.committing) connecting.controller.abort()
+    connection?.closeGameText()
     const size = win.getNormalBounds()
     Object.assign(prefs, size, {maximized:win.isMaximized()})
     persist()

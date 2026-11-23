@@ -297,11 +297,13 @@ async function inspectSelectedPeers() {
   const caption=await panel().locator('[data-property-id="source.resolvedCaption"] dd').innerText()
   const inspector=page.getByRole("tablist",{name:"Inspector"})
   await inspector.getByRole("tab",{name:"Actions",exact:true}).click()
-  const action=await page.getByRole("tabpanel",{name:"Actions",exact:true}).innerText()
-  assert.equal(action.trim(),"MENUACTION_CHANGEMENU")
+  const actions=page.getByRole("region",{name:"Selected actions"})
+  const action=await actions.locator('[data-property-id="behavior.action"]').getAttribute("data-action-id")
+  const target=await actions.locator('[data-property-id="behavior.target"] dd').innerText()
+  assert.equal(action,"MENUACTION_CHANGEMENU")
   await inspector.getByRole("tab",{name:"Properties",exact:true}).click()
   await search().fill("Text Colour")
-  return {geometry,caption,action}
+  return {geometry,caption,action,target}
 }
 
 async function measureColourSurface() {

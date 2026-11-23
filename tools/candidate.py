@@ -19,6 +19,8 @@ def inputs():
              "components.json", "vite.config.ts", "vite.guest.config.ts",
              "out/game-builds/wasm-release/src/studio-design.mjs","resources/catalogue/main-menu-fields.json",
              "resources/catalogue/preview-sizes.json","resources/catalogue/main-menu-parts.json",
+             "resources/catalogue/element-presets.json",
+             "resources/catalogue/frontend-image-resources.json",
              "resources/catalogue/menu-caption-format.json","resources/catalogue/main-menu-appearance.json")]
     for folder in ("src/core", "src/designer", "src/studio/renderer", "src/studio/runtime-host/guest",
                    "vendors/wasm-com-br/packages/runtime/src"):

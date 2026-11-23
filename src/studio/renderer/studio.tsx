@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import {usePanelRef,type Layout,type LayoutChangedMeta} from "react-resizable-panels"
-import { AppWindow, ChevronDown,ChevronUp, CircleAlert, File, FolderOpen, Info, LayoutPanelLeft, Map, Monitor,Moon,Sun,
+import { AppWindow, ChevronDown,ChevronUp, CircleAlert, CopyPlus, File, FolderOpen, Info, LayoutPanelLeft, Map as MapIcon, Monitor,Moon,Sun,
   Pencil, Play, Plug, Redo2, SlidersHorizontal, Square, Undo2, Unplug, X,Scan,ZoomIn } from "lucide-react"
 import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -15,18 +15,29 @@ import { Spinner } from "@/components/ui/spinner"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { ConnectDialog } from "./connect-dialog"
 import { useDocuments, DocumentsBar } from "./documents"
-import { DesignCanvas,releaseDesignResources,useDesignContent } from "./design-canvas"
-import { ElementProperties } from "./element-properties"
+import { DesignCanvas,loadDesignFace,OptionsDesignCanvas,optionsScreen,releaseDesignResources,useDesignContent,useDesignGlyphCoverage } from "./design-canvas"
+import { ElementActions, ElementProperties, GameLanguageProperty } from "./element-properties"
+import { FontAssets } from "./font-assets"
 import {History} from "./history"
 import { formatStudioNumber } from "../../core/number-format"
-import { mainHeading, mainMenuPadding, hitAreaError } from "../../core/menu-document"
-import { captionError, isCaptionField, resolveCaption, type CaptionField, type CaptionValues } from "../../core/menu-caption"
-import { appearanceSamples, colourHex, isAppearanceField, sampleTextColour, textColour,
+import { authoredInstance, isMenuTextButton, mainHeading, mainBackdrop, mainBackground, mainFrames, mainMenuPadding,
+  hitAreaError, surfaceOpacity, textureAddress, textureFilter, imageFit, imageAlignX, imageAlignY, imageCrop,
+  stockImageLayout, type ImageLayout } from "../../core/menu-document"
+import { captionContent, captionError, defaultMenuFontSize, isCaptionField, isTranslationField, localizeCaption, resolveCaption, textSize, translationFields,
+  type CaptionField, type CaptionValues } from "../../core/menu-caption"
+import { defaultGameLanguage, gameLanguage, type GameTextInventory } from "../../core/game-text"
+import { textFace, type FontFaceId, type StudioFontFace } from "../../core/font-resources"
+import { frontendImages, isImageResourceField, resolveImage, type ImageId, type MaskId,
+  type ImageResourceField, type ImageResourceValues } from "../../core/image-resources"
+import { appearanceSamples, colourHex, imageTint, isAppearanceField, sampleTextColour, textColour,
   type AppearanceSample, type Rgba8 } from "../../core/menu-appearance"
 import { mainLogo,movable,lockingOwner,fitView,zoomPresets,offsetPosition,mainMenuGeometry,mainMenuSize,mainMenuHitSettings,PlacementMode,type FieldValues,type MenuTextRow,type MovableElement,type Point,type CanvasView,type AuthoredRevision,type EditCommand } from "../../core/menu-document"
 import previewSizes from "../../../resources/catalogue/preview-sizes.json"
 import { Elements } from "./features/interface-tool/elements/elements"
 import "./styles/studio.css"
+
+const emptyGameText:GameTextInventory={languages:[],diagnostics:[]}
+const optionsAudioSamples=appearanceSamples.filter(sample=>sample.id==="normal" || sample.id==="disabled")
 
 type MenuOverlay = {acquire:()=>Promise<string|null>; release:(token:string)=>Promise<void>; error:(e:unknown)=>void}
 function Menu({ label, children, name, tooltip, overlay }: {
@@ -98,15 +109,59 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const [name, setName] = useState("")
   const [identity,setIdentity] = useState("")
   const [authored,setAuthored] = useState<AuthoredRevision|null>(null)
+  const [playing, setPlaying] = useState(false)
+  const [fontCatalogue,setFontCatalogue]=useState<{session:string;faces:StudioFontFace[];error?:string}>()
+  const [loadedFonts,setLoadedFonts]=useState<{session:string;faces:Map<FontFaceId,number|string>}>()
+  const fontOverrides=useMemo(()=>authored?{...authored.fontOriginals,...authored.fontOverrides}:undefined,[authored])
+  const originalFonts=authored?.fontOriginals
+  const fontLibraryRevision=authored?.importedFonts.join(",")
+  useEffect(()=>{
+    if (!identity) return
+    let current=true
+    window.studio.fontFaces(identity).then(faces=>{
+      if(current)setFontCatalogue({session:identity,faces})
+    },error=>{
+      if(current)setFontCatalogue({session:identity,faces:[],error:String(error)})
+    })
+    return ()=>{current=false}
+  },[identity,fontLibraryRevision])
+  useEffect(()=>{
+    if (!identity || !fontOverrides || playing) return
+    let current=true
+    for (const id of new Set([...Object.values(fontOverrides),...Object.values(originalFonts??{})])) {
+      loadDesignFace(identity,id,true).then(
+        face=>record(id,face),
+        error=>record(id, String(error)),
+      )
+    }
+    function record(id:FontFaceId,result:number|string) {
+      if (!current) return
+      setLoadedFonts(previous=>{
+        const faces=new Map(previous?.session===identity?previous.faces:[])
+        if(faces.get(id)===result) return previous
+        faces.set(id,result)
+        return {session:identity,faces}
+      })
+    }
+    return ()=>{current=false}
+  },[identity,fontOverrides,originalFonts,playing])
   const [english,setEnglish] = useState<Readonly<Record<string,string>>>({})
+  const [inventory,setInventory] = useState<GameTextInventory>(emptyGameText)
+  const pendingGameText=useRef<{identity:string;gameText:GameTextInventory}|null>(null)
   const owner=useRef<{identity:string;state:AuthoredRevision}|null>(null)
   const edits=useRef(Promise.resolve())
   const pendingEdit=useRef<Promise<boolean>|null>(null)
   const [message, setMessage] = useState("")
-  const docs = useDocuments(identity,setMessage,()=>pendingEdit.current,authored?.editor)
+  const game={inventory,saved:authored?.language??defaultGameLanguage}
+  const {selected:availableLanguage,effective}=gameLanguage(inventory,game.saved)
+  const captionLanguage=effective?.normalizedId??defaultGameLanguage
+  const dictionary=effective?.strings??english
+  const localized=effective?.id.toLowerCase()!==defaultGameLanguage?effective?.strings:undefined
+  const resources=useMemo(()=>localized?Object.fromEntries(Object.entries(english).map(([key,value])=>[key,localized[key]??value])):
+    english,[english,localized])
+  const docs = useDocuments(identity,setMessage,()=>pendingEdit.current,authored?.editor,localized,authored?.instances,authored?.bindings)
   const locked=(element:string)=>!!lockingOwner(element,authored?.editor)
   const preview=previewSizes[docs.previewSize]
-  const [playing, setPlaying] = useState(false)
   const [busy, setBusy] = useState(false)
   const [map, setMap] = useState(false)
   const [info, setInfo] = useState("")
@@ -115,24 +170,51 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const [views,setViews]=useState<Record<string,CanvasView>>({})
   const [fitZoom,setFitZoom]=useState(0.5)
   const [appearanceSample,setAppearanceSample]=useState<{identity:string;element:string;sample:AppearanceSample}|null>(null)
+  const [optionsAudioUnavailableFor,setOptionsAudioUnavailableFor]=useState<string|null>(null)
   const camera=views[docs.active]??fitView
   const zoom=camera.zoom??fitZoom
-  const hasCanvas=!!name && !map && !playing && !busy && docs.active==="MENUPAGE_START_MENU"
+  const optionsActive=docs.active===optionsScreen
+  const optionsAudioSelected=optionsActive && docs.selectedOwner?.entry?.action==="MENUACTION_LOADRADIO"
+  const optionsAudioUnavailable=optionsAudioUnavailableFor===identity
+  const hasCanvas=!!name && !map && !playing && !busy && (optionsActive || docs.active==="MENUPAGE_START_MENU")
   function changeView(view:CanvasView){
     if(!hasCanvas) return
     setViews(all=>({...all,[docs.active]:view}))
     window.studio.camera(identity,docs.active,view).catch(e=>setMessage(String(e)))
   }
-  const [typed,setTyped]=useState<{identity:string;element:string;field:string;value:number|string|Rgba8}|null>(null)
-  const [savingFields,setSavingFields]=useState<NonNullable<typeof typed>[]>([])
-  useEffect(()=>setTyped(null),[identity,docs.selected,map,playing])
+  const [typed,setTyped]=useState<{identity:string;element:string;field:string;value:number|string|Rgba8;language?:string}|null>(null)
+  const [savingFields,setSavingFields]=useState<(Omit<NonNullable<typeof typed>,"value"> & {value:number|string|Rgba8|null})[]>([])
+  const [imageDraft,setImageDraft]=useState<{identity:string;element:string;field:ImageResourceField;value:ImageId|MaskId|null}>()
+  useEffect(()=>setTyped(null),[identity,docs.selected,map,playing,captionLanguage])
+  useEffect(()=>setImageDraft(undefined),[identity,docs.selected,map,playing])
+  const draftKey=(field:string)=>isTranslationField(field)?`${field}@${captionLanguage}`:field
+  const fieldDrafts={...docs.fieldDrafts}
+  for(const field of translationFields){
+    fieldDrafts[field]=docs.fieldDrafts[draftKey(field)]??(captionLanguage===defaultGameLanguage?fieldDrafts[field]:undefined)
+  }
+  function setFieldDraft(field:string,text:string|undefined){
+    if(isTranslationField(field) && captionLanguage===defaultGameLanguage && docs.fieldDrafts[field]!==undefined)
+      docs.setFieldDraft(field,undefined)
+    docs.setFieldDraft(draftKey(field),text)
+  }
+  function captionsFor(state:AuthoredRevision|null){
+    const result:Record<string,CaptionValues>={}
+    for(const element of Object.keys(state?.captionOriginals??{})){
+      result[element]=localizeCaption(state?.captionOverrides[element]??{},state?.localizedCaptions[element],captionLanguage).local
+    }
+    return result
+  }
   // Keep accepted blur edits visible while their journal transactions are in flight.
   const committed={...authored?.overrides}
-  const committedCaptions={...authored?.captionOverrides}
+  const committedCaptions=captionsFor(authored)
   const committedAppearance={...authored?.appearanceOverrides}
+  const committedImages={...authored?.imageOverrides}
   for(const pending of savingFields){
-    if(pending.identity!==identity) continue
-    if(typeof pending.value==="number")
+    if(pending.identity!==identity || pending.language && pending.language!==captionLanguage) continue
+    if(isImageResourceField(pending.field))
+      committedImages[pending.element]={...committedImages[pending.element],
+        [pending.field]:pending.value as ImageId|MaskId|null}
+    else if(typeof pending.value==="number")
       committed[pending.element]={...committed[pending.element],[pending.field]:pending.value}
     else if(typeof pending.value==="string")
       committedCaptions[pending.element]={...committedCaptions[pending.element],[pending.field]:pending.value}
@@ -142,7 +224,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const design={...committed}
   const designCaptions={...committedCaptions}
   const designAppearance={...committedAppearance}
-  if(typed?.identity===identity && typed.element===docs.selected){
+  const designImages={...committedImages}
+  if(imageDraft?.identity===identity && imageDraft.element===docs.selected)
+    designImages[imageDraft.element]={...designImages[imageDraft.element],[imageDraft.field]:imageDraft.value}
+  if(typed?.identity===identity && typed.element===docs.selected && (!typed.language || typed.language===captionLanguage)){
     if(typeof typed.value==="number")
       design[typed.element]={...design[typed.element],[typed.field]:typed.value}
     else if(typeof typed.value==="string")
@@ -154,23 +239,69 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const selectedGeometry=originals && movable(docs.selected)?mainMenuGeometry(docs.selected,committed,originals):undefined
   const originalGeometry=originals && movable(docs.selected)?mainMenuGeometry(docs.selected,{},originals):undefined
   const logo=originals && mainMenuGeometry(mainLogo,design,originals)
+  const paintValue=(id:string,field:string)=>design[id]?.[field]??originals?.[id]?.[field]
+  const opacity=(id:string)=>paintValue(id,surfaceOpacity)??1
+  const selectedImage=(id:string,images:Record<string,ImageResourceValues>)=>resolveImage(id,images[id])
+  const cropFor=(id:string,fields:FieldValues,images:Record<string,ImageResourceValues>)=>
+    imageCrop(id,selectedImage(id,images)?.image,fields[id],originals?.[id])
+  const imageLayout=(id:string):ImageLayout=>({
+    fit:paintValue(id,imageFit)??stockImageLayout.fit,
+    alignX:paintValue(id,imageAlignX)??stockImageLayout.alignX,
+    alignY:paintValue(id,imageAlignY)??stockImageLayout.alignY,
+    address:paintValue(id,textureAddress)??stockImageLayout.address,
+    filter:paintValue(id,textureFilter)??stockImageLayout.filter,
+    crop:cropFor(id,design,designImages),
+    tint:designAppearance[id]?.[imageTint]??authored?.appearanceOriginals[id]?.[imageTint],
+  })
   const content=useDesignContent(identity,docs.screen,preview)
-  function caption(element:string,values?:CaptionValues) {
-    return resolveCaption({...authored?.captionOriginals[element],...values},english)
+  const headingSize=paintValue(mainHeading,textSize)??defaultMenuFontSize
+  const fontStatus=(id?:FontFaceId)=>id && loadedFonts?.session===identity?loadedFonts.faces.get(id):undefined
+  function fontHandle(id?:FontFaceId) {
+    const face=fontStatus(id)
+    return typeof face==="number"?face:undefined
   }
-  function measure(element:MovableElement,fields:FieldValues,captions:Record<string,CaptionValues>) {
+  const exactFont=(element:string)=>fontHandle(fontOverrides?.[element])
+  function caption(element:string,values?:CaptionValues) {
+    const effectiveValues={...authored?.captionOriginals[element],...values}
+    const field=captionContent(effectiveValues["text.mode"])
+    const translation=values && field && !Object.hasOwn(values,field)
+      ? localizeCaption(authored?.captionOverrides[element]??{},authored?.localizedCaptions[element],captionLanguage).fallback()
+      : undefined
+    if(translation){
+      effectiveValues["text.mode"]=translation.field==="text.literal"?"literal":"formatted"
+      effectiveValues[translation.field]=translation.value
+    }
+    return {...resolveCaption(effectiveValues,dictionary,english),translationFallback:translation?.source}
+  }
+  const selectedFaceId=fontOverrides?.[docs.selected]
+  const selectedFontStatus=fontStatus(selectedFaceId)
+  const selectedCaption=authored?.captionOriginals[docs.selected] && caption(docs.selected,designCaptions[docs.selected])
+  const coverageText=!playing && (!selectedFaceId || selectedFontStatus!==undefined)
+    ?selectedCaption?.lines.flat().map(run=>run.text).join(""):undefined
+  const glyphCoverage=useDesignGlyphCoverage(identity,coverageText,
+    docs.selected===mainHeading?"heading":authoredInstance(docs.selected)?"newCaption":"row",exactFont(docs.selected))
+  const faceRecovery=typeof selectedFontStatus==="string"
+    ?"Design is previewing the default font. Restore the assigned font and reconnect, or choose another face."
+    :undefined
+  function measure(element:MovableElement,fields:FieldValues,captions:Record<string,CaptionValues>,fontSize?:number,
+                   font={handle:exactFont(element),id:fontOverrides?.[element]}) {
     const source=originals?.[element]
     if(!source)return
-    if(element===mainLogo)return content?.logo && {...content.logo,
-      originalWidth:source["layout.width"],originalHeight:source["layout.height"]}
+    if(element===mainLogo && content?.logo){
+      const raster=frontendImages[selectedImage(mainLogo,fields===design?designImages:committedImages)!.image]
+      return {width:raster.width,height:raster.height,originalWidth:source["layout.width"],originalHeight:source["layout.height"]}
+    }
     if(!content?.measure)return
-    const intrinsic=content.measure(caption(element,captions[element]).lines)
-    const stock=content.measure(caption(element).lines)
+    const role=authoredInstance(element)?"newCaption":"row"
+    const originalSize=source[textSize]??defaultMenuFontSize
+    const size=fontSize??fields[element]?.[textSize]??originalSize
+    const intrinsic=content.measure(caption(element,captions[element]).lines,role,size,font.handle)
+    const stock=content.measure(caption(element).lines,role,originalSize,fontHandle(originalFonts?.[element]))
     // The presenter scales submitted glyph X about the row's centre. Height
     // is independent of horizontal font scale and of the layout rectangle.
     const originalScale=source["text.scaleX"]
     const scale=fields[element]?.["text.scaleX"]??originalScale
-    return {width:intrinsic.width*scale,height:intrinsic.height,scale,
+    return {width:intrinsic.width*scale,height:intrinsic.height,scale,size,face:font.id,
       originalWidth:stock.width*originalScale,originalHeight:stock.height}
   }
   function extent(element:MovableElement,fields:FieldValues,captions:Record<string,CaptionValues>){
@@ -179,13 +310,15 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   }
   const selectedSize=movable(docs.selected)?extent(docs.selected,committed,committedCaptions):undefined
   const rowSelection=movable(docs.selected) && docs.selected!==mainLogo ? docs.selected : undefined
+  const buttonSelection=rowSelection &&
+    (!authoredInstance(rowSelection) || isMenuTextButton(authored?.instances[rowSelection]))?rowSelection:undefined
   const activeSample=appearanceSample?.identity===identity && appearanceSample.element===rowSelection?appearanceSample.sample:"normal"
-  const selectedColour=authored?.appearanceOriginals[docs.selected]?.[textColour]
+  const selectedAppearance=authored?.appearanceOriginals[docs.selected]
   function paintColour(element:string, sample:AppearanceSample="normal"){
     const source=authored?.appearanceOriginals[element]?.[textColour]
     return source && colourHex(sampleTextColour(source,designAppearance[element],sample))
   }
-  const hit=rowSelection && originals?mainMenuHitSettings(rowSelection,committed,originals):undefined
+  const hit=buttonSelection && originals?mainMenuHitSettings(buttonSelection,committed,originals):undefined
   const hitPreview=rowSelection && originals?mainMenuHitSettings(rowSelection,design,originals):undefined
   const sourceFields=originals?.[docs.selected]
   const sizing=sourceFields && movable(docs.selected)?{
@@ -209,33 +342,42 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       fields[id]={...fields[id],"layout.placement":PlacementMode.Explicit,"layout.x":point.x,"layout.y":point.y}
     }
     const rows:MenuTextRow[]=[]
-    for(const entry of docs.screen?.entries??[]){
-      const id=entry.id
+    const ids=[...docs.screen?.entries.map(entry=>entry.id)??[],
+      ...Object.entries(authored?.instances??{}).filter(([,item])=>item.parent===docs.active).map(([id])=>id)]
+    for(const id of ids){
       if(!movable(id) || id===mainLogo) continue
       const {x,y}=mainMenuGeometry(id,fields,originals)
       const colour=paintColour(id,id===rowSelection?activeSample:"normal")
       if(colour) rows.push({id,caption:caption(id,designCaptions[id]).lines,x,y,colour,
-        scale:fields[id]?.["text.scaleX"]??originals[id]["text.scaleX"]})
+        scale:fields[id]?.["text.scaleX"]??originals[id]["text.scaleX"],
+        size:fields[id]?.[textSize]??originals[id][textSize]??defaultMenuFontSize,face:exactFont(id)})
     }
     return rows
   }
   function edit(request:EditCommand|((saved:AuthoredRevision)=>EditCommand)) {
     const current=owner.current
-    if(!current || current.identity!==identity || playing || busy) return Promise.resolve()
+    if(!current || current.identity!==identity || playing || busy) return Promise.resolve(false)
+    const translation=typeof request!=="function" && (request.command==="set" || request.command==="reset") && isTranslationField(request.field)
     const saving=typeof request!=="function" && request.command==="set" && request.element && request.field &&
-      request.field!=="layout.placement" && request.field!=="layout.sizing" && request.field!=="input.hitBounds" && request.value!==undefined
-      ? {identity,element:request.element,field:request.field,value:request.value} : null
+      request.field!=="layout.placement" && request.field!=="layout.sizing" && request.field!=="input.hitBounds" &&
+      request.field!==textFace && request.value!==undefined
+      ? {identity,element:request.element,field:request.field,value:request.value,language:translation?captionLanguage:undefined} : null
     if(saving) setSavingFields(fields=>[...fields,saving])
     const result=edits.current.then(async()=>{
       if(owner.current!==current) return false
       let command=typeof request==="function"?request(current.state):request
+      if(translation) command={...command,language:game.saved} as EditCommand
+      const selectedFont=command.command==="set" && command.field===textFace && typeof command.value==="string"
+        ?command.value as FontFaceId:undefined
+      const selectedHandle=selectedFont?await loadDesignFace(identity,selectedFont,false):undefined
+      if(owner.current!==current) return false
       if((command.command==="set" || command.command==="reset") && command.element && movable(command.element)){
         const fields={...current.state.overrides}
-        const captions={...current.state.captionOverrides}
-        if(command.field==="text.scaleX"){
+        const captions=captionsFor(current.state)
+        if(command.field==="text.scaleX" || command.field===textSize){
           fields[command.element]={...fields[command.element]}
-          if(command.command==="reset")delete fields[command.element]["text.scaleX"]
-          else if(typeof command.value==="number")fields[command.element]["text.scaleX"]=command.value
+          if(command.command==="reset")delete fields[command.element][command.field]
+          else if(typeof command.value==="number")fields[command.element][command.field]=command.value
         }
         if(isCaptionField(command.field)){
           const values={...captions[command.element]}
@@ -243,10 +385,20 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           else if(typeof command.value==="string")Object.assign(values,{[command.field]:command.value})
           captions[command.element]=values
         }
-        command={...command,measurement:measure(command.element,fields,captions)}
+        const id=(command.field===textFace?selectedFont:current.state.fontOverrides[command.element])??
+          current.state.fontOriginals[command.element]
+        const handle=selectedHandle??(id?await loadDesignFace(identity,id,true).catch(()=>undefined):undefined)
+        if(owner.current!==current) return false
+        command={...command,measurement:id && !handle?undefined:measure(command.element,fields,captions,undefined,{id,handle})}
       }
       const next=await window.studio.edit({...command,identity,revision:current.state.revision})
-      if(owner.current===current){current.state=next;setAuthored(next);setMessage("")}
+      if(owner.current===current){
+        current.state=next;setAuthored(next);setMessage("")
+        if(command.command==="insert" || command.command==="duplicate"){
+          const id=next.history.at(-1)?.element
+          if(id && Object.hasOwn(next.instances,id))docs.revealInstance(id,next.instances[id].parent)
+        }
+      }
       return owner.current===current
     }).catch(error=>{if(owner.current===current)setMessage(String(error));return false})
     pendingEdit.current=result
@@ -254,10 +406,14 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       if(saving) setSavingFields(fields=>fields.filter(field=>field!==saving))
       if(pendingEdit.current===result) pendingEdit.current=null
     })
-    return edits.current
+    return result
   }
-  function nudge(element:MovableElement,delta:Point) {
-    return edit(saved=>{
+  const canDuplicate=(element:string)=>!playing && !busy && !!authored?.instances[element] && !locked(element)
+  function duplicate(element:string){
+    if(canDuplicate(element))void edit({command:"duplicate",element})
+  }
+  async function nudge(element:MovableElement,delta:Point) {
+    await edit(saved=>{
       const start=mainMenuGeometry(element,saved.overrides,saved.originals)
       return {command:"move",element,position:offsetPosition(element,start,delta)}
     })
@@ -274,7 +430,11 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const off = window.studio.appearance(synchronize)
     window.studio.preferences().then(synchronize)
     const failed = window.studio.gameFailure(reason => { setPlaying(false); setMessage("Game closed. " + reason) })
-    return () => { off(); failed() }
+    const stopGameText=window.studio.gameText(update=>{
+      if(owner.current?.identity===update.identity) setInventory(update.gameText)
+      else pendingGameText.current=update
+    })
+    return () => { off(); failed(); stopGameText() }
   }, [])
   useEffect(() => {
     if (!playing || !viewport.current) return
@@ -303,6 +463,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         return
       }
       const canvas=target.matches("canvas.design-surface")
+      if(key==="d" && !e.shiftKey && (canvas || target.closest('[role="tree"]')) && canDuplicate(docs.selected)){
+        e.preventDefault();if(!e.repeat)duplicate(docs.selected)
+        return
+      }
       if(canvas && (key==="+" || key==="=" || key==="-")){
         e.preventDefault()
         const next=key==="-"?[...zoomPresets].reverse().find(n=>n<zoom-0.001):zoomPresets.find(n=>n>zoom+0.001)
@@ -358,7 +522,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       owner.current=null
       releaseDesignResources()
       docs.disconnect()
-      setIdentity("");setName("");setAuthored(null);setEnglish({});setViews({});setPlaying(false);setMap(false);setMessage("")
+      pendingGameText.current=null
+      setIdentity("");setName("");setAuthored(null);setEnglish({});setInventory(emptyGameText);setViews({});setPlaying(false);setMap(false);setMessage("")
       requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>(".global-toolbar button")?.focus())
     }catch(e){setMessage(String(e))}
   }
@@ -380,7 +545,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         {disconnectItem}
         <DropdownMenuItem onClick={() => window.studio.exit()}><X/>Exit</DropdownMenuItem></Menu>
       <Menu label="Edit"><DropdownMenuItem disabled={!authored?.canUndo||playing} onClick={()=>edit({command:"undo"})}><Undo2/>Undo</DropdownMenuItem>
-        <DropdownMenuItem disabled={!authored?.canRedo||playing} onClick={()=>edit({command:"redo"})}><Redo2/>Redo</DropdownMenuItem></Menu>
+        <DropdownMenuItem disabled={!authored?.canRedo||playing} onClick={()=>edit({command:"redo"})}><Redo2/>Redo</DropdownMenuItem>
+        <DropdownMenuItem disabled={!canDuplicate(docs.selected)} onClick={()=>duplicate(docs.selected)}><CopyPlus/>Duplicate</DropdownMenuItem></Menu>
       <Menu label="View" overlay={themeOverlay}><DropdownMenuSub><DropdownMenuSubTrigger><Monitor/>Theme</DropdownMenuSubTrigger>
         <DropdownMenuSubContent>{themeItems}</DropdownMenuSubContent></DropdownMenuSub>
         <DropdownMenuItem disabled={!hasCanvas} onClick={()=>changeView(fitView)}><Scan/>Fit</DropdownMenuItem></Menu>
@@ -397,17 +563,25 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     </div>
     <main><nav aria-label="Tools"><Button size="icon" variant={map ? "ghost" : "secondary"} aria-label="Interface Tool"
       onClick={() => setMap(false)}><LayoutPanelLeft/></Button><Button size="icon" variant={map ? "secondary" : "ghost"}
-        aria-label="Map Tool" disabled={playing} onClick={() => setMap(true)}><Map/></Button></nav>
+        aria-label="Map Tool" disabled={playing} onClick={() => setMap(true)}><MapIcon/></Button></nav>
     {map ? <h1 className="p-4">Map Tool</h1> : <ResizablePanelGroup id="interface-dock" orientation="vertical"
       defaultLayout={layouts.current.down} onLayoutChanged={saveLayout("down")}>
       <ResizablePanel id="work" defaultSize="78%" minSize="45%"><ResizablePanelGroup id="interface-columns" orientation="horizontal"
         defaultLayout={layouts.current.across} onLayoutChanged={saveLayout("across")}>
         <ResizablePanel id="browser" defaultSize="21%" minSize="13%"><Pane label="Interface Browser" names={["Elements","Assets"]} content={{
-          Elements: name && <Elements key={identity} screens={docs.screens} editor={authored?.editor} selected={docs.selected} select={docs.select}
+          Elements: name && <Elements key={identity} screens={docs.screens} editor={authored?.editor} instances={authored?.instances}
+            bindings={authored?.bindings}
+            active={docs.active} selected={docs.selected} select={docs.select}
+            insert={playing||busy||!availableLanguage?undefined:preset=>edit({command:"insert",parent:docs.active,preset,language:game.saved})}
+            duplicate={playing||busy?undefined:duplicate}
             rename={playing||busy?undefined:(element,value)=>void edit({command:"rename",element,value})}
             setLock={playing||busy?undefined:(element,value)=>void edit({command:"lock",element,value})}
             navigate={playing||busy?undefined:item=>{if(item.screen) void docs.navigate(item.screen.id,item.id)}}
-            expanded={docs.elementsExpanded} setExpanded={docs.setElementsExpanded}/>
+            expanded={docs.elementsExpanded} setExpanded={docs.setElementsExpanded}/>,
+          Assets: name && <FontAssets key={identity} identity={identity} disabled={playing||busy}
+            faces={fontCatalogue?.session===identity?fontCatalogue.faces:undefined}
+            error={fontCatalogue?.session===identity?fontCatalogue.error:undefined}
+            save={bytes=>edit({command:"import-font",bytes,authorized:true})}/>
         }}/></ResizablePanel>
         <ResizableHandle aria-label="Resize Elements pane"/><ResizablePanel id="documents" minSize="30%" style={{overflow:"clip"}}>
           <ScrollArea className="design-workspace size-full" scrollbarOrientation="horizontal">
@@ -416,11 +590,13 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               <ScrollAreaContent className="design-toolbar-content" style={{minWidth:"max-content"}}>
                 {hasCanvas && <div className="pane-tabs design-toolbar"><Menu name="View Options" label={<><SlidersHorizontal/>View Options<ChevronDown/></>}>
                   <DropdownMenuSub>
-                    <DropdownMenuSubTrigger disabled={!rowSelection}>Preview State</DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent><DropdownMenuRadioGroup value={activeSample} onValueChange={value=>{
-                      const sample=appearanceSamples.find(sample=>sample.id===value)
-                      if(rowSelection && sample) setAppearanceSample({identity,element:rowSelection,sample:sample.id})
-                    }}>{appearanceSamples.map(sample=><DropdownMenuRadioItem key={sample.id} value={sample.id} closeOnClick>
+                    <DropdownMenuSubTrigger disabled={!buttonSelection && !optionsAudioSelected}>Preview State</DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent><DropdownMenuRadioGroup
+                      value={optionsActive?(optionsAudioUnavailable?"disabled":"normal"):activeSample} onValueChange={value=>{
+                        if(optionsAudioSelected){setOptionsAudioUnavailableFor(value==="disabled"?identity:null);return}
+                        const sample=appearanceSamples.find(sample=>sample.id===value)
+                        if(rowSelection && sample) setAppearanceSample({identity,element:rowSelection,sample:sample.id})
+                      }}>{(optionsActive?optionsAudioSamples:appearanceSamples).map(sample=><DropdownMenuRadioItem key={sample.id} value={sample.id} closeOnClick>
                       {sample.label}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup></DropdownMenuSubContent>
                   </DropdownMenuSub>
                 </Menu><Menu name="Zoom" label={<><ZoomIn/>{formatStudioNumber(zoom*100)}%<ChevronDown/></>}>
@@ -444,16 +620,29 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               </EmptyHeader></Empty>}{busy && <p role="status"><Spinner/>Starting game…</p>}
               {!playing && !busy && docs.screen && <TabsContent value={docs.active} className="flex-none">
                 {docs.active === "MENUPAGE_START_MENU" && logo ? <DesignCanvas identity={identity} x={logo.x} y={logo.y}
+                logoOpacity={opacity(mainLogo)}
+                images={{logo:selectedImage(mainLogo,designImages)!,background:selectedImage(mainBackground,designImages)!}}
+                imageLayouts={{logo:imageLayout(mainLogo),background:imageLayout(mainBackground)}}
+                backdropOpacity={{group:opacity(mainBackdrop),image:opacity(mainBackground),frames:mainFrames.map(opacity)}}
                 heading={caption(mainHeading,designCaptions[mainHeading]).lines}
                 headingColour={paintColour(mainHeading)}
+                headingSize={headingSize}
+                headingFace={exactFont(mainHeading)}
+                headingExtent={docs.selected===mainHeading?content?.measure?.(
+                  caption(mainHeading,designCaptions[mainHeading]).lines,"heading",headingSize,exactFont(mainHeading)):undefined}
                 resolveRows={resolveRows} extent={element=>extent(element,design,designCaptions)} locked={locked}
                 paddingFor={element=>mainMenuPadding(element,design,originals!)}
                 hitSettings={element=>mainMenuHitSettings(element,design,originals!)}
                 lineHeight={originals!.MENUPAGE_START_MENU["menu.lineHeight"]}
                 view={camera} zoom={zoom} preview={preview} changeView={changeView} selected={docs.selected} nudge={nudge}
-                move={(element,position)=>edit({command:"move",element,position})}
+                move={async(element,position)=>{await edit({command:"move",element,position})}}
                 navigate={id=>void docs.navigate(docs.active,id)}
-                select={docs.selectInstance}/> :
+                select={docs.selectInstance}/> : optionsActive ?
+                <OptionsDesignCanvas identity={identity} screen={docs.screen} dictionary={dictionary} english={english}
+                  preview={preview} view={camera} zoom={zoom} selected={docs.selected} measure={content?.measure}
+                  changeView={changeView}
+                  audioUnavailable={optionsAudioUnavailable} select={docs.selectInstance}
+                  navigate={id=>void docs.navigate(optionsScreen,id)}/> :
                 <p className="p-4 text-muted-foreground">Design preview is unavailable for {docs.screen.name}. Select an entry in Elements to inspect its source properties.</p>}
               </TabsContent>}
               {(docs.blocked||message) && <Alert variant="destructive" className="absolute inset-x-0 top-0 z-10 wrap-anywhere">
@@ -465,25 +654,42 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         </ResizablePanel>
         <ResizableHandle aria-label="Resize Properties pane"/><ResizablePanel id="inspector" defaultSize="24%" minSize="16%"><Pane label="Inspector" names={["Properties","Actions"]} content={{
           Properties: docs.selectedOwner && <ElementProperties key={identity+"/"+docs.selected} installation={identity} owner={docs.selectedOwner}
+            game={game}
+            fonts={fontCatalogue?.session===identity?fontCatalogue:undefined}
+            fontFace={authored?.fontOverrides[docs.selected]}
+            originalFace={authored?.fontOriginals[docs.selected]}
+            fontAvailability={faceRecovery} glyphCoverage={glyphCoverage}
             values={committed[docs.selected]??{}} geometry={selectedGeometry} originalGeometry={originalGeometry}
             sizing={sizing} originalFields={sourceFields} hit={hit} hitPreview={hitPreview}
+            cropPreview={cropFor(docs.selected,design,designImages)}
+            imageValues={committedImages[docs.selected]}
+            imagePreview={selectedImage(docs.selected,designImages)}
+            previewImage={(field,value)=>setImageDraft(previous=>value===undefined?
+              previous?.field===field && previous.element===docs.selected && previous.identity===identity?undefined:previous:
+              {identity,element:docs.selected,field,value})}
             padding={rowSelection && originals?mainMenuPadding(rowSelection,committed,originals):undefined}
             paddingPreview={rowSelection && originals?mainMenuPadding(rowSelection,design,originals):undefined}
             paddingSize={rowSelection?extent(rowSelection,design,designCaptions):undefined}
             contentSize={rowSelection?measure(rowSelection,committed,committedCaptions):undefined}
+            contentAtFontSize={rowSelection?size=>measure(rowSelection,committed,committedCaptions,size):undefined}
             hitSize={rowSelection?extent(rowSelection,design,designCaptions):undefined}
             captionFields={authored?.captionOriginals[docs.selected] && {
               original:authored.captionOriginals[docs.selected],values:committedCaptions[docs.selected]??{},
-              resolved:caption(docs.selected,designCaptions[docs.selected]),english,validate:validateCaption,
+              resolved:caption(docs.selected,designCaptions[docs.selected]),resources,validate:validateCaption,
+              generatedKey:authored.localizedCaptions[docs.selected]?.key, availableLanguage:!!availableLanguage,
             }}
-            appearance={selectedColour && {original:selectedColour,values:committedAppearance[docs.selected]??{},hasStates:!!rowSelection}}
+            appearance={selectedAppearance && {originals:selectedAppearance,values:committedAppearance[docs.selected]??{},hasStates:!!buttonSelection}}
             edit={edit} readOnly={playing||busy} alias={authored?.editor[docs.selected]?.["core.name"]}
             locked={locked(docs.selected)} inheritedLock={!!docs.selectedOwner.parent && locked(docs.selectedOwner.parent)}
-            drafts={docs.fieldDrafts} setDraft={docs.setFieldDraft}
+            drafts={fieldDrafts} setDraft={setFieldDraft}
             previewField={(field,next)=>setTyped(previous=>next===null?
               previous?.field===field && previous.element===docs.selected && previous.identity===identity?null:previous:
-              {identity,element:docs.selected,field,value:next})}/>,
-          Actions: docs.row && <div className="p-3">{docs.row.action}</div>,
+              {identity,element:docs.selected,field,value:next,language:isTranslationField(field)?captionLanguage:undefined})}/> || (name && <div className="property-fields">
+                <GameLanguageProperty game={game} readOnly={playing||busy} edit={edit}/></div>),
+          Actions: docs.selectedOwner && <ElementActions key={identity+"/"+docs.selected}
+            owner={docs.selectedOwner} screens={docs.screens} binding={authored?.bindings[docs.selected]}
+            originalBinding={authored?.bindingOriginals[docs.selected]} disabled={playing||busy||locked(docs.selected)}
+            edit={edit} navigate={playing||busy?undefined:()=>void docs.navigate(docs.active,docs.selected)}/>,
         }}/></ResizablePanel>
       </ResizablePanelGroup></ResizablePanel><ResizableHandle aria-label="Resize bottom dock"/>
       <ResizablePanel id="dock" panelRef={dock} defaultSize="40px" minSize="90px" collapsible collapsedSize="40px"
@@ -496,7 +702,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             {dockClosed?<ChevronUp/>:<ChevronDown/>}</Button></div>
           {!dockClosed && <><TabsContent value="History" className="min-h-0 overflow-hidden"><History key={identity} authored={authored}/></TabsContent>
             <TabsContent value="Build Output" className="studio-native-scroll min-h-0 overflow-auto"/>
-            <TabsContent value="Diagnostics" className="studio-native-scroll min-h-0 overflow-auto p-3">{message||info}</TabsContent></>}
+            <TabsContent value="Diagnostics" className="studio-native-scroll min-h-0 overflow-auto p-3">
+              {message||info}
+              {[...(faceRecovery?[faceRecovery]:[]),...glyphCoverage??[]].map(diagnostic=><p key={diagnostic}>{diagnostic}</p>)}
+            </TabsContent></>}
         </Tabs>
       </ResizablePanel>
     </ResizablePanelGroup>}</main>
@@ -506,7 +715,17 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     </Alert>}
     <ConnectDialog open={open} setOpen={setOpen} folder={folder} setFolder={setFolder} closed={dialogClosed}
       finalFocus={()=>dialogLease.current?false:document.querySelector<HTMLButtonElement>(".global-toolbar button")}
-      connected={value => { dialogLease.current=null;owner.current={identity:value.identity,state:value.authored};activeFolder.current=folder;releaseDesignResources();docs.connect(value.screens,value.documents); setIdentity(value.identity); setViews(value.views); setAuthored(value.authored); setEnglish(value.englishText); setName(value.name); setPlaying(false); setMap(false); setMessage("") }}/>
+      connected={value => {
+        dialogLease.current=null
+        owner.current={identity:value.identity,state:value.authored}
+        activeFolder.current=folder
+        releaseDesignResources()
+        docs.connect(value.screens,value.documents)
+        setInventory(pendingGameText.current?.identity===value.identity?pendingGameText.current.gameText:value.gameText)
+        pendingGameText.current=null
+        setIdentity(value.identity);setViews(value.views);setAuthored(value.authored);setEnglish(value.englishText)
+        setName(value.name);setPlaying(false);setMap(false);setMessage("")
+      }}/>
   </>
 }
 function updateStudioWindowFocus() {

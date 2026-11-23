@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import {createHash} from "node:crypto"
 import path from "node:path"
+import {createInterface} from "node:readline"
 import {isDeepStrictEqual} from "node:util"
 import {fileURLToPath} from "node:url"
 import {_electron} from "playwright"
@@ -23,11 +24,32 @@ const windowStatus=new WeakMap()
 // Observe every WebContents created throughout each connected editor session,
 // including a view that might be created and destroyed between UI assertions.
 export function stoppedEditor(evidence) {
-  let app, monitoring = false, previousStarts = 0
+  let app, connectionId, monitoring = false, previousStarts = 0
   return {
+    connectionId:()=>connectionId,
+    async displayScale() {
+      return app.evaluate(({BrowserWindow,screen})=>screen.getDisplayMatching(BrowserWindow.getAllWindows()[0].getBounds()).scaleFactor)
+    },
+    async constrainWindow(zoomFactor) {
+      return app.evaluate(({BrowserWindow,screen},zoomFactor)=>{
+        const win=BrowserWindow.getAllWindows()[0]
+        const before=win.getBounds()
+        const {workArea,scaleFactor}=screen.getDisplayMatching(before)
+        const [width,height]=win.getMinimumSize()
+        win.unmaximize()
+        win.setBounds({x:workArea.x+8,y:workArea.y+8,width,height})
+        win.webContents.setZoomFactor(zoomFactor)
+        return {before,requested:{width,height},actual:win.getBounds(),content:win.getContentBounds(),scaleFactor,zoomFactor}
+      },zoomFactor)
+    },
     async launch(profile) {
       evidence.gameplaySessionsStarted = null
       app = await _electron.launch({cwd:root, args:["--user-data-dir="+profile,"."], chromiumSandbox:true})
+      connectionId=undefined
+      const logs=createInterface({input:app.process().stdout})
+      logs.on("line",line=>{
+        if(line.includes('"Connected installation"')) connectionId=JSON.parse(line).connectionId
+      })
       const page = await app.firstWindow()
       windowStatus.set(page,()=>app.evaluate(({BrowserWindow})=>{
         const win=BrowserWindow.getAllWindows()[0]

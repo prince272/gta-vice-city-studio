@@ -5,9 +5,11 @@ import stat
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+from gxt import discover
 from installation import inventory, verified_english
 from storage import linked
-from authoring import state_for_ui,open_record,transaction
+from authoring import TEXT_CAPTION, caption_publication, open_record, plain, state_for_ui, transaction, verify_record
+from image_resources import DICTIONARY, validate_dictionary
 
 
 def directory_identity(root):
@@ -41,17 +43,23 @@ def validate(root, report=lambda _check: None):
         raise ValueError("Choose a classic PC installation containing gta-vc.exe.")
     report("executable")
     english_id, english = verified_english(root)
-    manifest = inventory(root)
-    if not any(e["path"].casefold()=="text/american.gxt" and e["sha256"]==english_id for e in manifest["entries"]):
+    game_text = discover(root)
+    if not any(language["id"].casefold() == "american" and language["sha256"] == english_id
+               for language in game_text["languages"]):
         raise ValueError("English text changed during validation. Connect again.")
+    manifest = inventory(root, game_text["languages"])
+    validate_dictionary(manifest["frontendTextures"][Path(DICTIONARY).stem])
     catalogue = Path(__file__).resolve().parents[2] / "resources/catalogue/wasm-menus.json"
-    screens = json.loads(catalogue.read_text(encoding="utf-8"))["screens"]
+    compiled = json.loads(catalogue.read_text(encoding="utf-8"))
+    screens = compiled["screens"]
+    english = {**compiled.get("englishExtensions", {}), **english}
     for screen in screens:
         screen["titleCaption"] = english.get(screen["titleKey"])
         for row in screen["entries"]:
             row["caption"] = english.get(row["captionKey"])
     manifest["screens"] = screens
     manifest["englishText"] = english
+    manifest["gameText"] = game_text
     manifest["directory"] = directory
     return manifest
 
@@ -66,8 +74,33 @@ def initialize(root, candidate):
         if linked(folder.lstat()) or not folder.is_dir():
             raise ValueError("The Studio data directory is unsafe")
     with transaction(folder):
-        stored=open_record(folder,candidate["sha256"])
+        stored=open_record(folder, candidate["projectIdentity"], candidate["legacyBases"])
+        if any(TEXT_CAPTION in values for values in stored["overrides"].values()) or (folder / "assets/text-publication.json").exists():
+            occupied = set()
+            game_text = discover(root, occupied=occupied)
+            with caption_publication(folder, stored, game_text, occupied):
+                pass
     return state_for_ui(stored)
+
+
+def refresh_dictionaries(root, candidate):
+    if directory_identity(root) != candidate["directory"]:
+        raise ValueError("The installation folder changed. Reconnect to refresh languages.")
+    occupied = set()
+    game_text = discover(root, occupied=occupied)
+    folder = root / ".vice-city-studio"
+    try:
+        with transaction(folder, wait=True):
+            record = folder / "installation.json"
+            plain(record)
+            stored = verify_record(json.loads(record.read_text(encoding="utf-8")), candidate["projectIdentity"])
+            with caption_publication(folder, stored, game_text, occupied):
+                pass
+    except (ValueError, KeyError, OSError) as error:
+        message = ("Can’t refresh Studio’s authored dictionaries. Check the data folder and reconnect."
+                   if isinstance(error, OSError) else str(error))
+        game_text["diagnostics"].append(dict(filename="Authored dictionaries", message=message))
+    return game_text
 
 
 if __name__ == "__main__":
@@ -75,6 +108,8 @@ if __name__ == "__main__":
         root = Path(sys.argv[2]).absolute()
         if sys.argv[1] == "validate":
             result = validate(root, report_check) if "--report-checks" in sys.argv[3:] else validate(root)
+        elif sys.argv[1] == "dictionaries":
+            result = refresh_dictionaries(root, json.load(sys.stdin))
         elif sys.argv[1] == "initialize":
             result = initialize(root, json.load(sys.stdin))
         else:

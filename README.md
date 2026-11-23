@@ -18,6 +18,8 @@ npm.cmd start
 
 The first engine build downloads pinned source checkouts, submodules and a local Emscripten toolchain. Select your installation in **Connect Game**. Design opens without starting the game. Select **Vice City Logo** in Main Menu to change its location. Studio stores edits in the selected installation's `.vice-city-studio` directory. **Play Game** uses a read-only runtime copy of the game resources.
 
+To preview a local Pricedown family in Main Menu and Options, set `STUDIO_DESIGN_FONT_DIR` to the absolute path of the folder containing the nine `Pricedown-*.ttf` files before running `npm.cmd start`. Studio reads the faces at runtime when Design opens. The default development build uses Bowlby One.
+
 ## Verification
 
 `python tools/studio.py verify --gate final` checks for full editor-only acceptance on the current candidate before running the whole-product Windows tests. It returns a nonzero status while required evidence is missing. The tests use the repository's `game-data` installation for the baseline and a separate authoring fixture under `out/qa-installation`. Local runtime observations and captures are in `out/test-runs`. The whole-product report records whether it executed the embedded Windows suite or reused a matching receipt. Add `--fresh` to run that suite again after editor acceptance. Reuse checks the nested engine source, build and test identities, retained captures, resource data and authored records.

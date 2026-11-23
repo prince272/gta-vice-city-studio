@@ -1,15 +1,15 @@
 {
-  "scope": "main-menu-source",
-  "candidate": "9c4a84117e4b83655d9628d0b16dc8e1e13eebd84944f797abe291cbe61775d4",
-  "finalCandidate": "9c4a84117e4b83655d9628d0b16dc8e1e13eebd84944f797abe291cbe61775d4",
+  "scope": "game-language",
+  "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
+  "finalCandidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
   "candidateStable": true,
-  "specification": "932112f6587c5ac5591abb3b41b89d938750229eeaa252fedf1f81b4a3f07f1c",
+  "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
   "build": {
-    "inputs": "ccd4114fd72543275a98e0183210450cb297d03831c8250f94c9a874d2dd3ee0",
-    "compiled": "fa4963d93b9b8427b2f41e95169be3a70f5e233db3350818410453512cc8ec9c"
+    "inputs": "202ccb59219f79bb2c2ecfdd70444a7af2f3bef61a4e35e6457ea1e72150ae30",
+    "compiled": "1c4fa877d0b54bbb86ef2a934976a4c5f52d6586598c14786f13f4c9267b6c8b"
   },
   "checks": {
-    "main-menu-source": {
+    "game-language": {
       "outcome": "Passed",
       "gameplaySessionsStarted": 0,
       "playerBefore": {
@@ -24,8 +24,8 @@
         "entries": 0,
         "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
       },
-      "evidence": "out/test-runs/editor-only/405178da65ab4d1e83be6aa8f2d3dad1/main-menu-source.json",
-      "script": "tests/e2e/main-menu-source.mjs"
+      "evidence": "out/test-runs/editor-only/24d13dc09f5f494b9a86969db6d230f6/game-language.json",
+      "script": "tests/e2e/game-language.mjs"
     }
   },
   "gameplayStayedStopped": true,
@@ -95,8 +95,9 @@
     "A/case/FONT-05",
     "A/case/FONT-06",
     "A/case/FONT-07",
-    "A/case/FONT-08",
     "A/case/FONT-ID-01",
+    "A/case/GXT-02",
+    "A/case/GXT-03",
     "A/case/HOST-01",
     "A/case/HOST-02",
     "A/case/HOST-03",
@@ -283,6 +284,7 @@
     "A/field/focus.order",
     "A/field/focus.right",
     "A/field/focus.up",
+    "A/field/game.language",
     "A/field/header.passColor",
     "A/field/header.passX",
     "A/field/header.passY",
@@ -973,6 +975,7 @@
     "A/section/modern-menu-renderer-and-exact-look-acceptance-menu",
     "A/section/modern-menu-rendering-modernization-source-traced-rmlui-presentation-original-game-fidelity",
     "A/section/mouse-controls",
+    "A/section/multilingual-game-text-acceptance-gxt",
     "A/section/naming-across-all-24-families",
     "A/section/navigation-map-actual-revc-directed-graph-windows-input-and-accessibility-acceptance",
     "A/section/navigation-map-authoritative-node-based-ui-flow-diagram-windows-design-workspace",
