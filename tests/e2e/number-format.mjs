@@ -1,13 +1,26 @@
 import assert from "node:assert/strict"
+import {spawn} from "node:child_process"
 import {createHash} from "node:crypto"
+import {once} from "node:events"
 import fs from "node:fs/promises"
 import path from "node:path"
+import {createInterface} from "node:readline"
+import {fileURLToPath} from "node:url"
 import {formatStudioNumber} from "../../src/core/number-format.ts"
-import {button,chooseZoom,connect,designRaster,editorFailure,expectedNumber,journal,stoppedEditor,store,trackedEdits,until} from "./stopped-editor.mjs"
+import {button,chooseZoom,connect,designRaster,editorFailure,expectedNumber,journal as parentJournal,stoppedEditor,trackedEdits,until} from "./stopped-editor.mjs"
 
-const output=process.argv[2], profile=path.join(path.dirname(output),"numeric-format-profile")
+const output=process.argv[2], run=path.dirname(output), profile=path.join(run,"numeric-format-profile")
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
-const editor=stoppedEditor(evidence), edits=trackedEdits(evidence)
+let installation
+const journal=()=>fs.readFile(path.join(installation,".vice-city-studio","installation.json"))
+const store=async()=>JSON.parse(await journal())
+const editor=stoppedEditor(evidence), edits=trackedEdits(evidence,store)
+const fixture=spawn("python",[fileURLToPath(new URL("./caption-fallback-fixture.py",import.meta.url)),run,
+  "number-format"],{windowsHide:true})
+const closed=once(fixture,"close").then(([code])=>code)
+const messages=createInterface({input:fixture.stdout})
+let fixtureErrors=""
+fixture.stderr.setEncoding("utf8").on("data",data=>{fixtureErrors+=data})
 const main="MENUPAGE_START_MENU", logo=main+"/image/vc_logo", start=main+"/entry/0", options=main+"/entry/1"
 let page, owner, baseline
 const panel=()=>page.getByRole("region",{name:"Selected properties"})
@@ -20,7 +33,8 @@ const undo=()=>act("Undo",()=>button(page,"Undo").click(),-1)
 const redo=()=>act("Redo",()=>button(page,"Redo").click())
 async function launch(first) {
   page=await editor.launch(profile)
-  await connect(page,first)
+  if(first)await page.getByLabel("Installation Folder").fill(installation)
+  await connect(page,false,{keyboard:true})
   if (await row(main).getAttribute("aria-expanded")==="false") await row(main).locator(".disclosure").click()
   if (first) {
     await button(page,"Preview Size").click()
@@ -180,6 +194,11 @@ async function checkMeasuredWidth() {
 }
 try {
   assert.equal(process.platform,"win32")
+  const parent=await parentJournal()
+  const [message]=await Promise.race([once(messages,"line"),closed.then(code=>{
+    throw Error(`QA fixture exited ${code}: ${fixtureErrors}`)
+  })])
+  ;({path:installation}=JSON.parse(message))
   const unroundedTotal=123.456+0.006
   assert.ok(Math.abs(unroundedTotal-123.462)<1e-12)
   for (const [amount,shown] of [[100,"$100"],[122.1,"$122.1"],[123.456,"$123.46"],[unroundedTotal,"$123.46"]]) {
@@ -309,6 +328,7 @@ try {
   for (const side of ["Top","Right","Bottom"]) await reset("Hit Inset "+side)
   await reset("Hit Area")
   assert.deepEqual((await store()).overrides,baseline.overrides)
+  assert.deepEqual(await parentJournal(),parent)
   evidence.checks.push({owner:options,action:"All, axes and four-edge summaries",shown:"4.57",stored:4.57,measuredInset:delta})
   evidence.outcome="Passed"
   delete evidence.step
@@ -324,9 +344,17 @@ try {
 } finally {
   try { await editor.close() }
   finally {
-    const final=await store()
-    evidence.finalRevision=final.revision
-    evidence.finalOverrides=final.overrides
+    if(installation) {
+      const final=await store()
+      evidence.finalRevision=final.revision
+      evidence.finalOverrides=final.overrides
+    }
+    fixture.stdin.end()
+    if(await closed!==0) {
+      evidence.outcome="Failed"
+      evidence.fixtureFailure=fixtureErrors
+      process.exitCode=1
+    }
     await fs.writeFile(output,JSON.stringify(evidence,null,2))
   }
 }

@@ -22,11 +22,15 @@ Studio lists compatible bundled fonts from `resources/fonts` in **Assets** and *
 
 HUD Design includes source-backed zone and vehicle caption samples. Their Bank default uses the bundled Kaushan Script Regular face and SIL Open Font License notice. Select either caption to inspect its active language sample or edit its font and size.
 
+## Upgrade an older saved project
+
+Close Studio, then run `python tools/upgrade_saved_project.py "C:\path\to\Vice City"` to check the installation's saved journals. Add `--apply` to upgrade them and keep byte-for-byte copies in the installation's `.vice-city-studio` folder. Open Studio and reconnect after the upgrade.
+
 ## Verification
 
-Repeat `--editor-area` to check related changes in one stopped-editor report. For example, `python tools/studio.py verify --editor-only --editor-area game-language --editor-area main-menu-font-size`. Run `python tools/studio.py verify --editor-only` without area flags for full editor acceptance.
+Run `python tools/studio.py verify --editor-only --editor-area game-language` for a focused Windows editor check. Repeat `--editor-area` to run related checks together. The runner combines matching focused passes across invocations. A failed rerun invalidates the earlier pass for that area. Run `python tools/studio.py verify --editor-only` without area flags to execute all registered editor checks in one invocation.
 
-`python tools/studio.py verify --gate final` checks for full editor-only acceptance on the current candidate before running the whole-product Windows tests. It returns a nonzero status while required evidence is missing. The tests use the repository's `game-data` installation for the baseline and a separate authoring fixture under `out/qa-installation`. Local runtime observations and captures are in `out/test-runs`. The whole-product report records whether it executed the embedded Windows suite or reused a matching receipt. Add `--fresh` to run that suite again after editor acceptance. Reuse checks the nested engine source, build and test identities, retained captures, resource data and authored records.
+Gate A requires passing focused editor evidence for all registered areas and applicable editor requirements on the current candidate before Play Game verification. Run `python tools/studio.py verify --gate A` after that editor milestone and `python tools/studio.py verify --gate final` for the complete product. Both return a nonzero status while required evidence is missing. The tests use the repository's `game-data` installation for the baseline and a separate authoring fixture under `out/qa-installation`. Local runtime observations and captures are in `out/test-runs`. The whole-product report records whether it executed the embedded Windows suite or reused a matching receipt. Add `--fresh` to run that suite again after editor acceptance. Reuse checks the nested engine source, build and test identities, retained captures, resource data and authored records.
 
 ## Game files
 

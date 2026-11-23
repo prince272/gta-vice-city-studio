@@ -33,7 +33,6 @@ TRANSLATED_GXT = {
     "7300bdfe42b5f68352114a353b4b5c2e0bb714c878c6ff868629d0baf355f7a1": "Italian",
     "24304c1fdd710260d0c9e985f1197997628bcac8fb9b5a45001f8d0ae622718a": "Spanish",
 }
-STOCK_GXT = {"american": ENGLISH_GXT, **{name.lower(): identity for identity, name in TRANSLATED_GXT.items()}}
 
 
 def direct_dictionary(path):
@@ -155,14 +154,9 @@ def inventory(root, dictionaries=None):
         tables, english = english_dictionary["tables"], english_dictionary["strings"]
     fingerprint = resource_fingerprint(entries)
     project_entries = [entry for entry in entries if not direct_dictionary(entry["path"])]
-    # Legacy journals used every installed asset. Also recognize the same
-    # installation before a newly copied dictionary was added to its stock set.
-    stock_entries = [entry for entry in entries if not direct_dictionary(entry["path"])
-                     or STOCK_GXT.get(Path(entry["path"]).stem.casefold()) == entry["sha256"]]
     artwork = {f: textures(by_name["models/" + f + ".txd"].read_bytes())
                for f in ("fronten1", "fronten2", "fonts", "hud")}
     return dict(schema=1, sha256=fingerprint, projectIdentity=resource_fingerprint(project_entries),
-                legacyBases=sorted({fingerprint, resource_fingerprint(stock_entries)}),
                 files=len(entries), bytes=sum(x["size"] for x in entries),
                 operations=["read"], authoredStorePresent=(root / ".vice-city-studio").exists(),
                 datReferences=refs, archiveEntries=archives, englishTables=tables,

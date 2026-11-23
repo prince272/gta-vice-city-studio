@@ -178,7 +178,7 @@ export async function until(check, description) {
 
 export const store = async () => JSON.parse(await journal())
 
-export function trackedEdits(evidence) {
+export function trackedEdits(evidence, readRecord=store) {
   let revision, baseline, pendingAction
   function withoutSelected(overrides,selected) {
     return Object.fromEntries(Object.entries(overrides).filter(([id])=>id!==selected))
@@ -186,13 +186,13 @@ export function trackedEdits(evidence) {
 
   async function action(selected, label, perform, historyStep=1) {
     evidence.step = label+" for "+selected
-    const before = await store()
+    const before = await readRecord()
     assert.equal(before.revision,revision)
     const expected = before.revision+1
     pendingAction={expected,element:selected,historyStep,label}
     await perform()
     const after = await until(async () => {
-      const record = await store()
+      const record = await readRecord()
       assert.ok(record.revision<=expected,"More than one accepted transaction for "+label)
       return record.revision===expected && record
     },label+" at revision "+expected)
@@ -207,7 +207,7 @@ export function trackedEdits(evidence) {
 
   async function restoreFailedEdits(page) {
     if (!baseline) return
-    let current=await store()
+    let current=await readRecord()
     if (current.revision===baseline.revision) return
     // Only reverse our uninterrupted transaction sequence. A concurrent edit,
     // an unknown redo branch or a changed earlier history must survive a failure.
@@ -223,7 +223,7 @@ export function trackedEdits(evidence) {
       const {revision:previous,cursor}=current
       await button(page,"Undo").click()
       current=await until(async()=>{
-        const saved=await store()
+        const saved=await readRecord()
         assert.ok(saved.revision<=previous+1)
         return saved.revision===previous+1 && saved
       },"undo failed QA edit")
@@ -236,7 +236,7 @@ export function trackedEdits(evidence) {
 
   return {
     async start() {
-      baseline = await store()
+      baseline = await readRecord()
       revision = baseline.revision
       evidence.initialRevision=revision
       return baseline

@@ -1,8 +1,13 @@
 import format from "../../resources/catalogue/menu-caption-format.json"
+import numberFields from "../../resources/catalogue/main-menu-fields.json"
 import {formatStudioNumber} from "./number-format"
 
 export const textSize = "text.size"
 export const defaultMenuFontSize = 21
+export const headingShadowX = "header.passX"
+export const headingShadowY = "header.passY"
+export const headingNumberFields = numberFields["MENUPAGE_START_MENU/heading"]
+export const headingAnchor = {right:640-headingNumberFields["layout.x"].original, top:headingNumberFields["layout.y"].original}
 
 export type CaptionMode = "literal" | "gxt" | "formatted"
 export type CaptionField = "text.mode" | "text.key" | "text.literal" | "text.formatted" | "text.fallback"
@@ -32,17 +37,16 @@ export function localizeCaption(values:CaptionValues, caption:LocalizedCaption|u
   const local={...values}
   delete local["text.languageModes"]
   const englishVariant=caption?.translations.american
-  const english={...values,...englishVariant?.values}
   if(language!=="american") {
-    for(const field of translationFields) delete local[field]
     const modes=values["text.languageModes"]
     if(modes && Object.hasOwn(modes,language)) local["text.mode"]=modes[language]
   }
   Object.assign(local,caption?.translations[language]?.values)
   function fallback() {
-    if(language!=="american") {
-      const field=captionContent(values["text.mode"])??englishVariant?.field
-      if(field && english[field]!==undefined)
+    if(language!=="american" && englishVariant) {
+      const field=captionContent(values["text.mode"])??englishVariant.field
+      const english=englishVariant.values
+      if(english[field]!==undefined)
         return {field,value:english[field],source:"english"} as const
     }
     if(caption && caption.original.language!==language)

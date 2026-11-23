@@ -11,13 +11,15 @@ export async function inspectMainMenuOwners(page) {
   await expand(screen)
   await expand(screen+"/backdrop")
   await expand(screen+"/cursor")
+  await expand(screen+"/highlight")
   const expected=[
     ["","Screen","FEM_MM"],["backdrop","BackdropElement","menuBg"],
     ["backdrop/image","ImageElement","FRONTEN1/background"],
     ...["left","top","bottom","right"].map((side,i)=>["backdrop/frame/"+side,"PolygonElement","borders["+i+"]"]),
     ["image/vc_logo","ImageElement","FRONTEN1/vc_logo"],["heading","TextElement","FEM_MM"],
     ...["FEP_STG","FEP_OPT","FEP_QUI"].map((key,i)=>["entry/"+i,"ButtonElement",key]),
-    ["highlight","HighlightElement","menuOptionHighlight"],["cursor","CursorElement","CMenuManager::DrawFrontEnd"],
+    ["highlight","HighlightElement","menuOptionHighlight"],["highlight/shadow","ShadowElement","Selection Highlight"],
+    ["cursor","CursorElement","CMenuManager::DrawFrontEnd"],
     ["cursor/sprite","ImageElement","mousea"],["cursor/shadow","ImageElement","shad"]
   ]
   const owners=[]
@@ -34,7 +36,8 @@ export async function inspectMainMenuOwners(page) {
     assert.ok((await read("core.role")).length>0)
     assert.equal(await read("core.descriptor"),part.startsWith("entry/")?"Text / Menu Text":type.replace(/Element$/,""))
     if(part){
-      const parent=part.startsWith("backdrop/")?screen+"/backdrop":part.startsWith("cursor/")?screen+"/cursor":screen
+      const composite=["backdrop","cursor","highlight"].find(candidate=>part.startsWith(candidate+"/"))
+      const parent=composite?screen+"/"+composite:screen
       assert.equal(await read("core.parent"),parent)
     }
     assert.equal(await row(id).getAttribute("aria-selected"),"true")

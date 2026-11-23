@@ -2,8 +2,14 @@ import fields from "../../resources/catalogue/main-menu-fields.json"
 import mainMenuParts from "../../resources/catalogue/main-menu-parts.json"
 import presets from "../../resources/catalogue/element-presets.json"
 import { normalizeAuthoredNumber } from "./number-format"
+import { frameFields } from "./menu-frame"
+import { backdropMotionNumbers } from "./menu-backdrop"
+import {highlightNumbers,highlightShadowNumbers,mainHighlight,mainHighlightShadow} from "./menu-highlight"
+import {cursorNumbers,cursorShadowNumbers,cursorSpriteNumbers,mainCursor,mainCursorShadow,mainCursorSprite,
+  type settledCursorCondition} from "./menu-cursor"
 import { hudBankFontSize, hudBankOwner, hudBankOwners, hudScreen } from "./hud-bank-captions"
 import type { CaptionField, CaptionValues, CaptionLines, LocalizedCaption } from "./menu-caption"
+import {captionTypographyNumbers} from "./caption-typography"
 import type { AppearanceField, AppearanceValues, Rgba8, StateField } from "./menu-appearance"
 import { frontendImages, imageOwner, type ImageId, type MaskId, type ImageResourceField, type ImageResourceValues } from "./image-resources"
 
@@ -34,7 +40,7 @@ export const mainHeading = "MENUPAGE_START_MENU/heading"
 export const mainBackdrop = `${mainMenu}/backdrop`
 export const mainBackground = `${mainBackdrop}/image`
 // Frame order matches StudioPresentation::frame.
-export const mainFrames = ["left", "top", "bottom", "right"].map(side => `${mainBackdrop}/frame/${side}`)
+export {frameOwners as mainFrames} from "./menu-frame"
 export const surfaceOpacity = "surface.opacity"
 export const textureFilter = "image.filter"
 export enum TextureFilter { Nearest = 0, Linear = 1 }
@@ -95,19 +101,36 @@ export type NumberSpec={original?:number;min:number;max:number;integer?:boolean}
 type SourceMovable = {[Id in keyof typeof fields]: "layout.x" extends keyof (typeof fields)[Id] ? Id : never}[keyof typeof fields]
 export type MovableElement=SourceMovable|InstanceId
 const sourceNumbers:Partial<Record<string,Record<string,NumberSpec>>>=fields
+// Menu order is the stable entry slot, independent of inventory/JSON key order.
+const mainRowIds:readonly MovableElement[] = [
+  "MENUPAGE_START_MENU/entry/0", mainOptions, "MENUPAGE_START_MENU/entry/2",
+]
+export type CaptionTypographyOwner = typeof mainHeading | MenuTextRow["id"]
+export function supportsCaptionTypography(id:string):id is CaptionTypographyOwner {
+  return id===mainHeading || authoredInstance(id) || mainRowIds.some(entry=>entry===id)
+}
 export function movable(id:string):id is MovableElement {
   return authoredInstance(id) || Object.hasOwn(sourceNumbers[id]??{}, "layout.x")
 }
 const presetNumbers=Object.fromEntries((Object.keys(presets) as ElementPresetId[]).map(id=>[id,
-  Object.fromEntries(Object.entries(fields["MENUPAGE_START_MENU/entry/0"])
-    .filter(([field])=>Object.hasOwn(presets[id].defaults,field)))]))
+  {...Object.fromEntries(Object.entries(fields["MENUPAGE_START_MENU/entry/0"])
+    .filter(([field])=>Object.hasOwn(presets[id].defaults,field))),...captionTypographyNumbers}]))
 export function elementNumbers(id:MovableElement,preset?:ElementPresetId):Record<string,NumberSpec>
 export function elementNumbers(id:string,preset?:ElementPresetId):Record<string,NumberSpec>|undefined
 export function elementNumbers(id:string,preset:ElementPresetId="text"):Record<string,NumberSpec>|undefined {
   if (hudBankOwner(id)) return {"text.size":hudBankFontSize}
-  return authoredInstance(id)?presetNumbers[preset]:Object.hasOwn(sourceNumbers,id)?sourceNumbers[id]:undefined
+  if (authoredInstance(id)) return presetNumbers[preset]
+  if (Object.hasOwn(frameFields,id)) return {...sourceNumbers[id],...frameFields[id]}
+  if (id===mainBackdrop) return {...sourceNumbers[id],...backdropMotionNumbers}
+  if (id===mainHighlight) return highlightNumbers
+  if (id===mainHighlightShadow) return highlightShadowNumbers
+  if (id===mainCursor) return cursorNumbers
+  if (id===mainCursorSprite) return cursorSpriteNumbers
+  if (id===mainCursorShadow) return cursorShadowNumbers
+  if (mainRowIds.some(entry=>entry===id)) return {...sourceNumbers[id],...captionTypographyNumbers}
+  return Object.hasOwn(sourceNumbers,id)?sourceNumbers[id]:undefined
 }
-export type MenuTextRow={id:Exclude<MovableElement,typeof mainLogo>;caption:CaptionLines;x:number;y:number;scale:number;size:number;colour:string;face?:number|null}
+export type MenuTextRow={id:Exclude<MovableElement,typeof mainLogo|typeof mainHeading>;caption:CaptionLines;x:number;y:number;scale:number;size:number;colour:string;face?:number|null}
 export interface Point {x:number;y:number}
 // Stable overlay discriminants. The original menu table uses a coordinate
 // sentinel; an explicit authored origin has to survive independently of it.
@@ -144,11 +167,13 @@ export function mainMenuGeometry(element:MovableElement, overrides:FieldValues, 
   const source = originals[element]
   const values = overrides[element] ?? {}
   const {Automatic, Explicit, AutomaticY} = PlacementMode
-  // Schema-1 journals originally stored absolute axis edits without a mode.
-  const placement = values["layout.placement"] ??
-    ("layout.x" in values || "layout.y" in values ? Explicit : source["layout.placement"])
+  const placement = values["layout.placement"] ?? source["layout.placement"]
   const x = values["layout.x"] ?? source["layout.x"]
   const y = values["layout.y"] ?? source["layout.y"]
+  if(element===mainHeading){
+    return {placement,choices:[Automatic,Explicit],
+      x:placement===Explicit?x:source["layout.x"],y:placement===Explicit?y:source["layout.y"]}
+  }
   const slot = mainRowIds.indexOf(element)
   const choices = slot < 0 ? [Explicit] : slot === 0 ? [Automatic, Explicit] : [Automatic, Explicit, AutomaticY]
   if (placement === Explicit || slot < 0) return {placement, choices, x, y}
@@ -161,13 +186,8 @@ export function mainMenuGeometry(element:MovableElement, overrides:FieldValues, 
   }
 }
 
-// Menu order is the stable entry slot, independent of inventory/JSON key order.
-const mainRowIds:readonly MovableElement[] = [
-  "MENUPAGE_START_MENU/entry/0", mainOptions, "MENUPAGE_START_MENU/entry/2",
-]
-
 export function mainMenuSize(element:MovableElement, overrides:FieldValues, originals:FieldValues,
-                            measurement:SizeMeasurement) {
+                            measurement:LayoutSize) {
   const values = overrides[element] ?? {}
   const source = originals[element]
   const sizing:SizingMode = values["layout.sizing"] ?? source["layout.sizing"]
@@ -179,7 +199,7 @@ export function mainMenuSize(element:MovableElement, overrides:FieldValues, orig
     height:values["layout.height"] ?? source["layout.height"]}
 }
 
-export function mainMenuPadding(element:MenuTextRow["id"], overrides:FieldValues, originals:FieldValues):BoxEdges {
+export function mainMenuPadding(element:MenuTextRow["id"]|typeof mainHeading, overrides:FieldValues, originals:FieldValues):BoxEdges {
   const fields = {...originals[element], ...overrides[element]}
   return {left:fields[paddingFields.left], top:fields[paddingFields.top],
     right:fields[paddingFields.right], bottom:fields[paddingFields.bottom]}
@@ -189,13 +209,13 @@ export function paddedSize(intrinsic:LayoutSize, padding:BoxEdges):LayoutSize {
   return {width:intrinsic.width + padding.left + padding.right, height:intrinsic.height + padding.top + padding.bottom}
 }
 
-/** The caption remains centered horizontally and top-aligned inside the row. */
-export function rowContentBox(position:Point, outer:LayoutSize, padding:BoxEdges) {
-  const left = position.x - outer.width / 2 + Math.min(outer.width, padding.left)
+/** Resolve the content rectangle and its text anchor in the parent's coordinates. */
+export function rowContentBox(position:Point, outer:LayoutSize, padding:BoxEdges, alignment=0.5) {
+  const left = position.x - outer.width * alignment + Math.min(outer.width, padding.left)
   const top = position.y + Math.min(outer.height, padding.top)
   const width = Math.max(0, outer.width - padding.left - padding.right)
   const height = Math.max(0, outer.height - padding.top - padding.bottom)
-  return {left, top, width, height, centerX:left + width / 2}
+  return {left, top, width, height, anchorX:left + width * alignment}
 }
 
 export function mainMenuHitSettings(element:MovableElement, overrides:FieldValues, originals:FieldValues):RowHitSettings {
@@ -220,12 +240,12 @@ export function hitAreaError(mode:HitArea, size:LayoutSize|undefined, insets:Hit
 
 /** Row anchors and visual box extents are in the parent's reference space. */
 export function mainMenuHitRegion(position:Point, size:LayoutSize|undefined, settings:RowHitSettings,
-                                  lineHeight:number):HitRegion|null {
+                                  lineHeight:number,alignment=0.5):HitRegion|null {
   const {mode, insets} = settings
   if (mode === HitArea.Source)
     return {mode, left:-Infinity, top:position.y, right:Infinity, bottom:position.y + lineHeight}
   if (!size || hitAreaError(mode, size, insets)) return null
-  const left = position.x - size.width / 2
+  const left = position.x - size.width * alignment
   const rect = {mode, left, top:position.y, right:left + size.width, bottom:position.y + size.height}
   if (mode === HitArea.Insets) {
     rect.left += insets.left
@@ -274,6 +294,7 @@ export function supportedMenuTargets(screens:MenuDocument[],owner:MenuDocument) 
 }
 
 export interface AuthoredRevision {
+  cursorCondition?: typeof settledCursorCondition | null
   revision:number
   runtimeRevision:number
   language:string
@@ -309,6 +330,7 @@ export function validInstanceName(name:string) {
   return !!name.trim() && Array.from(name).length<=128 && !/[\p{Cc}\p{Cs}]/u.test(name)
 }
 export type EditCommand = {command:"language";value:string|null} |
+  {command:"set";element:string;field:"runtime.condition";value:typeof settledCursorCondition;measurement?:SizeMeasurement} |
   {command:"behavior";element:string;target:string|null} |
   {command:"insert";parent:string;preset:ElementPresetId;language:string} |
   {command:"duplicate";element:string} |

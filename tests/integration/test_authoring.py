@@ -1,5 +1,6 @@
 """Exercise disk revision conflicts and interrupted authoring records in a disposable fixture."""
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -9,13 +10,58 @@ from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/"src/services"))
 from authoring import (AUTOMATIC, AUTOMATIC_Y, CONTENT, ELEMENT_BOUNDS, EXPLICIT, FIXED,
+                       FRAME_AXES, FRAME_OWNERS, FRAME_UVS, HIGHLIGHT_OWNER,
                        HEIGHT, HIT_AREA, INSET_BOTTOM, INSET_HIT, INSET_LEFT, INSET_RIGHT,
                        INSET_TOP, MAIN, PAD_BOTTOM, PAD_LEFT, PAD_RIGHT, PAD_TOP, PADDING,
                        PLACEMENT, ROW_IDS, SIZING, SOURCE_HIT, SOURCE_LAYOUT, WIDTH, X, Y,
-                       apply, geometry, open_record, transaction)
+                       apply, geometry, open_record, source_originals, transaction)
+from upgrade_saved_project import upgrade_records
 
 
 class AuthoringTransactions(unittest.TestCase):
+    def test_polygon_baselines_keep_frame_coordinates_on_their_own_owner(self):
+        originals = source_originals()
+        for owner, points in FRAME_OWNERS.items():
+            with self.subTest(owner=owner):
+                self.assertEqual([originals[owner][field] for field in FRAME_AXES],
+                                 [coordinate for point in points for coordinate in point])
+                self.assertTrue(set(FRAME_UVS) <= originals[owner].keys())
+        self.assertFalse(set(FRAME_AXES) & originals[HIGHLIGHT_OWNER].keys())
+        self.assertTrue(set(FRAME_UVS) <= originals[HIGHLIGHT_OWNER].keys())
+
+    def test_windows_sharing_error_retries_only_the_atomic_journal_replace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            folder=root/".vice-city-studio"
+            folder.mkdir()
+            journal=folder/"installation.json"
+            with transaction(folder):
+                open_record(folder,"sharing-fixture")
+            original=journal.read_bytes()
+            real_replace=os.replace
+            attempts=[]
+
+            def temporarily_blocked(source, target):
+                if target == journal:
+                    attempts.append(Path(source).read_bytes())
+                    if len(attempts)==1:
+                        error=PermissionError("Destination temporarily open")
+                        error.winerror=5
+                        raise error
+                return real_replace(source,target)
+
+            change=dict(identity="sharing-fixture",revision=0,command="set",element=ROW_IDS[0],
+                        field="layout.y",value=280)
+            with patch("storage.os.replace", side_effect=temporarily_blocked):
+                state=apply(root,change)
+            self.assertEqual(state["revision"],1)
+            self.assertEqual(state["runtimeRevision"],1)
+            self.assertEqual(len(state["history"]),1)
+            self.assertEqual(len(attempts),2)
+            self.assertEqual(attempts[0],attempts[1])
+            self.assertEqual(journal.read_bytes(),attempts[1])
+            self.assertEqual((folder/"installation.previous.json").read_bytes(),original)
+
     def test_editor_scope_and_parent_lock(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve()
@@ -145,7 +191,7 @@ class AuthoringTransactions(unittest.TestCase):
             self.assertEqual(effective(state, second), (EXPLICIT, 140.25, 28))
             self.assertEqual(effective(command("undo", second), second), (AUTOMATIC, 320, 129))
 
-    def test_legacy_coordinate_and_derived_materialization(self):
+    def test_explicit_upgrade_preserves_coordinates_and_installation_record(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             folder = root / ".vice-city-studio"
@@ -155,18 +201,30 @@ class AuthoringTransactions(unittest.TestCase):
             legacy = dict(schema=1, base="legacy", revision=2, overrides={second:{X:0}})
             path.write_text(json.dumps(legacy))
             before = path.read_bytes()
-            state = open_record(folder, "legacy")
-            self.assertEqual(geometry(second, state["overrides"], state["originals"]), (EXPLICIT, 0, 199))
+            backup = folder / "installation.previous.json"
+            backup.write_bytes(before)
+            manifest = dict(projectIdentity="current", sha256="legacy", entries=[])
+            with self.assertRaisesRegex(ValueError, "Existing edits are preserved"):
+                open_record(folder, "current")
+            with self.assertRaisesRegex(ValueError, "Upgrade this saved project"):
+                open_record(folder, "legacy")
+            self.assertEqual(upgrade_records(folder, manifest, {"languages": []}, set()), 2)
             self.assertEqual(path.read_bytes(), before)
-            state = apply(root, dict(identity="legacy", revision=2, command="reset", element=second, field=X))
+            self.assertEqual(upgrade_records(folder, manifest, {"languages": []}, set(), apply=True), 2)
+            self.assertEqual(upgrade_records(folder, manifest, {"languages": []}, set(), apply=True), 0)
+            self.assertEqual([p.read_bytes() for p in folder.glob("before-upgrade-*.json")], [before, before])
+            self.assertEqual(backup.read_bytes(), path.read_bytes())
+            state = open_record(folder, "current")
+            self.assertEqual(geometry(second, state["overrides"], state["originals"]), (EXPLICIT, 0, 199))
+            state = apply(root, dict(identity="current", revision=2, command="reset", element=second, field=X))
             self.assertEqual(state["overrides"], {second:{PLACEMENT:EXPLICIT}})
             self.assertEqual(state["revision"], 3)
             self.assertIn("originals", json.loads(path.read_text()))
-            apply(root, dict(identity="legacy", revision=3, command="reset", element=second))
-            apply(root, dict(identity="legacy", revision=4, command="set", element=first, field=Y, value=16384))
+            apply(root, dict(identity="current", revision=3, command="reset", element=second))
+            apply(root, dict(identity="current", revision=4, command="set", element=first, field=Y, value=16384))
             before = path.read_bytes()
             with self.assertRaisesRegex(ValueError, "Calculated Y is 16413 px"):
-                apply(root, dict(identity="legacy", revision=5, command="set", element=second,
+                apply(root, dict(identity="current", revision=5, command="set", element=second,
                                  field=PLACEMENT, value=EXPLICIT))
             self.assertEqual(path.read_bytes(), before)
 
@@ -212,14 +270,14 @@ class AuthoringTransactions(unittest.TestCase):
             saved = open_record(folder, "precision")
             self.assertEqual(saved["overrides"], state["overrides"])
 
-    def test_precision_for_source_measurements_and_legacy_axes(self):
+    def test_precision_for_source_measurements_and_existing_axes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             folder = root / ".vice-city-studio"
             folder.mkdir()
             path = folder / "installation.json"
             first, second, _ = ROW_IDS
-            # An older journal, including its full-precision undo payload.
+            # Preserve full precision recorded on a row whose source mode is Explicit.
             event = dict(element=first, before={}, after={X:200.76543,Y:191.11567})
             path.write_text(json.dumps(dict(schema=1,base="legacy",revision=1,cursor=1,
                                             history=[event],overrides={first:event["after"]})))

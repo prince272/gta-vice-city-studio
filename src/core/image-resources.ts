@@ -1,8 +1,9 @@
 import resources from "../../resources/catalogue/frontend-image-resources.json"
+import {frameTexture} from "./menu-frame"
 
 export type ImageId = keyof typeof resources.images
 export type MaskId = keyof typeof resources.masks
-export type ImageResourceField = "sp.backdrop.image.texture" | "sp.menu.logo.texture" | "image.mask"
+export type ImageResourceField = "sp.backdrop.image.texture" | "sp.menu.logo.texture" | "sp.cursor.image.texture" | "image.mask" | typeof frameTexture
 export type ImageResourceValues = Partial<Record<ImageResourceField, ImageId | MaskId | null>>
 export type ImageSelection = {image: ImageId; mask: MaskId | null}
 type OwnerImage = {image: ImageId; field: Exclude<ImageResourceField, "image.mask"> | null}
@@ -11,7 +12,7 @@ export const frontendDictionary = resources.dictionary
 export const frontendImages = resources.images
 export const frontendMasks = resources.masks
 export const maskField = "image.mask"
-const resourceFields = new Set<string>([maskField, ...Object.values(resources.owners)
+const resourceFields = new Set<string>([maskField, frameTexture, ...Object.values(resources.owners)
   .flatMap(owner=>owner.field?[owner.field]:[])])
 
 export function isImageResourceField(field:string|undefined):field is ImageResourceField {

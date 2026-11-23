@@ -36,7 +36,7 @@ try {
     ["backdrop/image","Image Resource","source.rasterSize","512 × 512"],
     ["image/vc_logo","Image Resource","source.rasterSize","256 × 256"],
     ["cursor/shadow","Image Resource","source.rasterSize","32 × 32"],
-    ["cursor/sprite","Image Resource","source.rasterSize","32 × 32"],
+    ["cursor/sprite","Sprite","source.rasterSize","32 × 32"],
   ]
   for(const [suffix,group,field,value] of sources){
     await owner(page,suffix).click()
@@ -45,7 +45,7 @@ try {
   }
   const search=page.getByRole("textbox",{name:"Search Properties"})
   await search.fill("source size")
-  await show(page,"Image Resource","source.rasterSize","32 × 32")
+  await show(page,"Sprite","source.rasterSize","32 × 32")
   await search.fill("resolved caption")
   await page.getByText("No matching properties",{exact:true}).waitFor()
 
@@ -53,7 +53,7 @@ try {
   page=await launch(profile)
   await connect(page,false)
   assert.equal(await owner(page,"cursor/sprite").getAttribute("aria-selected"),"true")
-  await show(page,"Image Resource","source.rasterSize","32 × 32")
+  await show(page,"Sprite","source.rasterSize","32 × 32")
   await close()
   assert.deepEqual(await journal(),before)
   evidence.journalSha256=hash(before)

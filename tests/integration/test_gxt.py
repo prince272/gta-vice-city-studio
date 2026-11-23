@@ -12,9 +12,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "src/services"))
 from authoring import HEADING, ROW_IDS, TEXT_CAPTION, apply, open_record, source_originals
-from connect import directory_identity, refresh_dictionaries
+from connect import directory_identity, initialize, refresh_dictionaries
 from gxt import authored_main, discover, main_strings
 from storage import save
+from upgrade_saved_project import upgrade_records
 
 
 class AuthoredDictionary(unittest.TestCase):
@@ -36,7 +37,7 @@ class AuthoredDictionary(unittest.TestCase):
         with self.assertRaises(ValueError):
             main_strings(authored_main({"Z000001": "complete"})[:-2], western=False)
 
-    def test_first_translation_migrates_legacy_english_in_one_reversible_edit(self):
+    def test_explicit_upgrade_preserves_english_caption_and_undo_history(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
             source, studio = root / "TEXT", root / ".vice-city-studio"
@@ -52,6 +53,20 @@ class AuthoredDictionary(unittest.TestCase):
             save(journal, dict(schema=1, base="fixture", revision=1, cursor=1, history=[first],
                                originals=source_originals(), overrides={HEADING: legacy}))
             revision = 1
+            original_bytes = journal.read_bytes()
+            candidate = {"directory": directory_identity(root), "projectIdentity": "fixture",
+                         "sha256": "fixture", "entries": []}
+            with self.assertRaisesRegex(ValueError, "Upgrade this saved project"):
+                initialize(root, candidate)
+            self.assertEqual(journal.read_bytes(), original_bytes)
+            self.assertEqual(upgrade_records(studio, candidate, discover(root), set(), apply=True), 1)
+            self.assertEqual([p.read_bytes() for p in studio.glob("before-upgrade-*.json")], [original_bytes])
+            upgraded = open_record(studio, "fixture")
+            self.assertEqual(upgraded["history"][0]["after"], upgraded["overrides"][HEADING])
+            caption = upgraded["overrides"][HEADING][TEXT_CAPTION]
+            self.assertEqual(caption["translations"]["american"]["values"], {
+                "text.literal": legacy["text.literal"], "text.formatted": legacy["text.formatted"]})
+            initialize(root, candidate)
 
             def edit(command, **details):
                 nonlocal revision
@@ -90,7 +105,8 @@ class AuthoredDictionary(unittest.TestCase):
                 self.assertEqual(dictionary("FrEnCh.GxT"), {key: french})
                 edit("undo")
                 self.assertEqual(open_record(studio, "fixture")["overrides"], before["overrides"])
-                self.assertFalse(list(published.glob("*.gxt")))
+                self.assertEqual(dictionary("american.gxt"), {key: legacy["text.literal"]})
+                self.assertFalse((published / "FrEnCh.GxT").exists())
                 edit("redo")
                 self.assertEqual(open_record(studio, "fixture")["overrides"][HEADING][TEXT_CAPTION], caption)
                 self.assertEqual(dictionary("american.gxt"), {key: legacy["text.literal"]})
@@ -100,7 +116,6 @@ class AuthoredDictionary(unittest.TestCase):
                 self.assertEqual(dictionary("american.gxt"), {key: legacy["text.formatted"]})
                 self.assertEqual(dictionary("FrEnCh.GxT"), {key: french})
                 before_refresh = journal.read_bytes()
-                candidate = {"directory": directory_identity(root), "projectIdentity": "fixture"}
                 renamed = source / "french.gxt"
                 (source / "FrEnCh.GxT").rename(source / "renaming.tmp")
                 (source / "renaming.tmp").rename(renamed)

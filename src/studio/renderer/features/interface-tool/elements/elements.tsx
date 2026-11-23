@@ -14,7 +14,7 @@ import { authoredInstance, changeMenuAction, documentRows, elementPresets, eligi
   type AuthoredInstances, type BrowserRow, type ElementPresetId, type MenuDocument, type EditorProperties, type NavigationBindings } from "../../../../../core/menu-document"
 
 type Expansion = {expanded:string[];setExpanded:Dispatch<SetStateAction<string[]>>}
-const partIcons:Record<string,typeof Type>={Backdrop:Layers,Image,Polygon:Pentagon,Text:Type,Highlight:Focus,Cursor:MousePointer2}
+const partIcons:Record<string,typeof Type>={Backdrop:Layers,Image,Polygon:Pentagon,Text:Type,Highlight:Focus,Shadow:Layers,Cursor:MousePointer2}
 type Rename=(owner:string,value:string)=>void
 type LockAccess={editor?:EditorProperties;setLock?:(element:string,value:boolean)=>void}
 type Duplicate=(owner:string)=>void

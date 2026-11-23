@@ -12,13 +12,22 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src/services"))
-from authoring import CAPTION_KEYS, MAIN, source_originals, verify_record
+from authoring import BACKDROP_MOTION, CAPTION_KEYS, HEADING, HEADING_SHADOW_COLOUR, MAIN, source_originals, verify_record
+from gxt import authored_main
 from installation import direct_dictionary, resource_fingerprint, verified_english
 from storage import linked, save
 
 QA = ROOT / "out/qa-installation"
 MISSING_KEY = "ZQATEST"
 FALLBACK = "Café ~n~ unavailable"
+RESOURCE_CAPTIONS = {
+    "ZRIDGE": "Cobalt Ridge Lantern Festival~n~Lanterns guide the way",
+    "ZCEDAR": "CEDAR STUDIO AFTER DARK",
+    "ZTRAIL": "FOLLOW THE LANTERN PATH",
+    "ZLOFT": "~g~NORTH LOFT EXHIBITION~s~~n~A cedar trail",
+    "ZSTAGE": "CEDAR STUDIO PRESENTS~n~Lanterns at dusk",
+    "ZVISIT": "FOLLOW THE LANTERN TRAIL~n~A campus walk",
+}
 
 
 def release_alias(path, original):
@@ -66,18 +75,6 @@ def seed_language():
     return {logo: values}, [dict(element=logo, before={}, after=values, command="set", revision=1)]
 
 
-def seed_translation():
-    overrides, history = seed_language()
-    owner = MAIN + "/entry/1"
-    previous = {"text.mode": "formatted", "text.formatted": "~r~Dormant~s~"}
-    overrides[owner] = {**previous, "text.mode": "literal", "text.literal": "Keep ~n~ verbatim"}
-    history.extend([
-        dict(element=owner, before={}, after=previous, command="set", revision=2),
-        dict(element=owner, before=previous, after=overrides[owner], command="set", revision=3),
-    ])
-    return overrides, history
-
-
 def seed_preview_state():
     owner = MAIN + "/entry/1"
     values = {"state.selected.text.color": [8, 236, 90, 255]}
@@ -114,9 +111,22 @@ def lease(parent, scenario):
                 os.link(source, target)
                 aliases.callback(release_alias, target, source)
             overrides, history = {"unavailable-caption": seed_caption, "game-language": seed_language,
-                                  "caption-translations": seed_translation,
+                                  "caption-translations": seed_language,
+                                  "main-menu-text": lambda: ({}, []),
+                                  "number-format": lambda: ({}, []),
                                   "main-menu-logo-appearance": seed_language,
                                   "main-menu-backdrop-opacity": seed_language,
+                                  "main-menu-backdrop-tints": seed_language,
+                                  "main-menu-backdrop-motion": seed_language,
+                                  "main-menu-heading": seed_language,
+                                  "main-menu-heading-typography": lambda: ({}, []),
+                                  "main-menu-heading-resource-typography": lambda: ({}, []),
+                                  "main-menu-resource-typography": lambda: ({}, []),
+                                  "authored-caption-typography": lambda: ({}, []),
+                                  "authored-row-typography": lambda: ({}, []),
+                                  "main-menu-highlight": seed_language,
+                                  "main-menu-cursor": seed_language,
+                                  "main-menu-frames": seed_language,
                                   "main-menu-image-resources": seed_language,
                                   "main-menu-image-tint": seed_language,
                                   "main-menu-font-family": seed_font_size,
@@ -124,13 +134,16 @@ def lease(parent, scenario):
                                   "main-menu-state-typography": seed_font_size,
                                   "hud-bank-font": seed_language,
                                   "main-menu-preview-state": seed_preview_state}[scenario]()
-            base = manifest["sha256"]
-            if scenario.startswith("main-menu-") and scenario != "main-menu-preview-state":
-                base = resource_fingerprint([entry for entry in manifest["entries"]
-                                             if not direct_dictionary(entry["path"])])
+            base = resource_fingerprint([entry for entry in manifest["entries"] if not direct_dictionary(entry["path"])])
             state = dict(schema=1, base=base, revision=len(history), runtimeRevision=len(history),
                          originals=source_originals(), overrides=overrides, cursor=len(history), history=history)
             verify_record(state, base)
+            if scenario in {"main-menu-heading-resource-typography", "main-menu-resource-typography"}:
+                if RESOURCE_CAPTIONS.keys() & english.keys():
+                    raise ValueError("Synthetic typography keys must be distinct from the original English keys.")
+                text = root / "TEXT" / "StudioCaptions.gxt"
+                with text.open("xb") as dictionary:
+                    dictionary.write(authored_main(RESOURCE_CAPTIONS))
             if scenario == "main-menu-logo-appearance":
                 # Exercise a prior record without the new source appearance baselines.
                 originals = state["originals"][MAIN + "/image/vc_logo"]
@@ -141,6 +154,29 @@ def lease(parent, scenario):
                 for element in list(state["originals"]):
                     if element == MAIN + "/backdrop" or element.startswith(MAIN + "/backdrop/"):
                         del state["originals"][element]
+            if scenario == "main-menu-backdrop-tints":
+                original = state["originals"][MAIN + "/backdrop"]
+                original.pop("sp.backdrop.frameTint")
+                original.pop("sp.backdrop.textureTint")
+            if scenario == "main-menu-backdrop-motion":
+                for field in BACKDROP_MOTION:
+                    state["originals"][MAIN + "/backdrop"].pop(field)
+            if scenario == "main-menu-heading":
+                for field in ("header.passX", "header.passY", HEADING_SHADOW_COLOUR, "text.scaleX", "text.scaleY"):
+                    state["originals"][HEADING].pop(field)
+                for field in tuple(state["originals"][HEADING]):
+                    if field.startswith("layout."):
+                        state["originals"][HEADING].pop(field)
+            if scenario == "main-menu-highlight":
+                for path in ("/highlight", "/highlight/shadow"):
+                    del state["originals"][MAIN + path]
+            if scenario == "main-menu-cursor":
+                for path in ("/cursor", "/cursor/sprite", "/cursor/shadow"):
+                    del state["originals"][MAIN + path]
+            if scenario == "main-menu-frames":
+                for owner, fields in state["originals"].items():
+                    if owner.startswith(MAIN + "/backdrop/frame/"):
+                        state["originals"][owner] = {"surface.opacity": fields["surface.opacity"]}
             if scenario == "main-menu-image-resources":
                 # Connect must accept a prior journal without resource baselines.
                 for element in (MAIN + "/backdrop/image", MAIN + "/image/vc_logo"):

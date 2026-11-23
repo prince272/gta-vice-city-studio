@@ -5,11 +5,19 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import {createInterface} from "node:readline"
 import {fileURLToPath} from "node:url"
-import {button, connect, designRaster, editorFailure, journal, stoppedEditor, store, trackedEdits, until} from "./stopped-editor.mjs"
+import {button, connect, designRaster, editorFailure, journal as parentJournal, stoppedEditor, trackedEdits, until} from "./stopped-editor.mjs"
 
 const output=process.argv[2], profile=path.join(path.dirname(output),"text-profile")
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
-const editor=stoppedEditor(evidence), edits=trackedEdits(evidence)
+const lease=spawn("python",[fileURLToPath(new URL("./caption-fallback-fixture.py",import.meta.url)),
+  path.dirname(output),"main-menu-text"],{windowsHide:true})
+const leaseExit=once(lease,"close").then(([code])=>code)
+const leaseReady=createInterface({input:lease.stdout})
+let installation, leaseErrors=""
+lease.stderr.setEncoding("utf8").on("data",chunk=>{leaseErrors+=chunk})
+const journal=()=>fs.readFile(path.join(installation,".vice-city-studio","installation.json"))
+const store=()=>journal().then(JSON.parse)
+const editor=stoppedEditor(evidence), edits=trackedEdits(evidence,store)
 const screen="MENUPAGE_START_MENU"
 const owners=[
   [screen+"/heading","MAIN MENU"], [screen+"/entry/0","Start Game"],
@@ -35,7 +43,8 @@ const controls=["text.key","text.literal","text.formatted"]
 
 async function open(first) {
   page=await editor.launch(profile)
-  await connect(page,first)
+  if(first)await page.getByLabel("Installation Folder").fill(installation)
+  await connect(page,false,{keyboard:true})
   if(await tree(screen).getAttribute("aria-expanded")==="false")await tree(screen).locator(".disclosure").click()
 }
 async function inspect() {
@@ -193,7 +202,7 @@ async function checkFormattedBoundaries(empty) {
 }
 
 async function checkUnavailableResource() {
-  const qaBefore=await journal()
+  const qaBefore=await parentJournal()
   const fixture=spawn("python",[
     fileURLToPath(new URL("./caption-fallback-fixture.py",import.meta.url)),path.dirname(output),
   ],{windowsHide:true})
@@ -212,7 +221,7 @@ async function checkUnavailableResource() {
     await editor.close()
     page=await editor.launch(path.join(path.dirname(output),"fallback-profile"))
     await page.getByLabel("Installation Folder").fill(seed.path)
-    await connect(page,false)
+    await connect(page,false,{keyboard:true})
     if(await tree(screen).getAttribute("aria-expanded")==="false")await tree(screen).locator(".disclosure").click()
     for(const [id,stock] of owners) {
       owner=id
@@ -257,7 +266,7 @@ async function checkUnavailableResource() {
       evidence.checks.push({id:"unavailable-caption-resource",owner:id,key,fallback,
         unavailableRaster,originalRaster,qaUnchanged:true})
     }
-    assert.deepEqual(await journal(),qaBefore)
+    assert.deepEqual(await parentJournal(),qaBefore)
   } finally {
     try { await editor.close() }
     finally {
@@ -270,6 +279,11 @@ async function checkUnavailableResource() {
 
 try {
   assert.equal(process.platform,"win32")
+  const originalQA=await parentJournal()
+  const [line]=await Promise.race([once(leaseReady,"line"),leaseExit.then(code=>{
+    throw Error("Caption authoring fixture exited early ("+code+"): "+leaseErrors)
+  })])
+  installation=JSON.parse(line).path
   baseline=await edits.start()
   assert.deepEqual(baseline.overrides,{})
   await open(true)
@@ -417,6 +431,7 @@ try {
   }
   await checkUnavailableResource()
   evidence.finalRevision=(await store()).revision
+  assert.deepEqual(await parentJournal(),originalQA)
   evidence.outcome="Passed"
 } catch(error) {
   evidence.failure=String(error).split("Browser logs:")[0]
@@ -432,5 +447,13 @@ try {
   console.error(error)
 } finally {
   try { await editor.close() }
-  finally { await fs.writeFile(output,JSON.stringify(evidence,null,2)) }
+  finally {
+    lease.stdin.end()
+    if(await leaseExit!==0) {
+      evidence.outcome="Failed"
+      evidence.fixtureFailure=leaseErrors
+      process.exitCode=1
+    }
+    await fs.writeFile(output,JSON.stringify(evidence,null,2))
+  }
 }

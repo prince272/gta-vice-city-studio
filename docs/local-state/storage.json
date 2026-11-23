@@ -2,44 +2,44 @@
   "roots": {
     "game-data": {
       "policy": "protected connected retail inputs",
-      "files": 1434,
-      "logical": 1723765280,
-      "uniqueAllocated": 1726643520,
+      "files": 1433,
+      "logical": 1723729950,
+      "uniqueAllocated": 1726610752,
       "skipped": []
     },
     ".git": {
       "policy": "protected version history",
-      "files": 2453,
-      "logical": 42156211,
-      "uniqueAllocated": 45020224,
+      "files": 3142,
+      "logical": 56569993,
+      "uniqueAllocated": 60544224,
       "skipped": []
     },
     ".vs": {
       "policy": "existing IDE metadata, ownership deferred",
-      "files": 22,
-      "logical": 328116971,
-      "uniqueAllocated": 328152360,
+      "files": 25,
+      "logical": 328536388,
+      "uniqueAllocated": 328570192,
       "skipped": []
     },
     "engine/revc": {
       "policy": "protected upstream source and adaptations",
       "files": 3261,
-      "logical": 145551158,
-      "uniqueAllocated": 151664312,
+      "logical": 145555679,
+      "uniqueAllocated": 151668408,
       "skipped": []
     },
     "vendors": {
       "policy": "protected dependencies and toolchain",
-      "files": 27735,
-      "logical": 2281045118,
-      "uniqueAllocated": 2329441416,
+      "files": 27739,
+      "logical": 2281187118,
+      "uniqueAllocated": 2329588872,
       "skipped": []
     },
     "out/game-builds": {
       "policy": "incremental reVC build, retained for next compile",
       "files": 573,
-      "logical": 76093806,
-      "uniqueAllocated": 77183744,
+      "logical": 76110368,
+      "uniqueAllocated": 77204224,
       "skipped": []
     },
     "out/asset-bases": {
@@ -51,9 +51,9 @@
     },
     "out/qa-installation": {
       "policy": "isolated authoring fixture, read-only resource aliases into the independent base",
-      "files": 1436,
-      "logical": 1727443539,
-      "uniqueAllocated": 38953280,
+      "files": 1438,
+      "logical": 1732316541,
+      "uniqueAllocated": 43827520,
       "skipped": []
     },
     "node_modules": {
@@ -65,16 +65,16 @@
     },
     "out/test-runs": {
       "policy": "isolated test profile and evidence",
-      "files": 22582,
-      "logical": 2676224783,
-      "uniqueAllocated": 2688360336,
+      "files": 39311,
+      "logical": 6217003647,
+      "uniqueAllocated": 4514124208,
       "skipped": []
     },
     "out/studio-build": {
       "policy": "Studio dependencies and build",
-      "files": 8,
-      "logical": 1139026,
-      "uniqueAllocated": 1152240,
+      "files": 9,
+      "logical": 1444971,
+      "uniqueAllocated": 1455344,
       "skipped": []
     }
   },
@@ -138,10 +138,28 @@
       "logical": 105004,
       "uniqueAllocated": 110592,
       "skipped": []
+    },
+    "vice-city-studio-state-build-1cc3340b-8b43-4b07-8f93-3f08e9119b82.log": {
+      "files": 1,
+      "logical": 249680,
+      "uniqueAllocated": 249856,
+      "skipped": []
+    },
+    "vice-city-studio-state-build-30cf0390-57cf-410e-a76f-bc059d5be1e4.log": {
+      "files": 1,
+      "logical": 249680,
+      "uniqueAllocated": 249856,
+      "skipped": []
+    },
+    "vice-city-studio-state-build-3bf6c33b-a7ab-4f49-9f96-8a44b662ba9b.log": {
+      "files": 1,
+      "logical": 249680,
+      "uniqueAllocated": 249856,
+      "skipped": []
     }
   },
-  "freeBytes": 811244220416,
-  "tempFreeBytes": 811244220416,
+  "freeBytes": 796689694720,
+  "tempFreeBytes": 796689694720,
   "capacityEstimateBytes": 17179869184,
   "reserveBytes": 8589934592,
   "estimateBasis": "Conservative initial aggregate ceiling for one SDK, dependency set and Release build; refine from measured peaks.",

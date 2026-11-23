@@ -85,6 +85,13 @@ def discover(lines):
     return rows
 
 
+HEADING_TYPOGRAPHY_FIELDS = (
+    "field/text.align", "field/text.wrapRule", "field/text.wrapLeftPath", "field/text.wrapCenter", "field/text.wrapRightPath",
+    "field/text.charSpace", "field/text.lineHeight", "field/text.lineSpace", "field/text.slant", "field/text.slantRefX", "field/text.slantRefY",
+    "field/text.style", "field/text.weight", "field/text.background", "field/text.backgroundOnly", "field/text.backgroundColor",
+    "field/text.shadowOffset", "field/text.shadowColor", "field/text.outlineWidth", "field/text.outlineColor",
+)
+
 EDITOR_AREAS = {
     "caption-translations": ("tests/e2e/caption-translations.mjs",
                              ("case/GXT-03", "case/ELTREE-03", "field/behavior.action", "field/behavior.trigger", "field/behavior.target")),
@@ -97,7 +104,25 @@ EDITOR_AREAS = {
                            "case/PROP-UX-05", "case/PROP-UX-08")),
     "number-format": ("tests/e2e/number-format.mjs",
                       ("case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-10")),
+    "canvas-wheel-controls": ("tests/e2e/canvas-wheel-verify.mjs", ("case/KBD-10", "case/KBD-11")),
     "main-menu-source": ("tests/e2e/main-menu-source.mjs", ("case/PROP-UX-01", "case/PROP-UX-06")),
+    "main-menu-heading": ("tests/e2e/main-menu-heading.mjs", (
+        "field/header.passX", "field/header.passY", "field/header.passColor", "field/text.size",
+        "field/text.scaleX", "field/text.scaleY", "field/text.color", "field/text.face",
+        "field/layout.placement", "field/layout.x", "field/layout.y", "field/layout.sizing", "field/layout.width", "field/layout.height",
+        *(f"field/layout.padding{edge}" for edge in ("Left", "Top", "Right", "Bottom")),
+        "case/RENDER-03", "case/FONT-03", "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
+    "main-menu-heading-typography": ("tests/e2e/main-menu-heading-typography.mjs", HEADING_TYPOGRAPHY_FIELDS),
+    "main-menu-heading-resource-typography": ("tests/e2e/main-menu-heading-typography.mjs", (
+        *HEADING_TYPOGRAPHY_FIELDS, "field/text.key", "field/text.size", "field/text.scaleX", "field/text.scaleY")),
+    "authored-caption-typography": ("tests/e2e/authored-caption-typography.mjs", (
+        *HEADING_TYPOGRAPHY_FIELDS, "field/text.scaleY", "field/input.hitBounds")),
+    "main-menu-resource-typography": ("tests/e2e/authored-caption-typography.mjs", (
+        *HEADING_TYPOGRAPHY_FIELDS, "field/text.mode", "field/text.key", "field/text.scaleY", "field/input.hitBounds")),
+    "authored-row-typography": ("tests/e2e/authored-caption-typography.mjs", (
+        "field/text.mode", "field/text.align", "field/text.wrapRule", "field/text.wrapLeftPath", "field/text.wrapCenter",
+        "field/text.wrapRightPath", "field/text.slant", "field/text.slantRefY", "field/text.background", "field/text.outlineWidth",
+        "field/input.hitBounds")),
     "main-menu-text": ("tests/e2e/main-menu-text.mjs",
                        ("field/text.mode", "field/text.literal", "field/text.key", "field/text.formatted",
                         "field/text.fallback", "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
@@ -122,7 +147,39 @@ EDITOR_AREAS = {
                                  "case/APPEAR-01", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
     "main-menu-backdrop-opacity": ("tests/e2e/main-menu-backdrop-opacity.mjs", ("field/surface.opacity",
                                     "case/APPEAR-01", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
-    "main-menu-image-layout": ("tests/e2e/main-menu-image-layout.mjs", ("field/image.fit", "field/image.alignX",
+    "main-menu-backdrop-tints": ("tests/e2e/main-menu-backdrop-tints.mjs",
+                                ("field/sp.backdrop.frameTint", "field/sp.backdrop.textureTint",
+                                 "case/APPEAR-01", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
+    "main-menu-backdrop-motion": ("tests/e2e/main-menu-backdrop-motion.mjs",
+                                  ("field/motion.style", "field/sp.backdrop.fadeStep", "field/sp.backdrop.fadeInterval",
+                                   "field/sp.backdrop.jitter", "field/sp.backdrop.phase", "case/APPEAR-01", "case/THMB-07",
+                                   "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
+    "main-menu-highlight": ("tests/e2e/main-menu-highlight.mjs", (
+        "field/sp.highlight.binding", "field/sp.highlight.fill", "field/sp.highlight.geometry",
+        "field/sp.highlight.jitterX", "field/sp.highlight.jitterY", "field/sp.highlight.interval",
+        "field/sp.highlight.step", "field/sp.highlight.phase", "field/motion.style",
+        *(f"field/sp.highlight.{corner}.delta{axis}"
+          for corner in ("topLeft", "topRight", "bottomLeft", "bottomRight") for axis in "XY"),
+        "field/surface.fill", "field/surface.backImage", "field/surface.opacity", "field/surface.border",
+        "field/surface.borderStyle", "field/surface.borderColor", "field/surface.borderWidth",
+        "field/image.address", "field/image.filter",
+        *(f"field/uv.{corner}{axis}"
+          for corner in ("topLeft", "topRight", "bottomLeft", "bottomRight") for axis in "UV"),
+        "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
+    "main-menu-cursor": ("tests/e2e/main-menu-cursor.mjs", (
+        *(f"field/sp.cursor.{field}" for field in ("width", "height", "hotX", "hotY", "shadowX", "shadowY",
+                                                   "tint", "shadow", "visible", "image.texture")),
+        "field/image.mask", "field/image.filter", "field/surface.opacity", "field/runtime.visible", "field/runtime.condition",
+        "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
+    "main-menu-frames": ("tests/e2e/main-menu-frames.mjs", (
+        "field/polygon.order", "field/surface.fill", "field/surface.color", "field/surface.opacity",
+        "field/surface.border", "field/surface.borderColor", "field/surface.borderWidth",
+        "field/surface.borderStyle", "field/surface.backImage", "field/image.address", "field/image.filter",
+        *(f"field/polygon.{corner}{axis}" for corner in ("topLeft", "topRight", "bottomLeft", "bottomRight") for axis in "XY"),
+        *(f"field/uv.{corner}{axis}" for corner in ("topLeft", "topRight", "bottomLeft", "bottomRight") for axis in "UV"),
+        *(f"field/color.{corner}" for corner in ("topLeft", "topRight", "bottomLeft", "bottomRight")),
+        "case/APPEAR-01", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
+    "main-menu-image-layout": ("tests/e2e/main-menu-image-layout.mjs", ("field/image.fit", "field/image.address", "field/image.alignX",
                                 "field/image.alignY", "field/image.filter", "field/image.cropX", "field/image.cropY",
                                 "field/image.cropWidth", "field/image.cropHeight", "case/APPEAR-01", "case/PROP-UX-05")),
     "main-menu-image-resources": ("tests/e2e/main-menu-image-resources.mjs",
@@ -142,6 +199,37 @@ EDITOR_AREAS = {
                             "field/input.insetRight", "field/input.insetBottom",
                             "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
 }
+
+
+def accepted_editor_checks(receipts, candidate, specification):
+    accepted = {}
+    evidence_root = (ROOT / "out/test-runs/editor-only").resolve()
+    for name, (script, _) in EDITOR_AREAS.items():
+        receipt = receipts.get(name, {})
+        if (receipt.get("outcome") != "Passed" or receipt.get("candidate") != candidate
+                or receipt.get("specification") != specification or receipt.get("script") != script
+                or type(receipt.get("gameplaySessionsStarted")) is not int
+                or receipt["gameplaySessionsStarted"] != 0 or not receipt.get("playerBefore")
+                or receipt["playerBefore"] != receipt.get("playerAfter")):
+            continue
+        evidence = (ROOT / receipt["evidence"]).resolve() if receipt.get("evidence") else None
+        if (evidence and evidence.is_relative_to(evidence_root) and evidence.name == name + ".json"
+                and evidence.is_file() and digest(evidence) == receipt.get("sha256")):
+            accepted[name] = receipt
+    return accepted
+
+
+def pending_editor_requirements(rows, coverage, checks):
+    pending = []
+    for key in sorted(key for key in rows if key.startswith("A/")):
+        editor = coverage["requirements"].get(key, {}).get("editorAcceptance", {})
+        if editor.get("outcome") == "Not Applicable" and editor.get("reason"):
+            continue
+        required_areas = editor.get("requiredAreas", [])
+        if (editor.get("outcome") != "Passed" or not required_areas
+                or any(name not in checks or key[2:] not in EDITOR_AREAS[name][1] for name in required_areas)):
+            pending.append(key)
+    return pending
 
 
 def verify_editor(area=None, *additional_areas):
@@ -164,8 +252,7 @@ def verify_editor(area=None, *additional_areas):
     if areas:
         scope = next(iter(selected)) if len(selected) == 1 else "editor-areas"
     results = {}
-    eligible_evidence = {}
-    for name, (script, requirements) in selected.items():
+    for name, (script, _) in selected.items():
         output = run_dir / (name + ".json")
         player_before = player_state()
         passed = subprocess.call(["node", "--experimental-strip-types", script, str(output)], cwd=ROOT) == 0
@@ -178,41 +265,43 @@ def verify_editor(area=None, *additional_areas):
                       playerBefore=player_before, playerAfter=player_after,
                       evidence=output.relative_to(ROOT).as_posix(), script=script)
         results[name] = result
-        eligible_evidence[name] = (result, requirements, digest(output) if output.is_file() else None)
     final_candidate = verification_identity()
     stable = candidate == final_candidate and current()
-    for name, (result, requirements, sha256) in eligible_evidence.items():
+    editor_path = STATE / "editor-acceptance.json"
+    previous = json.loads(editor_path.read_text(encoding="utf-8")) if editor_path.is_file() else {}
+    focused = accepted_editor_checks(previous.get("focusedChecks", {}), final_candidate, specification)
+    for name, (_, requirements) in selected.items():
+        result = results[name]
+        output = run_dir / (name + ".json")
+        receipt = dict(result, candidate=candidate, specification=specification,
+                       sha256=digest(output) if output.is_file() else None,
+                       outcome=result["outcome"] if stable else "Invalidated")
+        if stable:
+            focused[name] = receipt
         for requirement in requirements:
             key = "A/" + requirement
             existing = coverage["requirements"][key]
             if rows[key]["source"] != existing["source"] or rows[key]["name"] != existing["name"]:
                 raise ValueError("Reconcile changed requirement " + key + " before assigning editor evidence.")
             editor = existing.setdefault("editorAcceptance", {"outcome":"Partial"})
-            editor.setdefault("areas", {})[name] = {
-                **result, "candidate":candidate, "specification":specification, "sha256":sha256,
-                "outcome":result["outcome"] if stable else "Invalidated",
-            }
+            editor.setdefault("areas", {})[name] = receipt
             existing.setdefault("runtimeAcceptance", {"outcome":"Unmapped"})
     coverage["editorScope"] = dict(specification=specification, unmappedOutcome="Unmapped",
                                    runtimeEvidence="Historical product results retain their original specification identity.")
     save(coverage_path, coverage)
-    pending = []
-    for key in sorted(key for key in rows if key.startswith("A/")):
-        editor = coverage["requirements"].get(key, {}).get("editorAcceptance", {})
-        if editor.get("outcome") == "Not Applicable" and editor.get("reason"):
-            continue
-        required_areas = editor.get("requiredAreas", [])
-        if (editor.get("outcome") != "Passed" or not required_areas
-                or any(results.get(name,{}).get("outcome") != "Passed" for name in required_areas)):
-            pending.append(key)
+    accepted = accepted_editor_checks(focused, final_candidate, specification)
+    pending = pending_editor_requirements(rows, coverage, accepted)
+    missing_areas = sorted(EDITOR_AREAS.keys() - accepted.keys())
     checks_passed = stable and all(item["outcome"] == "Passed" for item in results.values())
-    complete = not areas and checks_passed and not pending
+    complete = stable and not missing_areas and not pending
     report = dict(scope=scope, candidate=candidate, finalCandidate=final_candidate,
                   candidateStable=stable, specification=specification, build=build,
-                  checks=results, gameplayStayedStopped=all(item["gameplaySessionsStarted"] == 0 for item in results.values()),
+                  checks=results, focusedChecks=focused, missingEditorAreas=missing_areas,
+                  gameplayStayedStopped=all(type(item["gameplaySessionsStarted"]) is int
+                                            and item["gameplaySessionsStarted"] == 0 for item in results.values()),
                   editorAcceptance="Passed" if complete else "Incomplete", pendingRequirements=pending)
     save(run_dir / "report.json", report)
-    save(STATE / "editor-acceptance.json", report)
+    save(editor_path, report)
     if not stable:
         print("Candidate changed during verification. Rerun the same checks against the completed build.", file=sys.stderr)
     print(f"Editor checks: {'Passed' if checks_passed else 'Failed'}. Full editor acceptance: {report['editorAcceptance']}. "
@@ -223,15 +312,19 @@ def verify_editor(area=None, *additional_areas):
 def verify(gate,fresh=False):
     editor_path = STATE / "editor-acceptance.json"
     editor = json.loads(editor_path.read_text(encoding="utf-8")) if editor_path.is_file() else {}
-    if (editor.get("scope") != "full-editor" or editor.get("editorAcceptance") != "Passed"
-            or editor.get("gameplayStayedStopped") is not True
-            or editor.get("candidate") != verification_identity() or not current()):
-        print("Gate A Incomplete; Gate B Deferred. Full stopped-editor acceptance is required on the current candidate before Play Game verification.")
-        return 1
     spec = ROOT / "Prompt.md"
     lines = spec.read_text(encoding="utf-8-sig").splitlines()
     rows = discover(lines)
     identity = digest(spec)
+    coverage_path = ROOT / "docs/coverage.json"
+    previous = json.loads(coverage_path.read_text(encoding="utf-8"))
+    editor_candidate = verification_identity()
+    focused = accepted_editor_checks(editor.get("focusedChecks", {}), editor_candidate, identity)
+    pending = pending_editor_requirements(rows, previous, focused)
+    if not current() or EDITOR_AREAS.keys() - focused.keys() or pending:
+        print("Gate A Incomplete; Gate B Deferred. Complete the focused stopped-editor checks "
+              "and requirement mappings on the current candidate before Play Game verification.")
+        return 1
     manifest_path = STATE / "installation.json"
     observed = inventory(ROOT / "game-data")
     player_before = player_state()
@@ -363,8 +456,8 @@ def verify(gate,fresh=False):
             source=source_identity(built)
         except (ValueError,OSError,subprocess.CalledProcessError) as exc:
             source_error=str(exc)
-        if pair_current and design_current and source:
-            context=run_context(verification_identity(),source)
+        if pair_current and design_current and source and current() and verification_identity() == editor_candidate:
+            context=run_context(editor_candidate,source)
             receipt=None
             if same and not fresh and receipt_path.is_file():
                 try:
@@ -604,13 +697,20 @@ def verify(gate,fresh=False):
     rows["A/case/CAPTION-09"].update(implementation=["src/studio/renderer/studio.tsx","src/studio/main/index.cjs"],
         tests=[engine_test],evidence=engine_proof,result="Passed" if live_theme_ok and same and player_before==player_after else "Failed",
         next="Recheck all theme choices and input ownership in an active embedded session.")
-    coverage_path = ROOT / "docs/coverage.json"
-    previous = json.loads(coverage_path.read_text(encoding="utf-8")) if coverage_path.is_file() else {}
+    focused = accepted_editor_checks(focused, candidate, identity)
     for key, row in rows.items():
         earlier = previous.get("requirements", {}).get(key, {})
         for scope in ("editorAcceptance", "runtimeAcceptance"):
             if scope in earlier:
                 row[scope] = earlier[scope]
+        runtime = row.get("runtimeAcceptance", {})
+        if (row["gate"] == "A" and row["result"] == "Not Run" and not row["tests"]
+                and runtime.get("outcome") == "Not Applicable" and runtime.get("reason")):
+            required = row.get("editorAcceptance", {}).get("requiredAreas", [])
+            if required and all(name in focused for name in required):
+                row.update(tests=[focused[name]["script"] for name in required],
+                           evidence=[dict(path=focused[name]["evidence"], sha256=focused[name]["sha256"])
+                                     for name in required], result="Passed", next="")
     scope_metadata = {"editorScope":previous["editorScope"]} if "editorScope" in previous else {}
     save(coverage_path, dict(specification=identity,
          source="Prompt.md (one-based lines; full rows/sections define applicability and expected result)",
@@ -619,10 +719,12 @@ def verify(gate,fresh=False):
          requirements=rows, **scope_metadata))
     results = {key: value["result"] for key, value in rows.items() if gate == "final" or value["gate"] == gate}
     missing = [key for key in results if not rows[key]["tests"]]
-    gate_a = all(v["result"] == "Passed" for v in rows.values() if v["gate"] == "A")
+    gate_a = (candidate == editor_candidate and EDITOR_AREAS.keys() <= focused.keys()
+              and all(v["result"] == "Passed" for v in rows.values() if v["gate"] == "A"))
     gate_b = gate_a and gate == "final" and all(v["result"] == "Passed" for v in rows.values() if v["gate"] == "B")
     report = dict(scope=gate, specification=identity,candidate=candidate,embeddedSuite=suite_mode,
-                  source=source,sourceError=source_error,gateA="Verified" if gate_a else "Incomplete",
+                  source=source,sourceError=source_error,focusedEditorChecks=focused,
+                  gateA="Verified" if gate_a else "Incomplete",
                   gateB="Verified" if gate_b else "Incomplete" if gate_a else "Deferred",
                   assetBaselineMatches=same, assetIdentity=observed["sha256"],
                   inputEvidence=str(manifest_path.relative_to(ROOT).as_posix()),

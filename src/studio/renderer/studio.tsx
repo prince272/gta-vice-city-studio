@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import {usePanelRef,type Layout,type LayoutChangedMeta} from "react-resizable-panels"
 import { AppWindow, ChevronDown,ChevronUp, CircleAlert, CopyPlus, File, FolderOpen, Info, LayoutPanelLeft, Map as MapIcon, Monitor,Moon,Sun,
@@ -15,25 +15,39 @@ import { Spinner } from "@/components/ui/spinner"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { ConnectDialog } from "./connect-dialog"
 import { useDocuments, DocumentsBar } from "./documents"
-import { DesignCanvas,HudBankDesignCanvas,loadDesignFace,StandardMenuDesignCanvas,releaseDesignResources,useDesignContent,useDesignGlyphCoverage } from "./design-canvas"
+import { DesignCanvas,HudBankDesignCanvas,loadDesignFace,StandardMenuDesignCanvas,releaseDesignResources,useDesignBackdrop,useDesignContent,useDesignGlyphCoverage,type DesignTextRow } from "./design-canvas"
+import type {MenuTextPaint,TextLayout} from "../../designer/menu-text"
+import {BackdropPreviewMenu,useBackdropPreview} from "./backdrop-preview"
+import {HighlightPreviewMenu,useHighlightPreview} from "./highlight-preview"
+import {CursorPreviewMenu,type CursorSample} from "./cursor-preview"
+import {cursorWidth,cursorHeight,cursorHotspotX,cursorHotspotY,cursorShadowX,cursorShadowY,cursorTint,
+  cursorShadowTint,cursorVisible,cursorCondition,settledCursorCondition,mainCursor,mainCursorSprite,mainCursorShadow,
+  type CursorAppearance} from "../../core/menu-cursor"
 import { ElementActions, ElementProperties, GameLanguageProperty } from "./element-properties"
 import { FontAssets } from "./font-assets"
 import {History} from "./history"
-import { formatStudioNumber } from "../../core/number-format"
+import { formatStudioNumber,normalizeAuthoredNumber } from "../../core/number-format"
 import { authoredInstance, isMenuTextButton, mainHeading, mainBackdrop, mainBackground, mainFrames, mainMenuPadding,
   hitAreaError, surfaceOpacity, textureAddress, textureFilter, imageFit, imageAlignX, imageAlignY, imageCrop,
-  stockImageLayout, type ImageLayout } from "../../core/menu-document"
-import { captionContent, captionError, defaultMenuFontSize, isCaptionField, isTranslationField, localizeCaption, resolveCaption, textSize, translationFields,
+  stockImageLayout, supportsCaptionTypography, type CaptionTypographyOwner, type ImageLayout } from "../../core/menu-document"
+import { captionContent, captionError, defaultMenuFontSize, headingNumberFields, headingShadowX, headingShadowY,
+  isCaptionField, isTranslationField, localizeCaption, resolveCaption, textSize, translationFields,
   type CaptionField, type CaptionValues } from "../../core/menu-caption"
+import {captionTypography,captionTypographyFields,usesAuthoredCaptionTypography,textBackground,textBackgroundOnly,textOutlineWidth,textShadowOffset,
+  typographyValue,type TypographyField} from "../../core/caption-typography"
 import { defaultGameLanguage, gameLanguage, type GameTextInventory } from "../../core/game-text"
 import { textFace, type FontFaceId, type StudioFontFace } from "../../core/font-resources"
 import { hasStandardMenuPreview, optionsScreen } from "../../core/standard-menu-preview"
 import { hudBankFontSize, hudBankOwners, hudBankScale, hudScreen } from "../../core/hud-bank-captions"
 import { frontendImages, isImageResourceField, resolveImage, type ImageId, type MaskId,
   type ImageResourceField, type ImageResourceValues } from "../../core/image-resources"
-import { appearanceSamples, colourHex, fieldState, imageTint, isAppearanceField, resolveSampleField, sampleTextColour, textColour,
-  type AppearanceSample, type Rgba8 } from "../../core/menu-appearance"
-import { mainLogo,movable,lockingOwner,fitView,zoomPresets,offsetPosition,mainMenuGeometry,mainMenuSize,mainMenuHitSettings,PlacementMode,type FieldValues,type MenuTextRow,type MovableElement,type Point,type CanvasView,type AuthoredRevision,type EditCommand } from "../../core/menu-document"
+import { appearanceSamples, colourHex, fieldState, headingShadowColour, imageTint, isAppearanceField, resolveSampleField, sampleTextColour, textColour,
+  textBackgroundColour,textOutlineColour,textShadowColour,type AppearanceField, type AppearanceSample, type Rgba8 } from "../../core/menu-appearance"
+import { mainLogo,movable,lockingOwner,fitView,zoomPresets,offsetPosition,mainMenuGeometry,mainMenuSize,mainMenuHitSettings,PlacementMode,SizingMode,TextureAddress,TextureFilter,type FieldValues,type MenuTextRow,type MovableElement,type Point,type CanvasView,type AuthoredRevision,type EditCommand } from "../../core/menu-document"
+import {frameCorners,framePoints,frameTexture,frameUvs,type FrameColourField,type FramePoint} from "../../core/menu-frame"
+import {backdropMotionNumbers,backdropPreviousScreens,fadeIncrement,fadeThreshold,motionStyle,motionStyles,targetSpan} from "../../core/menu-backdrop"
+import {highlightEnabledShadow,highlightFade,highlightFill,highlightMotion,highlightOffsets,highlightShadowColour,
+  highlightShadowOffset,mainHighlight,mainHighlightShadow,type HighlightReadout} from "../../core/menu-highlight"
 import previewSizes from "../../../resources/catalogue/preview-sizes.json"
 import { Elements } from "./features/interface-tool/elements/elements"
 import "./styles/studio.css"
@@ -162,8 +176,14 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const captionLanguage=effective?.normalizedId??defaultGameLanguage
   const dictionary=effective?.strings??english
   const localized=effective?.id.toLowerCase()!==defaultGameLanguage?effective?.strings:undefined
-  const resources=useMemo(()=>localized?Object.fromEntries(Object.entries(english).map(([key,value])=>[key,localized[key]??value])):
-    english,[english,localized])
+  const resources=useMemo(()=>{
+    if(!localized)return english
+    const choices={...english}
+    for(const [key,value] of Object.entries(localized)){
+      if(!captionError(value,true))choices[key]=value
+    }
+    return choices
+  },[english,localized])
   const docs = useDocuments(identity,setMessage,()=>pendingEdit.current,authored?.editor,localized,authored?.instances,authored?.bindings)
   const locked=(element:string)=>!!lockingOwner(element,authored?.editor)
   const preview=previewSizes[docs.previewSize]
@@ -247,7 +267,96 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const originalGeometry=originals && movable(docs.selected)?mainMenuGeometry(docs.selected,{},originals):undefined
   const logo=originals && mainMenuGeometry(mainLogo,design,originals)
   const paintValue=(id:string,field:string)=>design[id]?.[field]??originals?.[id]?.[field]
+  const mainMenuDesign=hasCanvas && docs.active==="MENUPAGE_START_MENU"
+  const backdropPreview=useBackdropPreview(identity,mainMenuDesign,
+    paintValue(mainBackdrop,fadeIncrement)??backdropMotionNumbers[fadeIncrement].original,
+    paintValue(mainBackdrop,fadeThreshold)??backdropMotionNumbers[fadeThreshold].original)
+  const {alpha:backdropAlpha,previous:previousScreen,seed:backdropSeed,tickAt:backdropTick}=backdropPreview.preview
+  const authoredBackdropStyle=paintValue(mainBackdrop,motionStyle)
+  const backdropSample=useDesignBackdrop(identity,mainMenuDesign,previousScreen,backdropSeed,
+    paintValue(mainBackdrop,targetSpan)??backdropMotionNumbers[targetSpan].original,
+    motionStyles.find(option=>option.value===authoredBackdropStyle)?.value??0,backdropAlpha,backdropTick)
+  const previousCaptionScreen=backdropPreviousScreens.find(option=>option.value===backdropSample?.previous)?.screen
   const opacity=(id:string)=>paintValue(id,surfaceOpacity)??1
+  const colourValue=(id:string,field:AppearanceField)=>
+    designAppearance[id]?.[field]??authored?.appearanceOriginals[id]?.[field]
+  const [cursorPreview,setCursorPreview]=useState<{identity:string;sample:CursorSample;pointer:Point|null}>()
+  const cursorSample=cursorPreview?.identity===identity?cursorPreview.sample:"off"
+  const samplePointer=cursorSample==="pointer"?cursorPreview?.pointer??null:cursorSample==="off"?null:
+    {x:Math.floor(preview.width/2),y:Math.floor(preview.height/3)}
+  function selectCursorSample(sample:CursorSample) {
+    setCursorPreview({identity,sample,pointer:null})
+  }
+  function sampleCanvasPointer(pointer:Point|null) {
+    setCursorPreview(current=>{
+      if(current?.identity!==identity || current.sample!=="pointer")return current
+      if(current.pointer?.x===pointer?.x && current.pointer?.y===pointer?.y)return current
+      return {...current,pointer}
+    })
+  }
+  const spriteTint=colourValue(mainCursorSprite,cursorTint), cursorShade=colourValue(mainCursorShadow,cursorShadowTint)
+  const cursor:CursorAppearance|undefined=originals?.[mainCursor] && spriteTint && cursorShade?{
+    pointer:mainMenuDesign?samplePointer:null,
+    shown:mainMenuDesign && !!samplePointer && cursorSample!=="keyboard" && paintValue(mainCursor,cursorVisible)===1 &&
+      (authored?.cursorCondition!==settledCursorCondition || backdropAlpha===255),
+    size:{width:paintValue(mainCursor,cursorWidth)!,height:paintValue(mainCursor,cursorHeight)!},
+    hotspot:{x:paintValue(mainCursor,cursorHotspotX)!,y:paintValue(mainCursor,cursorHotspotY)!},
+    offset:{x:paintValue(mainCursorShadow,cursorShadowX)!,y:paintValue(mainCursorShadow,cursorShadowY)!},
+    resource:resolveImage(mainCursorSprite,designImages[mainCursorSprite])!,
+    sprite:{tint:spriteTint,opacity:opacity(mainCursorSprite)},
+    shadow:{tint:cursorShade,opacity:opacity(mainCursorShadow)},
+    filter:paintValue(mainCursorSprite,textureFilter)!,
+  }:undefined
+  const frameTint=colourValue(mainBackdrop,"sp.backdrop.frameTint")
+  const moveIncrement="sp.highlight.step",moveThreshold="sp.highlight.interval"
+  const highlightPreview=useHighlightPreview(identity,mainMenuDesign,
+    paintValue(mainHighlight,moveIncrement)??highlightMotion[moveIncrement].original,
+    paintValue(mainHighlight,moveThreshold)??highlightMotion[moveThreshold].original)
+  const [highlightReadout,setHighlightReadout]=useState<{identity:string;value:HighlightReadout}>()
+  const inspectHighlight=useCallback((value:HighlightReadout|undefined)=>{
+    setHighlightReadout(previous=>{
+      if(!value) return previous?.identity===identity?undefined:previous
+      if(previous?.identity===identity && value.entry===previous.value.entry && value.phase===previous.value.phase &&
+        value.bounds.every((coordinate,index)=>coordinate===previous.value.bounds[index])) return previous
+      return {identity,value}
+    })
+  },[identity])
+  const polygonTexture=(id:string)=>{
+    const image=designImages[id]?.[frameTexture] as ImageId|null|undefined
+    if(paintValue(id,"surface.fill")!==2 || !image) return undefined
+    return {selection:{image,mask:null},uvs:frameUvs({...originals?.[id],...design[id]}),
+      linear:paintValue(id,textureFilter)===TextureFilter.Linear,wrap:paintValue(id,textureAddress)===TextureAddress.Wrap}
+  }
+  const polygonStroke=(id:string)=>{
+    const width=design[id]?.["surface.borderWidth"]??1
+    if(paintValue(id,"surface.border")!==1 || width===0) return undefined
+    return {width,style:paintValue(id,"surface.borderStyle")??0,position:paintValue(id,"surface.strokePosition")??0,
+      colour:colourValue(id,"surface.borderColor")!}
+  }
+  const shadowColour=colourValue(mainHighlightShadow,highlightShadowColour)
+  const shadow=paintValue(mainHighlightShadow,highlightEnabledShadow)===1 && shadowColour?{
+    x:paintValue(mainHighlightShadow,highlightShadowOffset[0])!,
+    y:paintValue(mainHighlightShadow,highlightShadowOffset[1])!,colour:shadowColour,
+  }:undefined
+  const selectionFill=colourValue(mainHighlight,highlightFill)
+  const highlight=originals && selectionFill && {
+    ...highlightPreview.preview,offsets:highlightOffsets({...originals[mainHighlight],...design[mainHighlight]}),
+    fill:paintValue(mainHighlight,"surface.fill")===0?null:selectionFill,opacity:opacity(mainHighlight),
+    followFade:paintValue(mainHighlight,highlightFade)===1,shadow,
+    jitterX:paintValue(mainHighlight,"sp.highlight.jitterX")!,jitterY:paintValue(mainHighlight,"sp.highlight.jitterY")!,
+    style:motionStyles.find(option=>option.value===paintValue(mainHighlight,motionStyle))?.value??0,
+    texture:polygonTexture(mainHighlight),stroke:polygonStroke(mainHighlight),
+  }
+  const frames=originals && mainFrames.map(id=>{
+    const origin=framePoints(originals[id])
+    const offsets=framePoints({...originals[id],...design[id]}).map(([x,y],index):FramePoint=>
+      [x-origin[index][0],y-origin[index][1]])
+    const mode=paintValue(id,"surface.fill")
+    const fill=mode===0?null:designAppearance[id]?.["surface.color"]??(mode===2?[255,255,255,255] as const:frameTint!)
+    const corners=frameCorners.map(({id:corner})=>designAppearance[id]?.[`color.${corner}` as FrameColourField])
+    const colours=fill && corners.some(Boolean)?corners.map(colour=>colour??fill):undefined
+    return {offsets,fill,colours,stroke:polygonStroke(id),texture:polygonTexture(id)}
+  })
   const selectedImage=(id:string,images:Record<string,ImageResourceValues>)=>resolveImage(id,images[id])
   const cropFor=(id:string,fields:FieldValues,images:Record<string,ImageResourceValues>)=>
     imageCrop(id,selectedImage(id,images)?.image,fields[id],originals?.[id])
@@ -258,16 +367,15 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     address:paintValue(id,textureAddress)??stockImageLayout.address,
     filter:paintValue(id,textureFilter)??stockImageLayout.filter,
     crop:cropFor(id,design,designImages),
-    tint:designAppearance[id]?.[imageTint]??authored?.appearanceOriginals[id]?.[imageTint],
+    tint:colourValue(id,imageTint),
   })
   const content=useDesignContent(identity,docs.screen,preview)
-  const headingSize=paintValue(mainHeading,textSize)??defaultMenuFontSize
   const fontStatus=(id?:FontFaceId)=>id && loadedFonts?.session===identity?loadedFonts.faces.get(id):undefined
   function fontHandle(id?:FontFaceId) {
     const face=fontStatus(id)
     return typeof face==="number"?face:id?null:undefined
   }
-  const rowSelection=movable(docs.selected) && docs.selected!==mainLogo ? docs.selected : undefined
+  const rowSelection=movable(docs.selected) && docs.selected!==mainLogo && docs.selected!==mainHeading ? docs.selected : undefined
   const buttonSelection=rowSelection &&
     (!authoredInstance(rowSelection) || isMenuTextButton(authored?.instances[rowSelection]))?rowSelection:undefined
   const activeSample=appearanceSample?.identity===identity && appearanceSample.element===buttonSelection?appearanceSample.sample:"normal"
@@ -304,6 +412,34 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     hudSelection?"bank":docs.selected===mainHeading?"heading":authoredInstance(docs.selected)?"newCaption":"row",exactFont(docs.selected))
   const faceRecoveryMessage="The assigned face is unavailable. Choose a Studio font."
   const faceRecovery=typeof selectedFontStatus==="string"?faceRecoveryMessage:undefined
+  function usesAuthoredTypography(element:string,captions:Record<string,CaptionValues>):element is CaptionTypographyOwner {
+    const original=authored?.captionOriginals[element]
+    return supportsCaptionTypography(element) && !!original &&
+      usesAuthoredCaptionTypography(original,captions[element],authoredInstance(element))
+  }
+  function textLayout(element:MovableElement,fields:FieldValues,
+                      captions:Record<string,CaptionValues>,anchorX:number):TextLayout|undefined {
+    if(!usesAuthoredTypography(element,captions) || !originals?.[element])return
+    const {left,right}=mainMenuPadding(element,fields,originals)
+    const values=fields[element], source=originals[element]
+    const fixed=(values?.["layout.sizing"]??source["layout.sizing"])===SizingMode.Fixed
+    const menuCoordinates=element!==mainHeading
+    return {...captionTypography(values,source),anchorX,paddingX:left+right,menuCoordinates,
+      boxWidth:fixed && menuCoordinates?values?.["layout.width"]??source["layout.width"]:undefined}
+  }
+  function captionEffects(element:MovableElement):Pick<MenuTextPaint,"glyphShadow"|"outline"|"background"> {
+    const effectValue=(field:TypographyField)=>typographyValue(field,design[element],originals?.[element])
+    const shadowOffset=effectValue(textShadowOffset), outlineWidth=effectValue(textOutlineWidth)
+    const glyphShadowColour=colourValue(element,textShadowColour)
+    const outlineColour=colourValue(element,textOutlineColour)
+    const backgroundColour=colourValue(element,textBackgroundColour)
+    return {
+      glyphShadow:shadowOffset>0 && glyphShadowColour?{x:shadowOffset,y:shadowOffset,colour:colourHex(glyphShadowColour)}:undefined,
+      outline:outlineWidth>0 && outlineColour?{width:outlineWidth,colour:colourHex(outlineColour)}:undefined,
+      background:effectValue(textBackground)===1 && backgroundColour?
+        {colour:colourHex(backgroundColour),tight:effectValue(textBackgroundOnly)===1}:undefined,
+    }
+  }
   function measure(element:MovableElement,fields:FieldValues,captions:Record<string,CaptionValues>,sample:AppearanceSample="normal",
                    size=resolvedSize(element,fields,sample),font?:{id?:FontFaceId;handle:number|null|undefined}) {
     const source=originals?.[element]
@@ -313,17 +449,24 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       return {width:raster.width,height:raster.height,originalWidth:source["layout.width"],originalHeight:source["layout.height"]}
     }
     if(!content?.measure)return
-    const role=authoredInstance(element)?"newCaption":"row"
+    const heading=element===mainHeading
+    const role=heading?"heading":authoredInstance(element)?"newCaption":"row"
     const originalSize=source[textSize]??defaultMenuFontSize
     const face=font?font.id:resolvedFace(element,sample)
-    const intrinsic=content.measure(caption(element,captions[element]).lines,role,size,font?font.handle:fontHandle(face))
-    const stock=content.measure(caption(element).lines,role,originalSize,fontHandle(originalFonts?.[element]))
-    // The presenter scales submitted glyph X about the row's centre. Height
-    // is independent of horizontal font scale and of the layout rectangle.
     const originalScale=source["text.scaleX"]
     const scale=fields[element]?.["text.scaleX"]??originalScale
-    return {width:intrinsic.width*scale,height:intrinsic.height,scale,size,face,
-      originalWidth:stock.width*originalScale,originalHeight:stock.height}
+    const verticalScale=fields[element]?.["text.scaleY"]??source["text.scaleY"]
+    const typography=originals?textLayout(element,fields,captions,
+      mainMenuGeometry(element,fields,originals).x):undefined
+    const exactScale=heading || !!typography
+    const intrinsic=content.measure(caption(element,captions[element]).lines,role,size,font?font.handle:fontHandle(face),
+      exactScale?scale:undefined,typography || heading?verticalScale:undefined,typography)
+    const stock=content.measure(caption(element).lines,role,originalSize,fontHandle(originalFonts?.[element]),
+      heading?originalScale:undefined,source["text.scaleY"])
+    // The presenter scales submitted glyph X about the row's centre. Height
+    // is independent of horizontal font scale and of the layout rectangle.
+    return {width:intrinsic.width*(exactScale?1:scale),height:intrinsic.height,top:intrinsic.top,scale,size,face,
+      originalWidth:stock.width*(heading?1:originalScale),originalHeight:stock.height}
   }
   function extent(element:MovableElement,fields:FieldValues,captions:Record<string,CaptionValues>,sample:AppearanceSample="normal"){
     const measured=measure(element,fields,captions,sample)
@@ -335,12 +478,38 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const source=authored?.appearanceOriginals[element]?.[textColour]
     return source && colourHex(sampleTextColour(source,designAppearance[element],sample))
   }
+  const headingColour=paintColour(mainHeading)
+  const headingShadow=colourValue(mainHeading,headingShadowColour)
+  const heading=mainMenuDesign && headingColour && headingShadow && originals?(()=>{
+    const value=(field:typeof textSize|typeof headingShadowX|typeof headingShadowY|"text.scaleX"|"text.scaleY")=>
+      paintValue(mainHeading,field)??headingNumberFields[field].original
+    const lines=caption(mainHeading,designCaptions[mainHeading]).lines
+    const size=value(textSize),scale=value("text.scaleX"),verticalScale=value("text.scaleY"),face=exactFont(mainHeading)
+    const position=mainMenuGeometry(mainHeading,design,originals)
+    const typography=textLayout(mainHeading,design,designCaptions,position.x)
+    const effects=typography && captionEffects(mainHeading)
+    function measureAt(anchorX:number) {
+      const options=typography && {...typography,anchorX}
+      const measured=content?.measure?.(lines,"heading",size,face,scale,verticalScale,options)
+      const box=measured && originals?mainMenuSize(mainHeading,design,originals,measured):undefined
+      return {extent:measured,box}
+    }
+    return {caption:lines,colour:headingColour,size,scale,face,
+      paint:{verticalScale,typography,...effects,shadow:{x:value(headingShadowX),y:value(headingShadowY),colour:colourHex(headingShadow)}},
+      measureAt,position,
+      padding:mainMenuPadding(mainHeading,design,originals)}
+  })():undefined
+  const paddedSelection=docs.selected===mainHeading?mainHeading:rowSelection
   const hit=buttonSelection && originals?mainMenuHitSettings(buttonSelection,committed,originals):undefined
   const hitPreview=rowSelection && originals?mainMenuHitSettings(rowSelection,design,originals):undefined
   const sourceFields=originals?.[docs.selected]
+  const headingPreviewSize=docs.selected===mainHeading?heading?.measureAt(heading.position.x):undefined
+  const rowPreviewSize=rowSelection && usesAuthoredTypography(rowSelection,designCaptions)?
+    extent(rowSelection,design,designCaptions,activeSample):undefined
+  const inspectorSize=selectedSize?.sizing===SizingMode.Content?headingPreviewSize?.box??rowPreviewSize??selectedSize:selectedSize
   const sizing=sourceFields && movable(docs.selected)?{
     mode:committed[docs.selected]?.["layout.sizing"]??sourceFields["layout.sizing"],originalMode:sourceFields["layout.sizing"],
-    width:selectedSize?.width??null,height:selectedSize?.height??null,
+    width:inspectorSize?.width??null,height:inspectorSize?.height??null,
     measurement:content?"unavailable" as const:"pending" as const,
   }:undefined
   function validateCaption(field:CaptionField,value:string){
@@ -350,22 +519,34 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     }
     if(!rowSelection || !hit)return null
     const candidate={...committedCaptions,[rowSelection]:{...committedCaptions[rowSelection],[field]:value}}
+    // An authored button can enter resource mode before its first key is assigned.
+    const next={...authored?.captionOriginals[rowSelection],...candidate[rowSelection]}
+    if(authoredInstance(rowSelection) && next["text.mode"]==="gxt" && !next["text.key"] && !next["text.fallback"])
+      return null
     return hitAreaError(hit.mode,extent(rowSelection,committed,candidate),hit.insets)
   }
-  function resolveRows(positions?:ReadonlyMap<MovableElement,Point>):MenuTextRow[]{
+  function resolveRows(positions?:ReadonlyMap<MovableElement,Point>):DesignTextRow[]{
     if(!originals) return []
     const fields={...design}
     for(const [id,point] of positions??[]){
       fields[id]={...fields[id],"layout.placement":PlacementMode.Explicit,"layout.x":point.x,"layout.y":point.y}
     }
-    const rows:MenuTextRow[]=[]
+    const rows:DesignTextRow[]=[]
     const ids=[...docs.screen?.entries.map(entry=>entry.id)??[],
       ...Object.entries(authored?.instances??{}).filter(([,item])=>item.parent===docs.active).map(([id])=>id)]
     for(const id of ids){
-      if(!movable(id) || id===mainLogo) continue
+      if(!movable(id) || id===mainLogo || id===mainHeading) continue
       const {x,y}=mainMenuGeometry(id,fields,originals)
       const colour=paintColour(id,sampleFor(id))
-      if(colour) rows.push({id,caption:caption(id,designCaptions[id]).lines,x,y,colour,
+      if(!colour)continue
+      const typography=textLayout(id,fields,designCaptions,x)
+      const measured=typography && measure(id,fields,designCaptions,sampleFor(id))
+      const presentation=typography && measured?{
+        box:mainMenuSize(id,fields,originals,measured),top:measured.top??0,
+        paint:{typography,shadow:null,verticalScale:fields[id]?.["text.scaleY"]??originals[id]["text.scaleY"],
+          ...captionEffects(id)},
+      }:undefined
+      rows.push({id,caption:caption(id,designCaptions[id]).lines,x,y,colour,presentation,
         scale:fields[id]?.["text.scaleX"]??originals[id]["text.scaleX"],
         size:resolvedSize(id,fields),face:exactFont(id)})
     }
@@ -377,7 +558,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const translation=typeof request!=="function" && (request.command==="set" || request.command==="reset") && isTranslationField(request.field)
     const saving=typeof request!=="function" && request.command==="set" && request.element && request.field &&
       request.field!=="layout.placement" && request.field!=="layout.sizing" && request.field!=="input.hitBounds" &&
-      request.field!==textFace && !fieldState(request.field,textFace) && request.value!==undefined
+      request.field!==textFace && request.field!==cursorCondition && !fieldState(request.field,textFace) && request.value!==undefined
       ? {identity,element:request.element,field:request.field,value:request.value,language:translation?captionLanguage:undefined} : null
     if(saving) setSavingFields(fields=>[...fields,saving])
     const result=edits.current.then(async()=>{
@@ -391,15 +572,32 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         ?command.value as FontFaceId:undefined
       const selectedHandle=selectedFont?await loadDesignFace(identity,selectedFont):undefined
       if(owner.current!==current) return false
-      if((command.command==="set" || command.command==="reset") && command.element && movable(command.element)){
+      if("element" in command && command.element && movable(command.element) &&
+        (command.command==="set" || command.command==="reset" || command.command==="move" && usesAuthoredTypography(command.element,captionsFor(current.state)))){
         const element=command.element
         const fields={...current.state.overrides}
         const captions=captionsFor(current.state)
         const field=command.field
-        if(field && (field==="text.scaleX" || field===textSize || sizeState)){
+        const rowLayout=element!==mainHeading && usesAuthoredTypography(element,captions)
+        const layoutField=field && rowLayout && (field==="layout.placement" || field==="layout.x" || field==="layout.sizing" ||
+          field==="layout.width" || field.startsWith("layout.padding") || captionTypographyFields.some(key=>key===field))
+        if(field && (field==="text.scaleX" || field==="text.scaleY" || field===textSize || sizeState || layoutField)){
           fields[element]={...fields[element]}
           if(command.command==="reset")delete fields[element][field]
           else if(typeof command.value==="number")fields[element][field]=command.value
+        }
+        if(rowLayout && field==="layout.placement" && command.command==="set" && originals && typeof command.value==="number"){
+          const position=mainMenuGeometry(element,current.state.overrides,originals)
+          const next=fields[element]
+          // Match the journal's capture of calculated axes as they become writable.
+          if(position.placement===PlacementMode.Automatic && command.value!==PlacementMode.Automatic)
+            next["layout.x"]??=normalizeAuthoredNumber(position.x)
+          if(position.placement!==PlacementMode.Explicit && command.value===PlacementMode.Explicit)
+            next["layout.y"]??=normalizeAuthoredNumber(position.y)
+        }
+        if(command.command==="move" && rowLayout && command.position){
+          fields[element]={...fields[element],"layout.placement":PlacementMode.Explicit,
+            "layout.x":command.position.x,"layout.y":command.position.y}
         }
         if(isCaptionField(command.field)){
           const values={...captions[command.element]}
@@ -481,6 +679,43 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const resize=new ResizeObserver(update);resize.observe(area)
     return ()=>resize.disconnect()
   },[hasCanvas,map,preview])
+  const currentWheelView=useEffectEvent(()=>({...camera,zoom}))
+  const commitWheelView=useEffectEvent(changeView)
+  useLayoutEffect(()=>{
+    const area=viewport.current
+    if(!area || !hasCanvas || open)return
+
+    let pending: (CanvasView & {zoom:number}) | undefined
+    let frame: number | undefined
+    const wheel=(event:WheelEvent)=>{
+      if(!event.ctrlKey || event.altKey || event.metaKey || event.buttons || event.defaultPrevented)return
+      const mode=event.deltaMode
+      if(!event.deltaY)return
+      event.preventDefault()
+      const bounds=area.getBoundingClientRect()
+      const deltaPixels=event.deltaY*(mode===WheelEvent.DOM_DELTA_LINE?16:mode===WheelEvent.DOM_DELTA_PAGE?bounds.height:1)
+      const previous=pending??currentWheelView()
+      const next=Math.max(zoomPresets[0],Math.min(zoomPresets.at(-1)!,previous.zoom*2**(-deltaPixels/300)))
+      if(deltaPixels<0?next<=previous.zoom:next>=previous.zoom)return
+      const x=event.clientX-bounds.left-bounds.width/2
+      const y=event.clientY-bounds.top-bounds.height/2
+      // Keep the same document point under the pointer as the scale changes.
+      const ratio=next/previous.zoom
+      const limitPan=(value:number)=>Math.max(-100000,Math.min(100000,value))
+      pending={zoom:next,panX:limitPan(x-(x-previous.panX)*ratio),panY:limitPan(y-(y-previous.panY)*ratio)}
+      frame??=requestAnimationFrame(()=>{
+        frame=undefined
+        const view=pending
+        pending=undefined
+        if(view)commitWheelView(view)
+      })
+    }
+    area.addEventListener("wheel",wheel,{passive:false})
+    return ()=>{
+      area.removeEventListener("wheel",wheel)
+      if(frame!==undefined)cancelAnimationFrame(frame)
+    }
+  },[hasCanvas,open,identity,docs.active])
   useEffect(()=>{
     function keys(e:KeyboardEvent){
       if(e.defaultPrevented || e.isComposing || open || playing || busy || map || !name || !e.ctrlKey || e.metaKey || e.altKey) return
@@ -629,6 +864,9 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                       }}>{(optionsActive?optionsAudioSamples:appearanceSamples).map(sample=><DropdownMenuRadioItem key={sample.id} value={sample.id} closeOnClick>
                       {sample.label}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup></DropdownMenuSubContent>
                   </DropdownMenuSub>
+                  {mainMenuDesign && <BackdropPreviewMenu {...backdropPreview}/>}
+                  {mainMenuDesign && <HighlightPreviewMenu {...highlightPreview}/>}
+                  {mainMenuDesign && <CursorPreviewMenu sample={cursorSample} select={selectCursorSample}/>}
                 </Menu><Menu name="Zoom" label={<><ZoomIn/>{formatStudioNumber(zoom*100)}%<ChevronDown/></>}>
                   {zoomPresets.map(value=><DropdownMenuItem key={value} onClick={()=>changeView({...camera,zoom:value})}>
                     {formatStudioNumber(value*100)}%</DropdownMenuItem>)}</Menu>
@@ -653,13 +891,18 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 logoOpacity={opacity(mainLogo)}
                 images={{logo:selectedImage(mainLogo,designImages)!,background:selectedImage(mainBackground,designImages)!}}
                 imageLayouts={{logo:imageLayout(mainLogo),background:imageLayout(mainBackground)}}
-                backdropOpacity={{group:opacity(mainBackdrop),image:opacity(mainBackground),frames:mainFrames.map(opacity)}}
-                heading={caption(mainHeading,designCaptions[mainHeading]).lines}
-                headingColour={paintColour(mainHeading)}
-                headingSize={headingSize}
-                headingFace={exactFont(mainHeading)}
-                headingExtent={docs.selected===mainHeading?content?.measure?.(
-                  caption(mainHeading,designCaptions[mainHeading]).lines,"heading",headingSize,exactFont(mainHeading)):undefined}
+                backdrop={{groupOpacity:opacity(mainBackdrop),imageOpacity:opacity(mainBackground),frameOpacities:mainFrames.map(opacity),
+                  frameTint,frames,backgroundTint:colourValue(mainBackdrop,"sp.backdrop.textureTint"),sample:backdropSample}}
+                highlight={highlight}
+                cursor={cursor}
+                samplePointer={cursorSample==="pointer"?sampleCanvasPointer:undefined}
+                measureHighlight={row=>{
+                  const width=content?.measure?.(row.caption,"row",row.size,row.face).width
+                  return width===undefined?undefined:width*row.scale
+                }}
+                inspectHighlight={inspectHighlight}
+                heading={heading} dictionary={dictionary} english={english}
+                previousScreen={docs.screens.find(screen=>screen.id===previousCaptionScreen)}
                 resolveRows={resolveRows} extent={element=>extent(element,design,designCaptions,sampleFor(element))} locked={locked}
                 paddingFor={element=>mainMenuPadding(element,design,originals!)}
                 hitSettings={element=>mainMenuHitSettings(element,design,originals!)}
@@ -697,16 +940,18 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             values={committed[docs.selected]??{}} geometry={selectedGeometry} originalGeometry={originalGeometry}
             sizing={sizing} originalFields={sourceFields} hit={hit} hitPreview={hitPreview}
             cropPreview={cropFor(docs.selected,design,designImages)}
-            imageValues={committedImages[docs.selected]}
-            imagePreview={selectedImage(docs.selected,designImages)}
+            imageValues={committedImages[docs.selected===mainCursorShadow?mainCursorSprite:docs.selected]}
+            imagePreview={selectedImage(docs.selected===mainCursorShadow?mainCursorSprite:docs.selected,designImages)}
             previewImage={(field,value)=>setImageDraft(previous=>value===undefined?
               previous?.field===field && previous.element===docs.selected && previous.identity===identity?undefined:previous:
               {identity,element:docs.selected,field,value})}
-            padding={rowSelection && originals?mainMenuPadding(rowSelection,committed,originals):undefined}
-            paddingPreview={rowSelection && originals?mainMenuPadding(rowSelection,design,originals):undefined}
-            paddingSize={rowSelection?extent(rowSelection,design,designCaptions,activeSample):undefined}
+            padding={paddedSelection && originals?mainMenuPadding(paddedSelection,committed,originals):undefined}
+            paddingPreview={paddedSelection && originals?mainMenuPadding(paddedSelection,design,originals):undefined}
+            paddingSize={paddedSelection?extent(paddedSelection,design,designCaptions,activeSample):undefined}
             contentSize={rowSelection?measure(rowSelection,committed,committedCaptions):undefined}
             contentAtFontSize={rowSelection?(size,sample)=>measure(rowSelection,committed,committedCaptions,sample,size):undefined}
+            contentAtFields={rowSelection && usesAuthoredTypography(rowSelection,committedCaptions)?changes=>
+              extent(rowSelection,{...committed,[rowSelection]:{...committed[rowSelection],...changes}},committedCaptions,activeSample):undefined}
             hitSize={rowSelection?extent(rowSelection,design,designCaptions,activeSample):undefined}
             captionFields={authored?.captionOriginals[docs.selected] && {
               original:authored.captionOriginals[docs.selected],values:committedCaptions[docs.selected]??{},
@@ -714,6 +959,13 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               generatedKey:authored.localizedCaptions[docs.selected]?.key, availableLanguage:!!availableLanguage,
             }}
             appearance={selectedAppearance && {originals:selectedAppearance,values:committedAppearance[docs.selected]??{},hasStates:!!buttonSelection}}
+            backdropAlpha={backdropSample?.alpha??255}
+            headingExtent={headingPreviewSize?.extent}
+            highlightReadout={highlightReadout?.identity===identity?highlightReadout.value:undefined}
+            cursorReadout={cursor}
+            cursorConditionValue={authored?.cursorCondition}
+            frame={mainFrames.includes(docs.selected)?{preview:design[docs.selected],tint:frameTint!,
+              geometry:backdropSample?.quads.subarray(mainFrames.indexOf(docs.selected)*8,(mainFrames.indexOf(docs.selected)+1)*8)}:undefined}
             edit={edit} readOnly={playing||busy} alias={authored?.editor[docs.selected]?.["core.name"]}
             locked={locked(docs.selected)} inheritedLock={!!docs.selectedOwner.parent && locked(docs.selectedOwner.parent)}
             drafts={fieldDrafts} setDraft={setFieldDraft}

@@ -8,6 +8,7 @@
   {"path": "image/vc_logo", "parent": "", "name": "Vice City Logo", "type": "Image", "role": "Menu artwork", "source": "FRONTEN1/vc_logo / vc_logom"},
   {"path": "heading", "parent": "", "name": "Main Menu Heading", "type": "Text", "role": "Screen heading", "source": "FEM_MM"},
   {"path": "highlight", "parent": "", "name": "Selection Highlight", "type": "Highlight", "role": "Menu focus indicator", "source": "menuOptionHighlight"},
+  {"path": "highlight/shadow", "parent": "highlight", "name": "Highlight Shadow", "type": "Shadow", "role": "Authored highlight effect", "source": "Selection Highlight"},
   {"path": "cursor", "parent": "", "name": "Game Cursor", "type": "Cursor", "role": "Pointer feedback", "source": "CMenuManager::DrawFrontEnd"},
   {"path": "cursor/sprite", "parent": "cursor", "name": "Cursor Sprite", "type": "Image", "role": "Pointer artwork", "source": "FRONTEN1/mouse / mousea"},
   {"path": "cursor/shadow", "parent": "cursor", "name": "Cursor Shadow", "type": "Image", "role": "Pointer shadow", "source": "MENUSPRITE_MOUSE / shad"}

@@ -1,9 +1,119 @@
 {
   "baseField": "text.color",
   "sourceColour": [255, 150, 225, 255],
+  "heading": {
+    "shadowColour": [30, 30, 30, 255],
+    "captionColours": {
+      "text.backgroundColor": [128, 128, 128, 128],
+      "text.shadowColor": [0, 0, 0, 255],
+      "text.outlineColor": [0, 0, 0, 255]
+    }
+  },
   "imageTint": {
     "field": "image.tint",
     "sourceColour": [255, 255, 255, 255]
+  },
+  "backdrop": {
+    "owner": "MENUPAGE_START_MENU/backdrop",
+    "motionStyles": [
+      {"value": 0, "label": "Source Timing"},
+      {"value": 1, "label": "Ease In-Out"},
+      {"value": 2, "label": "Cut"}
+    ],
+    "motionNumbers": {
+      "sp.backdrop.fadeStep": {"label": "Fade Increment", "unit": "alpha units", "original": 20, "min": 1, "max": 255, "integer": true},
+      "sp.backdrop.fadeInterval": {"label": "Fade Threshold", "unit": "ms", "original": 30, "min": 1, "max": 2000},
+      "sp.backdrop.jitter": {"label": "Random Target Span", "unit": "possibilities per coordinate", "original": 40, "min": 0, "max": 256, "integer": true}
+    },
+    "colours": {
+      "sp.backdrop.frameTint": {"label": "Frame Tint", "sourceColour": [0, 0, 0, 255]},
+      "sp.backdrop.textureTint": {"label": "Background Tint", "sourceColour": [255, 255, 255, 255]}
+    }
+  },
+  "highlight": {
+    "owner": "MENUPAGE_START_MENU/highlight",
+    "shadowOwner": "MENUPAGE_START_MENU/highlight/shadow",
+    "geometry": [
+      {"value": 0, "label": "Source"},
+      {"value": 1, "label": "Authored Offsets"}
+    ],
+    "numbers": {
+      "sp.highlight.fade": {"original": 0, "min": 0, "max": 1, "integer": true},
+      "surface.opacity": {"original": 1, "min": 0, "max": 1}
+    },
+    "motionNumbers": {
+      "sp.highlight.jitterX": {"label": "Horizontal Random Span", "unit": "possibilities per coordinate", "original": 10, "min": 0, "max": 128, "integer": true},
+      "sp.highlight.jitterY": {"label": "Vertical Random Span", "unit": "possibilities per coordinate", "original": 7, "min": 0, "max": 128, "integer": true},
+      "sp.highlight.interval": {"label": "Move Threshold", "unit": "ms", "original": 20, "min": 1, "max": 2000},
+      "sp.highlight.step": {"label": "Move Increment", "unit": "blend units", "original": 50, "min": 1, "max": 255, "integer": true}
+    },
+    "colours": {"sp.highlight.fill": [25, 130, 70, 255]},
+    "shadowNumbers": {
+      "highlight.shadow": {"original": 0, "min": 0, "max": 1, "integer": true},
+      "surface.shadowOffsetX": {"original": 3, "min": -16384, "max": 16384},
+      "surface.shadowOffsetY": {"original": 3, "min": -16384, "max": 16384}
+    },
+    "shadowColours": {"surface.shadowColor": [0, 0, 0, 128]}
+  },
+  "frames": {
+    "coordinateLimit": 16384,
+    "corners": [
+      {"id": "topLeft", "label": "Top Left", "slot": 3},
+      {"id": "topRight", "label": "Top Right", "slot": 2},
+      {"id": "bottomLeft", "label": "Bottom Left", "slot": 1},
+      {"id": "bottomRight", "label": "Bottom Right", "slot": 0}
+    ],
+    "sample": {
+      "left": [[0, 0], [82, 25], [0, 448], [55, 393]],
+      "top": [[0, 0], [640, 0], [82, 25], [594, 51]],
+      "bottom": [[55, 393], [602, 366], [0, 448], [640, 448]],
+      "right": [[594, 51], [640, 0], [602, 366], [640, 448]]
+    },
+    "numbers": {
+      "surface.fill": {"original": 1, "min": 0, "max": 2, "integer": true},
+      "surface.border": {"original": 0, "min": 0, "max": 1, "integer": true},
+      "surface.strokePosition": {"original": 0, "min": 0, "max": 2, "integer": true},
+      "surface.borderStyle": {"original": 0, "min": 0, "max": 2, "integer": true},
+      "surface.borderWidth": {"original": 0, "min": 0, "max": 256},
+      "image.address": {"original": 3, "min": 1, "max": 3, "integer": true},
+      "image.filter": {"original": 1, "min": 0, "max": 1, "integer": true}
+    },
+    "uvLimit": 32,
+    "texture": "surface.backImage",
+    "colours": {
+      "surface.color": [0, 0, 0, 255],
+      "surface.borderColor": [0, 0, 0, 255],
+      "color.topLeft": [0, 0, 0, 255],
+      "color.topRight": [0, 0, 0, 255],
+      "color.bottomLeft": [0, 0, 0, 255],
+      "color.bottomRight": [0, 0, 0, 255]
+    }
+  },
+  "cursor": {
+    "owner": "MENUPAGE_START_MENU/cursor",
+    "sprite": "MENUPAGE_START_MENU/cursor/sprite",
+    "shadow": "MENUPAGE_START_MENU/cursor/shadow",
+    "settledCondition": "menu.settled",
+    "numbers": {
+      "sp.cursor.width": {"original": 35, "min": 0.01, "max": 16384},
+      "sp.cursor.height": {"original": 35, "min": 0.01, "max": 16384},
+      "sp.cursor.hotX": {"original": 0, "min": 0, "max": 16384},
+      "sp.cursor.hotY": {"original": 0, "min": 0, "max": 16384},
+      "runtime.visible": {"original": 1, "min": 0, "max": 1, "integer": true}
+    },
+    "spriteNumbers": {
+      "surface.opacity": {"original": 1, "min": 0, "max": 1},
+      "image.filter": {"original": 1, "min": 0, "max": 1, "integer": true}
+    },
+    "shadowNumbers": {
+      "surface.opacity": {"original": 1, "min": 0, "max": 1},
+      "sp.cursor.shadowX": {"original": 10, "min": -16384, "max": 16384},
+      "sp.cursor.shadowY": {"original": 3, "min": -16384, "max": 16384}
+    },
+    "colours": {
+      "sp.cursor.tint": [255, 255, 255, 255],
+      "sp.cursor.shadow": [100, 100, 100, 50]
+    }
   },
   "previewLayers": {
     "normal": [],

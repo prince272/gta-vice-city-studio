@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import {spawn} from "node:child_process"
+import {execFileSync, spawn} from "node:child_process"
 import {once} from "node:events"
 import {createHash} from "node:crypto"
 import fs from "node:fs/promises"
@@ -258,6 +258,65 @@ try {
   evidence.checks.push({step:"Localized Options Design rows, heading and contextual audio provider sample",
     frenchNormal,frenchUnavailable,englishUnavailable,germanUnavailable,englishNormal,
     frenchWidth:frenchBounds.width,englishWidth:englishBounds.width,noSampleTransactions:true})
+  const extraLanguage="StudioSource.gxt"
+  const uniqueKey="ZSTUDIO", uniqueCaption="Studio sample with a longer caption"
+  const fixtureDictionary=execFileSync("python",["-c",
+    "import sys; sys.path.insert(0, 'tools'); from gxt import authored_main; sys.stdout.buffer.write(authored_main({sys.argv[1]: sys.argv[2]}))",
+    uniqueKey,uniqueCaption])
+  await fs.writeFile(path.join(text,extraLanguage),fixtureDictionary,{flag:"wx"})
+  await tree(main+"/entry/0").click()
+  await showLanguage("american.gxt")
+  await language().click()
+  await page.getByRole("option",{name:"StudioSource",exact:true}).waitFor({timeout:10000})
+  await page.keyboard.press("Escape")
+  await choose("StudioSource",extraLanguage)
+  await caption("Start Game")
+  const beforeKey=await readRecord(), fallbackRaster=await designRaster(page)
+  const resource=()=>panel().getByRole("combobox",{name:"Game Text Resource",exact:true})
+  async function searchResource() {
+    await panel().getByRole("textbox",{name:"Search Properties"}).fill("Game Text Resource")
+  }
+  await searchResource()
+  await resource().fill(uniqueKey)
+  await page.getByRole("option",{name:`${uniqueKey} ${uniqueCaption}`}).click({timeout:5000})
+  const owner=main+"/entry/0"
+  const assigned=await until(async()=>{
+    const record=await readRecord()
+    assert.ok(record.revision<=beforeKey.revision+1)
+    return record.overrides[owner]?.["text.key"]===uniqueKey && record
+  },"one revision for the selected language-specific key")
+  assert.equal(assigned.revision,beforeKey.revision+1)
+  await caption(uniqueCaption)
+  const assignedRaster=await until(async()=>{
+    const raster=await designRaster(page)
+    return raster!==fallbackRaster && raster
+  },"language-specific caption raster")
+  await editor.close()
+  page=await editor.launch(profile)
+  await connect(page,false)
+  await tree(owner).click()
+  await caption(uniqueCaption)
+  assert.deepEqual(await readRecord(),assigned)
+  assert.equal(await designRaster(page),assignedRaster)
+  await fs.unlink(path.join(text,extraLanguage))
+  await searchResource()
+  await panel().getByText("The game text resource is unavailable for this caption.",{exact:true}).waitFor({timeout:10000})
+  assert.equal(await resource().inputValue(),uniqueKey)
+  assert.deepEqual(await readRecord(),assigned)
+  await fs.writeFile(path.join(text,extraLanguage),fixtureDictionary,{flag:"wx"})
+  await showLanguage(extraLanguage)
+  await caption(uniqueCaption)
+  assert.equal(await designRaster(page),assignedRaster)
+  await searchResource()
+  await button(panel(),"Reset Game Text Resource to Original").click()
+  await caption("Start Game")
+  await button(page,"Undo").click()
+  await caption(uniqueCaption)
+  await button(page,"Redo").click()
+  await caption("Start Game")
+  evidence.checks.push({step:"Assign a key exclusive to the active dictionary, reopen, recover and reset",
+    key:uniqueKey,filename:extraLanguage,revision:assigned.revision,fallbackRaster,assignedRaster})
+
   const final=await readRecord()
   assert.deepEqual(final.overrides,baseline.overrides)
   assert.deepEqual(final.history.slice(0,baseline.cursor),baseline.history)

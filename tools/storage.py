@@ -6,6 +6,7 @@ import shutil
 import stat
 import struct
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,7 +43,16 @@ def save(path, value):
             tmp.write("\n")
             tmp.flush()
             os.fsync(tmp.fileno())
-        os.replace(tmp.name, path)
+        # Windows can briefly deny replacement while another process has the
+        # destination open. Keep the flushed file and retry only the rename.
+        for delay in (0.025, 0.05, 0.1, 0.2, 0.4, None):
+            try:
+                os.replace(tmp.name, path)
+                break
+            except OSError as error:
+                if delay is None or os.name != "nt" or getattr(error, "winerror", None) not in (5, 32, 33):
+                    raise
+                time.sleep(delay)
     finally:
         Path(tmp.name).unlink(missing_ok=True)
 

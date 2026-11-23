@@ -34,7 +34,7 @@ index 7ce4ebb..531d613 100644
  
  if(${PROJECT}_INSTALL)
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index a6a7a5b..d35ece2 100644
+index a6a7a5b..b222e89 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
 @@ -44,6 +44,15 @@ if(ANDROID)
@@ -49,7 +49,7 @@ index a6a7a5b..d35ece2 100644
 +    set_target_properties(studio-design PROPERTIES SUFFIX ".mjs")
 +    target_link_options(studio-design PRIVATE "--no-entry" "-sMODULARIZE=1" "-sEXPORT_ES6=1"
 +        "-sENVIRONMENT=web" "-sALLOW_MEMORY_GROWTH=1" "-sEXPORTED_RUNTIME_METHODS=HEAPF32,HEAPU8,HEAPU32,stringToUTF8"
-+        "-sEXPORTED_FUNCTIONS=_studioFrame,_studioLogo,_studioLogoSubmissions,_studioDesignFace,_studioDesignCoverage,_studioText,_studioGlyphs,_studioAtlas,_malloc,_free")
++        "-sEXPORTED_FUNCTIONS=_studioFrame,_studioBackdrop,_studioHighlight,_studioLogo,_studioLogoSubmissions,_studioDesignFace,_studioDesignCoverage,_studioText,_studioGlyphs,_studioAtlas,_malloc,_free")
      # AL/efx.h shim — emscripten's OpenAL has no effects extension. See the header.
      target_include_directories(${EXECUTABLE} PRIVATE
          "${CMAKE_CURRENT_SOURCE_DIR}/audio/oal/emscripten")
@@ -1156,21 +1156,73 @@ index 0000000..09fc1a0
 +}
 diff --git a/studio-design/presentation.cpp b/studio-design/presentation.cpp
 new file mode 100644
-index 0000000..7b50ca3
+index 0000000..1637437
 --- /dev/null
 +++ b/studio-design/presentation.cpp
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,127 @@
 +#include "../src/studio/MenuFrame.h"
++#include <cstdint>
 +
 +using namespace StudioPresentation;
++
++namespace {
++constexpr unsigned originalSamples[] = {17, 4, 26, 7, 19, 11, 9, 24};
++
++Corners sampledTarget(uint32_t seed, unsigned span)
++{
++    unsigned samples[8];
++    for (unsigned i = 0; i < 8; ++i) {
++        if (seed) {
++            seed ^= seed << 13;
++            seed ^= seed >> 17;
++            seed ^= seed << 5;
++            samples[i] = seed;
++        } else {
++            samples[i] = originalSamples[i];
++        }
++    }
++    if (span == 40)
++        return randomTarget(samples);
++    const unsigned zero[8] = {};
++    const auto base = randomTarget(zero);
++    const auto offset = [&](unsigned i) { return span ? float(samples[i] % span) : 0.f; };
++    return {{base.topLeft.x + offset(0), base.topLeft.y + offset(1)},
++            {base.topRight.x + offset(2), base.topRight.y + offset(3)},
++            {base.bottomLeft.x + offset(4), base.bottomLeft.y + offset(5)},
++            {base.bottomRight.x + offset(6), base.bottomRight.y + offset(7)}};
++}
++}
 +
 +// Isolated sample of the source's random target. No input, game clock,
 +// player settings or game loop is linked to this presentation-only module.
 +extern "C" const Frame* studioFrame(int width, int height)
 +{
 +    static Frame output;
-+    const unsigned samples[] = {17, 4, 26, 7, 19, 11, 9, 24};
-+    output = frame(float(width), float(height), randomTarget(samples));
++    output = frame(float(width), float(height), randomTarget(originalSamples));
++    return &output;
++}
++
++extern "C" const Frame* studioBackdrop(int previous, uint32_t seed, unsigned span, int style, unsigned alpha)
++{
++    static Frame output;
++    const auto target = sampledTarget(seed, span);
++    if (alpha == 255 || (style == 2 && alpha > 0)) {
++        output = frame(640.f, 448.f, target);
++        return &output;
++    }
++    // A previous settled screen keeps its own sample and stock span.
++    const auto old = sampledTarget(0x9e3779b9u * (unsigned(previous) + 1), 40);
++    float phase = float(alpha);
++    if (style == 1) {
++        const float t = phase / 255.f;
++        phase = (t * t * (3.f - 2.f * t)) * 255.f;
++    }
++    const auto mix = [=](Point from, Point to) -> Point {
++        return {from.x + phase * ((to.x - from.x) / 255.f),
++                from.y + phase * ((to.y - from.y) / 255.f)};
++    };
++    output = frame(640.f, 448.f, {mix(old.topLeft, target.topLeft), mix(old.topRight, target.topRight),
++                                mix(old.bottomLeft, target.bottomLeft), mix(old.bottomRight, target.bottomRight)});
 +    return &output;
 +}
 +extern "C" const Rect* studioLogo(int width, int height, float x, float y)
@@ -1179,4 +1231,59 @@ index 0000000..7b50ca3
 +    const float scaleX = float(height) * (4.f / 3.f) / 640.f;
 +    rect = renderLogo(width,height,logo(float(width), scaleX, float(height) / 448.f, x, y));
 +    return &rect;
++}
++
++namespace {
++struct HighlightPose {
++    Rect bounds;
++    Corners corners;
++};
++
++HighlightPose highlightTarget(float center, float top, float width, uint32_t seed,
++                              unsigned horizontal, unsigned vertical)
++{
++    // The stock focus code truncates the measured, clamped edges and row Y.
++    const float halfWidth = width / 2.f;
++    const float left = center > halfWidth ? float(int(center - halfWidth)) : 0.f;
++    const float right = center + halfWidth < 640.f ? float(int(center + halfWidth)) : 640.f;
++    top = float(int(top));
++    const float bottom = top + 22.f;
++    const auto sample = [&](unsigned span) {
++        seed ^= seed << 13;
++        seed ^= seed >> 17;
++        seed ^= seed << 5;
++        return span ? float(seed % span) : 0.f;
++    };
++    const Point topLeft = {left - 5.f - sample(horizontal), top - sample(vertical)};
++    const Point topRight = {right + 5.f + sample(horizontal), top - sample(vertical)};
++    // Frontend.cpp stores the visual bottom-right point in bottomLeft and vice versa.
++    const Point bottomRight = {right + 5.f + sample(horizontal), bottom + sample(vertical)};
++    const Point bottomLeft = {left - 5.f - sample(horizontal), bottom + sample(vertical)};
++    return {{left, top, right, bottom}, {topLeft, topRight, bottomLeft, bottomRight}};
++}
++}
++
++extern "C" const HighlightPose* studioHighlight(float x, float y, float width, float oldX,
++                                                  float oldY, float oldWidth, uint32_t seed,
++                                                  unsigned horizontal, unsigned vertical,
++                                                  int style, unsigned blend)
++{
++    static HighlightPose output;
++    seed ^= 0x95b47aa1u;
++    if (!seed)
++        seed = 1;
++    output = highlightTarget(x, y, width, seed, horizontal, vertical);
++    if (blend == 255 || (style == 2 && blend > 0))
++        return &output;
++    const Corners old = highlightTarget(oldX, oldY, oldWidth, seed, horizontal, vertical).corners;
++    float phase = float(blend) / 255.f;
++    if (style == 1)
++        phase = phase * phase * (3.f - 2.f * phase);
++    const auto mix = [phase](Point from, Point to) -> Point {
++        return {from.x + (to.x - from.x) * phase, from.y + (to.y - from.y) * phase};
++    };
++    const Corners target = output.corners;
++    output.corners = {mix(old.topLeft, target.topLeft), mix(old.topRight, target.topRight),
++                      mix(old.bottomLeft, target.bottomLeft), mix(old.bottomRight, target.bottomRight)};
++    return &output;
 +}

@@ -12,7 +12,7 @@
   "owners": {
     "MENUPAGE_START_MENU/backdrop/image": {"image": "FRONTEN1/background", "field": "sp.backdrop.image.texture"},
     "MENUPAGE_START_MENU/image/vc_logo": {"image": "FRONTEN1/vc_logo", "field": "sp.menu.logo.texture"},
-    "MENUPAGE_START_MENU/cursor/sprite": {"image": "FRONTEN1/mouse", "field": null},
+    "MENUPAGE_START_MENU/cursor/sprite": {"image": "FRONTEN1/mouse", "field": "sp.cursor.image.texture"},
     "MENUPAGE_START_MENU/cursor/shadow": {"image": "FRONTEN1/mouse", "field": null}
   }
 }

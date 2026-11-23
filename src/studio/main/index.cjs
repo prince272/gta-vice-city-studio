@@ -271,6 +271,19 @@ function restoreDocuments(saved, screens, instances = {}) {
   for(const [element,resource] of Object.entries(frontendImageOwners)){
     if(resource.field) restoreColourDrafts(element,[menuAppearance.imageTint.field])
   }
+  restoreColourDrafts(menuAppearance.backdrop.owner,Object.keys(menuAppearance.backdrop.colours))
+  const frameNumericFields=[...Object.keys(menuAppearance.frames.numbers),
+    ...menuAppearance.frames.corners.flatMap(({id})=>[
+      ...["X","Y"].map(axis=>`polygon.${id}${axis}`),...["U","V"].map(axis=>`uv.${id}${axis}`),
+    ])]
+  for(const side of Object.keys(menuAppearance.frames.sample)){
+    const element=menuAppearance.backdrop.owner+"/frame/"+side
+    restoreColourDrafts(element,Object.keys(menuAppearance.frames.colours))
+    for(const field of frameNumericFields){
+      const text=saved?.numericDrafts?.[element]?.[field]
+      if(typeof text==="string" && text.length<=128) (numericDrafts[element]??={})[field]=text
+    }
+  }
   const captions=screens.find(screen=>screen.id==="MENUPAGE_START_MENU")
   if(captions){
     const elements=[captions.id+"/heading",...captions.entries.map(entry=>entry.id),...Object.keys(instances)]
@@ -345,7 +358,7 @@ expose("connect", async (selected,id) => {
     win.webContents.send("studio:connectionCommit",id)
     await connection?.gameTextRefresh
     manifest.authored = await python("src/services/connect.py", ["initialize",root],
-      {directory:manifest.directory,projectIdentity:manifest.projectIdentity,legacyBases:manifest.legacyBases})
+      {directory:manifest.directory,projectIdentity:manifest.projectIdentity})
     manifest.revision = manifest.authored.runtimeRevision
     if (win.isDestroyed() || win.webContents.isDestroyed()) return null
     stop()

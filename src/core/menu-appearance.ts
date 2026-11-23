@@ -1,12 +1,25 @@
 import appearance from "../../resources/catalogue/main-menu-appearance.json"
+import {frameColours,type FrameColourField} from "./menu-frame"
+import {highlightColours} from "./menu-highlight"
+import {cursorColours} from "./menu-cursor"
 
 export const textColour = appearance.baseField as "text.color"
 export const imageTint = appearance.imageTint.field as "image.tint"
+export const headingShadowColour = "header.passColor"
+export const sourceHeadingShadowColour = appearance.heading.shadowColour as unknown as Rgba8
+export const headingCaptionColours = appearance.heading.captionColours
+export const textBackgroundColour = "text.backgroundColor"
+export const textShadowColour = "text.shadowColor"
+export const textOutlineColour = "text.outlineColor"
+export const backdropColours = appearance.backdrop.colours
+export type BackdropColourField = keyof typeof backdropColours
+export const backdropColourFields = Object.keys(backdropColours) as BackdropColourField[]
 export type AppearanceState = "selected" | "hovered" | "focused" | "pressed" | "disabled"
 export type AppearanceSample = "normal" | AppearanceState
 export type StateField<Field extends string> = `state.${AppearanceState}.${Field}`
 type StateTextColour = StateField<typeof textColour>
-export type AppearanceField = typeof textColour | typeof imageTint | StateTextColour
+export type AppearanceField = typeof textColour | typeof imageTint | typeof headingShadowColour | BackdropColourField | FrameColourField |
+  keyof typeof headingCaptionColours | keyof typeof highlightColours | keyof typeof cursorColours | StateTextColour
 export type Rgba8 = readonly [number, number, number, number]
 export type AppearanceValues = Partial<Record<AppearanceField, Rgba8>>
 export const appearanceStates = appearance.states as readonly {id: AppearanceState; label: string}[]
@@ -26,7 +39,11 @@ export function fieldState(field: string | undefined, base: string): AppearanceS
 }
 
 export function isAppearanceField(field: string | undefined): field is AppearanceField {
-  return field === textColour || field === imageTint || appearanceStates.some(state => stateTextColour(state.id) === field)
+  return field === textColour || field === imageTint || field === headingShadowColour ||
+    (field !== undefined && Object.hasOwn(backdropColours, field)) ||
+    (field !== undefined && (Object.hasOwn(frameColours, field) || Object.hasOwn(highlightColours,field) ||
+      Object.hasOwn(cursorColours,field) || Object.hasOwn(headingCaptionColours,field))) ||
+    appearanceStates.some(state => stateTextColour(state.id) === field)
 }
 
 export function resolveSampleField<Value>(base: Value, field: string, overrides: Record<string, Value | undefined> | undefined,

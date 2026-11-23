@@ -206,41 +206,50 @@ try {
   await designCaption(english)
 
   await selectCaption(legacyOwner)
-  const legacy=initial.overrides[legacyOwner]
+  await chooseLanguage("English")
+  await command(()=>choose("Text Mode","Literal Text"))
+  const optionsEnglish="Keep ~n~ verbatim"
+  const optionsFormatted="~r~Dormant~s~"
+  await type(optionsEnglish)
+  await command(()=>choose("Text Mode","Formatted Text"))
+  await type(optionsFormatted,"Dormant","text.formatted")
+  await command(()=>choose("Text Mode","Literal Text"))
+  await chooseLanguage("French")
   const formatted="~y~Lancer~s~~n~la partie"
   const formattedDesign="Lancer\nla partie"
-  await designCaption(legacy["text.literal"])
+  await designCaption(optionsEnglish)
   const legacyRaster=await designRaster(page)
   await command(()=>choose("Text Mode","Formatted Text"))
   await panel().getByText("Translation missing. Showing the English caption.",{exact:true}).waitFor()
-  await designCaption(legacy["text.literal"])
+  await designCaption(optionsEnglish)
   assert.equal(await designRaster(page),legacyRaster)
   assert.equal(await input("text.formatted").inputValue(),"")
   const beforeTranslation=await saved()
   const migrated=await type(formatted,formattedDesign,"text.formatted")
   const legacyCaption=migrated.overrides[legacyOwner]["text.caption"]
   const legacyKey=legacyCaption.key
+  assert.equal(legacyKey,beforeTranslation.overrides[legacyOwner]["text.caption"].key)
   assert.match(legacyKey,/^[A-Z0-9_]{7}$/u)
   assert.notEqual(legacyKey,key)
   assert.deepEqual(migrated.history.slice(0,-1),beforeTranslation.history)
   assert.deepEqual(migrated.history.at(-1).before,beforeTranslation.overrides[legacyOwner])
-  assert.deepEqual(legacyCaption.original,{language:"american",field:"text.literal",value:legacy["text.literal"]})
+  assert.deepEqual(legacyCaption.original,{language:"american",field:"text.literal",value:optionsEnglish})
   assert.deepEqual(legacyCaption.translations.american,{field:"text.literal",values:{
-    "text.literal":legacy["text.literal"],"text.formatted":legacy["text.formatted"],
+    "text.literal":optionsEnglish,"text.formatted":optionsFormatted,
   }})
   assert.deepEqual(await fs.readdir(owned),["american.gxt","french.gxt"])
   const legacyAmerican=await read("american.gxt"), legacyFrench=await read("french.gxt")
-  assert.deepEqual(legacyAmerican.values,{[key]:english,[legacyKey]:legacy["text.literal"]})
+  assert.deepEqual(legacyAmerican.values,{[key]:english,[legacyKey]:optionsEnglish})
   assert.deepEqual(legacyFrench.values,{[legacyKey]:formatted})
   const translatedRaster=await until(async()=>{
     const raster=await designRaster(page)
     return raster!==legacyRaster && raster
   },"formatted French Design raster")
   await command(()=>button(page,"Undo").click(),-1)
-  await designCaption(legacy["text.literal"])
+  await designCaption(optionsEnglish)
   assert.deepEqual((await saved()).overrides[legacyOwner],beforeTranslation.overrides[legacyOwner])
   assert.deepEqual(await fs.readdir(owned),["american.gxt"])
-  assert.deepEqual(await read("american.gxt"),americanFile)
+  assert.deepEqual(await read("american.gxt"),legacyAmerican)
   await command(()=>button(page,"Redo").click())
   await designCaption(formattedDesign)
   assert.deepEqual(await read("american.gxt"),legacyAmerican)
@@ -253,13 +262,13 @@ try {
   assert.equal(await keyReadout().innerText(),legacyKey)
   assert.deepEqual(await saved(),beforeLegacyReopen)
   await chooseLanguage("English")
-  await designCaption(legacy["text.literal"])
-  assert.equal(await input().inputValue(),legacy["text.literal"])
+  await designCaption(optionsEnglish)
+  assert.equal(await input().inputValue(),optionsEnglish)
   await chooseLanguage("French")
   await designCaption(formattedDesign)
   assert.equal(await input("text.formatted").inputValue(),formatted)
-  evidence.checks.push({step:"Legacy literal and dormant formatted value migrate in the first French edit",legacyKey,
-    legacyAmerican,legacyFrench,legacyRaster,translatedRaster,englishDesign:legacy["text.literal"],frenchDesign:formattedDesign})
+  evidence.checks.push({step:"First French edit keeps the existing key and both English values",legacyKey,
+    legacyAmerican,legacyFrench,legacyRaster,translatedRaster,englishDesign:optionsEnglish,frenchDesign:formattedDesign})
 
   const copied="StudioCaption.GxT", mixed="STUDIOCAPTION.gxt", renamed="StudioRenamed.GxT"
   const stockCopy=await fs.readFile(path.join(stock,"french.gxt"))
@@ -269,12 +278,12 @@ try {
   await page.getByRole("option",{name:"StudioCaption",exact:true}).waitFor({timeout:10000})
   await page.keyboard.press("Escape")
   await chooseLanguage("StudioCaption")
-  await designCaption(legacy["text.literal"])
+  await designCaption(optionsEnglish)
   await command(()=>input().press("Control+Enter"))
   await designCaption("Empty")
   assert.deepEqual((await read(copied)).values,{[legacyKey]:""})
   await command(()=>button(panel(),"Reset Text to Original").click())
-  await designCaption(legacy["text.literal"])
+  await designCaption(optionsEnglish)
   assert.deepEqual(await fs.readdir(owned),["american.gxt","french.gxt"])
   const copiedValue="Démarrer le jeu"
   await type(copiedValue)
@@ -297,14 +306,14 @@ try {
   await search("Language")
   await panel().getByText("Saved language StudioCaption is unavailable. Showing English.",{exact:true}).waitFor()
   await search("Content")
-  await designCaption(legacy["text.literal"])
+  await designCaption(optionsEnglish)
   await fs.rename(path.join(stock,renamed),path.join(stock,copied))
   await exactOwned(copied)
   await designCaption(copiedValue)
   assert.deepEqual(await fs.readFile(path.join(stock,copied)),stockCopy)
   await fs.unlink(path.join(stock,copied))
   await until(async()=>(await fs.readdir(owned)).length===2,"remove the absent authored dictionary")
-  await designCaption(legacy["text.literal"])
+  await designCaption(optionsEnglish)
   assert.deepEqual(await fs.readFile(path.join(studio,"installation.json")),snapshot)
   assert.deepEqual(await read("american.gxt"),legacyAmerican)
   assert.deepEqual(await read("french.gxt"),legacyFrench)

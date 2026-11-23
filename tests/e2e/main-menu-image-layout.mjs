@@ -37,6 +37,9 @@ const horizontal={field:"image.alignX",label:"Horizontal Alignment",choices:[["L
 const vertical={field:"image.alignY",label:"Vertical Alignment",choices:[["Top",0],["Middle",1],["Bottom",2]],
   original:"Middle"}
 const filter={field:"image.filter",label:"Texture Filter",choices:[["Nearest",0],["Linear",1]],original:"Linear"}
+const address={field:"image.address",label:"Texture Addressing",choices:[["Source (Clamp)",4],["Clamp",3]],original:"Source (Clamp)"}
+const repeatableAddress={...address,choices:[...address.choices,["Wrap",1]]}
+const edgeTestLogoHeight=448
 const repeatableFit={...fit,choices:[...fit.choices,["Tile",4]]}
 const cropFields=Object.entries({x:"X",y:"Y",width:"Width",height:"Height"}).map(([axis,name])=>({
   axis, field:"image.crop"+name,label:"Crop "+name,
@@ -99,8 +102,8 @@ async function decodedCrop(before,after,source,crop,isLogo,center=false) {
       if(centered){
         const sw=w*region.width/sourceWidth,sh=h*region.height/sourceHeight
         ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip()
-        ctx.drawImage(selected,x+(w-sw)/2,y+(h-sh)/2,sw,sh)
-      }else ctx.drawImage(selected,...rect)
+        ctx.drawImage(selected,x+(w-sw)/2-sw/1024,y+(h-sh)/2-sh/1024,sw,sh)
+      }else ctx.drawImage(selected,x-w/1024,y-h/1024,w,h)
       return ctx.getImageData(0,0,width,height).data
     }
     const full=draw({x:0,y:0,width:source.width,height:source.height},false)
@@ -115,6 +118,53 @@ async function decodedCrop(before,after,source,crop,isLogo,center=false) {
     }
     return {eligible,matching}
   },{before:before.png,after:after.png,source,crop,isLogo,center})
+}
+
+async function addressedEdges(clamped,wrapped,texture,owner){
+  return page.evaluate(async({clamped,wrapped,texture,isLogo,logoHeight})=>{
+    async function read(src){
+      const image=new Image()
+      image.src=src
+      await image.decode()
+      const context=new OffscreenCanvas(image.width,image.height).getContext("2d")
+      context.drawImage(image,0,0)
+      return context.getImageData(0,0,image.width,image.height)
+    }
+    const [clamp,wrap]=await Promise.all([read(clamped),read(wrapped)])
+    const {width,height}=clamp
+    const [x,y,w,h]=isLogo?[width*42.5/640,0,216*height/480,logoHeight*height/448]:[0,0,width,height]
+    const {width:tw,height:th}=texture
+    const texels=Uint8Array.from(atob(texture.rgba),byte=>byte.charCodeAt(0))
+    const index=(i,n,repeated)=>repeated?(i+n)%n:Math.max(0,Math.min(n-1,i))
+    function rgb(u,v,repeated){
+      const sx=Math.floor(u),sy=Math.floor(v),fx=u-sx,fy=v-sy
+      const channels=[0,0,0]
+      for(let row=0;row<2;row++)for(let column=0;column<2;column++){
+        const weight=(row?fy:1-fy)*(column?fx:1-fx)
+        const at=(index(sy+row,th,repeated)*tw+index(sx+column,tw,repeated))*4
+        for(let c=0;c<3;c++)channels[c]+=texels[at+c]*weight
+      }
+      return channels
+    }
+    const same=(pixel,data,at)=>pixel.every((channel,c)=>Math.abs(channel-data[at+c])<=5)
+    let outside=0,eligible=0,matches=0
+    for(let py=0;py<height;py++)for(let px=0;px<width;px++){
+      const at=(py*width+px)*4
+      if(![0,1,2,3].some(c=>clamp.data[at+c]!==wrap.data[at+c]))continue
+      const nearX=Math.min(Math.abs(px+.5-x),Math.abs(px+.5-x-w))<2+w/tw+w/1024
+      const nearY=Math.min(Math.abs(py+.5-y),Math.abs(py+.5-y-h))<2+h/th+h/1024
+      if(!(nearX && py+.5>=y-1 && py+.5<=y+h+1 || nearY && px+.5>=x-1 && px+.5<=x+w+1))outside++
+    }
+    for(let py=Math.ceil(y);py+1<=y+h;py++)for(let px=Math.ceil(x);px+1<=x+w;px++){
+      const u=((px+.5-x)/w+1/1024)*tw-.5,v=((py+.5-y)/h+1/1024)*th-.5
+      if(u>=0 && u<tw-1 && v>=0 && v<th-1)continue
+      const a=rgb(u,v,false),b=rgb(u,v,true),at=(py*width+px)*4
+      if(!a.some((channel,c)=>Math.abs(channel-b[c])>12) || !same(a,clamp.data,at))continue
+      eligible++
+      if(same(b,wrap.data,at))matches++
+    }
+    return {outside,eligible,matches}
+  },{clamped:clamped.png,wrapped:wrapped.png,texture,isLogo:owner===logo,logoHeight:edgeTestLogoHeight})
 }
 
 async function repeatedCrop(tiled,empty,source,crop,owner){
@@ -217,6 +267,15 @@ try {
       await page.getByRole("option",{name:label,exact:true}).click()
     },label===property.original?undefined:choice)
     await value(property,label)
+  }
+  async function pick(owner,property,field,label,choice){
+    await edit(owner,field,async()=>{
+      const input=combo(property)
+      await input.click()
+      if(await input.getAttribute("aria-expanded")!=="true")await input.press("ArrowDown")
+      await page.getByRole("option",{name:label,exact:true}).click()
+    },choice)
+    await until(async()=>await combo(property).inputValue()===label,property.label+" = "+label)
   }
   async function listAndCancel(property,current) {
     const before=await record()
@@ -367,23 +426,14 @@ try {
     const crop={x:32,y:16,width:64,height:32}
     const {width,data}=textures.get(resource)
     const source={width,rgba:Buffer.from(data).toString("base64")}
-    async function pick(property,field,label,value){
-      await edit(logo,field,async()=>{
-        const input=combo(property)
-        await input.click()
-        if(await input.getAttribute("aria-expanded")!=="true")await input.press("ArrowDown")
-        await page.getByRole("option",{name:label,exact:true}).click()
-      },value)
-      await until(async()=>await combo(property).inputValue()===label,property.label+" = "+label)
-    }
     async function reset(field,label){
       await edit(logo,field,()=>button(panel(),"Reset "+label+" to Original").click(),undefined)
     }
 
     await search().fill("Image Resource")
-    await pick(mask,maskField,"No Mask",null)
+    await pick(logo,mask,maskField,"No Mask",null)
     await waitPaint(stock.hash,"clearing the embedded mask preserves source alpha")
-    await pick(image,imageField,"Background",resource)
+    await pick(logo,image,imageField,"Background",resource)
     await search().fill("Image Layout")
     await listAndCancel(repeatableFit,"Stretch")
     for(const property of [cropFields[2],cropFields[3],cropFields[0],cropFields[1]]){
@@ -451,6 +501,98 @@ try {
     evidence.checks.push({id:"property-observations",owner:logo,field:fit.field,options:["Tile"],listedOptions:["Tile"]})
   }
 
+  async function checkTextureAddress(owner,stock){
+    const isLogo=owner===logo
+    const frames=isLogo?[]:["left","top","bottom","right"].map(side=>backdrop+"/frame/"+side)
+    const resource="FRONTEN1/background",imageField="sp.menu.logo.texture",maskField="image.mask"
+    const {width,height,data}=textures.get(resource)
+    const source={width,height,rgba:Buffer.from(data).toString("base64")}
+    await search().fill(address.label)
+    await listAndCancel(isLogo?address:repeatableAddress,address.original)
+    await choose(owner,address,"Clamp",3)
+    await waitPaint(stock.hash,"explicit Clamp matches the source sampler")
+    await resetAndReplay(owner,address,"Clamp",3,stock,stock)
+
+    if(isLogo){
+      const saved=await record(),identity=await until(()=>editor.connectionId(),"image editor identity")
+      await assert.rejects(page.evaluate(request=>window.studio.edit(request),{
+        command:"set",element:owner,field:address.field,value:1,identity,revision:JSON.parse(saved).revision,
+      }),/Wrap requires a repeatable image without a mask/)
+      assert.deepEqual(await record(),saved)
+      await search().fill("Image Resource")
+      await pick(owner,{label:"Mask"},maskField,"No Mask",null)
+      await pick(owner,{label:"Image"},imageField,"Background",resource)
+      // Place the horizontal edges on integral framebuffer rows for the
+      // independent bilinear comparison, without partial clip coverage.
+      for(const [label,field,number] of [["Y","layout.y",0],["Height","layout.height",edgeTestLogoHeight]]){
+        await search().fill(label==="Y"?"Location":"Size")
+        const input=panel().getByLabel(label,{exact:true})
+        await edit(owner,field,async()=>{await input.fill(String(number));await input.press("Enter")},number)
+      }
+    }else{
+      for(const frame of frames){
+        await tree(frame).click()
+        await search().fill("Opacity")
+        const opacity=panel().getByLabel("Opacity",{exact:true})
+        await edit(frame,"surface.opacity",async()=>{await opacity.fill("0");await opacity.press("Enter")},0)
+      }
+      await tree(owner).click()
+    }
+    const clamped=await changed(stock,"unobstructed clamp edges")
+    await search().fill(address.label)
+    await listAndCancel(repeatableAddress,address.original)
+    await choose(owner,repeatableAddress,"Wrap",1)
+    const wrapped=await changed(clamped,"Wrap samples opposite edge texels")
+    const edges=await addressedEdges(clamped,wrapped,source,owner)
+    evidence.checks.push({id:"texture-address-edges",owner,...edges,clamp:clamped.hash,wrap:wrapped.hash})
+    const prefix=isLogo?"logo":"background"
+    await fs.writeFile(path.join(run,prefix+"-clamp.png"),clamped.bytes)
+    await fs.writeFile(path.join(run,prefix+"-wrap.png"),wrapped.bytes)
+    assert.equal(edges.outside,0,JSON.stringify(edges))
+    assert.ok(edges.eligible>12 && edges.matches/edges.eligible>=0.9,JSON.stringify(edges))
+
+    const saved=await record()
+    await editor.close()
+    page=await editor.launch(profile)
+    await connect(page,false)
+    assert.equal(await tree(owner).getAttribute("aria-selected"),"true")
+    await search().fill(address.label)
+    await value(address,"Wrap")
+    await waitPaint(wrapped.hash,"reopened Wrap on the same image")
+    assert.deepEqual(await record(),saved)
+    if(isLogo){
+      await search().fill("Image Resource")
+      await button(panel(),"Reset Image to Original").click()
+      await page.getByRole("alert").filter({hasText:"Wrap requires a repeatable image without a mask."}).waitFor()
+      assert.deepEqual(await record(),saved)
+      await waitPaint(wrapped.hash,"rejected Image Reset preserved the Wrap raster")
+    }
+    await search().fill(address.label)
+    await resetAndReplay(owner,address,"Wrap",1,wrapped,clamped)
+    if(isLogo){
+      await search().fill("Image Resource")
+      await edit(owner,imageField,()=>button(panel(),"Reset Image to Original").click(),undefined)
+      await edit(owner,maskField,()=>button(panel(),"Reset Mask to Original").click(),undefined)
+      await search().fill("Location")
+      await edit(owner,"layout.y",()=>button(panel(),"Reset Location Y to Original").click(),undefined)
+      await search().fill("Size")
+      const height=panel().getByLabel("Height",{exact:true})
+      await edit(owner,"layout.height",async()=>{await height.fill("100");await height.press("Enter")},100)
+    }else{
+      for(const frame of frames){
+        await tree(frame).click()
+        await search().fill("Opacity")
+        await edit(frame,"surface.opacity",()=>button(panel(),"Reset Opacity to Original").click(),undefined)
+      }
+      await tree(owner).click()
+    }
+    await waitPaint(stock.hash,"the original image and peer layers were restored")
+    const options=repeatableAddress.choices.map(([label])=>label)
+    evidence.checks.push({id:"property-observations",owner,field:address.field,options,listedOptions:options,
+      verified:["control","effective-value","setter","single-commit","design","dependent-fields","cancel",
+        "scoped-reset","sibling-preserved","undo-redo","reopen"]})
+  }
+
   for(const [owner,prefix] of [[logo,"logo"],[background,"background"]]){
     await tree(owner).click()
     if(owner===logo){
@@ -480,6 +622,8 @@ try {
       assert.deepEqual(await record(),initial)
     }
     const stock=await sample()
+    await checkTextureAddress(owner,stock)
+    await search().fill("Image Layout")
     let last=stock,center
     for(const [label,choice] of [...fit.choices.slice(0,2),fit.choices[3],fit.choices[2],fit.choices[3]]){
       await choose(owner,fit,label,choice)
@@ -550,6 +694,7 @@ try {
     await checkCrop(owner,prefix,stock)
     if(owner===logo)await checkLogoTile(stock)
     if(owner===background){
+      await search().fill("Image Layout")
       await choose(owner,fit,"Tile",4)
       await choose(owner,horizontal,"Left",0)
       await choose(owner,vertical,"Top",0)

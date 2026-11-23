@@ -19,7 +19,7 @@ from storage import linked, save
 from installation import verified_english
 from gxt import authored_main, discover, is_dictionary_name, main_strings
 from image_resources import (MASK_FIELD, OWNERS as IMAGE_OWNERS, RESOURCE_FIELDS, resource_baseline,
-                             resolve_image, validate_reference, verify_dictionary)
+                             IMAGES, resolve_image, validate_reference, verify_dictionary)
 
 CATALOGUE = Path(__file__).resolve().parents[2] / "resources/catalogue"
 FIELDS = json.loads((CATALOGUE / "main-menu-fields.json").read_text())
@@ -35,6 +35,7 @@ SCOPE_STORES = {"runtime": "overrides", "editor": "editor", "project": "project"
 MENU = next(screen for screen in json.loads((CATALOGUE / "wasm-menus.json").read_text())["screens"] if screen["id"] == MAIN)
 ROW_IDS = [entry["id"] for entry in MENU["entries"]]
 HEADING = MAIN + "/heading"
+CONTENT_SIZED = {*ROW_IDS, HEADING}
 CAPTION_KEYS = {HEADING: MENU["titleKey"], **{entry["id"]: entry["captionKey"] for entry in MENU["entries"]}}
 FONT_OWNERS = CAPTION_KEYS.keys() | HUD_CAPTIONS["owners"].keys()
 TEXT_MODE, TEXT_KEY, TEXT_LITERAL, TEXT_FORMATTED, TEXT_FALLBACK = (
@@ -51,7 +52,64 @@ TRANSLATABLE_FIELDS = {TEXT_LITERAL, TEXT_FORMATTED}
 CAPTION_CONTENT = {"literal": TEXT_LITERAL, "formatted": TEXT_FORMATTED}
 APPEARANCE = json.loads((CATALOGUE / "main-menu-appearance.json").read_text())
 TEXT_COLOUR = APPEARANCE["baseField"]
+HEADING_SHADOW_COLOUR = "header.passColor"
+CAPTION_EFFECT_COLOURS = APPEARANCE["heading"]["captionColours"]
 IMAGE_TINT = APPEARANCE["imageTint"]["field"]
+BACKDROP_OWNER = APPEARANCE["backdrop"]["owner"]
+BACKDROP_COLOURS = APPEARANCE["backdrop"]["colours"]
+MOTION_STYLE = "motion.style"
+BACKDROP_MOTION = {
+    MOTION_STYLE: dict(original=0, choices=[option["value"] for option in APPEARANCE["backdrop"]["motionStyles"]]),
+    **APPEARANCE["backdrop"]["motionNumbers"],
+}
+FIELDS[BACKDROP_OWNER].update(BACKDROP_MOTION)
+FRAME = APPEARANCE["frames"]
+FRAME_OWNERS = {f"{BACKDROP_OWNER}/frame/{side}": points for side, points in FRAME["sample"].items()}
+FRAME_AXES = [f"polygon.{corner['id']}{axis}" for corner in FRAME["corners"] for axis in "XY"]
+FRAME_UVS = [f"uv.{corner['id']}{axis}" for corner in FRAME["corners"] for axis in "UV"]
+FRAME_TEXTURE = FRAME["texture"]
+HIGHLIGHT = APPEARANCE["highlight"]
+HIGHLIGHT_OWNER, HIGHLIGHT_SHADOW = HIGHLIGHT["owner"], HIGHLIGHT["shadowOwner"]
+HIGHLIGHT_GEOMETRY = "sp.highlight.geometry"
+HIGHLIGHT_AXES = [f"sp.highlight.{corner['id']}.delta{axis}"
+                  for corner in FRAME["corners"] for axis in "XY"]
+HIGHLIGHT_INSETS = [f"sp.highlight.inset{edge}" for edge in ("Left", "Top", "Right", "Bottom")]
+HIGHLIGHT_DELTA = dict(original=0, min=-FRAME["coordinateLimit"], max=FRAME["coordinateLimit"])
+HIGHLIGHT_COLOURS = {**HIGHLIGHT["colours"], **HIGHLIGHT["shadowColours"]}
+HIGHLIGHT_BORDER = "surface.borderColor"
+TEXTURED_POLYGONS = {*FRAME_OWNERS, HIGHLIGHT_OWNER}
+FIELDS[HIGHLIGHT_OWNER] = {
+    **FRAME["numbers"], **HIGHLIGHT["numbers"], **HIGHLIGHT["motionNumbers"],
+    MOTION_STYLE: BACKDROP_MOTION[MOTION_STYLE],
+    HIGHLIGHT_GEOMETRY: dict(original=0, choices=[item["value"] for item in HIGHLIGHT["geometry"]]),
+    **{field: HIGHLIGHT_DELTA for field in (*HIGHLIGHT_AXES, *HIGHLIGHT_INSETS)},
+}
+FIELDS[HIGHLIGHT_SHADOW] = HIGHLIGHT["shadowNumbers"]
+CURSOR = APPEARANCE["cursor"]
+CURSOR_OWNER, CURSOR_SPRITE, CURSOR_SHADOW = (CURSOR[key] for key in ("owner", "sprite", "shadow"))
+CURSOR_NUMBERS = {
+    CURSOR_OWNER: CURSOR["numbers"],
+    CURSOR_SPRITE: CURSOR["spriteNumbers"],
+    CURSOR_SHADOW: CURSOR["shadowNumbers"],
+}
+FIELDS.update(CURSOR_NUMBERS)
+CURSOR_CONDITION = "runtime.condition"
+CURSOR_COLOURS = {
+    "sp.cursor.tint": CURSOR_SPRITE,
+    "sp.cursor.shadow": CURSOR_SHADOW,
+}
+RESOURCE_FIELDS = RESOURCE_FIELDS | {FRAME_TEXTURE}
+for element, points in FRAME_OWNERS.items():
+    FIELDS[element].update(FRAME["numbers"])
+    FIELDS[element].update({
+        field: dict(original=value, min=-FRAME["coordinateLimit"], max=FRAME["coordinateLimit"])
+        for field, value in zip(FRAME_AXES, (coordinate for point in points for coordinate in point), strict=True)
+    })
+for element in TEXTURED_POLYGONS:
+    FIELDS[element].update({
+        field: dict(original=uv, min=-FRAME["uvLimit"], max=FRAME["uvLimit"])
+        for field, uv in zip(FRAME_UVS, (0, 0, 1, 0, 0, 1, 1, 1), strict=True)
+    })
 OPACITY = "surface.opacity"
 TEXTURE_FILTER = "image.filter"
 TEXTURE_ADDRESS = "image.address"
@@ -64,7 +122,10 @@ IMAGE_CROP_FIELDS = (IMAGE_CROP_X, IMAGE_CROP_Y, IMAGE_CROP_WIDTH, IMAGE_CROP_HE
 IMAGE_STRETCH = 0
 IMAGE_TILE = 4
 STATE_COLOURS = {f'state.{state["id"]}.{TEXT_COLOUR}' for state in APPEARANCE["states"]}
-APPEARANCE_FIELDS = {TEXT_COLOUR, IMAGE_TINT, *STATE_COLOURS}
+APPEARANCE_FIELDS = {
+    TEXT_COLOUR, IMAGE_TINT, HEADING_SHADOW_COLOUR, *BACKDROP_COLOURS, *FRAME["colours"], *HIGHLIGHT_COLOURS,
+    *CURSOR_COLOURS, *STATE_COLOURS, *CAPTION_EFFECT_COLOURS
+}
 CAPTION_FORMAT = json.loads((CATALOGUE / "menu-caption-format.json").read_text())
 CAPTION_TOKENS = {*CAPTION_FORMAT["colours"], CAPTION_FORMAT["lineBreak"], CAPTION_FORMAT["resetColour"]}
 PLACEMENT, X, Y = "layout.placement", "layout.x", "layout.y"
@@ -81,6 +142,26 @@ PAD_LEFT, PAD_TOP, PAD_RIGHT, PAD_BOTTOM = (
 PADDING = (PAD_LEFT, PAD_TOP, PAD_RIGHT, PAD_BOTTOM)
 FONT_SIZE = "text.size"
 FONT_FACE = "text.face"
+CAPTION_WRAP_BOUNDS = ("text.wrapLeftPath", "text.wrapCenter", "text.wrapRightPath")
+CAPTION_SLANT_REFERENCES = ("text.slantRefX", "text.slantRefY")
+CAPTION_LINE_SPACING = {"text.lineHeight", "text.lineSpace", "text.scaleY", FONT_SIZE}
+CAPTION_LAYOUT_FIELDS = {
+    "text.align", "text.wrapRule", *CAPTION_WRAP_BOUNDS, "text.charSpace", "text.lineHeight", "text.lineSpace",
+    "text.slant", *CAPTION_SLANT_REFERENCES,
+}
+CAPTION_TYPOGRAPHY = CAPTION_LAYOUT_FIELDS | {"text.background", "text.shadowOffset", "text.outlineWidth"}
+CAPTION_EFFECT_DEPENDENCIES = {
+    "text.backgroundColor": "text.background", "text.backgroundOnly": "text.background",
+    "text.shadowColor": "text.shadowOffset", "text.outlineColor": "text.outlineWidth",
+}
+CAPTION_PRESET_NUMBERS = {
+    field: spec for field, spec in FIELDS[HEADING].items()
+    if field in CAPTION_TYPOGRAPHY or field in {"text.backgroundOnly", "text.scaleY"}
+}
+CAPTION_PRESET_DEFAULTS = {
+    **{field: spec["original"] for field, spec in CAPTION_PRESET_NUMBERS.items()},
+    **CAPTION_EFFECT_COLOURS, "text.align": 1, "text.scaleY": 1, "text.shadowOffset": 2,
+}
 FONT_STATES = tuple(state["id"] for state in APPEARANCE["states"])
 STATE_FONT_SIZES = {f"state.{state}.{FONT_SIZE}": state for state in FONT_STATES}
 STATE_FONT_FACES = {f"state.{state}.{FONT_FACE}": state for state in FONT_STATES}
@@ -94,8 +175,12 @@ PARENTS={MAIN:None, **{entry["id"]:MAIN for entry in MENU["entries"]}}
 PARENTS.update({element: HUD_CAPTIONS["screen"]["id"] for element in HUD_CAPTIONS["owners"]})
 for part in json.loads((CATALOGUE / "main-menu-parts.json").read_text()):
     PARENTS[MAIN+"/"+part["path"]]=MAIN+"/"+part["parent"] if part["parent"] else MAIN
-PRESET_NUMBERS = {preset: {field: spec for field, spec in FIELDS[ROW_IDS[0]].items()
-                          if field in descriptor["defaults"]} for preset, descriptor in PRESETS.items()}
+PRESET_NUMBERS = {preset: {**{field: spec for field, spec in FIELDS[ROW_IDS[0]].items()
+                             if field in descriptor["defaults"]}, **CAPTION_PRESET_NUMBERS}
+                  for preset, descriptor in PRESETS.items()}
+for element in ROW_IDS:
+    FIELDS[element].update({field: {**spec, "original": CAPTION_PRESET_DEFAULTS[field]}
+                            for field, spec in CAPTION_PRESET_NUMBERS.items()})
 
 
 def authored_instance(element):
@@ -106,9 +191,9 @@ def numeric_fields(element, preset=None):
     return PRESET_NUMBERS.get(preset, {}) if authored_instance(element) else FIELDS.get(element, {})
 
 def creation_defaults(item):
-    # Existing snapshots predate Font Size. Resolve their effective default
-    # without changing the snapshots embedded in their undo history.
-    return {FONT_SIZE: PRESETS[item["preset"]]["defaults"][FONT_SIZE], **item["creation"]}
+    # Older snapshots can omit recently introduced defaults. Resolve those
+    # without rewriting the snapshots embedded in their undo history.
+    return {**CAPTION_PRESET_DEFAULTS, FONT_SIZE: PRESETS[item["preset"]]["defaults"][FONT_SIZE], **item["creation"]}
 
 
 def valid_font_face(value):
@@ -183,6 +268,8 @@ def valid_name(value):
 
 
 def placement_choices(element):
+    if element == HEADING:
+        return (AUTOMATIC, EXPLICIT)
     if element not in ROW_IDS:
         return (EXPLICIT,)
     return (AUTOMATIC, EXPLICIT) if element == ROW_IDS[0] else (AUTOMATIC, EXPLICIT, AUTOMATIC_Y)
@@ -193,8 +280,8 @@ def source_originals():
     for element, specs in FIELDS.items():
         originals[element] = {field: spec["original"] for field, spec in specs.items() if "original" in spec}
         if element in SOURCE_MOVABLE:
-            originals[element][PLACEMENT] = EXPLICIT
-            originals[element][SIZING] = CONTENT if element in ROW_IDS else FIXED
+            originals[element][PLACEMENT] = AUTOMATIC if element == HEADING else EXPLICIT
+            originals[element][SIZING] = CONTENT if element in CONTENT_SIZED else FIXED
         if element in ROW_IDS:
             originals[element][HIT_AREA] = SOURCE_HIT
     previous = None
@@ -225,18 +312,96 @@ def include_caption_baselines(originals):
         for field, value in ((TEXT_MODE, "gxt"), (TEXT_KEY, key), (TEXT_LITERAL, ""),
                              (TEXT_FORMATTED, ""), (TEXT_FALLBACK, "")):
             baseline.setdefault(field, value)
+        if element in ROW_IDS:
+            for field in CAPTION_PRESET_NUMBERS:
+                baseline.setdefault(field, CAPTION_PRESET_DEFAULTS[field])
 
 
 def include_appearance_baselines(originals):
     for element in CAPTION_KEYS:
         originals[element].setdefault(TEXT_COLOUR, APPEARANCE["sourceColour"].copy())
+        for field, colour in CAPTION_EFFECT_COLOURS.items():
+            originals[element].setdefault(field, colour.copy())
+    originals[HEADING].setdefault(HEADING_SHADOW_COLOUR, APPEARANCE["heading"]["shadowColour"].copy())
     for element in IMAGE_OWNERS:
-        originals.setdefault(element, {}).setdefault(IMAGE_TINT, APPEARANCE["imageTint"]["sourceColour"].copy())
+        if element != CURSOR_SPRITE:
+            originals.setdefault(element, {}).setdefault(IMAGE_TINT, APPEARANCE["imageTint"]["sourceColour"].copy())
+    for field, descriptor in BACKDROP_COLOURS.items():
+        originals.setdefault(BACKDROP_OWNER, {}).setdefault(field, descriptor["sourceColour"].copy())
+    for element in FRAME_OWNERS:
+        baseline = originals.setdefault(element, {})
+        baseline.setdefault(FRAME_TEXTURE, None)
+        for field, colour in FRAME["colours"].items():
+            baseline.setdefault(field, colour.copy())
+    baseline = originals.setdefault(HIGHLIGHT_OWNER, {})
+    baseline.setdefault(FRAME_TEXTURE, None)
+    baseline.setdefault(HIGHLIGHT_BORDER, FRAME["colours"][HIGHLIGHT_BORDER].copy())
+    for element, colours in ((HIGHLIGHT_OWNER, HIGHLIGHT["colours"]), (HIGHLIGHT_SHADOW, HIGHLIGHT["shadowColours"])):
+        for field, colour in colours.items():
+            originals.setdefault(element, {}).setdefault(field, colour.copy())
+    for field, element in CURSOR_COLOURS.items():
+        originals.setdefault(element, {}).setdefault(field, CURSOR["colours"][field].copy())
+
+
+def validate_cursor_geometry(values, original):
+    for axis, dimension in (("X", "width"), ("Y", "height")):
+        hotspot = f"sp.cursor.hot{axis}"
+        extent = f"sp.cursor.{dimension}"
+        if values.get(hotspot, original[hotspot]) > values.get(extent, original[extent]):
+            raise ValueError(f"Hotspot {axis} must fit within Cursor {dimension.title()}.")
+
+
+def validate_cursor_condition(element, value):
+    if element != CURSOR_OWNER or value != CURSOR["settledCondition"]:
+        raise ValueError("Choose a visibility condition for Game Cursor.")
+
+
+def validate_frame_geometry(values, original):
+    coordinates = [values.get(field, original[field]) for field in FRAME_AXES]
+    corners = list(zip(coordinates[::2], coordinates[1::2], strict=True))
+    perimeter = [corners[index] for index in (1, 0, 2, 3)]
+    for index, (x, y) in enumerate(perimeter):
+        bx, by = perimeter[(index + 1) % 4]
+        cx, cy = perimeter[(index + 2) % 4]
+        if (bx - x) * (cy - by) - (by - y) * (cx - bx) >= 0:
+            raise ValueError("Keep the corners in source order and give the frame a positive area.")
+
+
+def validate_polygon_paint(values, original):
+    texture = values.get(FRAME_TEXTURE, original[FRAME_TEXTURE])
+    if values.get("surface.fill", original["surface.fill"]) == 2 and texture is None:
+        raise ValueError("Assign a Background Image before selecting Image fill.")
+    address = values.get(TEXTURE_ADDRESS, original[TEXTURE_ADDRESS])
+    if address not in (ADDRESS_WRAP, 3):
+        raise ValueError("Choose Clamp or Wrap.")
+    if address == ADDRESS_WRAP:
+        if texture is None or not IMAGES[texture]["repeatable"]:
+            raise ValueError("Wrap requires a repeatable image without a mask.")
+    elif any(not 0 <= values.get(field, original[field]) <= 1 for field in FRAME_UVS):
+        raise ValueError("Clamp requires all texture coordinates to be between 0 and 1.")
+
+
+def validate_frame_texture(element, value):
+    if element not in TEXTURED_POLYGONS or value is not None and (not isinstance(value, str) or value not in IMAGES):
+        raise ValueError("Choose a compatible image from the connected installation.")
 
 
 def validate_appearance_field(element, field, value, preset=None):
     if field == IMAGE_TINT:
-        eligible = element in IMAGE_OWNERS
+        eligible = element in IMAGE_OWNERS and element != CURSOR_SPRITE
+    elif field in BACKDROP_COLOURS:
+        eligible = element == BACKDROP_OWNER
+    elif field in HIGHLIGHT_COLOURS:
+        eligible = (element == HIGHLIGHT_OWNER and field in HIGHLIGHT["colours"]
+                    or element == HIGHLIGHT_SHADOW and field in HIGHLIGHT["shadowColours"])
+    elif field in CURSOR_COLOURS:
+        eligible = element == CURSOR_COLOURS[field]
+    elif field == HEADING_SHADOW_COLOUR:
+        eligible = element == HEADING
+    elif field in CAPTION_EFFECT_COLOURS:
+        eligible = element in CAPTION_KEYS or authored_instance(element)
+    elif field in FRAME["colours"]:
+        eligible = element in FRAME_OWNERS or element == HIGHLIGHT_OWNER and field == HIGHLIGHT_BORDER
     elif field in STATE_COLOURS:
         eligible = element in ROW_IDS or menu_button(preset)
     else:
@@ -255,7 +420,7 @@ def appearance_edit(request, before, original):
     if request["command"] == "set":
         value = request["value"]
         validate_appearance_field(element, field, value, preset)
-        if field in STATE_COLOURS:
+        if field in STATE_COLOURS or element in FRAME_OWNERS and (field == "surface.color" or field.startswith("color.")):
             values[field] = value
         else:
             store_field(values, original, field, value)
@@ -295,7 +460,7 @@ def validate_caption_field(field, value):
             raise ValueError("Unsupported Text Mode for this element.")
     elif field == TEXT_KEY:
         if not valid_caption_key(value):
-            raise ValueError("Choose a key from the connected English text resource.")
+            raise ValueError("Choose a key from the connected game text resources.")
     else:
         validate_caption_text(value, field == TEXT_FORMATTED)
 
@@ -354,23 +519,12 @@ def translation_edit(request, state, values, inventory, occupied):
                 values[TEXT_CAPTION] = caption
             else:
                 values.pop(TEXT_CAPTION)
-        if language == DEFAULT_LANGUAGE:
-            values.pop(field, None)
         return values
 
     value = request["value"]
-    legacy = {field: values.pop(field) for field in CAPTION_CONTENT.values() if field in values}
-    legacy_field = CAPTION_CONTENT.get(values.get(TEXT_MODE))
-    if legacy and legacy_field not in legacy:
-        legacy_field = next(iter(legacy))
     if caption is None:
-        original = (dict(language=DEFAULT_LANGUAGE, field=legacy_field, value=legacy[legacy_field])
-                    if legacy else dict(language=language, field=field, value=value))
         caption = dict(key=caption_key(state, request["element"], occupied),
-                       original=original, translations={})
-    if legacy:
-        english = caption["translations"].setdefault(DEFAULT_LANGUAGE, {"field": legacy_field, "values": {}})
-        english["values"] = {**legacy, **english["values"]}
+                       original=dict(language=language, field=field, value=value), translations={})
     variant = caption["translations"].setdefault(language, {"field": field, "values": {}})
     variant["field"] = field
     variant["values"][field] = value
@@ -408,7 +562,7 @@ def create_instance(request, state, inventory, occupied):
         descriptor = PRESETS.get(preset) if isinstance(preset, str) else None
         if not descriptor or descriptor["policy"] != "public" or parent not in descriptor["parents"]:
             raise ValueError("Choose a compatible Screen for this element type.")
-        creation = deepcopy(descriptor["defaults"])
+        creation = deepcopy({**CAPTION_PRESET_DEFAULTS, **descriptor["defaults"]})
         language = active_caption_language(state, inventory, request.get("language"))
         field = CAPTION_CONTENT[creation[TEXT_MODE]]
         wording = creation[field]
@@ -427,10 +581,14 @@ def create_instance(request, state, inventory, occupied):
         if FONT_FACE in existing:
             creation[FONT_FACE] = existing[FONT_FACE]
         creation.update({field: value for field, value in existing.items() if field in STATE_FONT_FIELDS})
-        # Offset the default placement so the copy can be selected in Design.
+        # Move the copy and its horizontal wrap edges together.
+        source_x = creation[X]
         for axis in (X, Y):
             if creation[axis] <= PRESET_NUMBERS[preset][axis]["max"] - 16:
                 creation[axis] += 16
+        for edge in (CAPTION_WRAP_BOUNDS[0], CAPTION_WRAP_BOUNDS[2]):
+            limit = CAPTION_PRESET_NUMBERS[edge]["max"]
+            creation[edge] = min(limit, creation[edge] + (creation[X] - source_x))
         name = state.get("editor", {}).get(source, {}).get("core.name", metadata["name"])
         caption = deepcopy(existing[TEXT_CAPTION])
         modes = deepcopy(existing.get(TEXT_LANGUAGE_MODES, {}))
@@ -461,12 +619,19 @@ def caption_edit(request, before, original, english, state, dictionaries):
     clear_key = INSTANCE in before and field == TEXT_KEY and request["command"] == "reset" and not value
     if not clear_key:
         validate_caption_field(field, value)
-    if field == TEXT_KEY or field == TEXT_MODE and value == "gxt":
-        key = value if field == TEXT_KEY else before.get(TEXT_KEY, original[TEXT_KEY])
-        if key or INSTANCE not in before:
-            if key not in english:
-                raise ValueError("Choose a key from the connected English text resource.")
-            validate_caption_text(english[key], formatted=True)
+    if field == TEXT_KEY and request["command"] == "set":
+        inventory, _ = dictionaries()
+        active = next((entry["strings"] for entry in inventory["languages"] if entry["normalizedId"] == language), {})
+        for strings in (active, english):
+            if value not in strings:
+                continue
+            try:
+                validate_caption_text(strings[value], formatted=True)
+            except ValueError:
+                continue
+            break
+        else:
+            raise ValueError("Choose a key from the connected game text resources.")
     values = dict(before)
     if field in TRANSLATABLE_FIELDS:
         inventory, occupied = dictionaries()
@@ -475,8 +640,7 @@ def caption_edit(request, before, original, english, state, dictionaries):
             values[TEXT_LANGUAGE_MODES] = {**modes, language: selected}
             # A first caption replaces the inherited stock interpretation. A
             # language's explicit choice and any existing wording keep their mode.
-            if (default == "gxt" and TEXT_MODE not in before and TEXT_CAPTION not in before
-                    and not (TRANSLATABLE_FIELDS & before.keys())):
+            if default == "gxt" and TEXT_MODE not in before and TEXT_CAPTION not in before:
                 store_field(values, original, TEXT_MODE, selected)
         return values
     if field == TEXT_MODE and language != DEFAULT_LANGUAGE:
@@ -494,20 +658,15 @@ def caption_edit(request, before, original, english, state, dictionaries):
     return values
 
 
-def placement_mode(values, original):
-    # The pre-selector journal assigned absolute coordinates directly.
-    if PLACEMENT not in values and (X in values or Y in values):
-        return EXPLICIT
-    return values.get(PLACEMENT, original[PLACEMENT])
-
-
 def geometry(element, overrides, originals):
     original = originals[element]
     values = overrides.get(element, {})
-    mode = placement_mode(values, original)
+    mode = values.get(PLACEMENT, original[PLACEMENT])
     x, y = values.get(X, original[X]), values.get(Y, original[Y])
     if mode == EXPLICIT:
         return mode, x, y
+    if element == HEADING:
+        return mode, original[X], original[Y]
     index = ROW_IDS.index(element)
     layout = originals[MAIN]
     auto_x, auto_y = layout["menu.startX"], layout["menu.startY"]
@@ -564,6 +723,9 @@ def crop_baseline(element, values, original):
 
 
 def validate_image_layout(element, values, original):
+    if element == CURSOR_SPRITE:
+        resolve_image(element, values, original)
+        return
     source, baseline = crop_baseline(element, values, original)
     x, y, width, height = (values.get(field, baseline[field]) for field in IMAGE_CROP_FIELDS)
     if x + width > source["width"]:
@@ -580,6 +742,12 @@ def validate_image_layout(element, values, original):
 
 def image_edit(request, before, original):
     element, field = request["element"], request["field"]
+    if field == FRAME_TEXTURE:
+        value = request["value"] if request["command"] == "set" else None
+        validate_frame_texture(element, value)
+        values = dict(before)
+        store_field(values, original, field, value)
+        return values
     if element not in IMAGE_OWNERS or field not in original:
         raise ValueError("This image property is unavailable for the selected element.")
     values = dict(before)
@@ -601,10 +769,8 @@ def image_edit(request, before, original):
 
 
 def store_mode(values, original, mode):
-    # Preserve an explicit stock-mode tag when dormant saved axes would
-    # otherwise look like absolute coordinates in a pre-selector journal.
-    ambiguous = mode != EXPLICIT and (X in values or Y in values)
-    if mode == original[PLACEMENT] and not ambiguous:
+    # Keep the mode explicit for rows that can store dormant coordinates.
+    if mode == original[PLACEMENT] and not (mode != EXPLICIT and (X in values or Y in values)):
         values.pop(PLACEMENT, None)
     else:
         values[PLACEMENT] = mode
@@ -641,8 +807,8 @@ def size_edit(request, values, original):
     if selected == mode:
         return values
     has_fixed_axes = WIDTH in values or HEIGHT in values
-    if element in ROW_IDS and selected == FIXED and not has_fixed_axes:
-        # Content rows have no fixed dimensions in the source table. The
+    if element in CONTENT_SIZED and selected == FIXED and not has_fixed_axes:
+        # Source captions have no fixed dimensions in the source table. The
         # isolated presenter measures both untouched and active typography,
         # under the command's installation and optimistic revision guard.
         measured = request.get("measurement")
@@ -654,7 +820,7 @@ def size_edit(request, values, original):
             validate_number(element, dimension, stock)
             original.setdefault(dimension, stock)
             values[dimension] = authored_number(element, dimension, active)
-    elif element in ROW_IDS and selected == CONTENT and not has_fixed_axes and request["command"] != "reset":
+    elif element in CONTENT_SIZED and selected == CONTENT and not has_fixed_axes and request["command"] != "reset":
         # Both axes may have been independently reset while Fixed. Preserve
         # that box as the dormant Fixed choice when explicitly selecting Content.
         for dimension in (WIDTH, HEIGHT):
@@ -721,6 +887,13 @@ def runtime_edit(request, before, overrides, originals):
     if command == "set" and field in specs:
         if field in IMAGE_ALIGNMENT_FIELDS and before.get(IMAGE_FIT, original[IMAGE_FIT]) == IMAGE_STRETCH:
             raise ValueError("Choose Fit, Fill/Crop or Center before editing image alignment.")
+        if element in FRAME_OWNERS and field in (*FRAME_UVS, TEXTURE_ADDRESS, TEXTURE_FILTER):
+            if before.get("surface.fill", original["surface.fill"]) != 2:
+                raise ValueError("Choose Image fill before editing texture sampling.")
+            if field in FRAME_UVS and before.get(TEXTURE_ADDRESS, original[TEXTURE_ADDRESS]) != ADDRESS_WRAP:
+                validate_number(element, field, request["value"], preset)
+                if not 0 <= request["value"] <= 1:
+                    raise ValueError("Clamp requires all texture coordinates to be between 0 and 1.")
         request = {**request, "value": authored_number(element, field, request["value"], preset)}
     if X not in specs:
         if command == "reset" and field is None:
@@ -728,7 +901,10 @@ def runtime_edit(request, before, overrides, originals):
         if command == "reset" and field in specs:
             values.pop(field, None)
         elif command == "set" and field in specs:
-            store_field(values, original, field, request["value"])
+            if element in FRAME_OWNERS and field == "surface.borderWidth":
+                values[field] = request["value"]
+            else:
+                store_field(values, original, field, request["value"])
         else:
             raise ValueError("This property or operation is unavailable for the selected element.")
         return values
@@ -809,6 +985,60 @@ def runtime_edit(request, before, overrides, originals):
     return values
 
 
+def saved_caption_mode(values, original, state):
+    language = state.get("project", {}).get(GAME, {}).get(LANGUAGE, DEFAULT_LANGUAGE).casefold()
+    return values.get(TEXT_LANGUAGE_MODES, {}).get(language, values.get(TEXT_MODE, original[TEXT_MODE]))
+
+
+def uses_authored_caption_typography(values, original, state):
+    mode = saved_caption_mode(values, original, state)
+    if mode in CAPTION_CONTENT:
+        return True
+    key = values.get(TEXT_KEY, original[TEXT_KEY])
+    return mode == "gxt" and (INSTANCE in values or bool(key) and key != original[TEXT_KEY])
+
+
+def unassigned_resource_caption(values, original, state):
+    return (INSTANCE in values and saved_caption_mode(values, original, state) == "gxt"
+            and not values.get(TEXT_KEY, original[TEXT_KEY])
+            and not values.get(TEXT_FALLBACK, original[TEXT_FALLBACK]))
+
+
+def validate_caption_typography(request, before, values, overrides, originals, state):
+    field = request.get("field")
+    element = request["element"]
+    original = originals[element]
+    authored_only = field in CAPTION_TYPOGRAPHY or field in CAPTION_EFFECT_DEPENDENCIES or (
+        element != HEADING and field == "text.scaleY")
+    if request["command"] == "set" and authored_only:
+        if not uses_authored_caption_typography(before, original, state):
+            raise ValueError("Choose Literal Text, Formatted Text, or an authored Game Text Resource assignment.")
+        if field in CAPTION_WRAP_BOUNDS:
+            align = before.get("text.align", original["text.align"])
+            wrap = before.get("text.wrapRule", original["text.wrapRule"])
+            if wrap == 0 or field != CAPTION_WRAP_BOUNDS[align]:
+                raise ValueError("Choose the wrapping and text alignment for this edge.")
+            _, x, _ = geometry(element, overrides, originals)
+            edge = values.get(field, original[field])
+            if align == 0 and edge <= x or align == 2 and edge >= x:
+                raise ValueError("The wrap edge must leave room for text on the selected side.")
+        if field in CAPTION_SLANT_REFERENCES and not before.get("text.slant", original["text.slant"]):
+            raise ValueError("Enter a nonzero Slant to edit its reference point.")
+        dependency = CAPTION_EFFECT_DEPENDENCIES.get(field)
+        if dependency and not before.get(dependency, original[dependency]):
+            if dependency == "text.background":
+                raise ValueError("Turn on Text Background to edit this field.")
+            label = "Drop Shadow Offset" if dependency == "text.shadowOffset" else "Outline Width"
+            raise ValueError(f"Enter a nonzero {label} to edit its colour.")
+    if field in CAPTION_LINE_SPACING or field in STATE_FONT_SIZES:
+        size, scale, height, space = (values.get(key, original[key])
+                                      for key in (FONT_SIZE, "text.scaleY", "text.lineHeight", "text.lineSpace"))
+        if element in ROW_IDS or menu_button(before.get(INSTANCE, {}).get("preset")):
+            size = min(size, *(sample_font_value(values, original, FONT_SIZE, sample) for sample in FONT_STATES))
+        if (height or size * scale) + space <= 0:
+            raise ValueError("Line Height and Line Spacing must leave a positive distance between baselines.")
+
+
 def plain(path):
     if linked(path.lstat()) or not path.is_file() or path.stat().st_nlink != 1:
         raise ValueError("Unsafe Studio metadata path")
@@ -843,7 +1073,7 @@ def safe_asset_directory(folder):
         raise ValueError("Unsafe Studio asset directory")
 
 
-def write_dictionary(path, data):
+def write_authoring_bytes(path, data):
     temporary = tempfile.NamedTemporaryFile(dir=path.parent, prefix=path.name + ".", delete=False)
     try:
         with temporary:
@@ -860,7 +1090,7 @@ def refresh_dictionary_files(folder, before, after):
         (folder / name).unlink(missing_ok=True)
     for name, data in after.items():
         if before.get(name) != data:
-            write_dictionary(folder / name, data)
+            write_authoring_bytes(folder / name, data)
 
 
 @contextmanager
@@ -969,7 +1199,7 @@ def state_for_ui(state):
     for element in instances:
         for field in TRANSLATABLE_FIELDS:
             caption_originals[element].pop(field, None)
-    geometry=lambda field: field not in TEXT_FIELDS and field not in (INSTANCE, TEXT_CAPTION, TEXT_LANGUAGE_MODES, FONT_FACE) and field not in STATE_FONT_FACES and field not in APPEARANCE_FIELDS and field not in BEHAVIOR_FIELDS and field not in RESOURCE_FIELDS
+    geometry=lambda field: field not in TEXT_FIELDS and field not in (INSTANCE, TEXT_CAPTION, TEXT_LANGUAGE_MODES, FONT_FACE, CURSOR_CONDITION) and field not in STATE_FONT_FACES and field not in APPEARANCE_FIELDS and field not in BEHAVIOR_FIELDS and field not in RESOURCE_FIELDS
     return dict(revision=state["revision"], runtimeRevision=state.get("runtimeRevision",state["revision"]),
                 editor=state.get("editor",{}),
                 instances={element: {key: item[key] for key in ("parent", "preset", "name")}
@@ -983,6 +1213,7 @@ def state_for_ui(state):
                 appearanceOverrides=project(state["overrides"], APPEARANCE_FIELDS.__contains__),
                 appearanceOriginals=project(originals, APPEARANCE_FIELDS.__contains__),
                 imageOverrides=project(state["overrides"], RESOURCE_FIELDS.__contains__),
+                cursorCondition=state["overrides"].get(CURSOR_OWNER, {}).get(CURSOR_CONDITION),
                 fontOverrides={element: values[FONT_FACE] for element,values in state["overrides"].items() if FONT_FACE in values},
                 fontOriginals={element: values[FONT_FACE] for element,values in originals.items() if FONT_FACE in values},
                 stateFontOverrides=project(state["overrides"], STATE_FONT_FACES.__contains__),
@@ -1020,7 +1251,8 @@ def verify_record(state, identity):
             raise ValueError("Invalid saved element placement.")
         baseline = item["creation"]
         defaults = PRESETS[item["preset"]]["defaults"].keys()
-        if not isinstance(baseline, dict) or not defaults - {FONT_SIZE} <= baseline.keys() <= defaults | {FONT_FACE} | STATE_FONT_FIELDS:
+        if (not isinstance(baseline, dict) or
+                not defaults - {FONT_SIZE} <= baseline.keys() <= defaults | {FONT_FACE} | STATE_FONT_FIELDS | CAPTION_PRESET_DEFAULTS.keys()):
             raise ValueError("Invalid element creation defaults.")
         fields(element, {key: value for key, value in baseline.items() if key != TEXT_KEY or value}, "runtime",
                preset=item["preset"], snapshot=True)
@@ -1084,8 +1316,12 @@ def verify_record(state, identity):
                 validate_number(element, FONT_SIZE, value, preset)
             elif key in APPEARANCE_FIELDS:
                 validate_appearance_field(element, key, value, preset)
+            elif key == FRAME_TEXTURE:
+                validate_frame_texture(element, value)
             elif key in RESOURCE_FIELDS:
                 validate_reference(element, key, value)
+            elif key == CURSOR_CONDITION:
+                validate_cursor_condition(element, value)
             elif element not in FIELDS and not instance:
                 raise ValueError("Unknown field for this element")
             elif key == PLACEMENT:
@@ -1101,12 +1337,15 @@ def verify_record(state, identity):
                     (SOURCE_HIT, ELEMENT_BOUNDS, INSET_HIT) if element in ROW_IDS else ())
                 if type(value) is not int or value not in choices:
                     raise ValueError("Invalid saved Hit Area")
+            elif key == MOTION_STYLE and element in (BACKDROP_OWNER, HIGHLIGHT_OWNER) and type(value) is int and value >= 0:
+                # Preserve a newer style code in recorded edits and history.
+                continue
             else:
                 validate_number(element, key, value, preset)
 
     if "originals" in state:
         originals = state["originals"]
-        if (not isinstance(originals, dict) or not {MAIN, *SOURCE_MOVABLE} <= set(originals) <= {MAIN, *FIELDS, HEADING}
+        if (not isinstance(originals, dict) or not ({MAIN, *SOURCE_MOVABLE} - {HEADING}) <= set(originals) <= {MAIN, *FIELDS, HEADING}
                 or any(not isinstance(original, dict) for original in originals.values())):
             raise ValueError("Invalid recorded source baseline")
         include_caption_baselines(originals)
@@ -1115,14 +1354,39 @@ def verify_record(state, identity):
             original = originals.setdefault(element, {})
             # Existing records need the source baselines for newly editable paint.
             known = set(specs)
+            if element == HEADING:
+                known.update((HEADING_SHADOW_COLOUR, *CAPTION_EFFECT_COLOURS))
+                for field, spec in specs.items():
+                    if "original" in spec:
+                        original.setdefault(field, spec["original"])
+                original.setdefault(PLACEMENT, AUTOMATIC)
+            if element == BACKDROP_OWNER:
+                known.update(BACKDROP_COLOURS)
+                for field, spec in BACKDROP_MOTION.items():
+                    original.setdefault(field, spec["original"])
+            if element in FRAME_OWNERS:
+                known.update((*FRAME["colours"], FRAME_TEXTURE))
+                for field in (*FRAME_AXES, *FRAME_UVS, *FRAME["numbers"]):
+                    original.setdefault(field, specs[field]["original"])
+            if element in (HIGHLIGHT_OWNER, HIGHLIGHT_SHADOW):
+                known.update(HIGHLIGHT["colours"] if element == HIGHLIGHT_OWNER else HIGHLIGHT["shadowColours"])
+                if element == HIGHLIGHT_OWNER:
+                    known.update((HIGHLIGHT_BORDER, FRAME_TEXTURE))
+                for field, spec in specs.items():
+                    original.setdefault(field, spec["original"])
+            if element in CURSOR_NUMBERS:
+                known.update(field for field, owner in CURSOR_COLOURS.items() if element == owner)
+                for field, spec in specs.items():
+                    original.setdefault(field, spec["original"])
             if element in IMAGE_OWNERS:
-                known.add(IMAGE_TINT)
+                if element != CURSOR_SPRITE:
+                    known.add(IMAGE_TINT)
                 for field, value in resource_baseline(element).items():
                     if original.setdefault(field, value) != value:
                         raise ValueError("Invalid captured image or mask reference.")
                     known.add(field)
             if element in SOURCE_MOVABLE:
-                original.setdefault(SIZING, CONTENT if element in ROW_IDS else FIXED)
+                original.setdefault(SIZING, CONTENT if element in CONTENT_SIZED else FIXED)
                 known.update({PLACEMENT, SIZING})
             for field in (WIDTH, HEIGHT, OPACITY, TEXTURE_ADDRESS, TEXTURE_FILTER, IMAGE_FIT,
                           *IMAGE_ALIGNMENT_FIELDS, *IMAGE_CROP_FIELDS, FONT_SIZE):
@@ -1135,8 +1399,8 @@ def verify_record(state, identity):
                     original.setdefault(field, specs[field]["original"])
                 known.add(HIT_AREA)
             if element in CAPTION_KEYS:
-                known.update({*TEXT_FIELDS, TEXT_COLOUR})
-            required = known - {WIDTH, HEIGHT} if element in ROW_IDS else known
+                known.update({*TEXT_FIELDS, TEXT_COLOUR, *CAPTION_EFFECT_COLOURS})
+            required = known - {WIDTH, HEIGHT} if element in CONTENT_SIZED else known
             if not required <= original.keys() <= known or (WIDTH in original) != (HEIGHT in original):
                 raise ValueError("Incomplete recorded source baseline")
             fields(element, original, "runtime")
@@ -1162,6 +1426,11 @@ def verify_record(state, identity):
         raise ValueError("Invalid saved editor metadata or runtime revision")
     def saved_fields(element, values, scope):
         fields(element, values, scope)
+        if scope == "runtime" and (TRANSLATABLE_FIELDS & values.keys() or (
+                element in ROW_IDS and state["originals"][element][PLACEMENT] != EXPLICIT
+                and PLACEMENT not in values and (X in values or Y in values))):
+            raise ValueError("Upgrade this saved project before connecting. Your edits are safe. "
+                             "See “Upgrade an older saved project” in README.md.")
         if scope == "runtime" and authored_instance(element):
             if values:
                 instance = values[INSTANCE]
@@ -1176,6 +1445,12 @@ def verify_record(state, identity):
             validate_hit_region(values, state["originals"][element], None)
         if scope == "runtime" and element in IMAGE_OWNERS:
             validate_image_layout(element, values, state["originals"][element])
+        if scope == "runtime" and element in FRAME_OWNERS:
+            validate_frame_geometry(values, state["originals"][element])
+        if scope == "runtime" and element in TEXTURED_POLYGONS:
+            validate_polygon_paint(values, state["originals"][element])
+        if scope == "runtime" and element == CURSOR_OWNER:
+            validate_cursor_geometry(values, state["originals"][element])
     for scope,store in stores.items():
         for element,values in store.items():
             saved_fields(element,values,scope)
@@ -1200,40 +1475,22 @@ def verify_record(state, identity):
     return state
 
 
-def open_record(folder,identity,legacy_bases=()):
+def open_record(folder,identity):
     path=folder/"installation.json"
     backup=folder/"installation.previous.json"
 
     def read(target):
         plain(target)
-        stored = json.loads(target.read_text(encoding="utf-8"))
-        base = stored.get("base") if isinstance(stored, dict) else None
-        if base == identity or base not in legacy_bases:
-            return verify_record(stored, identity), None
-        migrated = {**stored, "base": identity}
-        return verify_record(deepcopy(stored), base), migrated
+        return verify_record(json.loads(target.read_text(encoding="utf-8")), identity)
 
     if path.exists():
         try:
-            stored, migrated = read(path)
+            return read(path)
         except (json.JSONDecodeError,UnicodeDecodeError):
             if not backup.exists():
                 raise ValueError("Unreadable Studio record. The existing file was preserved.")
-        else:
-            if legacy_bases and backup.exists():
-                try:
-                    _, migrated_backup = read(backup)
-                except (OSError, ValueError):
-                    # Keep an unreadable or unrelated backup untouched.
-                    migrated_backup = None
-                if migrated_backup is not None:
-                    save(backup, migrated_backup)
-            if migrated is not None:
-                save(path, migrated)
-                stored["base"] = identity
-            return stored
     if backup.exists():
-        restored, migrated_backup = read(backup)
+        restored = read(backup)
         if path.exists():
             # Keep the exact damaged bytes for inspection before recovering.
             data=path.read_bytes()
@@ -1244,9 +1501,6 @@ def open_record(folder,identity,legacy_bases=()):
             plain(archive)
             if archive.read_bytes()!=data:
                 raise ValueError("The retained recovery copy differs")
-        if migrated_backup is not None:
-            save(backup, migrated_backup)
-            restored["base"] = identity
         save(path,restored)
         return restored
     if any(item.name!="authoring.lock" for item in folder.iterdir()):
@@ -1353,8 +1607,17 @@ def apply(root, request):
                 values = appearance_edit(request, before, original)
             elif is_font_edit:
                 values = font_edit(request, before, original, instance and instance["preset"])
+            elif field == CURSOR_CONDITION:
+                values = dict(before)
+                if command == "set":
+                    validate_cursor_condition(element, request["value"])
+                    values[field] = request["value"]
+                elif command == "reset" and element == CURSOR_OWNER:
+                    values.pop(field, None)
+                else:
+                    raise ValueError("Choose a visibility condition for Game Cursor.")
             elif command in ("set", "reset") and (field in RESOURCE_FIELDS or field in IMAGE_CROP_FIELDS
-                                                  or field in (IMAGE_FIT, TEXTURE_ADDRESS)):
+                                                  or field == IMAGE_FIT or field == TEXTURE_ADDRESS and element not in TEXTURED_POLYGONS):
                 values = image_edit(request, before, original)
             elif instance and command == "reset" and field is None:
                 values = {INSTANCE: instance, TEXT_CAPTION: deepcopy(instance["caption"]), **instance.get("binding", {})}
@@ -1362,9 +1625,25 @@ def apply(root, request):
                     values[TEXT_LANGUAGE_MODES] = deepcopy(instance["modes"])
             else:
                 values = runtime_edit(request, before, state["overrides"], originals)
+            caption_owner = element in CAPTION_KEYS or instance
+            if caption_owner:
+                validate_caption_typography(request, before, values, state["overrides"], originals, state)
+            if element in FRAME_OWNERS:
+                validate_frame_geometry(values, original)
+            if element in TEXTURED_POLYGONS:
+                validate_polygon_paint(values, original)
+            if element == CURSOR_OWNER:
+                validate_cursor_geometry(values, original)
+            if (element == HIGHLIGHT_OWNER and command == "set" and field in HIGHLIGHT_AXES
+                    and values.get(HIGHLIGHT_GEOMETRY, original[HIGHLIGHT_GEOMETRY]) == 0):
+                raise ValueError("Choose Authored Offsets to edit the highlight corners.")
             has_hit_area = HIT_AREA in original
-            affects_hit_area = field in HIT_DEPENDENCIES or is_font_edit or is_caption
-            if has_hit_area and affects_hit_area and before != values:
+            authored_layout = has_hit_area and caption_owner and uses_authored_caption_typography(values, original, state)
+            affects_hit_area = (field in HIT_DEPENDENCIES or is_font_edit or is_caption
+                                or authored_layout and (field in CAPTION_LAYOUT_FIELDS or field == "text.scaleY"
+                                    or (command == "move" or field in (X, PLACEMENT)) and values.get("text.wrapRule", original["text.wrapRule"])))
+            awaiting_resource = is_caption and unassigned_resource_caption(values, original, state)
+            if has_hit_area and affects_hit_area and before != values and not awaiting_resource:
                 validate_hit_region(values, original, request.get("measurement"), field)
         else:
             raise ValueError("Unknown authoring command")
@@ -1382,7 +1661,7 @@ def apply(root, request):
             cursor += 1
         overrides=state.setdefault(SCOPE_STORES[scope],{})
         previous = overrides.get(element, {})
-        if scope == "runtime" and element in IMAGE_OWNERS and (
+        if scope == "runtime" and (element in IMAGE_OWNERS or element in FRAME_OWNERS) and (
                 {k: previous[k] for k in RESOURCE_FIELDS & previous.keys()} !=
                 {k: values[k] for k in RESOURCE_FIELDS & values.keys()}):
             verify_dictionary(root, request.get("imageDictionary"))

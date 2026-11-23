@@ -58,7 +58,11 @@ function inspectFont(bytes) {
     const style=labels.get(17)??labels.get(2)
     const weight=metrics.readUInt16BE(4)
     if (!family || !style || weight<1 || weight>1000) continue
-    faces.push({id:`font:${sha256}:${index}`,sha256,index,family,style,weight,
+    const selection=metrics.length>=64?metrics.readUInt16BE(62):0
+    const oblique=metrics.readUInt16BE(0)>=4 && (selection & 0x0200)!==0
+    const slope=oblique?"Oblique":selection & 1?"Italic":"Normal"
+    const widthClass=metrics.readUInt16BE(6)
+    faces.push({id:`font:${sha256}:${index}`,sha256,index,family,style,weight,slope,widthClass,
       embedding:metrics.readUInt16BE(8),notice:labels.get(13)??labels.get(0)??null,
       licenseUrl:labels.get(14)??null})
   }

@@ -75,7 +75,7 @@ def initialize(root, candidate):
         if linked(folder.lstat()) or not folder.is_dir():
             raise ValueError("The Studio data directory is unsafe")
     with transaction(folder):
-        stored=open_record(folder, candidate["projectIdentity"], candidate["legacyBases"])
+        stored=open_record(folder, candidate["projectIdentity"])
         if any(TEXT_CAPTION in values for values in stored["overrides"].values()) or (folder / "assets/text-publication.json").exists():
             occupied = set()
             game_text = discover(root, occupied=occupied)
