@@ -6,7 +6,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import {createInterface} from "node:readline"
 import {fileURLToPath} from "node:url"
-import {button,chooseZoom,connect,designRaster,editorFailure,expectedNumber,journal,qa,seedSavedFont,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,chooseZoom,connect,designRaster,editorFailure,expectedNumber,journal,qa,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2], directory=path.dirname(output)
 const profile=path.join(directory,"hud-profile")
@@ -205,16 +205,12 @@ try{
   const explicit=await chooseFont("Kaushan Script Regular","Kaushan Script")
   assert.equal(explicit.overrides[vehicle]["text.face"],bankId)
   await sameRaster(stock,"explicit Kaushan matches the exact role-default raster")
-  await editor.close()
-  const {id:savedId,managed,bytes:savedBytes}=await seedSavedFont(installation,vehicle,"windows")
-  await open()
-  await search().fill("Typography")
-  await until(async()=>await family().inputValue()==="Mr Dafoe Regular","older HUD font shown in Typography")
-  const assigned=await saved()
-  assert.equal(assigned.overrides[vehicle]["text.face"],savedId)
+  const alternateBytes=await fs.readFile("resources/fonts/pricedown/Pricedown-Black.ttf")
+  const alternateId=`font:${digest(alternateBytes)}:0`
+  const assigned=await chooseFont("Pricedown Black","Pricedown Black")
+  assert.equal(assigned.overrides[vehicle]["text.face"],alternateId)
   assert.equal(await size().inputValue(),"35")
-  assert.deepEqual(await fs.readFile(managed),savedBytes)
-  await until(async()=>await designRaster(page)!==stock,"saved font reflow")
+  await until(async()=>await designRaster(page)!==stock,"alternate Studio font reflows HUD text")
   const changed=await ink()
   const alternate=await designRaster(page)
   assert.ok(spanish.unoccludedZone.count>30)
@@ -233,7 +229,7 @@ try{
   await sameRaster(alternate,"cancel Font Size draft")
   await size().fill("123.456")
   const resized=await transaction("Commit HUD Font Size",()=>size().press("Enter"),vehicle)
-  assert.deepEqual(resized.overrides[vehicle],{"text.face":savedId,"text.size":123.46})
+  assert.deepEqual(resized.overrides[vehicle],{"text.face":alternateId,"text.size":123.46})
   assert.equal(await size().inputValue(),"123.46")
   await sameRaster(draft,"saved 123.46 draws the preview raster")
   evidence.checks.push({step:"Fractional size preview matches the saved 123.46 raster",draft})
@@ -246,40 +242,19 @@ try{
   await sameRaster(draft,"persisted HUD selection, language, face, and size")
   assert.equal(await size().inputValue(),"123.46")
   const reset=await transaction("Reset HUD Font Size",()=>button(panel(),"Reset Font Size to Original").click(),vehicle)
-  assert.deepEqual(reset.overrides[vehicle],{"text.face":savedId})
+  assert.deepEqual(reset.overrides[vehicle],{"text.face":alternateId})
   await sameRaster(alternate,"size Reset kept the assigned face")
   await transaction("Undo size Reset",()=>button(page,"Undo").click(),vehicle,-1)
   await sameRaster(draft,"Undo restores size and raster")
   await transaction("Redo size Reset",()=>button(page,"Redo").click(),vehicle)
   await sameRaster(alternate,"Redo restores source size")
 
-  await editor.close()
-  await fs.rename(managed,managed+".hold")
-  try{
-    await open()
-    await search().fill("Typography")
-    const recovery="The assigned face is unavailable. Restore its font file and reconnect, or choose another face."
-    await panel().getByText(recovery,{exact:true}).waitFor()
-    await until(async()=>{
-      const current=await ink()
-      return current.vehicle.count===0 && current.unoccludedZone.hash===spanish.unoccludedZone.hash
-    },"missing exact face draws zero foreground with unchanged peer")
-    assert.equal((await saved()).overrides[vehicle]["text.face"],savedId)
-    await page.getByRole("tab",{name:"Diagnostics",exact:true}).click()
-    await page.getByRole("tabpanel",{name:"Diagnostics",exact:true}).getByText(recovery,{exact:true}).waitFor()
-  }finally{
-    await editor.close()
-    await fs.rename(managed+".hold",managed)
-  }
-  await open()
-  await search().fill("Typography")
-  await sameRaster(alternate,"restored managed face recovered exact pixels")
   const restored=await transaction("Reset HUD Font Family",()=>button(panel(),"Reset Font Family to Original").click(),vehicle)
   assert.equal(restored.overrides[vehicle],undefined)
   await sameRaster(stock,"family Reset restores exact Bank role")
   assert.deepEqual(await journal(),parent)
   assert.deepEqual((await editorFailure(page)).rendererErrors,[])
-  evidence.checks.push({bankId,savedId,stock,draft,alternate,missingFaceReported:true,parentJournalUnchanged:true})
+  evidence.checks.push({bankId,alternateId,stock,draft,alternate,parentJournalUnchanged:true})
   evidence.outcome="Passed"
 }catch(error){
   evidence.failure=String(error)

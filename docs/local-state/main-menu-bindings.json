@@ -1,7 +1,7 @@
 {
   "screen": "MENUPAGE_START_MENU",
   "profile": "Emscripten / GL3 / SDL2 / OpenAL / English",
-  "specification": "b7002c53de34f1cba66dddf401f686258a118dd795f7270b3f325fdd81f02ad5",
+  "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
   "historicalCoverageSpecification": "c4745b83ccf3bf8e1c01c0c73463c0e8ac6e89c47984d6f705ac86771aa44575",
   "owners": [
     {
@@ -1029,7 +1029,7 @@
     "text.face": {
       "requirement": "A/field/text.face",
       "line": 4162,
-      "domain": "Searchable Studio-bundled and authorized imported faces, with family, style, weight and sample. Stable reference to the exact managed face",
+      "domain": "Searchable Studio-bundled faces, with family, style, weight and sample. Stable reference to the exact face",
       "observation": "Drives FreeType/HarfBuzz layout, drawing and hit regions. Show missing faces and glyphs without substituting a different font. Honor explicit instance and Shared Design choices."
     },
     "text.fallback": {
@@ -15635,7 +15635,7 @@
         "control": "Font Family Combobox",
         "unit": null,
         "default": "Heading",
-        "options": "Validated exact managed faces",
+        "options": "Exact Studio-bundled faces",
         "limits": null,
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
@@ -16299,7 +16299,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Partial",
+      "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -16319,18 +16319,13 @@
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
       "editorJourney": {
-        "outcome": "Partial",
-        "verified": [
-          "control",
-          "single commit",
-          "heading reflow",
-          "scoped Reset"
-        ],
+        "outcome": "Pending",
+        "verified": [],
         "pending": [
           "Complete the applicable editor journey for this owner and scope."
         ]
       },
-      "evidenceOnCurrentBuild": true
+      "evidenceOnCurrentBuild": false
     },
     {
       "owner": "MENUPAGE_START_MENU/heading",
@@ -25014,7 +25009,7 @@
         "control": "Font Family Combobox",
         "unit": null,
         "default": "Standard",
-        "options": "Validated exact managed faces",
+        "options": "Exact Studio-bundled faces",
         "limits": null,
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
@@ -25072,7 +25067,7 @@
         "control": "Font Family Combobox",
         "unit": null,
         "default": "Inherit each field from the lower-priority active styles",
-        "options": "Validated exact managed faces",
+        "options": "Exact Studio-bundled faces",
         "limits": null,
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
@@ -25137,7 +25132,7 @@
         "control": "Font Family Combobox",
         "unit": null,
         "default": "Inherit each field from the lower-priority active styles",
-        "options": "Validated exact managed faces",
+        "options": "Exact Studio-bundled faces",
         "limits": null,
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
@@ -25202,7 +25197,7 @@
         "control": "Font Family Combobox",
         "unit": null,
         "default": "Inherit each field from the lower-priority active styles",
-        "options": "Validated exact managed faces",
+        "options": "Exact Studio-bundled faces",
         "limits": null,
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
@@ -25267,7 +25262,7 @@
         "control": "Font Family Combobox",
         "unit": null,
         "default": "Inherit each field from the lower-priority active styles",
-        "options": "Validated exact managed faces",
+        "options": "Exact Studio-bundled faces",
         "limits": null,
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
@@ -25332,7 +25327,7 @@
         "control": "Font Family Combobox",
         "unit": null,
         "default": "Inherit each field from the lower-priority active styles",
-        "options": "Validated exact managed faces",
+        "options": "Exact Studio-bundled faces",
         "limits": null,
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
@@ -33022,7 +33017,7 @@
         "control": "Font Family Combobox",
         "unit": null,
         "default": "Standard",
-        "options": "Validated exact managed faces",
+        "options": "Exact Studio-bundled faces",
         "limits": null,
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
@@ -33033,14 +33028,15 @@
           "search and cancellation",
           "nine automatically discovered Pricedown faces",
           "no Windows font choices",
-          "authorized import",
+          "font import removed",
+          "only Studio font bytes resolve",
           "native sample and reflow",
           "single commit",
           "scoped Reset",
           "Undo and Redo",
           "reopen",
           "exact-face glyph pixels and diagnostics",
-          "missing managed face submits zero glyphs and recovers after reconnect"
+          "unlisted face reports unavailable and submits zero glyphs"
         ],
         "pending": [
           "Complete the applicable editor journey for this owner and scope."
@@ -33093,7 +33089,7 @@
         "control": "Font Family Combobox",
         "unit": null,
         "default": "Inherit each field from the lower-priority active styles",
-        "options": "Validated exact managed faces",
+        "options": "Exact Studio-bundled faces",
         "limits": null,
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
@@ -33160,7 +33156,7 @@
         "control": "Font Family Combobox",
         "unit": null,
         "default": "Inherit each field from the lower-priority active styles",
-        "options": "Validated exact managed faces",
+        "options": "Exact Studio-bundled faces",
         "limits": null,
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
@@ -33225,7 +33221,7 @@
         "control": "Font Family Combobox",
         "unit": null,
         "default": "Inherit each field from the lower-priority active styles",
-        "options": "Validated exact managed faces",
+        "options": "Exact Studio-bundled faces",
         "limits": null,
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
@@ -33290,7 +33286,7 @@
         "control": "Font Family Combobox",
         "unit": null,
         "default": "Inherit each field from the lower-priority active styles",
-        "options": "Validated exact managed faces",
+        "options": "Exact Studio-bundled faces",
         "limits": null,
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
@@ -33355,7 +33351,7 @@
         "control": "Font Family Combobox",
         "unit": null,
         "default": "Inherit each field from the lower-priority active styles",
-        "options": "Validated exact managed faces",
+        "options": "Exact Studio-bundled faces",
         "limits": null,
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
@@ -34426,7 +34422,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Partial",
+      "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -34446,27 +34442,13 @@
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
       "editorJourney": {
-        "outcome": "Partial",
-        "verified": [
-          "control",
-          "design-pixel units",
-          "quarter-pixel step",
-          "bounds validation",
-          "live preview",
-          "cancel",
-          "two-decimal normalization",
-          "selection and hit reflow",
-          "peer ink preserved",
-          "single commit",
-          "reopen",
-          "scoped Reset",
-          "Undo and Redo"
-        ],
+        "outcome": "Pending",
+        "verified": [],
         "pending": [
           "Complete the applicable editor journey for this owner and scope."
         ]
       },
-      "evidenceOnCurrentBuild": true
+      "evidenceOnCurrentBuild": false
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -41064,7 +41046,7 @@
         "control": "Font Family Combobox",
         "unit": null,
         "default": "Standard",
-        "options": "Validated exact managed faces",
+        "options": "Exact Studio-bundled faces",
         "limits": null,
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
@@ -41122,7 +41104,7 @@
         "control": "Font Family Combobox",
         "unit": null,
         "default": "Inherit each field from the lower-priority active styles",
-        "options": "Validated exact managed faces",
+        "options": "Exact Studio-bundled faces",
         "limits": null,
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
@@ -41187,7 +41169,7 @@
         "control": "Font Family Combobox",
         "unit": null,
         "default": "Inherit each field from the lower-priority active styles",
-        "options": "Validated exact managed faces",
+        "options": "Exact Studio-bundled faces",
         "limits": null,
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
@@ -41252,7 +41234,7 @@
         "control": "Font Family Combobox",
         "unit": null,
         "default": "Inherit each field from the lower-priority active styles",
-        "options": "Validated exact managed faces",
+        "options": "Exact Studio-bundled faces",
         "limits": null,
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
@@ -41317,7 +41299,7 @@
         "control": "Font Family Combobox",
         "unit": null,
         "default": "Inherit each field from the lower-priority active styles",
-        "options": "Validated exact managed faces",
+        "options": "Exact Studio-bundled faces",
         "limits": null,
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
@@ -41382,7 +41364,7 @@
         "control": "Font Family Combobox",
         "unit": null,
         "default": "Inherit each field from the lower-priority active styles",
-        "options": "Validated exact managed faces",
+        "options": "Exact Studio-bundled faces",
         "limits": null,
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
@@ -43660,11 +43642,11 @@
     "preInventoryConsumers": 13,
     "workingConsumers": 323,
     "editorVerified": 1,
-    "editorPartiallyVerified": 33,
+    "editorPartiallyVerified": 31,
     "runtimeVerified": 0,
     "editorNameConsumers": 16,
     "currentlyProvenReadouts": 1,
-    "observedOnCurrentBuild": 34,
+    "observedOnCurrentBuild": 32,
     "independentlyObservedNumericEdits": 10
   },
   "numericEvidence": {
@@ -43770,21 +43752,21 @@
     "current": false
   },
   "fontSizeEvidence": {
-    "path": "out/test-runs/editor-only/e3953f802050424b8f171581748a739a/main-menu-font-size.json",
-    "candidate": "abe779fbccb084f1f90bc80b8a21b375cedf59bfd3c2dafeb2497d1b0ec8f95a",
-    "sha256": "b1c3182164e1c4f0b44efe5ea687a6e103de19d3e6fb9241f4525a2b5d819895",
-    "current": true
+    "path": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-font-size.json",
+    "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
+    "sha256": "7595551566dca23b6ede2dbf3cebca7411ead791b641fccf2ea12651c49eb535",
+    "current": false
   },
   "fontFamilyEvidence": {
-    "path": "out/test-runs/editor-only/e3953f802050424b8f171581748a739a/main-menu-font-family.json",
-    "candidate": "abe779fbccb084f1f90bc80b8a21b375cedf59bfd3c2dafeb2497d1b0ec8f95a",
-    "sha256": "6b557a6da34dd53f53d72a6440ae8abddaa920c5467bd334c6b3915bfa972e6b",
+    "path": "out/test-runs/editor-only/4e1aad45623647ca81d5d7d692f0c7a0/main-menu-font-family.json",
+    "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+    "sha256": "e136ff53bccd316acc610e7443679f2de6f22a1c39b13c52c5f35c3fde1e2d6a",
     "current": true
   },
   "stateTypographyEvidence": {
-    "path": "out/test-runs/editor-only/e3953f802050424b8f171581748a739a/main-menu-state-typography.json",
-    "candidate": "abe779fbccb084f1f90bc80b8a21b375cedf59bfd3c2dafeb2497d1b0ec8f95a",
-    "sha256": "4cd9a59ecd94c93045f7d08ffce23bfd5d46b529806aad0412ebf078b586f3f6",
+    "path": "out/test-runs/editor-only/4e1aad45623647ca81d5d7d692f0c7a0/main-menu-state-typography.json",
+    "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+    "sha256": "76160455b7afeeceae2cb02e8ca1c5d21ba984d644ffb0ccbcdf840c32f5256d",
     "current": true
   },
   "rowEvidence": {

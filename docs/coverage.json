@@ -2860,11 +2860,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/main-menu-font-family.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/main-menu-font-family.json",
             "script": "tests/e2e/main-menu-font-family.mjs",
-            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "141e8408ee41e05828a95656aa204c2071dd0e33baabd18cccc2412de61efa6e"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "e136ff53bccd316acc610e7443679f2de6f22a1c39b13c52c5f35c3fde1e2d6a"
           },
           "hud-bank-font": {
             "outcome": "Passed",
@@ -2881,11 +2881,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/hud-bank-font.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/hud-bank-font.json",
             "script": "tests/e2e/hud-bank-font.mjs",
-            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "1ac259d9a0e9b9d9dce634a7fcb855a543a249f7ad8dc5f59a8e1e59dfb2e8a7"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "992f68184721c858e3692f22a8f808ceb73b22e9046f05fc67025bb14c21b453"
           }
         }
       },
@@ -2997,11 +2997,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/main-menu-font-family.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/main-menu-font-family.json",
             "script": "tests/e2e/main-menu-font-family.mjs",
-            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "141e8408ee41e05828a95656aa204c2071dd0e33baabd18cccc2412de61efa6e"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "e136ff53bccd316acc610e7443679f2de6f22a1c39b13c52c5f35c3fde1e2d6a"
           },
           "hud-bank-font": {
             "outcome": "Passed",
@@ -3018,11 +3018,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/hud-bank-font.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/hud-bank-font.json",
             "script": "tests/e2e/hud-bank-font.mjs",
-            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "1ac259d9a0e9b9d9dce634a7fcb855a543a249f7ad8dc5f59a8e1e59dfb2e8a7"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "992f68184721c858e3692f22a8f808ceb73b22e9046f05fc67025bb14c21b453"
           },
           "main-menu-state-typography": {
             "outcome": "Passed",
@@ -3039,11 +3039,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-state-typography.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/main-menu-state-typography.json",
             "script": "tests/e2e/main-menu-state-typography.mjs",
-            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "e43bfcce96d600746784efbbb19686c1b2f63a4aa622d140052e496a54f26854"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "6871879871978d9829a0e1e40e52243a146304cae8b031d83df209479af6eec2"
           }
         },
         "next": "Verify searchable managed faces, compatible imports, missing-face and glyph diagnostics, Shared Design and remaining editor owners."
@@ -3127,11 +3127,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/main-menu-font-family.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/main-menu-font-family.json",
             "script": "tests/e2e/main-menu-font-family.mjs",
-            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "141e8408ee41e05828a95656aa204c2071dd0e33baabd18cccc2412de61efa6e"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "e136ff53bccd316acc610e7443679f2de6f22a1c39b13c52c5f35c3fde1e2d6a"
           },
           "hud-bank-font": {
             "outcome": "Passed",
@@ -3148,11 +3148,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/hud-bank-font.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/hud-bank-font.json",
             "script": "tests/e2e/hud-bank-font.mjs",
-            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "1ac259d9a0e9b9d9dce634a7fcb855a543a249f7ad8dc5f59a8e1e59dfb2e8a7"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "992f68184721c858e3692f22a8f808ceb73b22e9046f05fc67025bb14c21b453"
           },
           "main-menu-state-typography": {
             "outcome": "Passed",
@@ -3169,11 +3169,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-state-typography.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/main-menu-state-typography.json",
             "script": "tests/e2e/main-menu-state-typography.mjs",
-            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "e43bfcce96d600746784efbbb19686c1b2f63a4aa622d140052e496a54f26854"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "6871879871978d9829a0e1e40e52243a146304cae8b031d83df209479af6eec2"
           }
         },
         "next": "Verify face persistence, linked Shared Designs, reconnect and crash recovery. Runtime revision acceptance remains separate."
@@ -3235,11 +3235,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/main-menu-font-family.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/main-menu-font-family.json",
             "script": "tests/e2e/main-menu-font-family.mjs",
-            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "141e8408ee41e05828a95656aa204c2071dd0e33baabd18cccc2412de61efa6e"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "e136ff53bccd316acc610e7443679f2de6f22a1c39b13c52c5f35c3fde1e2d6a"
           },
           "hud-bank-font": {
             "outcome": "Passed",
@@ -3256,11 +3256,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/hud-bank-font.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/hud-bank-font.json",
             "script": "tests/e2e/hud-bank-font.mjs",
-            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "1ac259d9a0e9b9d9dce634a7fcb855a543a249f7ad8dc5f59a8e1e59dfb2e8a7"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "992f68184721c858e3692f22a8f808ceb73b22e9046f05fc67025bb14c21b453"
           },
           "main-menu-state-typography": {
             "outcome": "Passed",
@@ -3277,11 +3277,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-state-typography.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/main-menu-state-typography.json",
             "script": "tests/e2e/main-menu-state-typography.mjs",
-            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "e43bfcce96d600746784efbbb19686c1b2f63a4aa622d140052e496a54f26854"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "6871879871978d9829a0e1e40e52243a146304cae8b031d83df209479af6eec2"
           }
         },
         "next": "Exercise remaining face, wrap, glyph fallback, encoding, cache and performance cases across all applicable editors and later Play."
@@ -6685,11 +6685,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/hud-bank-font.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/hud-bank-font.json",
             "script": "tests/e2e/hud-bank-font.mjs",
-            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "1ac259d9a0e9b9d9dce634a7fcb855a543a249f7ad8dc5f59a8e1e59dfb2e8a7"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "992f68184721c858e3692f22a8f808ceb73b22e9046f05fc67025bb14c21b453"
           }
         }
       },
@@ -7431,11 +7431,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-state-typography.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/main-menu-state-typography.json",
             "script": "tests/e2e/main-menu-state-typography.mjs",
-            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "e43bfcce96d600746784efbbb19686c1b2f63a4aa622d140052e496a54f26854"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "6871879871978d9829a0e1e40e52243a146304cae8b031d83df209479af6eec2"
           }
         }
       },
@@ -7748,11 +7748,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/main-menu-font-family.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/main-menu-font-family.json",
             "script": "tests/e2e/main-menu-font-family.mjs",
-            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "141e8408ee41e05828a95656aa204c2071dd0e33baabd18cccc2412de61efa6e"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "e136ff53bccd316acc610e7443679f2de6f22a1c39b13c52c5f35c3fde1e2d6a"
           },
           "main-menu-state-typography": {
             "outcome": "Passed",
@@ -7769,11 +7769,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-state-typography.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/main-menu-state-typography.json",
             "script": "tests/e2e/main-menu-state-typography.mjs",
-            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "e43bfcce96d600746784efbbb19686c1b2f63a4aa622d140052e496a54f26854"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "6871879871978d9829a0e1e40e52243a146304cae8b031d83df209479af6eec2"
           }
         }
       },
@@ -8086,11 +8086,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/main-menu-font-family.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/main-menu-font-family.json",
             "script": "tests/e2e/main-menu-font-family.mjs",
-            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "141e8408ee41e05828a95656aa204c2071dd0e33baabd18cccc2412de61efa6e"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "e136ff53bccd316acc610e7443679f2de6f22a1c39b13c52c5f35c3fde1e2d6a"
           },
           "main-menu-state-typography": {
             "outcome": "Passed",
@@ -8107,11 +8107,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-state-typography.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/main-menu-state-typography.json",
             "script": "tests/e2e/main-menu-state-typography.mjs",
-            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "e43bfcce96d600746784efbbb19686c1b2f63a4aa622d140052e496a54f26854"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "6871879871978d9829a0e1e40e52243a146304cae8b031d83df209479af6eec2"
           }
         }
       },
@@ -8441,11 +8441,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/main-menu-font-family.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/main-menu-font-family.json",
             "script": "tests/e2e/main-menu-font-family.mjs",
-            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "141e8408ee41e05828a95656aa204c2071dd0e33baabd18cccc2412de61efa6e"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "e136ff53bccd316acc610e7443679f2de6f22a1c39b13c52c5f35c3fde1e2d6a"
           },
           "main-menu-state-typography": {
             "outcome": "Passed",
@@ -8462,11 +8462,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-state-typography.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/main-menu-state-typography.json",
             "script": "tests/e2e/main-menu-state-typography.mjs",
-            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "e43bfcce96d600746784efbbb19686c1b2f63a4aa622d140052e496a54f26854"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "6871879871978d9829a0e1e40e52243a146304cae8b031d83df209479af6eec2"
           }
         }
       },
@@ -13432,11 +13432,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/main-menu-font-family.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/main-menu-font-family.json",
             "script": "tests/e2e/main-menu-font-family.mjs",
-            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "141e8408ee41e05828a95656aa204c2071dd0e33baabd18cccc2412de61efa6e"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "e136ff53bccd316acc610e7443679f2de6f22a1c39b13c52c5f35c3fde1e2d6a"
           },
           "hud-bank-font": {
             "outcome": "Passed",
@@ -13453,11 +13453,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/hud-bank-font.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/hud-bank-font.json",
             "script": "tests/e2e/hud-bank-font.mjs",
-            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "1ac259d9a0e9b9d9dce634a7fcb855a543a249f7ad8dc5f59a8e1e59dfb2e8a7"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "992f68184721c858e3692f22a8f808ceb73b22e9046f05fc67025bb14c21b453"
           },
           "main-menu-state-typography": {
             "outcome": "Passed",
@@ -13474,11 +13474,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-state-typography.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/main-menu-state-typography.json",
             "script": "tests/e2e/main-menu-state-typography.mjs",
-            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "e43bfcce96d600746784efbbb19686c1b2f63a4aa622d140052e496a54f26854"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "6871879871978d9829a0e1e40e52243a146304cae8b031d83df209479af6eec2"
           }
         }
       },
@@ -13614,11 +13614,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/hud-bank-font.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/hud-bank-font.json",
             "script": "tests/e2e/hud-bank-font.mjs",
-            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "1ac259d9a0e9b9d9dce634a7fcb855a543a249f7ad8dc5f59a8e1e59dfb2e8a7"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "992f68184721c858e3692f22a8f808ceb73b22e9046f05fc67025bb14c21b453"
           },
           "main-menu-state-typography": {
             "outcome": "Passed",
@@ -13635,11 +13635,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-state-typography.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/main-menu-state-typography.json",
             "script": "tests/e2e/main-menu-state-typography.mjs",
-            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "e43bfcce96d600746784efbbb19686c1b2f63a4aa622d140052e496a54f26854"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "6871879871978d9829a0e1e40e52243a146304cae8b031d83df209479af6eec2"
           }
         },
         "next": "Extend independent Font Size to every compatible owner and verify typography scopes, wrap and publish."
@@ -30746,11 +30746,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/hud-bank-font.json",
+            "evidence": "out/test-runs/editor-only/dc82d75d9ef540e586b032b1e910f3ec/hud-bank-font.json",
             "script": "tests/e2e/hud-bank-font.mjs",
-            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
-            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
-            "sha256": "1ac259d9a0e9b9d9dce634a7fcb855a543a249f7ad8dc5f59a8e1e59dfb2e8a7"
+            "candidate": "824d85eda8eba171ffb17351ce1a65708424fb21cd2f945dbed13ef495dc5846",
+            "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
+            "sha256": "992f68184721c858e3692f22a8f808ceb73b22e9046f05fc67025bb14c21b453"
           }
         }
       },
@@ -30929,7 +30929,7 @@
     }
   },
   "editorScope": {
-    "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+    "specification": "f6c42f788d9d26c0e08960f80d15aff727aa12526e5c2e83e9133e438d286619",
     "unmappedOutcome": "Unmapped",
     "runtimeEvidence": "Historical product results retain their original specification identity."
   },

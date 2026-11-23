@@ -6,7 +6,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import {createInterface} from "node:readline"
 import {fileURLToPath} from "node:url"
-import {button, connect, designRaster, editorFailure, journal, seedSavedFont, stoppedEditor, until} from "./stopped-editor.mjs"
+import {button, connect, designRaster, editorFailure, journal, stoppedEditor, until} from "./stopped-editor.mjs"
 
 const output=process.argv[2], directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -62,7 +62,7 @@ async function captionInk(){
 async function open(first){
   page=await editor.launch(profile)
   if(first) await page.getByLabel("Installation Folder").fill(installation)
-  await connect(page,false)
+  await connect(page,false,{keyboard:true})
   if(await tree(menu).getAttribute("aria-expanded")==="false") await tree(menu).locator(".disclosure").click()
   await tree(target).click()
   await properties().getByLabel("Search Properties").fill("Typography")
@@ -72,6 +72,14 @@ async function open(first){
 async function search(query){
   await input().click()
   await input().fill(query)
+}
+
+async function chooseFace(label){
+  const id=await option(label).getAttribute("id")
+  assert.ok(id)
+  if(await input().getAttribute("aria-activedescendant")!==id) await input().press("ArrowDown")
+  await until(async()=>await input().getAttribute("aria-activedescendant")===id,`${label} keyboard highlight`)
+  await input().press("Enter")
 }
 
 async function transaction(label, perform, step=1, owner=target){
@@ -161,7 +169,7 @@ try {
   const assets=()=>page.getByRole("region",{name:"Font assets"})
   const assetSearch=()=>assets().getByRole("textbox",{name:"Search font assets"})
   await assetSearch().fill("Bowlby One")
-  await button(assets(),"Bowlby One Regular").click()
+  await button(assets(),"Bowlby One Regular").press("Enter")
   await assets().getByText("License notice",{exact:true}).waitFor()
   assert.equal(await button(assets(),"Import Font").count(),0)
   assert.equal(await assets().locator('input[type="file"]').count(),0)
@@ -174,56 +182,32 @@ try {
   assert.match(oldImport,/Unknown authoring command/)
   await assert.rejects(fs.access(managed),{code:"ENOENT"})
 
-  // Open a pre-existing assignment through the ordinary Connect Game flow.
-  await editor.close()
-  const {id:savedId,managed:managedFace,bytes:savedBytes}=await seedSavedFont(installation,target,"import")
-  const savedLabel="Mr Dafoe Regular"
-  await open(false)
-  await until(async()=>await input().inputValue()===savedLabel,"older face shown in Typography")
-  await rasterMatching(hash=>hash!==stock,"older managed face renders")
-  const seeded=await saved()
-  assert.deepEqual(await fs.readFile(managedFace),savedBytes)
-  await page.getByRole("tab",{name:"Assets",exact:true}).click()
-  await assetSearch().fill("Mr Dafoe")
-  await assets().getByText("No matching fonts",{exact:true}).waitFor()
-  await search("Mr Dafoe")
-  await page.locator('[data-slot="combobox-empty"]').filter({hasText:"No matching fonts"}).waitFor()
-  await input().press("Escape")
-  const oldAssignment=await page.evaluate(async ({identity,revision,element,value})=>{
-    try {
-      await window.studio.edit({identity,revision,command:"set",element,field:"text.face",value})
-      return ""
-    } catch(error) { return String(error) }
-  },{identity:editor.connectionId(),revision:seeded.revision,element:target,value:savedId})
-  assert.match(oldAssignment,/This font face is unavailable/)
-  assert.deepEqual(await saved(),seeded)
-  evidence.checks.push({label:"Bundled-only catalogue and read-only compatibility for previously imported faces",
-    importCommandRejected:true,legacyAssignmentRejected:true,savedId})
-
+  await search(choice)
+  await transaction("Assign Pricedown Black for glyph coverage",()=>option(choice).click())
   await properties().getByLabel("Search Properties").fill("Content")
   await properties().getByRole("combobox",{name:"Text Mode",exact:true}).click()
   await transaction("Select literal caption",()=>option("Literal Text").click())
   await caption("Ȃ")
   const missingGlyphMessage="The selected face has no glyphs for Ȃ (U+0202)."
-  await until(async()=>await coverage().textContent()===missingGlyphMessage,"missing glyph in the saved face")
-  await until(async()=>await targetGlyphs()===0,"unsupported glyph draws no ink in the saved face")
+  await until(async()=>await coverage().textContent()===missingGlyphMessage,"missing glyph in Pricedown Black")
+  await until(async()=>await targetGlyphs()===0,"unsupported glyph draws no ink in Pricedown Black")
   const missingRaster=await designRaster(page)
   await search("Bowlby One")
-  await transaction("Assign bundled Bowlby One",()=>option("Bowlby One Regular").click())
+  await transaction("Assign bundled Bowlby One",()=>chooseFace("Bowlby One Regular"))
   const bowlbyRaster=await rasterMatching(hash=>hash!==missingRaster,"Bowlby One directly renders Ȃ")
   const bowlbyInk=await until(captionInk,"Bowlby One ink")
   const bowlbyBounds=await dimensions()
   const restoredFace=await transaction("Undo bundled face selection",()=>button(page,"Undo").click(),-1)
-  assert.equal(restoredFace.overrides[target][field],savedId)
-  await until(async()=>await input().inputValue()===savedLabel,"Undo restores the exact saved face")
+  assert.equal(restoredFace.overrides[target][field],reference)
+  await until(async()=>await input().inputValue()===choice,"Undo restores Pricedown Black")
   await until(async()=>await coverage().textContent()===missingGlyphMessage,"missing glyph after Undo")
-  await until(async()=>await targetGlyphs()===0,"no glyphs submitted for Mr Dafoe Ȃ")
+  await until(async()=>await targetGlyphs()===0,"no glyphs submitted for Pricedown Black Ȃ")
   assert.equal(await captionInk(),null)
   await rasterMatching(hash=>hash===missingRaster,"Undo restores the unsupported glyph raster")
   assert.deepEqual(await dimensions(),[0,0])
   await caption("W")
-  await until(async()=>await targetGlyphs()===1,"one supported Mr Dafoe glyph")
-  const peerInk=await until(captionInk,"Mr Dafoe W remains visible")
+  await until(async()=>await targetGlyphs()===1,"one supported Pricedown Black glyph")
+  const peerInk=await until(captionInk,"Pricedown Black W remains visible")
   const peerRaster=await designRaster(page)
   await caption("WȂ漢")
   const unsupportedMessage="The selected face has no glyphs for Ȃ (U+0202), 漢 (U+6F22)."
@@ -233,47 +217,60 @@ try {
   const exactMixed=await rasterMatching(hash=>hash===peerRaster,"only the supported peer glyph is drawn")
   assert.equal(await targetGlyphs(),1)
   assert.deepEqual(await captionInk(),peerInk)
-  const savedFace=(await saved()).overrides[target]
-  const held=managedFace+".hold"
+  const seeded=await saved()
   await editor.close()
-  await fs.rename(managedFace,held)
-  try {
-    const recovery="The assigned face is unavailable. Restore its font file and reconnect, or choose another face."
-    async function verifyUnavailable(state){
-      await open(false)
-      await properties().getByText(recovery,{exact:true}).waitFor()
-      await page.getByRole("tab",{name:"Diagnostics",exact:true}).click()
-      await diagnostics().getByText(recovery,{exact:true}).waitFor()
-      assert.equal(await input().inputValue(),savedLabel)
-      assert.deepEqual((await saved()).overrides[target],savedFace)
-      await until(async()=>await targetGlyphs()===0,`${state} managed face submits zero glyphs`)
-      const raster=await rasterMatching(hash=>hash===missingRaster,`no role-default glyphs with the ${state} managed face`)
-      assert.equal(await captionInk(),null)
-      await editor.close()
-      return {state,raster,glyphSubmissions:0}
-    }
-    const unavailable=[await verifyUnavailable("missing")]
-    await fs.writeFile(managedFace,"invalid font data",{flag:"wx"})
-    try {
-      unavailable.push(await verifyUnavailable("corrupt"))
-    } finally {
-      await editor.close()
-      await fs.unlink(managedFace)
-    }
-    evidence.checks.push({id:"font-coverage-and-recovery",owner:target,face:savedId,missingGlyphMessage,unsupportedMessage,
-      bowlbyBounds,bowlbyPixels:bowlbyInk.mask.length,bowlbyRaster,missingRaster,missingGlyphSubmissions:0,
-      peerPixels:peerInk.mask.length,peerGlyphSubmissions:1,exactMixed,unavailable})
-  } finally {
-    await editor.close()
-    await fs.rename(held,managedFace)
-  }
+
+  // A valid face outside the bundled catalogue must remain unavailable even
+  // if a copy and its metadata are present under the isolated project folder.
+  const outsideBytes=await fs.readFile(new URL("../fixtures/fonts/MrDafoe-Regular.ttf",import.meta.url))
+  const outsideHash=digest(outsideBytes), outsideId=`font:${outsideHash}:0`
+  await fs.mkdir(managed,{recursive:true})
+  const outsideFile=path.join(managed,outsideHash+".sfnt")
+  await fs.writeFile(outsideFile,outsideBytes,{flag:"wx"})
+  await fs.writeFile(path.join(managed,outsideHash+".0.json"),JSON.stringify({
+    id:outsideId,sha256:outsideHash,index:0,family:"Mr Dafoe",style:"Regular",weight:400,source:"windows",
+  }),{flag:"wx"})
+  const before=seeded.overrides[target]
+  const after={...before,[field]:outsideId}
+  assert.equal(seeded.cursor,seeded.history.length)
+  seeded.history.push({element:target,before,after,command:"set",scope:"runtime",revision:++seeded.revision})
+  seeded.overrides[target]=after
+  seeded.cursor=seeded.history.length
+  seeded.runtimeRevision=seeded.revision
+  await fs.writeFile(path.join(installation,".vice-city-studio/installation.json"),JSON.stringify(seeded))
+
   await open(false)
-  await rasterMatching(hash=>hash===exactMixed,"exact raster after restoring the managed file")
-  assert.deepEqual((await saved()).overrides[target],savedFace)
+  const unavailable="The assigned face is unavailable. Choose a Studio font."
+  await properties().getByText(unavailable,{exact:true}).waitFor()
+  await page.getByRole("tab",{name:"Diagnostics",exact:true}).click()
+  await diagnostics().getByText(unavailable,{exact:true}).waitFor()
+  assert.equal(await input().inputValue(),"Unavailable font")
+  await rasterMatching(hash=>hash===missingRaster,"unlisted face draws no substitute glyphs")
+  assert.equal(await targetGlyphs(),0)
+  assert.equal(await captionInk(),null)
+  const {catalogue,externalLookup,assignmentError}=await page.evaluate(async ({identity,revision,element,value})=>{
+    const catalogue=await window.studio.fontFaces(identity)
+    const externalLookup=typeof window.studio.designFace
+    try {
+      await window.studio.edit({identity,revision,command:"set",element,field:"text.face",value})
+      return {catalogue,externalLookup,assignmentError:""}
+    } catch(error) { return {catalogue,externalLookup,assignmentError:String(error)} }
+  },{identity:editor.connectionId(),revision:seeded.revision,element:target,value:outsideId})
+  assert.ok(!catalogue.some(face=>face.id===outsideId))
+  assert.equal(externalLookup,"undefined")
+  assert.match(assignmentError,/This font face is unavailable. Choose a Studio font./)
+  assert.deepEqual(await saved(),seeded)
+  assert.deepEqual(await fs.readFile(outsideFile),outsideBytes)
+  await search(choice)
+  await transaction("Replace unavailable assignment with Pricedown Black",()=>chooseFace(choice))
+  await rasterMatching(hash=>hash===exactMixed,"bundled face restores the expected glyph raster")
+  evidence.checks.push({id:"font-coverage-and-recovery",owner:target,face:reference,missingGlyphMessage,unsupportedMessage,
+    bowlbyBounds,bowlbyPixels:bowlbyInk.mask.length,bowlbyRaster,missingRaster,missingGlyphSubmissions:0,
+    peerPixels:peerInk.mask.length,peerGlyphSubmissions:1,exactMixed,externalFaceIgnored:true})
   evidence.checks.push({id:"property-observations",owner:target,field,scope:"instance",state:"normal",
     verified:["control","search and cancellation","nine automatically discovered Pricedown faces","no Windows font choices",
-      "font import removed","read-only saved face compatibility","native sample and reflow","single commit","scoped Reset","Undo and Redo","reopen",
-      "exact-face glyph pixels and diagnostics","missing managed face submits zero glyphs and recovers after reconnect"]})
+      "font import removed","only Studio font bytes resolve","native sample and reflow","single commit","scoped Reset","Undo and Redo","reopen",
+      "exact-face glyph pixels and diagnostics","unlisted face reports unavailable and submits zero glyphs"]})
 
   await page.getByRole("tab",{name:"Elements",exact:true}).click()
   await button(page,"Add Element").click()
@@ -285,7 +282,7 @@ try {
   await properties().getByLabel("Search Properties").fill("Typography")
   await search("Bowlby One")
   const authoredChoice="Bowlby One Regular"
-  const authoredFace=await transaction("Assign a Studio face to authored Text",()=>option(authoredChoice).click(),1,authored)
+  const authoredFace=await transaction("Assign a Studio face to authored Text",()=>chooseFace(authoredChoice),1,authored)
   const authoredFaceId=authoredFace.overrides[authored][field]
   await tree(authored).click({button:"right"})
   const duplicated=await transaction("Duplicate Text with its exact face",()=>
@@ -300,7 +297,7 @@ try {
   await until(async()=>await input().inputValue()===authoredChoice+" (Default)","duplicated font creation baseline")
   const copyBaseline=await designRaster(page)
   await search(choice)
-  await transaction("Change duplicate Font Family",()=>option(choice).click(),1,copy)
+  await transaction("Change duplicate Font Family",()=>chooseFace(choice),1,copy)
   await rasterMatching(hash=>hash!==copyBaseline,"duplicate changed its own caption")
   const resetCopy=await transaction("Reset duplicate Font Family to Creation Defaults",()=>
     button(properties(),"Reset Font Family to Creation Defaults").click(),1,copy)

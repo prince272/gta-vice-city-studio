@@ -10,7 +10,6 @@ export const defaultFontLabels = {
 } satisfies Record<FontRole,string>
 
 export function matchesRoleFace(role:FontRole,face:StudioFontFace) {
-  if (face.source!=="project") return false
   if (role==="Bank") return face.id===bankFaceId
   return face.family.toLowerCase()==="pricedown" &&
     face.style.replace(/\s+/gu,"").toLowerCase()===(role==="Standard"?"semibold":"black")
@@ -23,7 +22,6 @@ export interface StudioFontFace {
   family:string
   style:string
   weight:number
-  source:"project"|"legacy"
   embedding:number
   notice:string|null
   licenseUrl:string|null

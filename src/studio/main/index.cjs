@@ -423,7 +423,7 @@ expose("edit", async request => {
         !connection.gameText.languages.some(language=>language.id === request.value))
       throw new Error("This language is unavailable. Choose a validated dictionary.")
     if (request.command === "set" && fontFaceFields.has(request.field))
-      await fonts.getFace(connection.root,request.value)
+      await fonts.requireStudioFace(request.value)
     const authored = await python("src/services/authoring.py", [connection.root],
       {...request,identity:connection.manifest.projectIdentity,imageDictionary:frontendResource(connection.manifest).sha256})
     connection.manifest.authored = authored
@@ -434,18 +434,10 @@ expose("edit", async request => {
 function frontendResource(manifest) {
   return manifest.entries.find(entry => entry.path.toLowerCase() === frontendDictionary)
 }
-function fontProject(session) {
+expose("fontFaces",session=>{
   if (!connection || connection.session!==session)
     throw new Error("Reconnect the installation to access its font library.")
-  return connection
-}
-expose("fontFaces",session=>{
-  const {root}=fontProject(session)
-  return fonts.listFaces(root)
-})
-expose("designFace",(session,id,saved)=>{
-  const {root}=fontProject(session)
-  return fonts.getFace(root,id,saved===true)
+  return fonts.listFaces()
 })
 expose("design", async () => {
   if (!connection) throw new Error("Connect an installation to open Design")

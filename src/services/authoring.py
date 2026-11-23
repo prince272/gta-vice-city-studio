@@ -85,7 +85,6 @@ FONT_STATES = tuple(state["id"] for state in APPEARANCE["states"])
 STATE_FONT_SIZES = {f"state.{state}.{FONT_SIZE}": state for state in FONT_STATES}
 STATE_FONT_FACES = {f"state.{state}.{FONT_FACE}": state for state in FONT_STATES}
 STATE_FONT_FIELDS = STATE_FONT_SIZES.keys() | STATE_FONT_FACES.keys()
-SAVED_FONT_LIBRARY = "studio.fonts"
 FONT_FACE_ID = re.compile(r"font:[0-9a-f]{64}:(?:0|[1-9][0-9]{0,2})")
 HIT_DEPENDENCIES = {HIT_AREA, *INSETS, *PADDING, WIDTH, HEIGHT, SIZING, "text.scaleX", FONT_SIZE, FONT_FACE}
 # Main Menu has no custom page layout. These are the pinned Frontend.h
@@ -1034,10 +1033,6 @@ def verify_record(state, identity):
 
     def fields(element, values, scope, *, preset=None, snapshot=False):
         if scope == "project":
-            # Keep historical font library records readable for Undo and Redo.
-            if element == SAVED_FONT_LIBRARY and isinstance(values, dict) and all(
-                    valid_font_face(key) and value is True for key, value in values.items()):
-                return
             if (element != GAME or not isinstance(values, dict) or
                     any(key != LANGUAGE or not valid_language(value) for key, value in values.items())):
                 raise ValueError("Invalid saved shared game property")

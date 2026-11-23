@@ -10,37 +10,6 @@ import {_electron} from "playwright"
 export const root = fileURLToPath(new URL("../../", import.meta.url))
 export const qa = path.join(root, "out/qa-installation")
 export const journal = () => fs.readFile(path.join(qa, ".vice-city-studio/installation.json"))
-// Recreate a journal and managed copy written by a previous Studio version.
-export async function seedSavedFont(installation,owner,source) {
-  const bytes=await fs.readFile(new URL("../fixtures/fonts/MrDafoe-Regular.ttf",import.meta.url))
-  const sha256=createHash("sha256").update(bytes).digest("hex")
-  const id="font:"+sha256+":0"
-  const data=path.join(installation,".vice-city-studio")
-  const journalPath=path.join(data,"installation.json")
-  const state=JSON.parse(await fs.readFile(journalPath))
-  assert.equal(state.cursor,state.history.length)
-  const library=path.join(data,"assets","fonts")
-  await fs.mkdir(library,{recursive:true})
-  const managed=path.join(library,sha256+".sfnt")
-  await fs.writeFile(managed,bytes,{flag:"wx"})
-  await fs.writeFile(path.join(library,sha256+".0.json"),JSON.stringify({
-    id,sha256,index:0,family:"Mr Dafoe",style:"Regular",weight:400,source,
-  }),{flag:"wx"})
-  if(source==="import"){
-    const registration={[id]:true}
-    state.project={...state.project,"studio.fonts":registration}
-    state.history.push({element:"studio.fonts",before:{},after:registration,command:"import-font",
-      scope:"project",revision:++state.revision})
-  }
-  const before=state.overrides[owner]??{}
-  const after={...before,"text.face":id}
-  state.history.push({element:owner,before,after,command:"set",scope:"runtime",revision:++state.revision})
-  state.overrides[owner]=after
-  state.cursor=state.history.length
-  state.runtimeRevision=state.revision
-  await fs.writeFile(journalPath,JSON.stringify(state))
-  return {id,managed,bytes}
-}
 export const button = (page, name) => page.getByRole("button", {name, exact:true})
 // Independent presentation oracle for the Windows checks. Raw journal and
 // Design assertions continue to compare their unformatted numeric values.

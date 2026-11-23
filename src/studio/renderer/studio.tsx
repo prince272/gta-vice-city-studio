@@ -143,7 +143,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     for (const id of new Set([...Object.values(fontOverrides),...Object.values(originalFonts??{}),
       ...Object.values(stateFonts??{}).flatMap(faces=>Object.values(faces)),
       ...Object.values(originalStateFonts??{}).flatMap(faces=>Object.values(faces))])) {
-      loadDesignFace(identity,id,true).then(
+      loadDesignFace(identity,id).then(
         face=>{if(current)rememberDesignFace(identity,id,face)},
         error=>{if(current)rememberDesignFace(identity,id,String(error))},
       )
@@ -302,7 +302,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     ?selectedCaption?.lines.flat().map(run=>run.text).join(""):undefined
   const glyphCoverage=useDesignGlyphCoverage(identity,coverageText,
     hudSelection?"bank":docs.selected===mainHeading?"heading":authoredInstance(docs.selected)?"newCaption":"row",exactFont(docs.selected))
-  const faceRecoveryMessage="The assigned face is unavailable. Restore its font file and reconnect, or choose another face."
+  const faceRecoveryMessage="The assigned face is unavailable. Choose a Studio font."
   const faceRecovery=typeof selectedFontStatus==="string"?faceRecoveryMessage:undefined
   function measure(element:MovableElement,fields:FieldValues,captions:Record<string,CaptionValues>,sample:AppearanceSample="normal",
                    size=resolvedSize(element,fields,sample),font?:{id?:FontFaceId;handle:number|null|undefined}) {
@@ -389,7 +389,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       const sizeState=fieldState(scopeField,textSize)
       const selectedFont=command.command==="set" && (command.field===textFace || faceState) && typeof command.value==="string"
         ?command.value as FontFaceId:undefined
-      const selectedHandle=selectedFont?await loadDesignFace(identity,selectedFont,false):undefined
+      const selectedHandle=selectedFont?await loadDesignFace(identity,selectedFont):undefined
       if(owner.current!==current) return false
       if((command.command==="set" || command.command==="reset") && command.element && movable(command.element)){
         const element=command.element
@@ -415,7 +415,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         const sample=faceState??sizeState??"normal"
         const baseFace=(field===textFace?selectedFont:current.state.fontOverrides[element])??current.state.fontOriginals[element]
         const id=resolveSampleField(baseFace,textFace,faces,sample,current.state.stateFontOriginals[element])
-        const handle=id===selectedFont?selectedHandle:id?await loadDesignFace(identity,id,true).catch(()=>undefined):undefined
+        const handle=id===selectedFont?selectedHandle:id?await loadDesignFace(identity,id).catch(()=>undefined):undefined
         if(owner.current!==current) return false
         command={...command,measurement:id && handle===undefined?undefined:
           measure(element,fields,captions,sample,undefined,{id,handle})}

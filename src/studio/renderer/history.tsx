@@ -4,9 +4,9 @@ import {ScrollArea} from "@/components/ui/scroll-area"
 import {authoredInstance,mainLogo,mainOptions,type AuthoredRevision} from "../../core/menu-document"
 import {formatStudioNumber} from "../../core/number-format"
 
-const names:Record<string,string>={[mainLogo]:"Vice City Logo",[mainOptions]:"Options",game:"Game","studio.fonts":"Fonts"}
+const names:Record<string,string>={[mainLogo]:"Vice City Logo",[mainOptions]:"Options",game:"Game"}
 const fields:Record<string,string>={"layout.x":"X","layout.y":"Y","text.face":"Font Family","text.scaleX":"Horizontal Font Scale","text.size":"Font Size","core.name":"Rename","editor.lock":"Editor Locking","game.language":"Language"}
-const commands:Record<string,string>={move:"Move",insert:"Add Element",duplicate:"Duplicate",behavior:"Change Action","import-font":"Added Font"}
+const commands:Record<string,string>={move:"Move",insert:"Add Element",duplicate:"Duplicate",behavior:"Change Action"}
 export function History({authored}:{authored:AuthoredRevision|null}){
   const [query,setQuery]=useState("")
   if(!authored) return null

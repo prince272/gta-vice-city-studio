@@ -419,7 +419,7 @@ def inventory():
                                                       else "Writable caption owner in stopped Design"),
                                         control="Font Family Combobox" if face else "NumberField",
                                         unit=None if face else "design pixels", default=default,
-                                        options="Validated exact managed faces" if face else None,
+                                        options="Exact Studio-bundled faces" if face else None,
                                         limits=None if face else [baseline_fields[id_][field][bound] for bound in ("min", "max")],
                                         designEffect="Remeasure and paint the caption using native scalable glyphs.")
                         journey = dict(contract=contract, editorJourney=dict(outcome="Partial" if verified else "Pending",

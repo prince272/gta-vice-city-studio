@@ -19,7 +19,7 @@ interface FramePresenter extends TextPresenter {
 }
 
 let resourceGeneration=0
-async function loadDesign(identity:string){
+async function loadDesign(){
   const generation=++resourceGeneration
   const resources=await window.studio.design()
   const url=new URL("presentation/studio-design.mjs",document.baseURI).href
@@ -57,7 +57,6 @@ async function loadDesign(identity:string){
     for(const bitmap of composites.values()) bitmap.close()
   }
   const handles=new Map<FontFaceId,number>()
-  const requests=new Map<string,Promise<number>>()
   const defaults=new Map<FontRole,number>()
   for (const face of resources.fonts) {
     try {
@@ -71,23 +70,10 @@ async function loadDesign(identity:string){
     }
   }
   const roleFace=(role:MenuTextRole)=>defaults.get(defaultRole(role))??null
-  function registerFace(face:{id:FontFaceId;bytes:Uint8Array;index:number}) {
-    const existing=handles.get(face.id)
-    if (existing!==undefined) return existing
-    const handle=registerDesignFace(presenter,face.bytes,face.index)
-    handles.set(face.id,handle)
+  function loadFace(id:FontFaceId) {
+    const handle=handles.get(id)
+    if (handle===undefined) throw new Error("This font face is unavailable. Choose a Studio font.")
     return handle
-  }
-  function loadFace(id:FontFaceId,saved:boolean) {
-    const key=JSON.stringify([id,saved])
-    const cached=requests.get(key)
-    if (cached) return cached
-    const projectFace=resources.fonts.find(face=>face.id===id)
-    const result=(projectFace?Promise.resolve(projectFace):window.studio.designFace(identity,id,saved))
-      .then(registerFace)
-    requests.set(key,result)
-    result.catch(()=>requests.delete(key))
-    return result
   }
   return {presenter,raster,close,roleFace,drawText:textSurface(presenter,roleFace),generation,loadFace}
 }
@@ -100,7 +86,7 @@ export function releaseDesignResources(){
 function designResources(identity:string){
   if (cached?.identity===identity) return cached.resources
   releaseDesignResources()
-  const resources=loadDesign(identity)
+  const resources=loadDesign()
   cached={identity,resources}
   resources.catch(()=>{if(cached?.resources===resources) cached=undefined})
   return resources
@@ -109,8 +95,8 @@ function designResources(identity:string){
 export async function designImageRaster(identity:string, selection:ImageSelection) {
   return (await designResources(identity)).raster(selection)
 }
-export async function loadDesignFace(identity:string,id:FontFaceId,saved:boolean) {
-  return (await designResources(identity)).loadFace(id,saved)
+export async function loadDesignFace(identity:string,id:FontFaceId) {
+  return (await designResources(identity)).loadFace(id)
 }
 
 export function useDesignGlyphCoverage(identity:string,text:string|undefined,role:MenuTextRole,face:DesignFace|undefined) {
@@ -139,9 +125,9 @@ export function useDesignGlyphCoverage(identity:string,text:string|undefined,rol
   return sample?.key===key?sample?.messages:undefined
 }
 
-export async function paintFontSample(identity:string,id:FontFaceId,canvas:HTMLCanvasElement,colour:string,signal:AbortSignal,saved=false) {
+export async function paintFontSample(identity:string,id:FontFaceId,canvas:HTMLCanvasElement,colour:string,signal:AbortSignal) {
   const {loadFace,drawText}=await designResources(identity)
-  const face=await loadFace(id,saved)
+  const face=loadFace(id)
   if(signal.aborted) return
   const ctx=canvas.getContext("2d")!
   ctx.clearRect(0,0,canvas.width,canvas.height)

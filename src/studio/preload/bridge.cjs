@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer, webUtils } = require("electron")
 const bridge = {}
 bridge.droppedFolder = file => ipcRenderer.invoke("studio:droppedFolder",webUtils.getPathForFile(file))
-for (const name of ["preferences", "layout", "camera", "documentWorkspace", "theme", "browse", "connect", "cancelConnection", "disconnect","beginGameDialog","endGameDialog","design","fontFaces","designFace", "edit", "play", "bounds", "hide", "stop", "exit"]) {
+for (const name of ["preferences", "layout", "camera", "documentWorkspace", "theme", "browse", "connect", "cancelConnection", "disconnect","beginGameDialog","endGameDialog","design","fontFaces", "edit", "play", "bounds", "hide", "stop", "exit"]) {
   bridge[name] = (...values) => ipcRenderer.invoke("studio:" + name, ...values)
 }
 for (const name of ["appearance", "gameFailure","connectionCheck","connectionCommit","gameText"]) {

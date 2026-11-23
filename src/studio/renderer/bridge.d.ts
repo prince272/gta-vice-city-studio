@@ -25,8 +25,6 @@ interface Window {
     play(bounds: DOMRectInit): Promise<void>
     bounds(bounds: DOMRectInit): Promise<void>
     fontFaces(session:string):Promise<import("../../core/font-resources").StudioFontFace[]>
-    designFace(session:string,id:import("../../core/font-resources").FontFaceId,saved:boolean):
-      Promise<import("../../core/font-resources").StudioFontData>
     design(): Promise<{module:Uint8Array<ArrayBuffer>; dictionary:Uint8Array<ArrayBuffer>;
       fonts:import("../../core/font-resources").StudioFontData[]}>
     hide(): Promise<void>

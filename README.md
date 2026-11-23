@@ -18,7 +18,7 @@ npm.cmd start
 
 The first engine build downloads pinned source checkouts, submodules and a local Emscripten toolchain. Select your installation in **Connect Game**. Design opens without starting the game. Select **Vice City Logo** in Main Menu to change its location. Studio stores edits in the selected installation's `.vice-city-studio` directory. **Play Game** uses a read-only runtime copy of the game resources.
 
-Studio automatically lists compatible fonts from `resources/fonts` in **Assets** and **Font Family**, including the bundled Pricedown defaults. New assignments use only those Studio fonts. Older assignments can load exact font copies already saved in the project. Studio reports unavailable faces and unsupported glyphs.
+Studio lists compatible bundled fonts from `resources/fonts` in **Assets** and **Font Family**, including the Pricedown defaults. Studio uses this catalogue for assignments and rendering. The authoring folder stores font references by ID. Studio reports unavailable faces and unsupported glyphs.
 
 HUD Design includes source-backed zone and vehicle caption samples. Their Bank default uses the bundled Kaushan Script Regular face and SIL Open Font License notice. Select either caption to inspect its active language sample or edit its font and size.
 
