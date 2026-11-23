@@ -1,15 +1,15 @@
 {
-  "scope": "studio-feedback",
-  "candidate": "3d5d4e5d00e9a51374969d81157a5e4f0b4eb3faae7fd620938bc03a54de9c9a",
-  "finalCandidate": "3d5d4e5d00e9a51374969d81157a5e4f0b4eb3faae7fd620938bc03a54de9c9a",
+  "scope": "main-menu-source",
+  "candidate": "9c4a84117e4b83655d9628d0b16dc8e1e13eebd84944f797abe291cbe61775d4",
+  "finalCandidate": "9c4a84117e4b83655d9628d0b16dc8e1e13eebd84944f797abe291cbe61775d4",
   "candidateStable": true,
-  "specification": "8511b3fd863364702222ff2e0b65aea60a832520369bbe65233b90d13a68eb3b",
+  "specification": "932112f6587c5ac5591abb3b41b89d938750229eeaa252fedf1f81b4a3f07f1c",
   "build": {
-    "inputs": "1c4917917fec611a103f00015b14d07f19e9dc38c49fda51c0093b149773782e",
-    "compiled": "2ec633a8084392fb019d95f27f27024bd3a07dac77e3c34143489cd219682a6a"
+    "inputs": "ccd4114fd72543275a98e0183210450cb297d03831c8250f94c9a874d2dd3ee0",
+    "compiled": "fa4963d93b9b8427b2f41e95169be3a70f5e233db3350818410453512cc8ec9c"
   },
   "checks": {
-    "studio-feedback": {
+    "main-menu-source": {
       "outcome": "Passed",
       "gameplaySessionsStarted": 0,
       "playerBefore": {
@@ -24,8 +24,8 @@
         "entries": 0,
         "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
       },
-      "evidence": "out/test-runs/editor-only/f65563cd699c4e2690b2b350d8b90e58/studio-feedback.json",
-      "script": "tests/e2e/studio-feedback.mjs"
+      "evidence": "out/test-runs/editor-only/405178da65ab4d1e83be6aa8f2d3dad1/main-menu-source.json",
+      "script": "tests/e2e/main-menu-source.mjs"
     }
   },
   "gameplayStayedStopped": true,

@@ -1,12 +1,23 @@
 import { useEffect, useRef, useState } from "react"
-import { CircleAlert, CircleCheck, FolderOpen, LoaderCircle } from "lucide-react"
-import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Circle, CircleAlert, CircleCheck, FolderOpen, LoaderCircle } from "lucide-react"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { Button } from "@/components/ui/button"
+import { ScrollArea } from "@/components/ui/scroll-area"
 
 type Connection = NonNullable<Awaited<ReturnType<Window["studio"]["connect"]>>>
+const installationChecks = [
+  { pending:"Check installation folder", complete:"Installation folder found" },
+  { pending:"Verify game files", complete:"Game files verified" },
+  { pending:"Open Studio data", complete:"Studio data opened" },
+]
+const checkpoints = {
+  folder: { row:0, text:"Checking installation folder…" },
+  executable: { row:1, text:"Looking for gta-vc.exe…" },
+  files: { row:1, text:"Verifying game files…" },
+  studio: { row:2, text:"Opening Studio data…" },
+}
 function connectionError(error:unknown) {
   return String(error).replace(/^Error: /,"").replace(/^Error invoking remote method 'studio:[^']+': (?:Error: )?/,"")
 }
@@ -17,25 +28,29 @@ export function ConnectDialog({ open, setOpen, folder, setFolder, connected,clos
   const operation = useRef<string|null>(null)
   const selection = useRef(0)
   const [choosing,setChoosing]=useState(false)
+  const [checkpoint,setCheckpoint]=useState<keyof typeof checkpoints>("folder")
   const [phase,setPhase] = useState<"idle"|"validating"|"committing">("idle")
   const busy = phase !== "idle"
   const [error, setError] = useState("")
-  const checking = phase === "validating"
-  const status = checking ? "Checking installation…"
-    : phase === "committing" ? "Opening Studio data…" : ""
-  const FolderIcon = error ? CircleAlert : phase === "committing" ? CircleCheck
-    : checking ? LoaderCircle : FolderOpen
-  useEffect(()=>window.studio.connectionCommit(id=>{
-    if(operation.current===id) setPhase("committing")
+  const currentStep = busy || error ? checkpoints[checkpoint].row : 0
+  const status = busy ? checkpoints[checkpoint].text : ""
+  const FolderIcon = error ? CircleAlert : phase === "committing" ? CircleCheck : FolderOpen
+  useEffect(()=>window.studio.connectionCheck(({id,check})=>{
+    if(operation.current===id) setCheckpoint(check==="folder" ? "executable" : "files")
   }),[])
-  const change = (path: string) => { setFolder(path); setError("") }
+  useEffect(()=>window.studio.connectionCommit(id=>{
+    if(operation.current===id){setCheckpoint("studio");setPhase("committing")}
+  }),[])
+  const change = (path: string) => { setFolder(path); setError(""); setCheckpoint("folder") }
   async function choose(load:()=>Promise<string|null>) {
     const token=++selection.current
     setChoosing(true)
     try {
       const path=await load()
       if(token===selection.current && path) change(path)
-    }catch(e){if(token===selection.current) setError(connectionError(e))}
+    }catch(e){
+      if(token===selection.current){setCheckpoint("folder");setError(connectionError(e))}
+    }
     finally{if(token===selection.current) setChoosing(false)}
   }
   function dismiss() {
@@ -61,17 +76,22 @@ export function ConnectDialog({ open, setOpen, folder, setFolder, connected,clos
         if(busy) return
         const files=Array.from(event.dataTransfer.files)
         if(files.length!==1){
-          selection.current++;setChoosing(false);setError("Drop one installation folder.");return
+          selection.current++;setChoosing(false);setCheckpoint("folder");setError("Drop one installation folder.");return
         }
         void choose(()=>window.studio.droppedFolder(files[0]))
       }}>
-      <DialogHeader><DialogTitle>Connect Game</DialogTitle></DialogHeader>
+      <DialogHeader>
+        <DialogTitle>Connect Game</DialogTitle>
+        <DialogDescription className="text-xs leading-4">
+          Choose your Vice City folder. Studio will check it before connecting.
+        </DialogDescription>
+      </DialogHeader>
       <form onSubmit={async event => {
         event.preventDefault()
         if (operation.current || choosing || !folder.trim()) return
         const id = crypto.randomUUID()
         operation.current=id
-        setPhase("validating"); setError("")
+        setPhase("validating"); setError(""); setCheckpoint("folder")
         try {
           const result = await window.studio.connect(folder.trim(),id)
           if (operation.current!==id) return
@@ -85,7 +105,7 @@ export function ConnectDialog({ open, setOpen, folder, setFolder, connected,clos
           <div className="connection-folder" data-state={error ? "invalid" : phase}>
             <InputGroup className="flex-1">
               <InputGroupAddon aria-hidden="true">
-                <FolderIcon className={checking && !error ? "text-foreground motion-safe:animate-spin" : undefined} />
+                <FolderIcon />
               </InputGroupAddon>
               <InputGroupInput id="installation" value={folder} disabled={busy}
                 placeholder="Select the game installation folder…"
@@ -97,17 +117,23 @@ export function ConnectDialog({ open, setOpen, folder, setFolder, connected,clos
               <FolderOpen aria-hidden="true" />Browse
             </Button>
           </div>
-          <div className="connection-feedback">
-            <div id="connection-status">
-              <p role="status" className={!error && phase==="committing" ? "connection-notice connection-found" : "sr-only"}>
-                {!error && phase==="committing" && <CircleCheck aria-hidden="true" />}
-                {!error && status}
-              </p>
-              {error && <Alert variant="destructive" className="connection-notice connection-error"><CircleAlert aria-hidden="true" />
-                <AlertDescription className="text-xs">{error}</AlertDescription>
-              </Alert>}
-            </div>
-          </div>
+          <ScrollArea className="connection-feedback">
+            <p id="connection-status" role="status" className="sr-only">{error || status}</p>
+            <ol className="connection-checks" aria-label="Installation checks" role="list">
+              {installationChecks.map((step,index)=>{
+                const state = index < currentStep ? "complete"
+                  : index > currentStep ? "pending" : error ? "error" : busy ? "active" : "pending"
+                const Icon = state === "complete" ? CircleCheck
+                  : state === "active" ? LoaderCircle : state === "error" ? CircleAlert : Circle
+                const text = state === "error" ? error
+                  : state === "active" ? status : step[state]
+                return <li key={step.pending} data-state={state} aria-current={state==="active" ? "step" : undefined}>
+                  <Icon aria-hidden="true" className={state==="active" ? "motion-safe:animate-spin" : undefined} />
+                  <span>{text}</span>
+                </li>
+              })}
+            </ol>
+          </ScrollArea>
         </Field>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={phase==="committing"} onClick={dismiss}>Cancel</Button>

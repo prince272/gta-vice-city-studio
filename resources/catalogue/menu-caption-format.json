@@ -1,0 +1,20 @@
+{
+  "maxBytes": 4096,
+  "modes": ["literal", "gxt", "formatted"],
+  "colours": {
+    "b": "#1b5982",
+    "g": "#ff96e1",
+    "h": "#e1e1e1",
+    "l": "#000000",
+    "o": "#e57d7e",
+    "p": "#a86efc",
+    "q": "#c790cb",
+    "r": "#ff96e1",
+    "t": "#56d492",
+    "w": "#afafaf",
+    "x": "#00ffff",
+    "y": "#ffe34f"
+  },
+  "lineBreak": "n",
+  "resetColour": "s"
+}

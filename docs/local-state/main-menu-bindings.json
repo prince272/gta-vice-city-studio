@@ -1,7 +1,7 @@
 {
   "screen": "MENUPAGE_START_MENU",
   "profile": "Emscripten / GL3 / SDL2 / OpenAL / English",
-  "specification": "8e7c3f7f6f0adca4bd58baaa0601c6009b6a9e44a829caeca4cddf41584e41bc",
+  "specification": "932112f6587c5ac5591abb3b41b89d938750229eeaa252fedf1f81b4a3f07f1c",
   "historicalCoverageSpecification": "c4745b83ccf3bf8e1c01c0c73463c0e8ac6e89c47984d6f705ac86771aa44575",
   "owners": [
     {
@@ -1256,16 +1256,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": true,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU",
@@ -1276,16 +1276,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": true,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU",
@@ -1316,16 +1316,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU",
@@ -1336,16 +1336,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU",
@@ -1356,16 +1356,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU",
@@ -1376,16 +1376,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU",
@@ -1516,16 +1516,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -1536,16 +1536,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -1616,16 +1616,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -1636,16 +1636,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -1676,16 +1676,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -1696,16 +1696,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -2376,16 +2376,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/image",
@@ -2396,16 +2396,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/image",
@@ -2456,16 +2456,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/image",
@@ -2476,16 +2476,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/image",
@@ -2496,16 +2496,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/image",
@@ -2536,16 +2536,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/image",
@@ -2556,16 +2556,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/image",
@@ -3636,16 +3636,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": false,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/image",
@@ -4776,16 +4776,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/left",
@@ -4796,16 +4796,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/left",
@@ -4856,16 +4856,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/left",
@@ -4876,16 +4876,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/left",
@@ -4896,16 +4896,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/left",
@@ -4936,16 +4936,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/left",
@@ -4956,16 +4956,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/left",
@@ -6296,16 +6296,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/top",
@@ -6316,16 +6316,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/top",
@@ -6376,16 +6376,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/top",
@@ -6396,16 +6396,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/top",
@@ -6416,16 +6416,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/top",
@@ -6456,16 +6456,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/top",
@@ -6476,16 +6476,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/top",
@@ -7816,16 +7816,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/bottom",
@@ -7836,16 +7836,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/bottom",
@@ -7896,16 +7896,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/bottom",
@@ -7916,16 +7916,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/bottom",
@@ -7936,16 +7936,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/bottom",
@@ -7976,16 +7976,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/bottom",
@@ -7996,16 +7996,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/bottom",
@@ -9336,16 +9336,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/right",
@@ -9356,16 +9356,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/right",
@@ -9416,16 +9416,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/right",
@@ -9436,16 +9436,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/right",
@@ -9456,16 +9456,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/right",
@@ -9496,16 +9496,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/right",
@@ -9516,16 +9516,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/frame/right",
@@ -10696,16 +10696,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": true,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -10716,16 +10716,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -10796,16 +10796,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -10816,16 +10816,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -10856,16 +10856,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -10876,16 +10876,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -12176,16 +12176,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": false,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -13156,16 +13156,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/heading",
@@ -13176,16 +13176,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/heading",
@@ -13256,16 +13256,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/heading",
@@ -13276,16 +13276,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/heading",
@@ -13316,16 +13316,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/heading",
@@ -13336,16 +13336,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/heading",
@@ -14096,16 +14096,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": false,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/heading",
@@ -14359,13 +14359,52 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "control": "ReUI Base Color Picker",
+        "options": [
+          "HEX",
+          "RGB"
+        ],
+        "unit": "sRGB RGBA8",
+        "default": [
+          255,
+          150,
+          225,
+          255
+        ],
+        "reset": "Reset to Original at this instance, state and field",
+        "limits": [
+          0,
+          255
+        ],
+        "scope": "instance",
+        "editableWhen": "Selected, writable caption owner in Design; state variants belong to menu rows",
+        "designEffect": "Paint the owner\u2019s caption using the effective colour and alpha"
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "Design ink",
+          "single commit",
+          "scoped Reset",
+          "peer ink preserved",
+          "committed value and Design after reconnect",
+          "scoped Reset preserved sibling fields",
+          "Reset Undo/Redo",
+          "Reset value and Design after reconnect"
+        ],
+        "pending": [
+          "Complete the shared colour adapter interaction cases."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/heading",
@@ -14439,12 +14478,21 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "recoverable-missing-resource-preview",
+          "undo-redo-and-reopen-fallback",
+          "invalid-control-and-byte-limit"
+        ]
+      },
       "evidenceOnCurrentBuild": false
     },
     {
@@ -14499,12 +14547,19 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "all-applicable-token-and-byte-boundary-cases"
+        ]
+      },
       "evidenceOnCurrentBuild": false
     },
     {
@@ -14539,12 +14594,19 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "undo-redo-and-reopen-selected-resource"
+        ]
+      },
       "evidenceOnCurrentBuild": false
     },
     {
@@ -14659,12 +14721,20 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "undo-redo-and-reopen-literal",
+          "invalid-control-and-byte-limit"
+        ]
+      },
       "evidenceOnCurrentBuild": false
     },
     {
@@ -14699,12 +14769,19 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "undo-redo-and-reopen-in-all-modes"
+        ]
+      },
       "evidenceOnCurrentBuild": false
     },
     {
@@ -15536,16 +15613,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/highlight",
@@ -15556,16 +15633,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/highlight",
@@ -15616,16 +15693,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/highlight",
@@ -15636,16 +15713,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/highlight",
@@ -15656,16 +15733,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/highlight",
@@ -15696,16 +15773,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/highlight",
@@ -15716,16 +15793,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/highlight",
@@ -16336,16 +16413,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor",
@@ -16356,16 +16433,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor",
@@ -16416,16 +16493,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor",
@@ -16436,16 +16513,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor",
@@ -16456,16 +16533,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor",
@@ -16496,16 +16573,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor",
@@ -16516,16 +16593,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor",
@@ -16736,16 +16813,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/sprite",
@@ -16756,16 +16833,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/sprite",
@@ -16816,16 +16893,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/sprite",
@@ -16836,16 +16913,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/sprite",
@@ -16856,16 +16933,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/sprite",
@@ -16896,16 +16973,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/sprite",
@@ -16916,16 +16993,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/sprite",
@@ -17416,16 +17493,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": false,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/sprite",
@@ -17876,16 +17953,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/shadow",
@@ -17896,16 +17973,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/shadow",
@@ -17956,16 +18033,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/shadow",
@@ -17976,16 +18053,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/shadow",
@@ -17996,16 +18073,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/shadow",
@@ -18036,16 +18113,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/shadow",
@@ -18056,16 +18133,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/shadow",
@@ -18156,16 +18233,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": false,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/shadow",
@@ -18716,16 +18793,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": true,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -18736,16 +18813,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": true,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -18816,16 +18893,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -18836,16 +18913,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -18876,16 +18953,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -18896,16 +18973,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -21258,16 +21335,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": false,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -23301,13 +23378,52 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "control": "ReUI Base Color Picker",
+        "options": [
+          "HEX",
+          "RGB"
+        ],
+        "unit": "sRGB RGBA8",
+        "default": [
+          255,
+          150,
+          225,
+          255
+        ],
+        "reset": "Reset to Original at this instance, state and field",
+        "limits": [
+          0,
+          255
+        ],
+        "scope": "instance",
+        "editableWhen": "Selected, writable caption owner in Design; state variants belong to menu rows",
+        "designEffect": "Paint the owner\u2019s caption using the effective colour and alpha"
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "Design ink",
+          "single commit",
+          "scoped Reset",
+          "peer ink preserved",
+          "committed value and Design after reconnect",
+          "scoped Reset preserved sibling fields",
+          "Reset Undo/Redo",
+          "Reset value and Design after reconnect"
+        ],
+        "pending": [
+          "Complete the shared colour adapter interaction cases."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -23341,13 +23457,47 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "control": "ReUI Base Color Picker",
+        "options": [
+          "HEX",
+          "RGB"
+        ],
+        "unit": "sRGB RGBA8",
+        "default": "Inherit per-property from lower-priority active styles",
+        "reset": "Reset to Original at this instance, state and field",
+        "limits": [
+          0,
+          255
+        ],
+        "scope": "instance",
+        "editableWhen": "Selected, writable caption owner in Design; state variants belong to menu rows",
+        "designEffect": "Paint the owner\u2019s caption using the effective colour and alpha"
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "Design ink",
+          "single commit",
+          "scoped Reset",
+          "peer ink preserved",
+          "committed value and Design after reconnect",
+          "scoped Reset preserved sibling fields",
+          "Reset Undo/Redo",
+          "Reset value and Design after reconnect"
+        ],
+        "pending": [
+          "Complete the shared colour adapter interaction cases."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -23381,13 +23531,47 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "control": "ReUI Base Color Picker",
+        "options": [
+          "HEX",
+          "RGB"
+        ],
+        "unit": "sRGB RGBA8",
+        "default": "Inherit per-property from lower-priority active styles",
+        "reset": "Reset to Original at this instance, state and field",
+        "limits": [
+          0,
+          255
+        ],
+        "scope": "instance",
+        "editableWhen": "Selected, writable caption owner in Design; state variants belong to menu rows",
+        "designEffect": "Paint the owner\u2019s caption using the effective colour and alpha"
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "Design ink",
+          "single commit",
+          "scoped Reset",
+          "peer ink preserved",
+          "committed value and Design after reconnect",
+          "scoped Reset preserved sibling fields",
+          "Reset Undo/Redo",
+          "Reset value and Design after reconnect"
+        ],
+        "pending": [
+          "Complete the shared colour adapter interaction cases."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -23421,13 +23605,47 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "control": "ReUI Base Color Picker",
+        "options": [
+          "HEX",
+          "RGB"
+        ],
+        "unit": "sRGB RGBA8",
+        "default": "Inherit per-property from lower-priority active styles",
+        "reset": "Reset to Original at this instance, state and field",
+        "limits": [
+          0,
+          255
+        ],
+        "scope": "instance",
+        "editableWhen": "Selected, writable caption owner in Design; state variants belong to menu rows",
+        "designEffect": "Paint the owner\u2019s caption using the effective colour and alpha"
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "Design ink",
+          "single commit",
+          "scoped Reset",
+          "peer ink preserved",
+          "committed value and Design after reconnect",
+          "scoped Reset preserved sibling fields",
+          "Reset Undo/Redo",
+          "Reset value and Design after reconnect"
+        ],
+        "pending": [
+          "Complete the shared colour adapter interaction cases."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -23461,13 +23679,47 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "control": "ReUI Base Color Picker",
+        "options": [
+          "HEX",
+          "RGB"
+        ],
+        "unit": "sRGB RGBA8",
+        "default": "Inherit per-property from lower-priority active styles",
+        "reset": "Reset to Original at this instance, state and field",
+        "limits": [
+          0,
+          255
+        ],
+        "scope": "instance",
+        "editableWhen": "Selected, writable caption owner in Design; state variants belong to menu rows",
+        "designEffect": "Paint the owner\u2019s caption using the effective colour and alpha"
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "Design ink",
+          "single commit",
+          "scoped Reset",
+          "peer ink preserved",
+          "committed value and Design after reconnect",
+          "scoped Reset preserved sibling fields",
+          "Reset Undo/Redo",
+          "Reset value and Design after reconnect"
+        ],
+        "pending": [
+          "Complete the shared colour adapter interaction cases."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -23501,13 +23753,47 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "control": "ReUI Base Color Picker",
+        "options": [
+          "HEX",
+          "RGB"
+        ],
+        "unit": "sRGB RGBA8",
+        "default": "Inherit per-property from lower-priority active styles",
+        "reset": "Reset to Original at this instance, state and field",
+        "limits": [
+          0,
+          255
+        ],
+        "scope": "instance",
+        "editableWhen": "Selected, writable caption owner in Design; state variants belong to menu rows",
+        "designEffect": "Paint the owner\u2019s caption using the effective colour and alpha"
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "Design ink",
+          "single commit",
+          "scoped Reset",
+          "peer ink preserved",
+          "committed value and Design after reconnect",
+          "scoped Reset preserved sibling fields",
+          "Reset Undo/Redo",
+          "Reset value and Design after reconnect"
+        ],
+        "pending": [
+          "Complete the shared colour adapter interaction cases."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -23581,12 +23867,21 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "recoverable-missing-resource-preview",
+          "undo-redo-and-reopen-fallback",
+          "invalid-control-and-byte-limit"
+        ]
+      },
       "evidenceOnCurrentBuild": false
     },
     {
@@ -23641,12 +23936,19 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "all-applicable-token-and-byte-boundary-cases"
+        ]
+      },
       "evidenceOnCurrentBuild": false
     },
     {
@@ -23681,12 +23983,19 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "undo-redo-and-reopen-selected-resource"
+        ]
+      },
       "evidenceOnCurrentBuild": false
     },
     {
@@ -23801,12 +24110,20 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "undo-redo-and-reopen-literal",
+          "invalid-control-and-byte-limit"
+        ]
+      },
       "evidenceOnCurrentBuild": false
     },
     {
@@ -23841,12 +24158,19 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "undo-redo-and-reopen-in-all-modes"
+        ]
+      },
       "evidenceOnCurrentBuild": false
     },
     {
@@ -25818,16 +26142,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": true,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -25838,16 +26162,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -25918,16 +26242,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -25938,16 +26262,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -25978,16 +26302,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -25998,16 +26322,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -28364,16 +28688,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": false,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -30407,13 +30731,52 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "control": "ReUI Base Color Picker",
+        "options": [
+          "HEX",
+          "RGB"
+        ],
+        "unit": "sRGB RGBA8",
+        "default": [
+          255,
+          150,
+          225,
+          255
+        ],
+        "reset": "Reset to Original at this instance, state and field",
+        "limits": [
+          0,
+          255
+        ],
+        "scope": "instance",
+        "editableWhen": "Selected, writable caption owner in Design; state variants belong to menu rows",
+        "designEffect": "Paint the owner\u2019s caption using the effective colour and alpha"
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "Design ink",
+          "single commit",
+          "scoped Reset",
+          "peer ink preserved",
+          "committed value and Design after reconnect",
+          "scoped Reset preserved sibling fields",
+          "Reset Undo/Redo",
+          "Reset value and Design after reconnect"
+        ],
+        "pending": [
+          "Complete the shared colour adapter interaction cases."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -30447,13 +30810,47 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "control": "ReUI Base Color Picker",
+        "options": [
+          "HEX",
+          "RGB"
+        ],
+        "unit": "sRGB RGBA8",
+        "default": "Inherit per-property from lower-priority active styles",
+        "reset": "Reset to Original at this instance, state and field",
+        "limits": [
+          0,
+          255
+        ],
+        "scope": "instance",
+        "editableWhen": "Selected, writable caption owner in Design; state variants belong to menu rows",
+        "designEffect": "Paint the owner\u2019s caption using the effective colour and alpha"
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "Design ink",
+          "single commit",
+          "scoped Reset",
+          "peer ink preserved",
+          "committed value and Design after reconnect",
+          "scoped Reset preserved sibling fields",
+          "Reset Undo/Redo",
+          "Reset value and Design after reconnect"
+        ],
+        "pending": [
+          "Complete the shared colour adapter interaction cases."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -30487,13 +30884,47 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "control": "ReUI Base Color Picker",
+        "options": [
+          "HEX",
+          "RGB"
+        ],
+        "unit": "sRGB RGBA8",
+        "default": "Inherit per-property from lower-priority active styles",
+        "reset": "Reset to Original at this instance, state and field",
+        "limits": [
+          0,
+          255
+        ],
+        "scope": "instance",
+        "editableWhen": "Selected, writable caption owner in Design; state variants belong to menu rows",
+        "designEffect": "Paint the owner\u2019s caption using the effective colour and alpha"
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "Design ink",
+          "single commit",
+          "scoped Reset",
+          "peer ink preserved",
+          "committed value and Design after reconnect",
+          "scoped Reset preserved sibling fields",
+          "Reset Undo/Redo",
+          "Reset value and Design after reconnect"
+        ],
+        "pending": [
+          "Complete the shared colour adapter interaction cases."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -30527,13 +30958,47 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "control": "ReUI Base Color Picker",
+        "options": [
+          "HEX",
+          "RGB"
+        ],
+        "unit": "sRGB RGBA8",
+        "default": "Inherit per-property from lower-priority active styles",
+        "reset": "Reset to Original at this instance, state and field",
+        "limits": [
+          0,
+          255
+        ],
+        "scope": "instance",
+        "editableWhen": "Selected, writable caption owner in Design; state variants belong to menu rows",
+        "designEffect": "Paint the owner\u2019s caption using the effective colour and alpha"
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "Design ink",
+          "single commit",
+          "scoped Reset",
+          "peer ink preserved",
+          "committed value and Design after reconnect",
+          "scoped Reset preserved sibling fields",
+          "Reset Undo/Redo",
+          "Reset value and Design after reconnect"
+        ],
+        "pending": [
+          "Complete the shared colour adapter interaction cases."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -30567,13 +31032,47 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "control": "ReUI Base Color Picker",
+        "options": [
+          "HEX",
+          "RGB"
+        ],
+        "unit": "sRGB RGBA8",
+        "default": "Inherit per-property from lower-priority active styles",
+        "reset": "Reset to Original at this instance, state and field",
+        "limits": [
+          0,
+          255
+        ],
+        "scope": "instance",
+        "editableWhen": "Selected, writable caption owner in Design; state variants belong to menu rows",
+        "designEffect": "Paint the owner\u2019s caption using the effective colour and alpha"
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "Design ink",
+          "single commit",
+          "scoped Reset",
+          "peer ink preserved",
+          "committed value and Design after reconnect",
+          "scoped Reset preserved sibling fields",
+          "Reset Undo/Redo",
+          "Reset value and Design after reconnect"
+        ],
+        "pending": [
+          "Complete the shared colour adapter interaction cases."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -30607,13 +31106,47 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "control": "ReUI Base Color Picker",
+        "options": [
+          "HEX",
+          "RGB"
+        ],
+        "unit": "sRGB RGBA8",
+        "default": "Inherit per-property from lower-priority active styles",
+        "reset": "Reset to Original at this instance, state and field",
+        "limits": [
+          0,
+          255
+        ],
+        "scope": "instance",
+        "editableWhen": "Selected, writable caption owner in Design; state variants belong to menu rows",
+        "designEffect": "Paint the owner\u2019s caption using the effective colour and alpha"
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "Design ink",
+          "single commit",
+          "scoped Reset",
+          "peer ink preserved",
+          "committed value and Design after reconnect",
+          "scoped Reset preserved sibling fields",
+          "Reset Undo/Redo",
+          "Reset value and Design after reconnect"
+        ],
+        "pending": [
+          "Complete the shared colour adapter interaction cases."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -30687,12 +31220,21 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "recoverable-missing-resource-preview",
+          "undo-redo-and-reopen-fallback",
+          "invalid-control-and-byte-limit"
+        ]
+      },
       "evidenceOnCurrentBuild": false
     },
     {
@@ -30747,12 +31289,19 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "all-applicable-token-and-byte-boundary-cases"
+        ]
+      },
       "evidenceOnCurrentBuild": false
     },
     {
@@ -30787,12 +31336,19 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "undo-redo-and-reopen-selected-resource"
+        ]
+      },
       "evidenceOnCurrentBuild": false
     },
     {
@@ -30907,12 +31463,20 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "undo-redo-and-reopen-literal",
+          "invalid-control-and-byte-limit"
+        ]
+      },
       "evidenceOnCurrentBuild": false
     },
     {
@@ -30947,12 +31511,19 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "undo-redo-and-reopen-in-all-modes"
+        ]
+      },
       "evidenceOnCurrentBuild": false
     },
     {
@@ -32924,16 +33495,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": true,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -32944,16 +33515,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": true,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -33024,16 +33595,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -33044,16 +33615,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -33084,16 +33655,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -33104,16 +33675,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": true,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -35470,16 +36041,16 @@
       "consumer": "Selected source/provider \u2192 document model \u2192 Properties",
       "registeredNumericConsumer": false,
       "identityReadout": false,
-      "readoutProven": false,
+      "readoutProven": true,
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -37513,13 +38084,52 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "control": "ReUI Base Color Picker",
+        "options": [
+          "HEX",
+          "RGB"
+        ],
+        "unit": "sRGB RGBA8",
+        "default": [
+          255,
+          150,
+          225,
+          255
+        ],
+        "reset": "Reset to Original at this instance, state and field",
+        "limits": [
+          0,
+          255
+        ],
+        "scope": "instance",
+        "editableWhen": "Selected, writable caption owner in Design; state variants belong to menu rows",
+        "designEffect": "Paint the owner\u2019s caption using the effective colour and alpha"
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "Design ink",
+          "single commit",
+          "scoped Reset",
+          "peer ink preserved",
+          "committed value and Design after reconnect",
+          "scoped Reset preserved sibling fields",
+          "Reset Undo/Redo",
+          "Reset value and Design after reconnect"
+        ],
+        "pending": [
+          "Complete the shared colour adapter interaction cases."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -37553,13 +38163,47 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "control": "ReUI Base Color Picker",
+        "options": [
+          "HEX",
+          "RGB"
+        ],
+        "unit": "sRGB RGBA8",
+        "default": "Inherit per-property from lower-priority active styles",
+        "reset": "Reset to Original at this instance, state and field",
+        "limits": [
+          0,
+          255
+        ],
+        "scope": "instance",
+        "editableWhen": "Selected, writable caption owner in Design; state variants belong to menu rows",
+        "designEffect": "Paint the owner\u2019s caption using the effective colour and alpha"
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "Design ink",
+          "single commit",
+          "scoped Reset",
+          "peer ink preserved",
+          "committed value and Design after reconnect",
+          "scoped Reset preserved sibling fields",
+          "Reset Undo/Redo",
+          "Reset value and Design after reconnect"
+        ],
+        "pending": [
+          "Complete the shared colour adapter interaction cases."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -37593,13 +38237,47 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "control": "ReUI Base Color Picker",
+        "options": [
+          "HEX",
+          "RGB"
+        ],
+        "unit": "sRGB RGBA8",
+        "default": "Inherit per-property from lower-priority active styles",
+        "reset": "Reset to Original at this instance, state and field",
+        "limits": [
+          0,
+          255
+        ],
+        "scope": "instance",
+        "editableWhen": "Selected, writable caption owner in Design; state variants belong to menu rows",
+        "designEffect": "Paint the owner\u2019s caption using the effective colour and alpha"
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "Design ink",
+          "single commit",
+          "scoped Reset",
+          "peer ink preserved",
+          "committed value and Design after reconnect",
+          "scoped Reset preserved sibling fields",
+          "Reset Undo/Redo",
+          "Reset value and Design after reconnect"
+        ],
+        "pending": [
+          "Complete the shared colour adapter interaction cases."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -37633,13 +38311,47 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "control": "ReUI Base Color Picker",
+        "options": [
+          "HEX",
+          "RGB"
+        ],
+        "unit": "sRGB RGBA8",
+        "default": "Inherit per-property from lower-priority active styles",
+        "reset": "Reset to Original at this instance, state and field",
+        "limits": [
+          0,
+          255
+        ],
+        "scope": "instance",
+        "editableWhen": "Selected, writable caption owner in Design; state variants belong to menu rows",
+        "designEffect": "Paint the owner\u2019s caption using the effective colour and alpha"
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "Design ink",
+          "single commit",
+          "scoped Reset",
+          "peer ink preserved",
+          "committed value and Design after reconnect",
+          "scoped Reset preserved sibling fields",
+          "Reset Undo/Redo",
+          "Reset value and Design after reconnect"
+        ],
+        "pending": [
+          "Complete the shared colour adapter interaction cases."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -37673,13 +38385,47 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "control": "ReUI Base Color Picker",
+        "options": [
+          "HEX",
+          "RGB"
+        ],
+        "unit": "sRGB RGBA8",
+        "default": "Inherit per-property from lower-priority active styles",
+        "reset": "Reset to Original at this instance, state and field",
+        "limits": [
+          0,
+          255
+        ],
+        "scope": "instance",
+        "editableWhen": "Selected, writable caption owner in Design; state variants belong to menu rows",
+        "designEffect": "Paint the owner\u2019s caption using the effective colour and alpha"
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "Design ink",
+          "single commit",
+          "scoped Reset",
+          "peer ink preserved",
+          "committed value and Design after reconnect",
+          "scoped Reset preserved sibling fields",
+          "Reset Undo/Redo",
+          "Reset value and Design after reconnect"
+        ],
+        "pending": [
+          "Complete the shared colour adapter interaction cases."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -37713,13 +38459,47 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "control": "ReUI Base Color Picker",
+        "options": [
+          "HEX",
+          "RGB"
+        ],
+        "unit": "sRGB RGBA8",
+        "default": "Inherit per-property from lower-priority active styles",
+        "reset": "Reset to Original at this instance, state and field",
+        "limits": [
+          0,
+          255
+        ],
+        "scope": "instance",
+        "editableWhen": "Selected, writable caption owner in Design; state variants belong to menu rows",
+        "designEffect": "Paint the owner\u2019s caption using the effective colour and alpha"
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "Design ink",
+          "single commit",
+          "scoped Reset",
+          "peer ink preserved",
+          "committed value and Design after reconnect",
+          "scoped Reset preserved sibling fields",
+          "Reset Undo/Redo",
+          "Reset value and Design after reconnect"
+        ],
+        "pending": [
+          "Complete the shared colour adapter interaction cases."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -37793,12 +38573,21 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "recoverable-missing-resource-preview",
+          "undo-redo-and-reopen-fallback",
+          "invalid-control-and-byte-limit"
+        ]
+      },
       "evidenceOnCurrentBuild": false
     },
     {
@@ -37853,12 +38642,19 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "all-applicable-token-and-byte-boundary-cases"
+        ]
+      },
       "evidenceOnCurrentBuild": false
     },
     {
@@ -37893,12 +38689,19 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "undo-redo-and-reopen-selected-resource"
+        ]
+      },
       "evidenceOnCurrentBuild": false
     },
     {
@@ -38013,12 +38816,20 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "undo-redo-and-reopen-literal",
+          "invalid-control-and-byte-limit"
+        ]
+      },
       "evidenceOnCurrentBuild": false
     },
     {
@@ -38053,12 +38864,19 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "undo-redo-and-reopen-in-all-modes"
+        ]
+      },
       "evidenceOnCurrentBuild": false
     },
     {
@@ -39613,13 +40431,13 @@
     },
     "registeredNumericConsumers": 43,
     "preInventoryConsumers": 13,
-    "workingConsumers": 211,
-    "editorVerified": 0,
-    "editorPartiallyVerified": 0,
+    "workingConsumers": 250,
+    "editorVerified": 113,
+    "editorPartiallyVerified": 19,
     "runtimeVerified": 0,
     "editorNameConsumers": 16,
-    "currentlyProvenReadouts": 0,
-    "observedOnCurrentBuild": 0,
+    "currentlyProvenReadouts": 113,
+    "observedOnCurrentBuild": 132,
     "independentlyObservedNumericEdits": 10
   },
   "numericEvidence": {
@@ -39653,34 +40471,46 @@
     "current": false
   },
   "sourceEvidence": {
-    "path": "out/test-runs/editor-only/ea158eab905e4c59995dab38e462a96d/main-menu-source.json",
-    "candidate": "705220cbbdb4cc53185da1305efaf18ff3e4e3886774d0312deaec18ab65c9eb",
-    "sha256": "f4a904a11d471c4fb2309a008020cabd3497c3b621a53bf731bf49196ba6aab5",
-    "current": false
+    "path": "out/test-runs/editor-only/405178da65ab4d1e83be6aa8f2d3dad1/main-menu-source.json",
+    "candidate": "9c4a84117e4b83655d9628d0b16dc8e1e13eebd84944f797abe291cbe61775d4",
+    "sha256": "c041896755a0cddcd03742e5f2576251c1fb6f9da9da14c68731985f7afb6e91",
+    "current": true
   },
   "placementEvidence": {
-    "path": "out/test-runs/editor-only/eb2af423f3bc4184858673c19f18d232/main-menu-placement.json",
-    "candidate": "3be0a91c3820df0d4b41e18655f58ca75efdae01448492d8e92b3f754b222557",
-    "sha256": "246e35d646bf4488551d123d97d7352b5eb5ee61e0aea6d082344ba26c0256f2",
+    "path": "out/test-runs/editor-only/03fa7ef4dd0047068617582a1fd71491/main-menu-placement.json",
+    "candidate": "540da9ca68324e2f4c90292ad6355688d4218124a23680bcdaa1743bff0b76b0",
+    "sha256": "b5fa7ae83389304c03cb0f3eef46eb962559246ddcacdf8b1643693152aae270",
     "current": false
   },
   "sizingEvidence": {
-    "path": "out/test-runs/editor-only/d5ee62b2170c487684ebd2a6304166bf/main-menu-sizing.json",
-    "candidate": "3be0a91c3820df0d4b41e18655f58ca75efdae01448492d8e92b3f754b222557",
-    "sha256": "d6bc3848d2f6746794927eba78e02042a5e2b7fa5655e1bee9588f7e7082a440",
+    "path": "out/test-runs/editor-only/5dd11ef39d53466f9f05db162355cf98/main-menu-sizing.json",
+    "candidate": "540da9ca68324e2f4c90292ad6355688d4218124a23680bcdaa1743bff0b76b0",
+    "sha256": "d696004cd06a203cb0e165520f6e5eea8f159311e156c6f541653d15c2351213",
     "current": false
   },
   "hitAreaEvidence": {
-    "path": "out/test-runs/editor-only/f6de75b522944a478c5e77655c8b3269/main-menu-hit-area.json",
-    "candidate": "3be0a91c3820df0d4b41e18655f58ca75efdae01448492d8e92b3f754b222557",
-    "sha256": "7d1879ff117ccd1fd42976505607a2e87fd2c9da8a2451d0b2289a2893705eef",
+    "path": "out/test-runs/editor-only/941b584fbd94483b9ca7c0db5266f783/main-menu-hit-area.json",
+    "candidate": "d8dbd8c22fc357d47eea743e293549f0927c735ee125cf48978b3952c4e50191",
+    "sha256": "56368c806dcd5b8d047727424a1d27f8e347db4d0a7f2da1777f19cb62b7e868",
     "current": false
   },
   "paddingEvidence": {
-    "path": null,
-    "candidate": null,
-    "sha256": null,
+    "path": "out/test-runs/editor-only/60080a2319ff43bab992a09fbfd81b03/main-menu-padding.json",
+    "candidate": "3c7bd0514d754569bd829d277c02b4d4bf1778e618f540e556f5d40900bf9280",
+    "sha256": "600f6596950ae8a0da2ddf6295baa1c559541769f09a93a8aa42f5084657679b",
     "current": false
+  },
+  "captionEvidence": {
+    "path": "out/test-runs/editor-only/bf485da5f2bb47d69e11358cd16019fe/main-menu-text.json",
+    "candidate": "3c7bd0514d754569bd829d277c02b4d4bf1778e618f540e556f5d40900bf9280",
+    "sha256": "795e6b689ada3b15dfad36b1b9d99e09e7a78de72988d36564d4726beaf3979c",
+    "current": false
+  },
+  "appearanceEvidence": {
+    "path": "out/test-runs/editor-only/df33e4e1d2464246bdfe221654431e7c/main-menu-appearance.json",
+    "candidate": "9c4a84117e4b83655d9628d0b16dc8e1e13eebd84944f797abe291cbe61775d4",
+    "sha256": "0605cc4135628ad2da6b91b124abe2250897abff87c44fde98e998f9aa2bf89e",
+    "current": true
   },
   "rowEvidence": {
     "path": "out\\test-runs\\main-menu-rows\\observations.json",

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { documentRows, mainLogo, type BrowserRow, type DocumentWorkspace, type MenuDocument, type EditorProperties } from "../../core/menu-document"
+import { documentRows, mainHeading, mainLogo, type BrowserRow, type DocumentWorkspace, type MenuDocument, type EditorProperties } from "../../core/menu-document"
 import { AppWindow, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuGroup, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu"
@@ -53,7 +53,7 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
     if(target===null){report("The assigned screen is unavailable in this installation.");return}
     const origin=screens.find(s=>s.id===owner)
     const owners=[selected,instance,...(origin?.entries.map(entry=>entry.id)??[])]
-    if(owner==="MENUPAGE_START_MENU") owners.push(mainLogo)
+    if(owner==="MENUPAGE_START_MENU") owners.push(mainLogo,mainHeading)
     const unfinished=owners.find(id=>numericDrafts[id])
     if(unfinished){
       if(unfinished!==selected){
@@ -61,7 +61,7 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
         setSelection(previous=>({...previous,[owner]:unfinished}))
       }
       setBlocked("Finish or cancel the invalid property value before opening "+target.name+".")
-      requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('.properties-panel input[aria-invalid="true"]')?.focus())
+      requestAnimationFrame(()=>document.querySelector<HTMLElement>('.properties-panel [aria-invalid="true"]:is(input,textarea)')?.focus())
       return
     }
     const request=++navigation.current

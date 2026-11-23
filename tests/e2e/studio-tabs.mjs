@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import { button, connect, journal, stoppedEditor } from "./stopped-editor.mjs"
+import { button, connect, journal, stoppedEditor, until } from "./stopped-editor.mjs"
 
 const output = process.argv[2]
 const evidence = { outcome:"Failed", gameplaySessionsStarted:null, checks:[] }
@@ -71,6 +71,108 @@ async function switchByKeyboard(list, from, to) {
   await next.and(active(list)).waitFor()
 }
 
+async function checkVerticalScrollbar(page) {
+  const area = page.locator('.elements-browser [data-slot="scroll-area"]')
+  const viewport = area.locator('[data-slot="scroll-area-viewport"]')
+  const bar = area.locator('[data-slot="scroll-area-scrollbar"]')
+  const outside = page.locator(".viewport")
+  const opacity = () => bar.evaluate(el=>getComputedStyle(el).opacity)
+  const hidden = () => until(async ()=>(await opacity())==="0", "idle Elements scrollbar hidden")
+  const initial = await viewport.evaluate(el=>({width:el.clientWidth, height:el.clientHeight, top:el.scrollTop, max:el.scrollHeight-el.clientHeight}))
+  await outside.hover()
+  await hidden()
+  const timing = await bar.evaluate(el=>{
+    const {transitionDuration,transitionDelay,pointerEvents} = getComputedStyle(el)
+    return {transitionDuration,transitionDelay,pointerEvents}
+  })
+  assert.deepEqual(timing,{transitionDuration:"0.15s",transitionDelay:"0.5s",pointerEvents:"none"})
+  await viewport.hover()
+  await until(async ()=>(await opacity())==="1", "hovered Elements scrollbar visible")
+  const thumb = await bar.locator('[data-slot="scroll-area-thumb"]').boundingBox()
+  assert.ok(thumb)
+  const hit = await page.evaluate(({x,y,width,height})=>document.elementFromPoint(x+width/2,y+height/2)?.getAttribute("data-slot"),thumb)
+  assert.equal(hit,"scroll-area-thumb")
+  await page.mouse.move(thumb.x+thumb.width/2,thumb.y+thumb.height/2)
+  await page.mouse.down()
+  try {
+    await page.mouse.move(thumb.x+thumb.width+15,thumb.y+thumb.height/2+35,{steps:5})
+    await until(()=>viewport.evaluate((el,top)=>el.scrollTop>top,initial.top), `Elements scrollbar thumb moved viewport (${JSON.stringify({initial,thumb,hit})})`)
+    await new Promise(resolve=>setTimeout(resolve,1200))
+    assert.equal(await opacity(),"1")
+  } finally { await page.mouse.up() }
+  await outside.hover()
+  await hidden()
+  const scrolled = await viewport.evaluate(el=>({width:el.clientWidth, height:el.clientHeight, top:el.scrollTop}))
+  assert.ok(scrolled.top>initial.top)
+  assert.deepEqual([scrolled.width,scrolled.height],[initial.width,initial.height])
+  await viewport.press("Home")
+  await until(()=>viewport.evaluate(el=>el.matches(":focus-visible") && el.scrollTop===0), "Elements viewport keyboard focus and scroll")
+  assert.equal(await opacity(),"1")
+  await button(page,"Play Game").focus()
+  await hidden()
+
+  await page.emulateMedia({reducedMotion:"reduce"})
+  assert.equal(await bar.evaluate(el=>getComputedStyle(el).transitionDuration),"0s")
+  await page.emulateMedia({forcedColors:"active"})
+  assert.equal(await opacity(),"1")
+  await page.emulateMedia({reducedMotion:"no-preference",forcedColors:"none"})
+  await hidden()
+  return {timing,hover:true,drag:true,keyboard:true,dimensionsStable:true,forcedColors:true,reducedMotion:true}
+}
+
+async function checkHorizontalScrollbar(page) {
+  for (const id of ["STATS","NEW_GAME","BRIEFS","SOUND_SETTINGS","DISPLAY_SETTINGS","MAP","NEW_GAME_RELOAD"]) {
+    await page.locator(`[data-instance-id="MENUPAGE_${id}"]`).press("Enter")
+  }
+  const strip = page.locator(".documents")
+  const viewport = strip.locator('[data-slot="scroll-area-viewport"]')
+  const bar = strip.locator('[data-slot="scroll-area-scrollbar"][data-orientation="horizontal"]')
+  const opacity = () => bar.evaluate(el=>getComputedStyle(el).opacity)
+  await page.locator(".viewport").hover()
+  await button(page,"Play Game").focus()
+  await until(async ()=>(await opacity())==="0", "idle screen tab scrollbar hidden")
+  await strip.hover()
+  await until(async ()=>(await opacity())==="1", "hovered screen tab scrollbar visible")
+  const right = await viewport.evaluate(el=>el.scrollLeft)
+  assert.ok(right>0)
+  await page.mouse.wheel(-100,0)
+  await until(()=>viewport.evaluate((el,before)=>el.scrollLeft<before,right), "horizontal screen tab scroll")
+  await page.locator(".viewport").hover()
+  await until(async ()=>(await opacity())==="0", "screen tab scrollbar hidden after scrolling")
+  return {hover:true,horizontalWheel:true,idleHidden:true}
+}
+
+async function checkDesignWorkspaceScrollbar(page) {
+  const area = page.locator('.design-workspace[data-slot="scroll-area"]')
+  const viewport = area.locator(':scope > [data-slot="scroll-area-viewport"]')
+  const bar = area.locator(':scope > [data-slot="scroll-area-scrollbar"][data-orientation="horizontal"]')
+  const toolbar = area.locator(".design-toolbar")
+  const opacity = () => bar.evaluate(el=>getComputedStyle(el).opacity)
+  assert.deepEqual(await viewport.evaluate(el=>({
+    nativePanelScroll:el.parentElement.parentElement.scrollWidth > el.parentElement.parentElement.clientWidth,
+    nativeScrollbar:getComputedStyle(el).scrollbarWidth,
+    horizontalOverflow:el.scrollWidth>el.clientWidth,
+  })), {nativePanelScroll:false,nativeScrollbar:"none",horizontalOverflow:true})
+  await button(page,"Play Game").hover()
+  await until(async ()=>(await opacity())==="0", "idle Design workspace scrollbar hidden")
+  await toolbar.hover({position:{x:10,y:10}})
+  await until(async ()=>(await opacity())==="1", "hovered Design workspace scrollbar visible")
+  await page.mouse.wheel(200,0)
+  await until(()=>viewport.evaluate(el=>el.scrollLeft>0), "horizontal Design workspace scroll")
+  await button(page,"Preview Size").click()
+  await page.getByRole("menuitemradio",{name:"1280 × 720",exact:true}).waitFor()
+  await page.keyboard.press("Escape")
+  await button(page,"Play Game").focus()
+  await button(page,"Play Game").hover()
+  await until(async ()=>(await opacity())==="0", "Design workspace scrollbar hidden after leaving")
+  await viewport.evaluate(el=>{el.scrollLeft=0})
+  await page.locator('[data-instance-id="MENUPAGE_NEW_GAME"]').press("Enter")
+  await bar.waitFor({state:"detached"})
+  await button(page,"Close Start Game").click()
+  await bar.waitFor()
+  return {shadcn:true,hover:true,horizontalWheel:true,previewSizeReachable:true,idleHidden:true,overflowRemeasured:true}
+}
+
 try {
   assert.equal(process.platform, "win32")
   const before = await journal()
@@ -130,9 +232,12 @@ try {
   await connect(narrow, true)
   assert.ok(await narrow.evaluate(()=>innerWidth<=800), "Expected the minimum-width Windows window")
   await layout(narrow, "narrow")
+  evidence.checks.push({designWorkspaceScrollbar:await checkDesignWorkspaceScrollbar(narrow)})
+  evidence.checks.push({verticalScrollbar:await checkVerticalScrollbar(narrow)})
+  evidence.checks.push({horizontalScrollbar:await checkHorizontalScrollbar(narrow)})
   await close()
 
-  assert.deepEqual(await journal(), before)
+  assert.ok((await journal()).equals(before), "The isolated QA journal changed during the Studio tabs check")
   evidence.journalUnchanged = true
   evidence.outcome = "Passed"
 } catch (error) {

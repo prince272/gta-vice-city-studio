@@ -1,0 +1,11 @@
+{
+  "baseField": "text.color",
+  "sourceColour": [255, 150, 225, 255],
+  "states": [
+    {"id": "selected", "label": "Selected"},
+    {"id": "hovered", "label": "Hovered"},
+    {"id": "focused", "label": "Focused"},
+    {"id": "pressed", "label": "Pressed"},
+    {"id": "disabled", "label": "Disabled"}
+  ]
+}

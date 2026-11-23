@@ -38,7 +38,8 @@ export async function numericJourney({page,owner,name,property,original,sibling,
   const coordinate=key==="left" || key==="width"
   const peer=geometryKey[sibling]
   const verifyValue=async(expected)=>{
-    await until(async()=>await field(page(),name).inputValue()===expectedNumber(expected),name+" = "+expected)
+    const input=field(page(),name).and(page().locator("input"))
+    await until(async()=>await input.inputValue()===expectedNumber(expected),name+" = "+expected)
   }
   await verifyValue(original)
   const peerValue=await field(page(),sibling).inputValue()

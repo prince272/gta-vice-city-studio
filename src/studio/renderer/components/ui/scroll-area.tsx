@@ -50,4 +50,6 @@ function ScrollBar({
   )
 }
 
-export { ScrollArea, ScrollBar }
+const ScrollAreaContent = ScrollAreaPrimitive.Content
+
+export { ScrollArea, ScrollAreaContent, ScrollBar }

@@ -1,0 +1,436 @@
+import assert from "node:assert/strict"
+import {spawn} from "node:child_process"
+import {once} from "node:events"
+import fs from "node:fs/promises"
+import path from "node:path"
+import {createInterface} from "node:readline"
+import {fileURLToPath} from "node:url"
+import {button, connect, designRaster, editorFailure, journal, stoppedEditor, store, trackedEdits, until} from "./stopped-editor.mjs"
+
+const output=process.argv[2], profile=path.join(path.dirname(output),"text-profile")
+const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
+const editor=stoppedEditor(evidence), edits=trackedEdits(evidence)
+const screen="MENUPAGE_START_MENU"
+const owners=[
+  [screen+"/heading","MAIN MENU"], [screen+"/entry/0","Start Game"],
+  [screen+"/entry/1","Options"], [screen+"/entry/2","Quit Game"],
+]
+const modes=["Literal Text","English Text Resource","Formatted Text"]
+const colourTokens={
+  b:"#1b5982",g:"#ff96e1",h:"#e1e1e1",l:"#000000",o:"#e57d7e",p:"#a86efc",
+  q:"#c790cb",r:"#ff96e1",t:"#56d492",w:"#afafaf",x:"#00ffff",y:"#ffe34f",
+}
+const stockInk="#ff96e1"
+let page, owner, baseline
+const tree=id=>page.locator('[data-instance-id="'+id+'"]')
+const panel=()=>page.getByRole("region",{name:"Selected properties"})
+const field=id=>panel().locator('[data-property-id="'+id+'"]')
+const resolved=()=>field("source.resolvedCaption").locator("dd")
+const mode=()=>field("text.mode").getByRole("combobox")
+const edit=(name,perform,step)=>edits.action(owner,name,perform,step)
+const reset=label=>edit("Reset "+label,()=>button(panel(),"Reset "+label+" to Original").click())
+const undo=label=>edit("Undo "+label,()=>button(page,"Undo").click(),-1)
+const redo=label=>edit("Redo "+label,()=>button(page,"Redo").click())
+const controls=["text.key","text.literal","text.formatted"]
+
+async function open(first) {
+  page=await editor.launch(profile)
+  await connect(page,first)
+  if(await tree(screen).getAttribute("aria-expanded")==="false")await tree(screen).locator(".disclosure").click()
+}
+async function inspect() {
+  await panel().getByLabel("Search Properties").fill("Content")
+  await mode().waitFor()
+}
+async function reopen() {
+  const saved=await journal()
+  await editor.close()
+  await open(false)
+  assert.equal(await tree(owner).getAttribute("aria-selected"),"true")
+  await inspect()
+  assert.deepEqual(await journal(),saved)
+}
+async function readout(caption) {
+  await until(async()=>await resolved().innerText()===caption,"resolved caption "+JSON.stringify(caption))
+}
+async function raster(expected) {
+  await until(async()=>await designRaster(page)===expected,"restored caption raster")
+}
+async function differentRaster(before) {
+  return until(async()=>{const current=await designRaster(page);return current!==before && current},"changed caption raster")
+}
+async function choose(label,visible) {
+  await edit("Text Mode "+label,async()=>{
+    await mode().click()
+    await page.getByRole("option",{name:label,exact:true}).click()
+  })
+  await activeMode(label,visible)
+}
+async function activeMode(label,visible) {
+  await until(async()=>await mode().innerText()===label,"Text Mode "+label)
+  await field(visible).waitFor()
+  for(const hidden of controls.filter(id=>id!==visible))await field(hidden).waitFor({state:"hidden"})
+  await field("text.fallback").waitFor({state:visible==="text.key"?"visible":"hidden"})
+}
+async function typeText(id,value) {
+  const input=field(id).locator("textarea")
+  await edit("Set "+id,async()=>{await input.fill(value);await input.press("Control+Enter")})
+}
+
+async function checkInvalidLiteral(fieldId,caption,unchanged) {
+  const input=field(fieldId).locator("textarea")
+  const before=await journal(), saved=await input.inputValue()
+  for(const [invalid,message] of [
+    ["Invalid \u0001","Enter text without unsupported control characters."],
+    ["é".repeat(2049),"Enter at most 4096 UTF-8 bytes."],
+  ]) {
+    await input.fill(invalid)
+    await input.press("Control+Enter")
+    assert.equal(await input.getAttribute("aria-invalid"),"true")
+    await field(fieldId).getByText(message,{exact:true}).waitFor()
+    assert.equal(await input.inputValue(),invalid)
+    await readout(caption)
+    await raster(unchanged)
+    assert.deepEqual(await journal(),before)
+    await input.press("Escape")
+    await until(async()=>await input.inputValue()===saved,fieldId+" restored after Escape")
+  }
+}
+
+async function inkCounts(colours) {
+  return page.locator("canvas.design-surface").evaluate((canvas,targets)=>{
+    // Keep repeated pixel readback on a scratch surface so it cannot change
+    // the live canvas's rendering backend during the snapshot comparisons.
+    const sample=new OffscreenCanvas(canvas.width,canvas.height)
+    const context=sample.getContext("2d",{willReadFrequently:true})
+    context.drawImage(canvas,0,0)
+    const {data}=context.getImageData(0,0,sample.width,sample.height)
+    const packed=new Map(targets.map(target=>[parseInt(target.slice(1),16),target]))
+    const counts=Object.fromEntries(targets.map(target=>[target,0]))
+    for(let i=0;i<data.length;i+=4) {
+      if(data[i+3]!==255) continue
+      const target=packed.get((data[i]<<16)|(data[i+1]<<8)|data[i+2])
+      if(target) counts[target]++
+    }
+    return counts
+  },colours)
+}
+
+async function checkColourTokens(empty) {
+  const input=field("text.formatted").locator("textarea")
+  const before=await journal()
+  const colours=[...new Set(Object.values(colourTokens))]
+  const blank=await inkCounts(colours)
+  await input.fill("MMMM")
+  await readout("MMMM")
+  const stock=await until(async()=>{
+    const counts=await inkCounts(colours)
+    return counts[stockInk]>blank[stockInk]+10 && counts
+  },"stock caption ink")
+  const stockRaster=await designRaster(page)
+  const painted={}
+  for(const [token,colour] of Object.entries(colourTokens)) {
+    const prefix=colour===stockInk?"~x~":""
+    await input.fill(prefix+"~"+token+"~MMMM")
+    const counts=await until(async()=>{
+      const current=await inkCounts([colour,stockInk])
+      return colour===stockInk ? current[stockInk]===stock[stockInk] && current :
+        current[colour]>stock[colour]+10 && current[stockInk]===blank[stockInk] && current
+    },"canvas pixels for ~"+token+"~")
+    if(colour===stockInk) await until(async()=>await designRaster(page)===stockRaster,
+      "stock raster for ~"+token+"~")
+    painted[token]={colour,pixels:counts[colour]}
+  }
+  await input.fill("~x~MM~s~MM")
+  const split=await until(async()=>{
+    const counts=await inkCounts([colourTokens.x,stockInk])
+    return counts[colourTokens.x]>blank[colourTokens.x]+10 &&
+      counts[stockInk]>blank[stockInk]+10 && counts[stockInk]<stock[stockInk] && counts
+  },"restored default ink within the same glyph run")
+  await readout("MMMM")
+  await input.press("Escape")
+  await readout("Empty")
+  await raster(empty)
+  assert.deepEqual(await journal(),before)
+  evidence.checks.push({id:"caption-colour-tokens",owner,painted,split})
+}
+
+async function checkFormattedBoundaries(empty) {
+  const input=field("text.formatted").locator("textarea")
+  const before=await journal()
+  for (const invalid of ["Unknown ~z~", "Control \u0001", "é".repeat(2049)]) {
+    await input.fill(invalid)
+    await input.press("Control+Enter")
+    assert.equal(await input.getAttribute("aria-invalid"),"true")
+    assert.equal(await input.inputValue(),invalid)
+    await readout("Empty")
+    await raster(empty)
+    assert.deepEqual(await journal(),before)
+    await input.press("Escape")
+  }
+  const maximum="é".repeat(2048)
+  await typeText("text.formatted",maximum)
+  assert.equal((await store()).overrides[owner]["text.formatted"],maximum)
+  await readout(maximum)
+  await differentRaster(empty)
+  await reset("Formatted Text")
+  await readout("Empty")
+  await raster(empty)
+
+  // RmlUi substitutes its replacement glyph when there is no matching face.
+  // Both drafts must reach the real canvas while the stored caption stays empty.
+  const restored=await journal()
+  await input.fill("A\uFFFDZ")
+  await readout("A\uFFFDZ")
+  const replacement=await differentRaster(empty)
+  await input.fill("A\u{10FFFF}Z")
+  await readout("A\u{10FFFF}Z")
+  await raster(replacement)
+  await input.press("Escape")
+  await readout("Empty")
+  await raster(empty)
+  assert.deepEqual(await journal(),restored)
+}
+
+async function checkUnavailableResource() {
+  const qaBefore=await journal()
+  const fixture=spawn("python",[
+    fileURLToPath(new URL("./caption-fallback-fixture.py",import.meta.url)),path.dirname(output),
+  ],{windowsHide:true})
+  const complete=once(fixture,"close").then(([code])=>code)
+  const ready=createInterface({input:fixture.stdout})
+  let errors=""
+  fixture.stderr.setEncoding("utf8").on("data",chunk=>{errors+=chunk})
+  try {
+    const [line]=await Promise.race([
+      once(ready,"line"),
+      complete.then(code=>{throw Error("Caption fixture exited early ("+code+"): "+errors)}),
+    ])
+    const seed=JSON.parse(line)
+    const file=path.join(seed.path,".vice-city-studio","installation.json")
+    const snapshot=()=>fs.readFile(file)
+    await editor.close()
+    page=await editor.launch(path.join(path.dirname(output),"fallback-profile"))
+    await page.getByLabel("Installation Folder").fill(seed.path)
+    await connect(page,false)
+    if(await tree(screen).getAttribute("aria-expanded")==="false")await tree(screen).locator(".disclosure").click()
+    for(const [id,stock] of owners) {
+      owner=id
+      const {"text.key":key,"text.fallback":fallback}=seed.overrides[id]
+      await tree(id).click()
+      await inspect()
+      const before=await snapshot()
+      const previous=JSON.parse(before)
+      const expected={...previous.overrides,[id]:{"text.fallback":fallback}}
+      const picker=field("text.key").getByRole("combobox")
+      const problem=panel().getByText("The English text resource is unavailable for this caption.",{exact:true})
+      await problem.waitFor()
+      assert.equal(await picker.inputValue(),key)
+      assert.equal(await picker.getAttribute("aria-invalid"),"true")
+      const diagnosticId=await problem.getAttribute("id")
+      assert.ok(diagnosticId)
+      assert.ok((await picker.getAttribute("aria-describedby"))?.split(/\s+/).includes(diagnosticId))
+      await readout(fallback)
+      const unavailableRaster=await designRaster(page)
+      assert.deepEqual(await snapshot(),before)
+
+      await button(panel(),"Reset English Text Resource to Original").click()
+      await readout(stock)
+      const originalRaster=await differentRaster(unavailableRaster)
+      await problem.waitFor({state:"hidden"})
+      const restored=JSON.parse(await snapshot())
+      assert.equal(restored.revision,previous.revision+1)
+      assert.deepEqual(restored.overrides,expected)
+
+      await button(page,"Undo").click()
+      await readout(fallback)
+      await raster(unavailableRaster)
+      const undone=JSON.parse(await snapshot())
+      assert.equal(undone.revision,previous.revision+2)
+      assert.deepEqual(undone.overrides,previous.overrides)
+      await button(page,"Redo").click()
+      await readout(stock)
+      await raster(originalRaster)
+      const redone=JSON.parse(await snapshot())
+      assert.equal(redone.revision,previous.revision+3)
+      assert.deepEqual(redone.overrides,expected)
+      evidence.checks.push({id:"unavailable-caption-resource",owner:id,key,fallback,
+        unavailableRaster,originalRaster,qaUnchanged:true})
+    }
+    assert.deepEqual(await journal(),qaBefore)
+  } finally {
+    try { await editor.close() }
+    finally {
+      fixture.stdin.end()
+      assert.equal(await complete,0,errors)
+      ready.close()
+    }
+  }
+}
+
+try {
+  assert.equal(process.platform,"win32")
+  baseline=await edits.start()
+  assert.deepEqual(baseline.overrides,{})
+  await open(true)
+  for (const [id,stock] of owners) {
+    owner=id
+    await tree(owner).click()
+    await inspect()
+    await readout(stock)
+    const stockRaster=await designRaster(page), untouched=await journal()
+    await mode().click()
+    assert.deepEqual(await page.getByRole("option").allTextContents(),modes)
+    await page.keyboard.press("Escape")
+    assert.deepEqual(await journal(),untouched)
+
+    const picker=()=>field("text.key").getByRole("combobox")
+    await picker().fill("definitely missing key")
+    await page.getByText("No matching English text",{exact:true}).waitFor()
+    await picker().press("Escape")
+    assert.deepEqual(await journal(),untouched)
+    await edit("Choose ACCURA",async()=>{
+      await picker().fill("ACCURA")
+      await page.getByRole("option",{name:/ACCURA.*Accuracy/}).click()
+    })
+    await readout("Accuracy")
+    const resourceRaster=await differentRaster(stockRaster)
+    await undo("English Text Resource")
+    await readout(stock)
+    await raster(stockRaster)
+    await redo("English Text Resource")
+    await readout("Accuracy")
+    await raster(resourceRaster)
+
+    const fallback="A literal ~ fallback"
+    const fallbackInput=()=>field("text.fallback").locator("textarea")
+    await checkInvalidLiteral("text.fallback","Accuracy",resourceRaster)
+    await typeText("text.fallback",fallback)
+    await undo("Fallback Text")
+    await until(async()=>await fallbackInput().inputValue()==="","empty fallback after Undo")
+    await redo("Fallback Text")
+    await readout("Accuracy")
+    await raster(resourceRaster)
+    await reopen()
+    await activeMode("English Text Resource","text.key")
+    assert.equal(await picker().inputValue(),"ACCURA")
+    assert.equal(await fallbackInput().inputValue(),fallback)
+    await readout("Accuracy")
+    await raster(resourceRaster)
+    await reset("Fallback Text")
+    await until(async()=>await fallbackInput().inputValue()==="","empty fallback after Reset")
+    assert.equal(await picker().inputValue(),"ACCURA")
+    await reset("English Text Resource")
+    await readout(stock)
+    await raster(stockRaster)
+
+    await choose("Literal Text","text.literal")
+    await undo("Literal Text Mode")
+    await activeMode("English Text Resource","text.key")
+    await readout(stock)
+    await redo("Literal Text Mode")
+    await activeMode("Literal Text","text.literal")
+    await readout("Empty")
+    const literal=field("text.literal").locator("textarea")
+    const empty=await differentRaster(stockRaster), beforeDraft=await journal()
+    await checkInvalidLiteral("text.literal","Empty",empty)
+    await literal.fill("Live ~n~ literal")
+    await readout("Live ~n~ literal")
+    await differentRaster(empty)
+    await literal.press("Escape")
+    await readout("Empty")
+    await raster(empty)
+    assert.deepEqual(await journal(),beforeDraft)
+    const literalValue="Café ~n~ text"
+    await typeText("text.literal",literalValue)
+    await readout(literalValue)
+    const literalRaster=await differentRaster(empty)
+    await undo("Literal Caption")
+    await readout("Empty")
+    await raster(empty)
+    await redo("Literal Caption")
+    await readout(literalValue)
+    await raster(literalRaster)
+    await reopen()
+    await activeMode("Literal Text","text.literal")
+    assert.equal(await field("text.literal").locator("textarea").inputValue(),literalValue)
+    await readout(literalValue)
+    await raster(literalRaster)
+    await reset("Text")
+    await readout("Empty")
+
+    await choose("Formatted Text","text.formatted")
+    await undo("Formatted Text Mode")
+    await activeMode("Literal Text","text.literal")
+    await readout("Empty")
+    await redo("Formatted Text Mode")
+    await activeMode("Formatted Text","text.formatted")
+    const formatted=field("text.formatted").locator("textarea"), beforeInvalid=await journal()
+    await formatted.fill("Incomplete ~g")
+    await formatted.press("Control+Enter")
+    assert.equal(await formatted.getAttribute("aria-invalid"),"true")
+    assert.equal(await formatted.inputValue(),"Incomplete ~g")
+    await readout("Empty")
+    assert.deepEqual(await journal(),beforeInvalid)
+    await formatted.press("Escape")
+    await checkFormattedBoundaries(empty)
+    await checkColourTokens(empty)
+    const authored="~y~Golden~~~n~~s~Second line"
+    await typeText("text.formatted",authored)
+    await readout("Golden~\nSecond line")
+    const authoredRaster=await differentRaster(empty)
+    await undo("Formatted Caption")
+    await readout("Empty")
+    await raster(empty)
+    await redo("Formatted Caption")
+    await readout("Golden~\nSecond line")
+    await raster(authoredRaster)
+    await reopen()
+    await activeMode("Formatted Text","text.formatted")
+    await readout("Golden~\nSecond line")
+    await raster(authoredRaster)
+    assert.equal(await field("text.formatted").locator("textarea").inputValue(),authored)
+    await reset("Formatted Text")
+    await readout("Empty")
+    await reset("Text Mode")
+    await readout(stock)
+    await raster(stockRaster)
+    await undo("Reset Text Mode")
+    await activeMode("Formatted Text","text.formatted")
+    await readout("Empty")
+    await redo("Reset Text Mode")
+    await activeMode("English Text Resource","text.key")
+    await readout(stock)
+    await raster(stockRaster)
+    assert.deepEqual((await store()).overrides,baseline.overrides)
+    evidence.checks.push({id:"caption-journey",owner:id,modes,stockRaster,empty,authoredRaster,
+      fieldAssertions:{
+        "text.mode":["undo-redo-and-reopen-in-all-modes"],
+        "text.key":["undo-redo-and-reopen-selected-resource"],
+        "text.literal":["undo-redo-and-reopen-literal","invalid-control-and-byte-limit"],
+        "text.formatted":["unknown-token-and-control-validation","4096-utf8-byte-boundary","missing-glyph-replacement",
+          "all-applicable-token-and-byte-boundary-cases"],
+        "text.fallback":["undo-redo-and-reopen-fallback","invalid-control-and-byte-limit"],
+      },
+      assertions:["source","dependent-fields","resource-search","resolved-caption","live-preview","invalid-draft",
+        "cancel","single-transaction","scoped-resets","undo-redo","reopen","unchanged-peers"]})
+  }
+  await checkUnavailableResource()
+  evidence.finalRevision=(await store()).revision
+  evidence.outcome="Passed"
+} catch(error) {
+  evidence.failure=String(error).split("Browser logs:")[0]
+  evidence.diagnostics=await editorFailure(page).catch(e=>String(e))
+  if(page && !page.isClosed()) {
+    try {
+      const draft=panel().locator("textarea:focus")
+      if(await draft.count()) await draft.press("Escape")
+      await edits.restoreFailedEdits(page)
+    } catch(recovery) { evidence.recoveryFailure=String(recovery) }
+  }
+  process.exitCode=1
+  console.error(error)
+} finally {
+  try { await editor.close() }
+  finally { await fs.writeFile(output,JSON.stringify(evidence,null,2)) }
+}

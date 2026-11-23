@@ -38,9 +38,10 @@ const choose=mode=>act("Select "+mode,async()=>{
   await page.getByRole("option",{name:mode,exact:true}).click()
 })
 const set=(name,value)=>act("Set "+name+" = "+value,async()=>{
-  await field(name).fill(String(value))
-  await field(name).press("Enter")
-  await field(name).press("Tab")
+  const input=field(name).and(panel().locator('[data-slot="number-field-input"]'))
+  await input.fill(String(value))
+  await input.press("Enter")
+  await input.press("Tab")
 })
 const reset=name=>act("Reset "+name,()=>button(panel(),"Reset "+name+" to Original").click())
 const undo=()=>act("Undo",()=>button(page,"Undo").click(),-1)
@@ -92,6 +93,7 @@ async function checkOutline(dimensions) {
 async function checkOptions(mode) {
   const bytes=await journal()
   await sizing().click()
+  await page.getByRole("option",{name:"Fixed",exact:true}).waitFor()
   const items=await page.getByRole("option").allTextContents()
   assert.deepEqual(items.map(v=>v.trim()).sort(),["Content","Fixed"])
   await page.keyboard.press("Escape")

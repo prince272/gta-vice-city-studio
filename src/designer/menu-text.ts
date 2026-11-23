@@ -1,3 +1,5 @@
+import type { CaptionLines } from "../core/menu-caption"
+
 export interface TextPresenter {
   HEAPF32:Float32Array
   HEAPU32:Uint32Array
@@ -22,11 +24,7 @@ function shape(presenter:TextPresenter,raster:Raster,caption:string,x:number,y:n
   }finally{presenter._free(address)}
 }
 
-// Use the submitted foreground quads on the active raster. Paint effects such
-// as the separate shadow pass do not enlarge the content layout.
-export function measureMenuText(presenter:TextPresenter,raster:Raster,caption:string,scale:number) {
-  const {count,start}=shape(presenter,raster,caption,0,0,scale)
-  if(!count)return {width:0,height:0}
+function inkBounds(presenter:TextPresenter,count:number,start:number) {
   let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity
   for(let i=0;i<count;i++){
     const at=start+i*9
@@ -36,7 +34,24 @@ export function measureMenuText(presenter:TextPresenter,raster:Raster,caption:st
     right=Math.max(right,glyph[at+2])
     bottom=Math.max(bottom,glyph[at+3])
   }
-  return {width:(right-left)*480/raster.height,height:(bottom-top)*448/raster.height}
+  return {left,top,right,bottom}
+}
+
+const lineSpacing = 21
+// Measure and paint the same foreground quads. Shadows do not enlarge layout.
+export function measureMenuText(presenter:TextPresenter,raster:Raster,caption:CaptionLines,scale:number) {
+  let width=0,top=Infinity,bottom=-Infinity
+  caption.forEach((line,index)=>{
+    if (!line.length) return
+    const y=index*lineSpacing*raster.height/448
+    const {count,start}=shape(presenter,raster,line.map(run=>run.text).join(""),0,y,scale)
+    if (!count) return
+    const bounds=inkBounds(presenter,count,start)
+    width=Math.max(width,(bounds.right-bounds.left)*480/raster.height)
+    top=Math.min(top,bounds.top)
+    bottom=Math.max(bottom,bounds.bottom)
+  })
+  return {width,height:Number.isFinite(top)?(bottom-top)*448/raster.height:0}
 }
 
 // Glyph positions, metrics, and coverage come from the C++ font engine.
@@ -62,18 +77,37 @@ export function textSurface(presenter:TextPresenter) {
     textures.set(key,canvas)
     return canvas
   }
-  return (ctx:CanvasRenderingContext2D,caption:string,x:number,y:number,scale:number,colour:string)=>{
+  return (ctx:CanvasRenderingContext2D,caption:CaptionLines,x:number,y:number,scale:number,colour:string,heading=false)=>{
     const {height}=ctx.canvas
-    const {count,start}=shape(presenter,ctx.canvas,caption,x,y,scale)
-    for(const shadow of [true,false]){
+    let glyphs=0
+    caption.forEach((line,index)=>{
+      if (!line.length) return
+      const topOfLine=y+index*lineSpacing*height/448*(heading?2:1)
+      const text=line.map(run=>run.text).join("")
+      let prefix=""
+      const ends=line.slice(0,-1).map(run=>{
+        prefix+=run.text
+        return shape(presenter,ctx.canvas,prefix,x,topOfLine,scale).count
+      })
+      const {count,start}=shape(presenter,ctx.canvas,text,x,topOfLine,scale)
+      if (!count) return
+      glyphs+=count
+      const offset=heading?x-inkBounds(presenter,count,start).right:0
+      for(const shadow of [true,false]){
+        let run=0
         for(let i=0;i<count;i++){
+          while(run<ends.length && i>=ends[run]) run++
           const at=start+i*9
           const [left,top,right,bottom,u0,v0,u1,v1]=presenter.HEAPF32.subarray(at,at+8)
-          const image=atlas(presenter.HEAPU32[at+8],shadow?"#000000":colour)
+          const image=atlas(presenter.HEAPU32[at+8],shadow?(heading?"#1e1e1e":"#000000"):line[run].colour??colour)
+          const dx=shadow?(heading?-7:2)*height/480:0
+          const dy=shadow?(heading?7:2)*height/448:0
+          const stretch=heading?2:1
           ctx.drawImage(image,u0*image.width,v0*image.height,(u1-u0)*image.width,(v1-v0)*image.height,
-            left+(shadow?2*height*4/3/640:0),top+(shadow?2*height/448:0),right-left,bottom-top)
+            left+offset+dx,topOfLine+(top-topOfLine)*stretch+dy,right-left,(bottom-top)*stretch)
         }
-    }
-    return count
+      }
+    })
+    return glyphs
   }
 }

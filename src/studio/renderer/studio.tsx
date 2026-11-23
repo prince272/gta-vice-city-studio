@@ -2,13 +2,14 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import {usePanelRef,type Layout,type LayoutChangedMeta} from "react-resizable-panels"
 import { AppWindow, ChevronDown,ChevronUp, CircleAlert, File, FolderOpen, Info, LayoutPanelLeft, Map, Monitor,Moon,Sun,
-  Pencil, Play, Plug, Redo2, Square, Undo2, Unplug, X,Scan,ZoomIn } from "lucide-react"
+  Pencil, Play, Plug, Redo2, SlidersHorizontal, Square, Undo2, Unplug, X,Scan,ZoomIn } from "lucide-react"
 import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,DropdownMenuRadioGroup,
   DropdownMenuRadioItem,DropdownMenuSub,DropdownMenuSubTrigger,DropdownMenuSubContent } from "@/components/ui/dropdown-menu"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable"
+import { ScrollArea, ScrollAreaContent } from "@/components/ui/scroll-area"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Spinner } from "@/components/ui/spinner"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
@@ -18,7 +19,10 @@ import { DesignCanvas,releaseDesignResources,useDesignContent } from "./design-c
 import { ElementProperties } from "./element-properties"
 import {History} from "./history"
 import { formatStudioNumber } from "../../core/number-format"
-import { mainMenuPadding } from "../../core/menu-document"
+import { mainHeading, mainMenuPadding, hitAreaError } from "../../core/menu-document"
+import { captionError, isCaptionField, resolveCaption, type CaptionField, type CaptionValues } from "../../core/menu-caption"
+import { appearanceSamples, colourHex, isAppearanceField, sampleTextColour, textColour,
+  type AppearanceSample, type Rgba8 } from "../../core/menu-appearance"
 import { mainLogo,movable,lockingOwner,fitView,zoomPresets,offsetPosition,mainMenuGeometry,mainMenuSize,mainMenuHitSettings,PlacementMode,type FieldValues,type MenuTextRow,type MovableElement,type Point,type CanvasView,type AuthoredRevision,type EditCommand } from "../../core/menu-document"
 import previewSizes from "../../../resources/catalogue/preview-sizes.json"
 import { Elements } from "./features/interface-tool/elements/elements"
@@ -68,7 +72,7 @@ function Pane({ label, names, content }: { label: string; names: string[]; conte
       {names.map(s => <TabsTrigger key={s} value={s} className="studio-tab" title={s}><span className="truncate">{s}</span></TabsTrigger>)}
     </TabsList>
     {names.map(s => <TabsContent value={s} keepMounted={s==="Elements" || s==="Assets"}
-      className={s==="Properties" || s==="Elements"?"min-h-0 overflow-hidden":"overflow-auto"} key={s}>{content?.[s]}</TabsContent>)}
+      className={s==="Properties" || s==="Elements"?"min-h-0 overflow-hidden":"studio-native-scroll overflow-auto"} key={s}>{content?.[s]}</TabsContent>)}
   </Tabs>
 }
 function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["preferences"]>>}) {
@@ -94,6 +98,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const [name, setName] = useState("")
   const [identity,setIdentity] = useState("")
   const [authored,setAuthored] = useState<AuthoredRevision|null>(null)
+  const [english,setEnglish] = useState<Readonly<Record<string,string>>>({})
   const owner=useRef<{identity:string;state:AuthoredRevision}|null>(null)
   const edits=useRef(Promise.resolve())
   const pendingEdit=useRef<Promise<boolean>|null>(null)
@@ -109,6 +114,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const viewport = useRef<HTMLDivElement>(null)
   const [views,setViews]=useState<Record<string,CanvasView>>({})
   const [fitZoom,setFitZoom]=useState(0.5)
+  const [appearanceSample,setAppearanceSample]=useState<{identity:string;element:string;sample:AppearanceSample}|null>(null)
   const camera=views[docs.active]??fitView
   const zoom=camera.zoom??fitZoom
   const hasCanvas=!!name && !map && !playing && !busy && docs.active==="MENUPAGE_START_MENU"
@@ -117,40 +123,68 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     setViews(all=>({...all,[docs.active]:view}))
     window.studio.camera(identity,docs.active,view).catch(e=>setMessage(String(e)))
   }
-  const [typed,setTyped]=useState<{identity:string;element:string;field:string;value:number}|null>(null)
+  const [typed,setTyped]=useState<{identity:string;element:string;field:string;value:number|string|Rgba8}|null>(null)
   const [savingFields,setSavingFields]=useState<NonNullable<typeof typed>[]>([])
   useEffect(()=>setTyped(null),[identity,docs.selected,map,playing])
   // Keep accepted blur edits visible while their journal transactions are in flight.
   const committed={...authored?.overrides}
+  const committedCaptions={...authored?.captionOverrides}
+  const committedAppearance={...authored?.appearanceOverrides}
   for(const pending of savingFields){
-    if(pending.identity===identity)
+    if(pending.identity!==identity) continue
+    if(typeof pending.value==="number")
       committed[pending.element]={...committed[pending.element],[pending.field]:pending.value}
+    else if(typeof pending.value==="string")
+      committedCaptions[pending.element]={...committedCaptions[pending.element],[pending.field]:pending.value}
+    else if(isAppearanceField(pending.field))
+      committedAppearance[pending.element]={...committedAppearance[pending.element],[pending.field]:pending.value}
   }
   const design={...committed}
-  if(typed?.identity===identity && typed.element===docs.selected)
-    design[typed.element]={...design[typed.element],[typed.field]:typed.value}
+  const designCaptions={...committedCaptions}
+  const designAppearance={...committedAppearance}
+  if(typed?.identity===identity && typed.element===docs.selected){
+    if(typeof typed.value==="number")
+      design[typed.element]={...design[typed.element],[typed.field]:typed.value}
+    else if(typeof typed.value==="string")
+      designCaptions[typed.element]={...designCaptions[typed.element],[typed.field]:typed.value}
+    else if(isAppearanceField(typed.field))
+      designAppearance[typed.element]={...designAppearance[typed.element],[typed.field]:typed.value}
+  }
   const originals=authored?.originals
   const selectedGeometry=originals && movable(docs.selected)?mainMenuGeometry(docs.selected,committed,originals):undefined
   const originalGeometry=originals && movable(docs.selected)?mainMenuGeometry(docs.selected,{},originals):undefined
   const logo=originals && mainMenuGeometry(mainLogo,design,originals)
   const content=useDesignContent(identity,docs.screen,preview)
-  function measure(element:MovableElement,fields:FieldValues) {
-    const intrinsic=content?.sizes[element], source=originals?.[element]
-    if(!intrinsic || !source)return
-    if(element===mainLogo)return {...intrinsic,originalWidth:source["layout.width"],originalHeight:source["layout.height"]}
+  function caption(element:string,values?:CaptionValues) {
+    return resolveCaption({...authored?.captionOriginals[element],...values},english)
+  }
+  function measure(element:MovableElement,fields:FieldValues,captions:Record<string,CaptionValues>) {
+    const source=originals?.[element]
+    if(!source)return
+    if(element===mainLogo)return content?.logo && {...content.logo,
+      originalWidth:source["layout.width"],originalHeight:source["layout.height"]}
+    if(!content?.measure)return
+    const intrinsic=content.measure(caption(element,captions[element]).lines)
+    const stock=content.measure(caption(element).lines)
     // The presenter scales submitted glyph X about the row's centre. Height
     // is independent of horizontal font scale and of the layout rectangle.
     const originalScale=source["text.scaleX"]
     const scale=fields[element]?.["text.scaleX"]??originalScale
     return {width:intrinsic.width*scale,height:intrinsic.height,scale,
-      originalWidth:intrinsic.width*originalScale,originalHeight:intrinsic.height}
+      originalWidth:stock.width*originalScale,originalHeight:stock.height}
   }
-  function extent(element:MovableElement,fields:FieldValues){
-    const measured=measure(element,fields)
+  function extent(element:MovableElement,fields:FieldValues,captions:Record<string,CaptionValues>){
+    const measured=measure(element,fields,captions)
     return originals && measured?mainMenuSize(element,fields,originals,measured):undefined
   }
-  const selectedSize=movable(docs.selected)?extent(docs.selected,committed):undefined
+  const selectedSize=movable(docs.selected)?extent(docs.selected,committed,committedCaptions):undefined
   const rowSelection=movable(docs.selected) && docs.selected!==mainLogo ? docs.selected : undefined
+  const activeSample=appearanceSample?.identity===identity && appearanceSample.element===rowSelection?appearanceSample.sample:"normal"
+  const selectedColour=authored?.appearanceOriginals[docs.selected]?.[textColour]
+  function paintColour(element:string, sample:AppearanceSample="normal"){
+    const source=authored?.appearanceOriginals[element]?.[textColour]
+    return source && colourHex(sampleTextColour(source,designAppearance[element],sample))
+  }
   const hit=rowSelection && originals?mainMenuHitSettings(rowSelection,committed,originals):undefined
   const hitPreview=rowSelection && originals?mainMenuHitSettings(rowSelection,design,originals):undefined
   const sourceFields=originals?.[docs.selected]
@@ -159,6 +193,15 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     width:selectedSize?.width??null,height:selectedSize?.height??null,
     measurement:content?"unavailable" as const:"pending" as const,
   }:undefined
+  function validateCaption(field:CaptionField,value:string){
+    if(field==="text.literal" || field==="text.formatted" || field==="text.fallback"){
+      const error=captionError(value,field==="text.formatted")
+      if(error)return error
+    }
+    if(!rowSelection || !hit)return null
+    const candidate={...committedCaptions,[rowSelection]:{...committedCaptions[rowSelection],[field]:value}}
+    return hitAreaError(hit.mode,extent(rowSelection,committed,candidate),hit.insets)
+  }
   function resolveRows(positions?:ReadonlyMap<MovableElement,Point>):MenuTextRow[]{
     if(!originals) return []
     const fields={...design}
@@ -170,7 +213,9 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       const id=entry.id
       if(!movable(id) || id===mainLogo) continue
       const {x,y}=mainMenuGeometry(id,fields,originals)
-      rows.push({id,caption:entry.caption??entry.captionKey,x,y,scale:fields[id]?.["text.scaleX"]??originals[id]["text.scaleX"]})
+      const colour=paintColour(id,id===rowSelection?activeSample:"normal")
+      if(colour) rows.push({id,caption:caption(id,designCaptions[id]).lines,x,y,colour,
+        scale:fields[id]?.["text.scaleX"]??originals[id]["text.scaleX"]})
     }
     return rows
   }
@@ -186,12 +231,19 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       let command=typeof request==="function"?request(current.state):request
       if((command.command==="set" || command.command==="reset") && command.element && movable(command.element)){
         const fields={...current.state.overrides}
+        const captions={...current.state.captionOverrides}
         if(command.field==="text.scaleX"){
           fields[command.element]={...fields[command.element]}
           if(command.command==="reset")delete fields[command.element]["text.scaleX"]
-          else if(command.value!==undefined)fields[command.element]["text.scaleX"]=command.value
+          else if(typeof command.value==="number")fields[command.element]["text.scaleX"]=command.value
         }
-        command={...command,measurement:measure(command.element,fields)}
+        if(isCaptionField(command.field)){
+          const values={...captions[command.element]}
+          if(command.command==="reset")delete values[command.field]
+          else if(typeof command.value==="string")Object.assign(values,{[command.field]:command.value})
+          captions[command.element]=values
+        }
+        command={...command,measurement:measure(command.element,fields,captions)}
       }
       const next=await window.studio.edit({...command,identity,revision:current.state.revision})
       if(owner.current===current){current.state=next;setAuthored(next);setMessage("")}
@@ -306,7 +358,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       owner.current=null
       releaseDesignResources()
       docs.disconnect()
-      setIdentity("");setName("");setAuthored(null);setViews({});setPlaying(false);setMap(false);setMessage("")
+      setIdentity("");setName("");setAuthored(null);setEnglish({});setViews({});setPlaying(false);setMap(false);setMessage("")
       requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>(".global-toolbar button")?.focus())
     }catch(e){setMessage(String(e))}
   }
@@ -357,56 +409,80 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             navigate={playing||busy?undefined:item=>{if(item.screen) void docs.navigate(item.screen.id,item.id)}}
             expanded={docs.elementsExpanded} setExpanded={docs.setElementsExpanded}/>
         }}/></ResizablePanel>
-        <ResizableHandle aria-label="Resize Elements pane"/><ResizablePanel id="documents" minSize="30%">
-          <Tabs value={docs.active} onValueChange={value=>{if(typeof value==="string") docs.open(value)}} className="work-area gap-0">{name && !playing && <DocumentsBar docs={docs}/>}
-            {hasCanvas && <div className="pane-tabs design-toolbar"><Menu name="Zoom" label={<><ZoomIn/>{formatStudioNumber(zoom*100)}%<ChevronDown/></>}>
-              {zoomPresets.map(value=><DropdownMenuItem key={value} onClick={()=>changeView({...camera,zoom:value})}>
-                {formatStudioNumber(value*100)}%</DropdownMenuItem>)}</Menu>
-              <Button variant="ghost" size="sm" onClick={()=>changeView(fitView)}><Scan/>Fit</Button>
-              <Menu name="Preview Size" label={<><Monitor/>{formatStudioNumber(preview.width)} × {formatStudioNumber(preview.height)}<ChevronDown/></>}>
-                <DropdownMenuRadioGroup value={docs.previewSize} onValueChange={value=>{
-                  if(value==="standard"||value==="wide") docs.setPreviewSize(value)
-                }}>{Object.entries(previewSizes).map(([id,size])=><DropdownMenuRadioItem key={id} value={id} closeOnClick>
-                  {formatStudioNumber(size.width)} × {formatStudioNumber(size.height)}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup>
-              </Menu></div>}
-            {playing && <div className="pane-tabs">
-            <Button size="icon-sm" variant="ghost" aria-label="Stop" onClick={async () => {
-              await window.studio.stop(); setPlaying(false)
-            }}><Square/></Button></div>}
-            <div className="viewport" ref={viewport}>{!name && <Empty><EmptyHeader>
-              <EmptyMedia variant="icon"><FolderOpen/></EmptyMedia><EmptyTitle>No Game Connected</EmptyTitle>
-              <EmptyDescription>Connect an existing GTA Vice City installation to begin editing.</EmptyDescription>
-            </EmptyHeader></Empty>}{busy && <p role="status"><Spinner/>Starting game…</p>}
-            {!playing && !busy && docs.screen && <TabsContent value={docs.active} className="flex-none">
-              {docs.active === "MENUPAGE_START_MENU" && logo ? <DesignCanvas identity={identity} x={logo.x} y={logo.y}
-              resolveRows={resolveRows} extent={element=>extent(element,design)} locked={locked}
-              paddingFor={element=>mainMenuPadding(element,design,originals!)}
-              hitSettings={element=>mainMenuHitSettings(element,design,originals!)}
-              lineHeight={originals!.MENUPAGE_START_MENU["menu.lineHeight"]}
-              view={camera} zoom={zoom} preview={preview} changeView={changeView} selected={docs.selected} nudge={nudge}
-              move={(element,position)=>edit({command:"move",element,position})}
-              navigate={id=>void docs.navigate(docs.active,id)}
-              select={docs.selectInstance}/> :
-              <p className="p-4 text-muted-foreground">Design preview is unavailable for {docs.screen.name}. Select an entry in Elements to inspect its source properties.</p>}
-            </TabsContent>}
-            {(docs.blocked||message) && <Alert variant="destructive" className="absolute inset-x-0 top-0 z-10 wrap-anywhere">
-              <CircleAlert aria-hidden="true" />
-              <AlertDescription className="text-xs">{docs.blocked||message}</AlertDescription>
-            </Alert>}</div>
-          </Tabs></ResizablePanel>
+        <ResizableHandle aria-label="Resize Elements pane"/><ResizablePanel id="documents" minSize="30%" style={{overflow:"clip"}}>
+          <ScrollArea className="design-workspace size-full" scrollbarOrientation="horizontal">
+            <Tabs value={docs.active} onValueChange={value=>{if(typeof value==="string") docs.open(value)}} className="work-area gap-0">
+              {!playing && (name ? <DocumentsBar docs={docs}/> : <div className="studio-tab-strip" aria-hidden="true"/>)}
+              <ScrollAreaContent className="design-toolbar-content" style={{minWidth:"max-content"}}>
+                {hasCanvas && <div className="pane-tabs design-toolbar"><Menu name="View Options" label={<><SlidersHorizontal/>View Options<ChevronDown/></>}>
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger disabled={!rowSelection}>Preview State</DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent><DropdownMenuRadioGroup value={activeSample} onValueChange={value=>{
+                      const sample=appearanceSamples.find(sample=>sample.id===value)
+                      if(rowSelection && sample) setAppearanceSample({identity,element:rowSelection,sample:sample.id})
+                    }}>{appearanceSamples.map(sample=><DropdownMenuRadioItem key={sample.id} value={sample.id} closeOnClick>
+                      {sample.label}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup></DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                </Menu><Menu name="Zoom" label={<><ZoomIn/>{formatStudioNumber(zoom*100)}%<ChevronDown/></>}>
+                  {zoomPresets.map(value=><DropdownMenuItem key={value} onClick={()=>changeView({...camera,zoom:value})}>
+                    {formatStudioNumber(value*100)}%</DropdownMenuItem>)}</Menu>
+                  <Button variant="ghost" size="sm" onClick={()=>changeView(fitView)}><Scan/>Fit</Button>
+                  <Menu name="Preview Size" label={<><Monitor/>{formatStudioNumber(preview.width)} × {formatStudioNumber(preview.height)}<ChevronDown/></>}>
+                    <DropdownMenuRadioGroup value={docs.previewSize} onValueChange={value=>{
+                      if(value==="standard"||value==="wide") docs.setPreviewSize(value)
+                    }}>{Object.entries(previewSizes).map(([id,size])=><DropdownMenuRadioItem key={id} value={id} closeOnClick>
+                      {formatStudioNumber(size.width)} × {formatStudioNumber(size.height)}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup>
+                  </Menu></div>}
+              </ScrollAreaContent>
+              {playing && <div className="pane-tabs">
+              <Button size="icon-sm" variant="ghost" aria-label="Stop" onClick={async () => {
+                await window.studio.stop(); setPlaying(false)
+              }}><Square/></Button></div>}
+              <div className="viewport" ref={viewport}>{!name && <Empty><EmptyHeader>
+                <EmptyMedia variant="icon"><FolderOpen/></EmptyMedia><EmptyTitle>No Game Connected</EmptyTitle>
+                <EmptyDescription>Connect an existing GTA Vice City installation to begin editing.</EmptyDescription>
+              </EmptyHeader></Empty>}{busy && <p role="status"><Spinner/>Starting game…</p>}
+              {!playing && !busy && docs.screen && <TabsContent value={docs.active} className="flex-none">
+                {docs.active === "MENUPAGE_START_MENU" && logo ? <DesignCanvas identity={identity} x={logo.x} y={logo.y}
+                heading={caption(mainHeading,designCaptions[mainHeading]).lines}
+                headingColour={paintColour(mainHeading)}
+                resolveRows={resolveRows} extent={element=>extent(element,design,designCaptions)} locked={locked}
+                paddingFor={element=>mainMenuPadding(element,design,originals!)}
+                hitSettings={element=>mainMenuHitSettings(element,design,originals!)}
+                lineHeight={originals!.MENUPAGE_START_MENU["menu.lineHeight"]}
+                view={camera} zoom={zoom} preview={preview} changeView={changeView} selected={docs.selected} nudge={nudge}
+                move={(element,position)=>edit({command:"move",element,position})}
+                navigate={id=>void docs.navigate(docs.active,id)}
+                select={docs.selectInstance}/> :
+                <p className="p-4 text-muted-foreground">Design preview is unavailable for {docs.screen.name}. Select an entry in Elements to inspect its source properties.</p>}
+              </TabsContent>}
+              {(docs.blocked||message) && <Alert variant="destructive" className="absolute inset-x-0 top-0 z-10 wrap-anywhere">
+                <CircleAlert aria-hidden="true" />
+                <AlertDescription className="text-xs">{docs.blocked||message}</AlertDescription>
+              </Alert>}</div>
+            </Tabs>
+          </ScrollArea>
+        </ResizablePanel>
         <ResizableHandle aria-label="Resize Properties pane"/><ResizablePanel id="inspector" defaultSize="24%" minSize="16%"><Pane label="Inspector" names={["Properties","Actions"]} content={{
           Properties: docs.selectedOwner && <ElementProperties key={identity+"/"+docs.selected} installation={identity} owner={docs.selectedOwner}
             values={committed[docs.selected]??{}} geometry={selectedGeometry} originalGeometry={originalGeometry}
             sizing={sizing} originalFields={sourceFields} hit={hit} hitPreview={hitPreview}
             padding={rowSelection && originals?mainMenuPadding(rowSelection,committed,originals):undefined}
             paddingPreview={rowSelection && originals?mainMenuPadding(rowSelection,design,originals):undefined}
-            paddingSize={rowSelection?extent(rowSelection,design):undefined}
-            contentSize={rowSelection?measure(rowSelection,committed):undefined}
-            hitSize={rowSelection?extent(rowSelection,design):undefined}
+            paddingSize={rowSelection?extent(rowSelection,design,designCaptions):undefined}
+            contentSize={rowSelection?measure(rowSelection,committed,committedCaptions):undefined}
+            hitSize={rowSelection?extent(rowSelection,design,designCaptions):undefined}
+            captionFields={authored?.captionOriginals[docs.selected] && {
+              original:authored.captionOriginals[docs.selected],values:committedCaptions[docs.selected]??{},
+              resolved:caption(docs.selected,designCaptions[docs.selected]),english,validate:validateCaption,
+            }}
+            appearance={selectedColour && {original:selectedColour,values:committedAppearance[docs.selected]??{},hasStates:!!rowSelection}}
             edit={edit} readOnly={playing||busy} alias={authored?.editor[docs.selected]?.["core.name"]}
             locked={locked(docs.selected)} inheritedLock={!!docs.selectedOwner.parent && locked(docs.selectedOwner.parent)}
             drafts={docs.fieldDrafts} setDraft={docs.setFieldDraft}
-            previewField={(field,next)=>setTyped(next===null?null:{identity,element:docs.selected,field,value:next})}/>,
+            previewField={(field,next)=>setTyped(previous=>next===null?
+              previous?.field===field && previous.element===docs.selected && previous.identity===identity?null:previous:
+              {identity,element:docs.selected,field,value:next})}/>,
           Actions: docs.row && <div className="p-3">{docs.row.action}</div>,
         }}/></ResizablePanel>
       </ResizablePanelGroup></ResizablePanel><ResizableHandle aria-label="Resize bottom dock"/>
@@ -419,8 +495,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             aria-label={dockClosed?"Expand output dock":"Collapse output dock"} aria-expanded={!dockClosed}>
             {dockClosed?<ChevronUp/>:<ChevronDown/>}</Button></div>
           {!dockClosed && <><TabsContent value="History" className="min-h-0 overflow-hidden"><History key={identity} authored={authored}/></TabsContent>
-            <TabsContent value="Build Output" className="min-h-0 overflow-auto"/>
-            <TabsContent value="Diagnostics" className="min-h-0 overflow-auto p-3">{message||info}</TabsContent></>}
+            <TabsContent value="Build Output" className="studio-native-scroll min-h-0 overflow-auto"/>
+            <TabsContent value="Diagnostics" className="studio-native-scroll min-h-0 overflow-auto p-3">{message||info}</TabsContent></>}
         </Tabs>
       </ResizablePanel>
     </ResizablePanelGroup>}</main>
@@ -430,9 +506,23 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     </Alert>}
     <ConnectDialog open={open} setOpen={setOpen} folder={folder} setFolder={setFolder} closed={dialogClosed}
       finalFocus={()=>dialogLease.current?false:document.querySelector<HTMLButtonElement>(".global-toolbar button")}
-      connected={value => { dialogLease.current=null;owner.current={identity:value.identity,state:value.authored};activeFolder.current=folder;releaseDesignResources();docs.connect(value.screens,value.documents); setIdentity(value.identity); setViews(value.views); setAuthored(value.authored); setName(value.name); setPlaying(false); setMap(false); setMessage("") }}/>
+      connected={value => { dialogLease.current=null;owner.current={identity:value.identity,state:value.authored};activeFolder.current=folder;releaseDesignResources();docs.connect(value.screens,value.documents); setIdentity(value.identity); setViews(value.views); setAuthored(value.authored); setEnglish(value.englishText); setName(value.name); setPlaying(false); setMap(false); setMessage("") }}/>
   </>
 }
+function updateStudioWindowFocus() {
+  document.documentElement.toggleAttribute("data-studio-unfocused", !document.hasFocus())
+}
+function updateNativeScrollActivity(event: Event) {
+  const region = event.target
+  if (region instanceof HTMLElement && region.classList.contains("studio-native-scroll")) {
+    region.toggleAttribute("data-native-scrolling", event.type === "scroll")
+  }
+}
+window.addEventListener("focus", updateStudioWindowFocus)
+window.addEventListener("blur", updateStudioWindowFocus)
+updateStudioWindowFocus()
+document.addEventListener("scroll", updateNativeScrollActivity, { capture:true, passive:true })
+document.addEventListener("scrollend", updateNativeScrollActivity, { capture:true, passive:true })
 document.documentElement.classList.toggle("dark",matchMedia("(prefers-color-scheme: dark)").matches)
 window.studio.preferences().then(preferences=>{
   document.documentElement.classList.toggle("dark",preferences.dark)

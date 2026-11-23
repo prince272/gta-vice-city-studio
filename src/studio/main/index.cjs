@@ -4,10 +4,12 @@ const fs = require("node:fs/promises")
 const { pathToFileURL } = require("node:url")
 const { randomUUID, createHash } = require("node:crypto")
 const { spawn } = require("node:child_process")
+const { createInterface } = require("node:readline")
 const { formatStudioNumber } = require("../../core/number-format.ts")
 const { openHost } = require("../runtime-host/server.cjs")
 const propertyCatalogue = require("../../../resources/catalogue/main-menu-fields.json")
 const mainMenuParts = require("../../../resources/catalogue/main-menu-parts.json")
+const menuAppearance = require("../../../resources/catalogue/main-menu-appearance.json")
 const previewSizes = require("../../../resources/catalogue/preview-sizes.json")
 const log = require("pino")({ name: "vice-city-studio" })
 
@@ -38,14 +40,21 @@ function persist() {
   }).catch(err => log.error({ err }, "Could not save window preferences"))
 }
 
-function python(script, args, input, signal) {
+function python(script, args, input, signal, onCheck) {
   return new Promise((resolve, reject) => {
     const proc = spawn("python", [path.join(workspace, script), ...args], {
       cwd: workspace, windowsHide: true, signal, env: { ...process.env, PYTHONIOENCODING: "utf-8" },
     })
     let output = "", error = ""
     proc.stdout.setEncoding("utf8").on("data", data => { output += data })
-    proc.stderr.setEncoding("utf8").on("data", data => { error += data })
+    proc.stderr.setEncoding("utf8")
+    if (onCheck) {
+      createInterface({input:proc.stderr}).on("line", line => {
+        const check = /^studio-check:(folder|executable)$/.exec(line)?.[1]
+        if (check) onCheck(check)
+        else error += line + "\n"
+      })
+    } else proc.stderr.on("data", data => { error += data })
     proc.once("error", reject)
     proc.once("close", code => {
       const failure = error.trim() || "Game file validation failed"
@@ -176,6 +185,27 @@ function restoreDocuments(saved, screens) {
       if(typeof text==="string" && text.length<=128) (numericDrafts[element]??={})[field]=text
     }
   }
+  const captions=screens.find(screen=>screen.id==="MENUPAGE_START_MENU")
+  if(captions){
+    const elements=[captions.id+"/heading",...captions.entries.map(entry=>entry.id)]
+    for(const element of elements){
+      for(const field of ["text.literal","text.formatted","text.fallback"]){
+        const text=saved?.numericDrafts?.[element]?.[field]
+        if(typeof text==="string" && text.length<=8192) (numericDrafts[element]??={})[field]=text
+      }
+      const appearanceFields=[menuAppearance.baseField]
+      if(element!==captions.id+"/heading"){
+        appearanceFields.push(...menuAppearance.states.map(state=>`state.${state.id}.${menuAppearance.baseField}`))
+      }
+      for(const field of appearanceFields){
+        for(const channel of ["hex","red","green","blue","alpha"]){
+          const key=`${field}.draft.${channel}`
+          const text=saved?.numericDrafts?.[element]?.[key]
+          if(typeof text==="string" && text.length<=9) (numericDrafts[element]??={})[key]=text
+        }
+      }
+    }
+  }
   const previewSize=Object.hasOwn(previewSizes,saved?.previewSize)?saved.previewSize:"standard"
   return {tabs,active,selection,elementsExpanded,numericDrafts,previewSize}
 }
@@ -218,7 +248,11 @@ expose("connect", async (selected,id) => {
   connecting = pending
   try {
     const root = path.resolve(selected)
-    const manifest = await python("src/services/connect.py", ["validate",root], null, pending.controller.signal)
+    const manifest = await python("src/services/connect.py", ["validate",root,"--report-checks"], null, pending.controller.signal, check => {
+      if (connecting === pending && !pending.controller.signal.aborted && !win.isDestroyed() && !win.webContents.isDestroyed()) {
+        win.webContents.send("studio:connectionCheck",{id,check})
+      }
+    })
     const directory=await fs.stat(root,{bigint:true})
     const folderId=createHash("sha256").update(directory.ino ? directory.dev+"/"+directory.ino : root.toLowerCase()).digest("hex")
     if (connecting !== pending || pending.controller.signal.aborted) return null
@@ -234,7 +268,8 @@ expose("connect", async (selected,id) => {
     persist()
     log.info({connectionId:connection.session,assets:manifest.sha256,files:manifest.files},"Connected installation")
     return { name: path.basename(root), files: manifest.files, identity: connection.session,
-      screens: manifest.screens, authored: manifest.authored,views:prefs.documentViews[folderId]??{},
+      screens: manifest.screens, englishText:manifest.englishText,
+      authored: manifest.authored,views:prefs.documentViews[folderId]??{},
       documents:restoreDocuments(prefs.workspaces[folderId],manifest.screens) }
   } catch(error) {
     if (pending.controller.signal.aborted) return null

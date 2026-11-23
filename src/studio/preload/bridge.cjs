@@ -4,7 +4,7 @@ bridge.droppedFolder = file => ipcRenderer.invoke("studio:droppedFolder",webUtil
 for (const name of ["preferences", "layout", "camera", "documentWorkspace", "theme", "browse", "connect", "cancelConnection", "disconnect","beginGameDialog","endGameDialog","design", "edit", "play", "bounds", "hide", "stop", "exit"]) {
   bridge[name] = (...values) => ipcRenderer.invoke("studio:" + name, ...values)
 }
-for (const name of ["appearance", "gameFailure","connectionCommit"]) {
+for (const name of ["appearance", "gameFailure","connectionCheck","connectionCommit"]) {
   bridge[name] = callback => {
     const listener = (_event, value) => callback(value)
     ipcRenderer.on("studio:" + name, listener)

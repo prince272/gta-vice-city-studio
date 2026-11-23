@@ -2,6 +2,7 @@
 import json
 import msvcrt
 import hashlib
+import re
 import sys
 import unicodedata
 from datetime import datetime, timezone
@@ -11,12 +12,24 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 from storage import linked, save
+from installation import verified_english
 
 CATALOGUE = Path(__file__).resolve().parents[2] / "resources/catalogue"
 FIELDS = json.loads((CATALOGUE / "main-menu-fields.json").read_text())
 MAIN = "MENUPAGE_START_MENU"
 MENU = next(screen for screen in json.loads((CATALOGUE / "wasm-menus.json").read_text())["screens"] if screen["id"] == MAIN)
 ROW_IDS = [entry["id"] for entry in MENU["entries"]]
+HEADING = MAIN + "/heading"
+CAPTION_KEYS = {HEADING: MENU["titleKey"], **{entry["id"]: entry["captionKey"] for entry in MENU["entries"]}}
+TEXT_MODE, TEXT_KEY, TEXT_LITERAL, TEXT_FORMATTED, TEXT_FALLBACK = (
+    "text.mode", "text.key", "text.literal", "text.formatted", "text.fallback")
+TEXT_FIELDS = {TEXT_MODE, TEXT_KEY, TEXT_LITERAL, TEXT_FORMATTED, TEXT_FALLBACK}
+APPEARANCE = json.loads((CATALOGUE / "main-menu-appearance.json").read_text())
+TEXT_COLOUR = APPEARANCE["baseField"]
+STATE_COLOURS = {f'state.{state["id"]}.{TEXT_COLOUR}' for state in APPEARANCE["states"]}
+APPEARANCE_FIELDS = {TEXT_COLOUR, *STATE_COLOURS}
+CAPTION_FORMAT = json.loads((CATALOGUE / "menu-caption-format.json").read_text())
+CAPTION_TOKENS = {*CAPTION_FORMAT["colours"], CAPTION_FORMAT["lineBreak"], CAPTION_FORMAT["resetColour"]}
 PLACEMENT, X, Y = "layout.placement", "layout.x", "layout.y"
 AUTOMATIC, EXPLICIT, AUTOMATIC_Y = 0, 1, 2
 SIZING, WIDTH, HEIGHT = "layout.sizing", "layout.width", "layout.height"
@@ -78,7 +91,100 @@ def source_originals():
             y = previous[Y] + SOURCE_LAYOUT["menu.lineHeight"]
         previous = originals[entry["id"]]
         previous.update({X: x, Y: y, PLACEMENT: mode})
+    include_caption_baselines(originals)
+    include_appearance_baselines(originals)
     return originals
+
+
+def include_caption_baselines(originals):
+    # Schema-1 records predate caption editing. The source key comes from the
+    # pinned occurrence, while the verified installation supplies its text.
+    for element, key in CAPTION_KEYS.items():
+        baseline = originals.setdefault(element, {})
+        for field, value in ((TEXT_MODE, "gxt"), (TEXT_KEY, key), (TEXT_LITERAL, ""),
+                             (TEXT_FORMATTED, ""), (TEXT_FALLBACK, "")):
+            baseline.setdefault(field, value)
+
+
+def include_appearance_baselines(originals):
+    for element in CAPTION_KEYS:
+        originals[element].setdefault(TEXT_COLOUR, APPEARANCE["sourceColour"].copy())
+
+
+def validate_appearance_field(element, field, value):
+    if element not in CAPTION_KEYS or field in STATE_COLOURS and element not in ROW_IDS:
+        raise ValueError("This appearance field is unavailable for the selected element.")
+    if (not isinstance(value, list) or len(value) != 4
+            or any(type(channel) is not int or not 0 <= channel <= 255 for channel in value)):
+        raise ValueError("Enter four sRGB colour channels from 0 to 255.")
+
+
+def appearance_edit(request, before, original):
+    element, field = request["element"], request["field"]
+    values = dict(before)
+    if request["command"] == "set":
+        value = request["value"]
+        validate_appearance_field(element, field, value)
+        if field in STATE_COLOURS:
+            values[field] = value
+        else:
+            store_field(values, original, field, value)
+    else:
+        validate_appearance_field(element, field, original[TEXT_COLOUR])
+        values.pop(field, None)
+    return values
+
+
+def validate_caption_text(value, formatted=False):
+    if not isinstance(value, str) or any(
+        unicodedata.category(char) in {"Cc", "Cs"} and char != "\n" for char in value
+    ):
+        raise ValueError("Enter text without unsupported control characters.")
+    if len(value.encode("utf-8")) > CAPTION_FORMAT["maxBytes"]:
+        raise ValueError(f'Enter at most {CAPTION_FORMAT["maxBytes"]} UTF-8 bytes.')
+    if not formatted:
+        return
+    index = 0
+    while (start := value.find("~", index)) >= 0:
+        if value[start:start + 2] == "~~":
+            index = start + 2
+        elif value[start + 1:start + 2] in CAPTION_TOKENS and value[start + 2:start + 3] == "~":
+            index = start + 3
+        else:
+            raise ValueError("Use a supported formatting code or enter ~~ for a literal tilde.")
+
+
+def valid_caption_key(value):
+    return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_]{1,7}", value)
+
+
+def validate_caption_field(field, value):
+    if field == TEXT_MODE:
+        if value not in CAPTION_FORMAT["modes"]:
+            raise ValueError("Unsupported Text Mode for this element.")
+    elif field == TEXT_KEY:
+        if not valid_caption_key(value):
+            raise ValueError("Choose a key from the connected English text resource.")
+    else:
+        validate_caption_text(value, field == TEXT_FORMATTED)
+
+
+def caption_edit(request, before, original, english):
+    field = request["field"]
+    selected = before.get(TEXT_MODE, original[TEXT_MODE])
+    required = {TEXT_KEY: "gxt", TEXT_LITERAL: "literal", TEXT_FORMATTED: "formatted", TEXT_FALLBACK: "gxt"}
+    if field in required and selected != required[field]:
+        raise ValueError("Switch Text Mode before editing this field.")
+    value = original[field] if request["command"] == "reset" else request["value"]
+    validate_caption_field(field, value)
+    if field == TEXT_KEY or field == TEXT_MODE and value == "gxt":
+        key = value if field == TEXT_KEY else before.get(TEXT_KEY, original[TEXT_KEY])
+        if key not in english:
+            raise ValueError("Choose a key from the connected English text resource.")
+        validate_caption_text(english[key], formatted=True)
+    values = dict(before)
+    store_field(values, original, field, value)
+    return values
 
 
 def placement_mode(values, original):
@@ -127,7 +233,7 @@ def authored_number(element, field, value):
     return int(rounded) if rounded == rounded.to_integral_value() else float(rounded)
 
 
-def store_number(values, original, field, value):
+def store_field(values, original, field, value):
     if value == original[field]:
         values.pop(field, None)
     else:
@@ -167,7 +273,7 @@ def size_edit(request, values, original):
         else:
             if request["value"] == values.get(field, original[field]):
                 return values
-            store_number(values, original, field, request["value"])
+            store_field(values, original, field, request["value"])
         return values
     selected = original[SIZING] if request["command"] == "reset" else request["value"]
     if type(selected) is not int or selected not in (CONTENT, FIXED):
@@ -193,7 +299,7 @@ def size_edit(request, values, original):
         # that box as the dormant Fixed choice when explicitly selecting Content.
         for dimension in (WIDTH, HEIGHT):
             values[dimension] = authored_number(element, dimension, original[dimension])
-    store_number(values, original, SIZING, selected)
+    store_field(values, original, SIZING, selected)
     return values
 
 
@@ -231,7 +337,7 @@ def hit_edit(request, values, original):
     else:
         if values.get(HIT_AREA, original[HIT_AREA]) != INSET_HIT:
             raise ValueError("Switch Hit Area to Insets before editing an edge.")
-    store_number(values, original, field, value)
+    store_field(values, original, field, value)
     return values
 
 
@@ -279,7 +385,7 @@ def runtime_edit(request, before, overrides, originals):
                     label = "X" if axis == X else "Y"
                     raise NumericAuthoringError(f"Cannot change Placement. Calculated {label} is ", position,
                                                 f" px. Adjust the preceding row to bring {label} into range.") from error
-                store_number(values, original, axis, coordinate)
+                store_field(values, original, axis, coordinate)
         store_mode(values, original, selected)
         return values
     if command == "move":
@@ -313,7 +419,7 @@ def runtime_edit(request, before, overrides, originals):
             return values
         changes = {field: request["value"]}
     for changed, value in changes.items():
-        store_number(values, original, changed, value)
+        store_field(values, original, changed, value)
     if command == "move" or field in (X, Y):
         store_mode(values, original, mode)
     return values
@@ -343,6 +449,14 @@ def transaction(folder):
 
 
 def state_for_ui(state):
+    def project(store, include):
+        projection = {}
+        for element, values in store.items():
+            fields = {field: value for field, value in values.items() if include(field)}
+            if fields:
+                projection[element] = fields
+        return projection
+
     history = state.get("history", [])
     cursor = state.get("cursor", 0)
     entries=[]
@@ -351,8 +465,15 @@ def state_for_ui(state):
         entries.append(dict(element=event["element"],command=event.get("command","set"),
             fields=[key for key in keys if event["before"].get(key)!=event["after"].get(key)],
             revision=event.get("revision"),time=event.get("time"),applied=index<cursor))
+    geometry=lambda field: field not in TEXT_FIELDS and field not in APPEARANCE_FIELDS
     return dict(revision=state["revision"], runtimeRevision=state.get("runtimeRevision",state["revision"]),
-                editor=state.get("editor",{}), overrides=state["overrides"], originals=state["originals"], history=entries,
+                editor=state.get("editor",{}),
+                overrides=project(state["overrides"], geometry), originals=project(state["originals"], geometry),
+                captionOverrides=project(state["overrides"], TEXT_FIELDS.__contains__),
+                captionOriginals=project(state["originals"], TEXT_FIELDS.__contains__),
+                appearanceOverrides=project(state["overrides"], APPEARANCE_FIELDS.__contains__),
+                appearanceOriginals=project(state["originals"], APPEARANCE_FIELDS.__contains__),
+                history=entries,
                 canUndo=cursor>0, canRedo=cursor<len(history))
 
 
@@ -375,10 +496,18 @@ def verify_record(state, identity):
             return
         if scope != "runtime":
             raise ValueError("Unknown journal scope")
-        if element not in FIELDS or not isinstance(values,dict):
+        if element not in FIELDS and element != HEADING or not isinstance(values,dict):
             raise ValueError("Unrecognized authored element")
         for key, value in values.items():
-            if key == PLACEMENT:
+            if key in TEXT_FIELDS:
+                if element not in CAPTION_KEYS:
+                    raise ValueError("This element has no editable caption.")
+                validate_caption_field(key, value)
+            elif key in APPEARANCE_FIELDS:
+                validate_appearance_field(element, key, value)
+            elif element not in FIELDS:
+                raise ValueError("Unknown field for this element")
+            elif key == PLACEMENT:
                 if type(value) is not int or value not in placement_choices(element):
                     raise ValueError("Invalid saved Placement")
             elif key == SIZING:
@@ -392,8 +521,14 @@ def verify_record(state, identity):
 
     if "originals" in state:
         originals = state["originals"]
-        if not isinstance(originals, dict) or set(originals) != {MAIN, *FIELDS}:
+        if (not isinstance(originals, dict) or not {MAIN, *FIELDS} <= set(originals) <= {MAIN, *FIELDS, HEADING}
+                or any(not isinstance(original, dict) for original in originals.values())):
             raise ValueError("Invalid recorded source baseline")
+        include_caption_baselines(originals)
+        include_appearance_baselines(originals)
+        if originals[HEADING].keys() != TEXT_FIELDS | {TEXT_COLOUR}:
+            raise ValueError("Invalid heading source baseline")
+        fields(HEADING, originals[HEADING], "runtime")
         for element, specs in FIELDS.items():
             original = originals[element]
             if not isinstance(original, dict):
@@ -408,7 +543,7 @@ def verify_record(state, identity):
                 original.setdefault(HIT_AREA, SOURCE_HIT)
                 for field in (*INSETS, *PADDING):
                     original.setdefault(field, specs[field]["original"])
-                known.add(HIT_AREA)
+                known.update({HIT_AREA, *TEXT_FIELDS, TEXT_COLOUR})
             required = known - {WIDTH, HEIGHT} if element in ROW_IDS else known
             if not required <= original.keys() <= known or (WIDTH in original) != (HEIGHT in original):
                 raise ValueError("Incomplete recorded source baseline")
@@ -537,12 +672,26 @@ def apply(root, request):
                 values[field]=value
         elif command in ("set","move","reset"):
             element = request["element"]
-            if element not in FIELDS:
+            field = request.get("field")
+            is_caption = field in TEXT_FIELDS and command in ("set", "reset")
+            is_appearance = field in APPEARANCE_FIELDS and command in ("set", "reset")
+            if element not in FIELDS and not (element == HEADING and (is_caption or is_appearance or command == "reset" and field is None)):
                 raise ValueError("Unknown element instance")
             before = state["overrides"].get(element, {})
-            values = runtime_edit(request, before, state["overrides"], state["originals"])
-            if element in ROW_IDS and request.get("field") in HIT_DEPENDENCIES and before != values:
-                validate_hit_region(values, state["originals"][element], request.get("measurement"), request["field"])
+            original = state["originals"][element]
+            if is_caption:
+                if element not in CAPTION_KEYS:
+                    raise ValueError("This element has no editable caption.")
+                _, english = verified_english(root)
+                values = caption_edit(request, before, original, english)
+            elif is_appearance:
+                values = appearance_edit(request, before, original)
+            elif element == HEADING:
+                values = {}
+            else:
+                values = runtime_edit(request, before, state["overrides"], state["originals"])
+            if element in ROW_IDS and (field in HIT_DEPENDENCIES or is_caption) and before != values:
+                validate_hit_region(values, original, request.get("measurement"), field)
         else:
             raise ValueError("Unknown authoring command")
         if command not in ("undo","redo"):

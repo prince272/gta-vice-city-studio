@@ -13,6 +13,15 @@ CATALOGUE = ROOT / "resources/catalogue"
 GEOMETRY_FIELDS = {"layout.placement", "layout.x", "layout.y", "layout.sizing", "layout.width", "layout.height"}
 HIT_FIELDS = {"input.hitBounds", "input.insetLeft", "input.insetTop", "input.insetRight", "input.insetBottom"}
 PADDING_FIELDS = {"layout.paddingLeft", "layout.paddingTop", "layout.paddingRight", "layout.paddingBottom"}
+CAPTION_FIELDS = {"text.mode", "text.key", "text.literal", "text.formatted", "text.fallback"}
+
+
+def colour_contract(state, source):
+    baseline = "Inherit per-property from lower-priority active styles" if state != "normal" else source
+    return dict(control="ReUI Base Color Picker", options=["HEX", "RGB"], unit="sRGB RGBA8", default=baseline,
+                reset="Reset to Original at this instance, state and field", limits=[0,255], scope="instance",
+                editableWhen="Selected, writable caption owner in Design; state variants belong to menu rows",
+                designEffect="Paint the owner’s caption using the effective colour and alpha")
 
 
 def editor_evidence(coverage, requirement, area, candidate):
@@ -192,6 +201,15 @@ def inventory():
     sizing_area, sizing_checks = editor_evidence(coverage, "A/field/layout.sizing", "main-menu-sizing", candidate)
     hit_area, hit_checks = editor_evidence(coverage, "A/field/input.hitBounds", "main-menu-hit-area", candidate)
     padding_area, padding_checks = editor_evidence(coverage, "A/field/layout.paddingLeft", "main-menu-padding", candidate)
+    caption_area, caption_checks = editor_evidence(coverage, "A/field/text.mode", "main-menu-text", candidate)
+    appearance_area, appearance_checks = editor_evidence(coverage, "A/field/text.color", "main-menu-appearance", candidate)
+    colour_source = load(CATALOGUE / "main-menu-appearance.json")["sourceColour"]
+    colour_checks = {(check["owner"], check.get("state", "normal").lower()) for check in appearance_checks
+                     if check.get("id") in {"base-colour", "state-colour"}}
+    colour_lifecycle = {(check["owner"], check["state"].lower()) for check in appearance_checks
+                        if check.get("id") == "colour-reset-undo-redo-reopen"}
+    tested_captions = {check["owner"]:check for check in caption_checks if check.get("id") == "caption-journey"}
+    fallback_owners = {check["owner"] for check in caption_checks if check.get("id") == "unavailable-caption-resource"}
     source_is_current = source_area["current"]
     source_pairs = {(check["owner"], check["field"]) for check in source_checks + placement_checks
                     if check.get("id") == "original-source-value"}
@@ -289,11 +307,46 @@ def inventory():
                     registered_geometry = (state == "normal" and (scope == "instance" or fixed_logo_placement)
                                            and id_ in baseline_fields and (field in GEOMETRY_FIELDS or
                                                id_ in entries and (field in HIT_FIELDS or field in PADDING_FIELDS)))
+                    registered_caption = (state == "normal" and scope == "instance" and field in CAPTION_FIELDS
+                                          and (id_ in entries or part == "heading"))
+                    registered_colour = (scope == "instance" and field == "text.color"
+                                         and (id_ in entries or part == "heading" and state == "normal"))
                     journey = {}
                     if registered_geometry:
                         contract = geometry_contract(field, entries.get(id_), baseline_fields[id_], recorded_originals.get(id_, {}))
                         observation = tested_fields.get((id_, field), {})
                         journey = dict(contract=contract, editorJourney=property_journey(contract, observation))
+                    if registered_caption:
+                        observed = tested_captions.get(id_, {})
+                        assertions = observed.get("assertions", [])
+                        required = {
+                            "text.mode":["undo-redo-and-reopen-in-all-modes"],
+                            "text.key":["undo-redo-and-reopen-selected-resource"],
+                            "text.literal":["undo-redo-and-reopen-literal", "invalid-control-and-byte-limit"],
+                            "text.formatted":["all-applicable-token-and-byte-boundary-cases"],
+                            "text.fallback":["recoverable-missing-resource-preview", "undo-redo-and-reopen-fallback",
+                                             "invalid-control-and-byte-limit"],
+                        }[field]
+                        field_assertions = observed.get("fieldAssertions", {}).get(field, [])
+                        if field == "text.fallback" and id_ in fallback_owners:
+                            field_assertions = [*field_assertions, "recoverable-missing-resource-preview"]
+                        pending = [facet for facet in required if facet not in field_assertions]
+                        journey["editorJourney"] = dict(outcome="Partial" if assertions else "Pending",
+                                                       verified=assertions + field_assertions, pending=pending)
+                    if registered_colour:
+                        binding = (id_, state)
+                        verified = []
+                        if binding in colour_checks:
+                            verified = ["control", "Design ink", "single commit", "scoped Reset", "peer ink preserved"]
+                        pending = ["Complete the shared colour adapter interaction cases."]
+                        if binding in colour_lifecycle:
+                            verified += ["committed value and Design after reconnect", "scoped Reset preserved sibling fields",
+                                         "Reset Undo/Redo", "Reset value and Design after reconnect"]
+                        else:
+                            pending.append("Verify the committed colour and Reset lifecycle on this owner and state.")
+                        journey = dict(contract=colour_contract(state, colour_source),
+                                       editorJourney=dict(outcome="Partial" if verified else "Pending",
+                                                          verified=verified, pending=pending))
                     witness = None
                     if supported and observations.get("outcome")=="Passed":
                         if part=="entry/1":
@@ -320,7 +373,7 @@ def inventory():
                         identityReadout=identity_readout,readoutProven=(identity_proven or source_verified or
                             fixed_logo_placement and journey["editorJourney"]["outcome"]=="Passed"),
                         nameConsumer=field=="core.name",lockConsumer=field=="editor.lock",
-                        editorImplementation="Implemented" if supported or registered_geometry or identity_readout or source_readout
+                        editorImplementation="Implemented" if supported or registered_geometry or registered_caption or registered_colour or identity_readout or source_readout
                             or field in {"core.name","editor.lock"} else "Open",
                         editorVerification="Passed" if identity_proven or source_verified else journey.get("editorJourney",{}).get("outcome","Pending"),
                         runtimeIntegration=("Partial" if supported and part.startswith("entry/") and field in {"layout.x","layout.y"}
@@ -355,7 +408,8 @@ def inventory():
         numericEvidence=dict(run=observations["run"],build=observations["studio"],engine=observations["engine"],
             path="out/test-runs/embedded-engine/observations.json",currentStudioBuild=observations["studio"]==actual_build),
         readoutEvidence=dict(path=str(owner_proof.relative_to(ROOT)),build=proof.get("build"),current=bool(checked_owners)),
-        sourceEvidence=source_area, placementEvidence=placement_area, sizingEvidence=sizing_area, hitAreaEvidence=hit_area, paddingEvidence=padding_area,
+        sourceEvidence=source_area, placementEvidence=placement_area, sizingEvidence=sizing_area, hitAreaEvidence=hit_area,
+        paddingEvidence=padding_area, captionEvidence=caption_area, appearanceEvidence=appearance_area,
         rowEvidence=dict(path=str(row_proof.relative_to(ROOT)),build=row_run.get("studio"),engine=row_run.get("engine"),current=row_current),
         nameEvidence=dict(path=str(name_proof.relative_to(ROOT)),build=name_run.get("studio"),current=name_current),
         lockEvidence=dict(path=str(lock_proof.relative_to(ROOT)),build=lock_run.get("studio"),current=lock_current),

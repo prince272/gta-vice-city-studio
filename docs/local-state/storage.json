@@ -2,23 +2,23 @@
   "roots": {
     "game-data": {
       "policy": "protected connected retail inputs",
-      "files": 1433,
-      "logical": 1723725680,
-      "uniqueAllocated": 1726602688,
+      "files": 1434,
+      "logical": 1723759940,
+      "uniqueAllocated": 1726643520,
       "skipped": []
     },
     ".git": {
       "policy": "protected version history",
-      "files": 773,
-      "logical": 6963910,
-      "uniqueAllocated": 7806312,
+      "files": 1569,
+      "logical": 29857099,
+      "uniqueAllocated": 31670400,
       "skipped": []
     },
     ".vs": {
       "policy": "existing IDE metadata, ownership deferred",
       "files": 24,
-      "logical": 323799570,
-      "uniqueAllocated": 323834600,
+      "logical": 324188300,
+      "uniqueAllocated": 324371176,
       "skipped": []
     },
     "engine/revc": {
@@ -51,9 +51,9 @@
     },
     "out/qa-installation": {
       "policy": "isolated authoring fixture, read-only resource aliases into the independent base",
-      "files": 1434,
-      "logical": 1723836612,
-      "uniqueAllocated": 35348664,
+      "files": 1435,
+      "logical": 1725752393,
+      "uniqueAllocated": 37265592,
       "skipped": []
     },
     "node_modules": {
@@ -65,16 +65,16 @@
     },
     "out/test-runs": {
       "policy": "isolated test profile and evidence",
-      "files": 2619,
-      "logical": 403682329,
-      "uniqueAllocated": 404953904,
+      "files": 11433,
+      "logical": 1399661777,
+      "uniqueAllocated": 1405808840,
       "skipped": []
     },
     "out/studio-build": {
       "policy": "Studio dependencies and build",
       "files": 8,
-      "logical": 900061,
-      "uniqueAllocated": 914672,
+      "logical": 1081849,
+      "uniqueAllocated": 1094896,
       "skipped": []
     }
   },
@@ -96,10 +96,28 @@
       "logical": 304861,
       "uniqueAllocated": 307200,
       "skipped": []
+    },
+    "vice-city-studio-b83ceaad302f423d81ebca0eb1c06fa3": {
+      "files": 66,
+      "logical": 7222200,
+      "uniqueAllocated": 7252120,
+      "skipped": []
+    },
+    "vice-city-studio-e534343494ac4321a1c3e247a4fad465": {
+      "files": 66,
+      "logical": 8327126,
+      "uniqueAllocated": 8358040,
+      "skipped": []
+    },
+    "vice-city-studio-padding-d86f922637ff47c0930e51e4c50b291b": {
+      "files": 4,
+      "logical": 105004,
+      "uniqueAllocated": 110592,
+      "skipped": []
     }
   },
-  "freeBytes": 838793396224,
-  "tempFreeBytes": 838793396224,
+  "freeBytes": 835694632960,
+  "tempFreeBytes": 835694632960,
   "capacityEstimateBytes": 17179869184,
   "reserveBytes": 8589934592,
   "estimateBasis": "Conservative initial aggregate ceiling for one SDK, dependency set and Release build; refine from measured peaks.",

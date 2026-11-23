@@ -1,0 +1,82 @@
+import format from "../../resources/catalogue/menu-caption-format.json"
+import {formatStudioNumber} from "./number-format"
+
+export type CaptionMode = "literal" | "gxt" | "formatted"
+export type CaptionField = "text.mode" | "text.key" | "text.literal" | "text.formatted" | "text.fallback"
+export type CaptionContentField = "text.literal" | "text.formatted" | "text.fallback"
+export type CaptionValues = Partial<Record<Exclude<CaptionField,"text.mode">,string>> & {"text.mode"?:CaptionMode}
+export const captionLabels:Record<CaptionMode,string> = {
+  literal:"Literal Text", gxt:"English Text Resource", formatted:"Formatted Text",
+}
+export const captionModes = (format.modes as CaptionMode[]).map(value=>({value,label:captionLabels[value]}))
+const fields = ["text.mode","text.key","text.literal","text.formatted","text.fallback"]
+export function isCaptionField(field:string|undefined):field is CaptionField {
+  return field!==undefined && fields.includes(field)
+}
+const colours:Readonly<Record<string,string>> = format.colours
+export type CaptionRun = {text:string;colour?:string}
+export type CaptionLines = CaptionRun[][]
+const encoding = new TextEncoder()
+const formattingError = "Use a supported formatting code or enter ~~ for a literal tilde."
+
+function parseCaption(value:string, formatted:boolean):CaptionLines {
+  if (!formatted) return value.split("\n").map(text=>text ? [{text}] : [])
+  const lines:CaptionLines = [[]]
+  let colour:string|undefined
+  let index=0
+  function add(text:string) {
+    if (!text) return
+    const line=lines[lines.length-1]
+    const last=line[line.length-1]
+    if (last?.colour===colour && last) last.text+=text
+    else line.push({text,colour})
+  }
+  for (let start=0; start<value.length; start=index) {
+    const char=value[start]
+    index=start+1
+    if (char==="\n") {
+      lines.push([])
+    } else if (char!=="~") {
+      while (index<value.length && value[index]!=="~" && value[index]!=="\n") index++
+      add(value.slice(start,index))
+    } else if (value[index]==="~") {
+      add("~")
+      index++
+    } else {
+      const token=value[index]
+      if (value[index+1]!=="~") throw new Error(formattingError)
+      if (token===format.lineBreak) lines.push([])
+      else if (token===format.resetColour) colour=undefined
+      else if (Object.hasOwn(colours,token)) colour=colours[token]
+      else throw new Error(formattingError)
+      index+=2
+    }
+  }
+  return lines
+}
+
+export function captionError(value:string, formatted:boolean) {
+  if ([...value].some(char=>char!=="\n" && /[\p{Cc}\p{Cs}]/u.test(char)))
+    return "Enter text without unsupported control characters."
+  if (encoding.encode(value).length>format.maxBytes)
+    return "Enter at most "+formatStudioNumber(format.maxBytes)+" UTF-8 bytes."
+  if (formatted) {
+    try { parseCaption(value,true) }
+    catch { return formattingError }
+  }
+  return null
+}
+
+export function resolveCaption(values:CaptionValues, english:Readonly<Record<string,string>>) {
+  const mode=values["text.mode"]??"gxt"
+  const key=values["text.key"]??""
+  const fromResource=mode==="gxt" && Object.hasOwn(english,key) ? english[key] : undefined
+  const unavailable=mode==="gxt" && (fromResource===undefined || !!captionError(fromResource,true))
+  const text=mode==="literal" ? values["text.literal"]??"" :
+    mode==="formatted" ? values["text.formatted"]??"" : unavailable ? values["text.fallback"]??"" : fromResource!
+  const lines=parseCaption(text,mode!=="literal" && !unavailable)
+  return {mode,key,lines,text:lines.map(line=>line.map(run=>run.text).join("")).join("\n"),unavailable}
+}
+
+export const formattedCaptionHelp = "Use ~n~ for a new line, ~~ for a tilde, and ~s~ to restore the text colour. Colour codes: "+
+  Object.keys(colours).map(code=> "~"+code+"~").join(", ")+"."

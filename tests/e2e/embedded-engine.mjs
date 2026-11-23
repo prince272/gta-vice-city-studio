@@ -149,7 +149,7 @@ try {
     const priorRecord=await readRecord()
     await field.fill(qaCandidate)
     await page.getByRole("button",{name:"Connect",exact:true}).click()
-    await page.getByText("Checking installation…",{exact:true}).waitFor()
+    await page.locator('.connection-folder[data-state="validating"]').waitFor()
     assert.ok(await page.getByRole("button",{name:"Cancel",exact:true}).isEnabled())
     const duplicate=await page.evaluate(async folder=>{
       try{await window.studio.connect(folder,crypto.randomUUID());return "accepted"}

@@ -1,6 +1,8 @@
 import fields from "../../resources/catalogue/main-menu-fields.json"
 import mainMenuParts from "../../resources/catalogue/main-menu-parts.json"
 import { normalizeAuthoredNumber } from "./number-format"
+import type { CaptionField, CaptionValues, CaptionLines } from "./menu-caption"
+import type { AppearanceField, AppearanceValues, Rgba8 } from "./menu-appearance"
 
 export interface MenuEntry {
   id: string
@@ -33,7 +35,7 @@ export const mainMenuTextures: Readonly<Record<string, string>> = {
 }
 export type MovableElement=keyof typeof fields
 export function movable(id:string):id is MovableElement {return Object.hasOwn(fields,id)}
-export type MenuTextRow={id:Exclude<MovableElement,typeof mainLogo>;caption:string;x:number;y:number;scale:number}
+export type MenuTextRow={id:Exclude<MovableElement,typeof mainLogo>;caption:CaptionLines;x:number;y:number;scale:number;colour:string}
 export interface Point {x:number;y:number}
 // Stable overlay discriminants. The original menu table uses a coordinate
 // sentinel; an explicit authored origin has to survive independently of it.
@@ -193,6 +195,10 @@ export interface AuthoredRevision {
   canRedo:boolean
   overrides:FieldValues
   originals:FieldValues
+  captionOverrides:Record<string,CaptionValues>
+  captionOriginals:Record<string,CaptionValues>
+  appearanceOverrides:Record<string,AppearanceValues>
+  appearanceOriginals:Record<string,AppearanceValues>
   history:{element:string;command:string;fields:string[];revision:number|null;time:string|null;applied:boolean}[]
 }
 export type EditorProperties=Record<string,{"core.name"?:string;"editor.lock"?:true}>
@@ -207,6 +213,10 @@ export function validInstanceName(name:string) {
   return !!name.trim() && Array.from(name).length<=128 && !/[\p{Cc}\p{Cs}]/u.test(name)
 }
 export type EditCommand = {command:"rename";element:string;value:string|null} | {command:"lock";element:string;value:boolean} | {
+  command:"set";element:string;field:CaptionField;value:string;measurement?:SizeMeasurement
+} | {
+  command:"set";element:string;field:AppearanceField;value:Rgba8;measurement?:SizeMeasurement
+} | {
   command:"set"|"move"|"reset"|"undo"|"redo"
   element?:string
   field?:string

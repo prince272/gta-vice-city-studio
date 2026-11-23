@@ -3,6 +3,7 @@ import { frontendTextures } from "../../designer/texture-dictionary"
 import {measureMenuText,textSurface,type TextPresenter} from "../../designer/menu-text"
 import {rowContentBox,type BoxEdges} from "../../core/menu-document"
 import {normalizeAuthoredNumber} from "../../core/number-format"
+import type { CaptionLines } from "../../core/menu-caption"
 import {mainLogo,mainOptions,movable,offsetPosition,containsRowPoint,mainMenuHitRegion,HitArea,type mainMenuHitSettings,type CanvasView,type MenuDocument,type MenuTextRow,type MovableElement,type Point} from "../../core/menu-document"
 
 interface FramePresenter extends TextPresenter {
@@ -43,22 +44,26 @@ export async function designTextureSize(identity:string, name:string) {
 }
 
 type Extent={width:number;height:number}
-type ContentExtents=Partial<Record<MovableElement,Extent>>
 export function useDesignContent(identity:string,screen:MenuDocument|undefined,raster:Extent){
-  type Sample={identity:string;screen:MenuDocument;raster:Extent;sizes:ContentExtents;unavailable:boolean}
+  type Sample={identity:string;screen:MenuDocument;raster:Extent;logo?:Extent;measure?:(caption:CaptionLines)=>Extent}
   const [sample,setSample]=useState<Sample>()
   useEffect(()=>{
     if(!identity || screen?.id!=="MENUPAGE_START_MENU")return
     let active=true
     designResources(identity).then(({presenter,logo})=>{
       if(!active)return
-      const sizes:ContentExtents={[mainLogo]:{width:logo.width,height:logo.height}}
-      for(const entry of screen.entries){
-        if(movable(entry.id) && entry.caption!==null)
-          sizes[entry.id]=measureMenuText(presenter,raster,entry.caption,1)
+      const cache=new Map<string,Extent>()
+      function measure(caption:CaptionLines) {
+        const key=JSON.stringify(caption.map(line=>line.map(run=>run.text).join("")))
+        const known=cache.get(key)
+        if (known) return known
+        const extent=measureMenuText(presenter,raster,caption,1)
+        if(cache.size>=64) cache.clear()
+        cache.set(key,extent)
+        return extent
       }
-      setSample({identity,screen,raster,sizes,unavailable:false})
-    }).catch(()=>{if(active)setSample({identity,screen,raster,sizes:{},unavailable:true})})
+      setSample({identity,screen,raster,logo:{width:logo.width,height:logo.height},measure})
+    }).catch(()=>{if(active)setSample({identity,screen,raster})})
     return ()=>{active=false}
   },[identity,screen,raster])
   return sample?.identity===identity && sample.screen===screen && sample.raster===raster?sample:undefined
@@ -67,7 +72,9 @@ export function useDesignContent(identity:string,screen:MenuDocument|undefined,r
 type Gesture={kind:"pan"|MovableElement;startX:number;startY:number;dx:number;dy:number}
 const directions:Record<string,Point>={ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0},ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1}}
 type KeyGesture={element:MovableElement;delta:Point;keys:Set<string>}
-export function DesignCanvas({identity,x:sourceX,y:sourceY,resolveRows,extent,paddingFor,hitSettings,lineHeight,select,navigate,view,zoom,preview,selected,nudge,changeView,move,locked}:{identity:string;x:number;y:number;
+export function DesignCanvas({identity,x:sourceX,y:sourceY,heading,headingColour,resolveRows,extent,paddingFor,hitSettings,lineHeight,select,navigate,view,zoom,preview,selected,nudge,changeView,move,locked}:{identity:string;x:number;y:number;
+  heading:CaptionLines;
+  headingColour?:string;
   resolveRows:(positions?:ReadonlyMap<MovableElement,Point>)=>MenuTextRow[];
   extent:(element:MovableElement)=>Extent|undefined;
   paddingFor:(element:MenuTextRow["id"])=>BoxEdges;
@@ -158,12 +165,13 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,resolveRows,extent,pa
         ctx.lineTo(quads[i+2],quads[i+3]); ctx.lineTo(quads[i],quads[i+1])
         ctx.closePath(); ctx.fill()
       }
+      if(headingColour) drawText(ctx,heading,width-10*width/640,10*scaleY,1,headingColour,true)
       for(const row of drawnRows){
         const outer=extent(row.id)
         const box=outer && rowContentBox(row,outer,paddingFor(row.id))
         const centre=width/2+((box?.centerX??row.x)-320)*scaleX
         const glyphs=box && (box.width===0 || box.height===0)?0:
-          drawText(ctx,row.caption,centre,(box?.top??row.y)*scaleY,row.scale,"#ff96e1")
+          drawText(ctx,row.caption,centre,(box?.top??row.y)*scaleY,row.scale,row.colour)
         if(row.id===mainOptions){
           canvas.dataset.glyphs=String(glyphs)
           canvas.dataset.optionsY=String(row.y)
@@ -188,7 +196,7 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,resolveRows,extent,pa
     setError("")
     paint().catch(e=>{ if (active) setError(String(e)) })
     return ()=>{ active=false }
-  },[identity,x,y,rows,drag,keyPreview,pendingKeys,preview,zoom,logoSize?.width,logoSize?.height])
+  },[identity,x,y,heading,headingColour,rows,drag,keyPreview,pendingKeys,preview,zoom,logoSize?.width,logoSize?.height])
   return error ? <p role="alert">{error}</p> :
     <><canvas ref={surface} width={preview.width} height={preview.height} tabIndex={0} aria-label="Main Menu Design canvas" className="design-surface"
       data-zoom={zoom} data-pan-x={view.panX} data-pan-y={view.panY}

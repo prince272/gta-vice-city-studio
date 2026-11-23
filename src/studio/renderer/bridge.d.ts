@@ -12,8 +12,10 @@ interface Window {
     beginGameDialog(session:string):Promise<string|null>
     endGameDialog(token:string,bounds:DOMRectInit):Promise<boolean>
     cancelConnection(id:string): Promise<boolean>
+    connectionCheck(callback:(value:{id:string;check:"folder"|"executable"})=>void):()=>void
     connectionCommit(callback:(id:string)=>void):()=>void
     connect(folder: string, id:string): Promise<{ name: string; files: number; identity: string; screens: import("../../core/menu-document").MenuDocument[];
+      englishText:Record<string,string>;
       authored:import("../../core/menu-document").AuthoredRevision;views:Record<string,import("../../core/menu-document").CanvasView>;
       documents:import("../../core/menu-document").DocumentWorkspace } | null>
     edit(command:import("../../core/menu-document").EditCommand & {identity:string;revision:number}):

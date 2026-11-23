@@ -1,25 +1,32 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { RotateCcw, Search, X } from "lucide-react"
 import { Switch } from "@base-ui/react/switch"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
 import { NumberField, NumberFieldGroup, NumberFieldInput } from "@/components/ui/number-field"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { mainHeading, mainMenuTextures, movable, PlacementMode, SizingMode, HitArea, hitAreaError, hitInsetFields,
   mainMenuHitRegion, paddingFields, paddedSize, rowContentBox, sourceProperties, validInstanceName,
   type BrowserRow, type EditCommand, type MenuGeometry, type RowHitSettings, type LayoutSize, type BoxEdges } from "../../core/menu-document"
 import { designTextureSize } from "./design-canvas"
+import { PropertyColour } from "./property-colour"
+import { appearanceSamples, colourChannels, sampleTextColour, stateTextColour, textColour, type AppearanceField,
+  type AppearanceSample, type AppearanceValues, type Rgba8 } from "../../core/menu-appearance"
 import { formatStudioNumber, normalizeAuthoredNumber, studioNumberFormat } from "../../core/number-format"
+import { captionError, captionLabels, captionModes, formattedCaptionHelp,
+  type CaptionContentField, type CaptionField, type CaptionValues, type resolveCaption } from "../../core/menu-caption"
 import catalogue from "../../../resources/catalogue/main-menu-fields.json"
 
 type FieldSpec = {original?:number; min:number; max:number}
-type Category = "Position" | "Layout" | "Content" | "Typography" | "Image Resource" | "Visibility" | "Identity" | "Original Settings"
+type Category = "Position" | "Layout" | "Content" | "Typography" | "Image Resource" | "Appearance" | "Appearance States" | "Visibility" | "Identity" | "Original Settings"
 export interface InspectorSizing {
   mode:SizingMode
   originalMode:SizingMode
@@ -149,26 +156,121 @@ function PropertyNumberField({label,marker,caption,value,spec,step=1,commit,part
     <FieldLabel htmlFor={id}>{label}</FieldLabel><div className="property-value-action">{control}{resetControl}</div>{feedback}</Field>
 }
 
-type Choice = {value:number;label:string;disabled?:boolean;reason?:string}
+type Choice<T> = {value:T;label:string;disabled?:boolean;reason?:string}
 
-function PropertyChoice({field,label,value,options,disabled,commit,reset}:{field:string;label:string;value:number;
-  options:Choice[];disabled:boolean;commit:(value:number)=>void;reset:ReactNode}) {
+function PropertyChoice<T extends number|string>({field,label,value,options,disabled,commit,reset}:{field:string;label:string;value:T;
+  options:Choice<T>[];disabled:boolean;commit:(value:T)=>void;reset:ReactNode}) {
   const id=useId()
   const blocked=[...new Set(options.filter(option=>option.disabled && option.reason).map(option=>option.reason))]
   return <Field className="property-row property-choice" data-property-id={field}>
     <FieldLabel htmlFor={id}>{label}</FieldLabel>
     <div className="property-value-action">
-      <Select value={value} items={options} disabled={disabled||options.length===1}
+      <Select<T> value={value} items={options} disabled={disabled||options.length===1}
         onValueChange={next=>{if(next!==null && next!==value)commit(next)}}>
         <SelectTrigger id={id} aria-label={label} aria-describedby={blocked.length?id+"-reason":undefined}
           size="sm" className="min-w-0 flex-1"><SelectValue/></SelectTrigger>
-        <SelectContent>{options.map(option=>
+        <SelectContent><SelectGroup>{options.map(option=>
           <SelectItem key={option.value} value={option.value} disabled={option.disabled}
-            title={option.reason} aria-description={option.reason}>{option.label}</SelectItem>)}</SelectContent>
+            title={option.reason} aria-description={option.reason}>{option.label}</SelectItem>)}</SelectGroup></SelectContent>
       </Select>
       {reset}
     </div>
     {blocked.length>0 && <FieldDescription id={id+"-reason"}>{blocked.join(" ")}</FieldDescription>}
+  </Field>
+}
+
+type CaptionInspector = {
+  original:CaptionValues
+  values:CaptionValues
+  resolved:ReturnType<typeof resolveCaption>
+  english:Readonly<Record<string,string>>
+  validate:(field:CaptionField,value:string)=>string|null
+}
+const contentFields = {
+  literal:{field:"text.literal",label:"Text"},
+  gxt:{field:"text.key",label:"English Text Resource"},
+  formatted:{field:"text.formatted",label:"Formatted Text"},
+} as const
+const fallbackLabel = "Fallback Text"
+
+function CaptionResource({value,english,unavailable,disabled,commit,reset}:{
+  value:string;english:CaptionInspector["english"];unavailable:boolean;disabled:boolean;commit:(value:string)=>void;reset:ReactNode
+}) {
+  const id=useId()
+  const resources=useMemo(()=>Object.entries(english).filter(([key,caption])=>
+    /^[A-Za-z0-9_]{1,7}$/.test(key) && !captionError(caption,true)).map(([key,caption])=>({key,caption})),[english])
+  const selected=resources.find(item=>item.key===value)??(value?{key:value,caption:""}:null)
+  const errorId=unavailable?id+"-error":undefined
+  return <Field className="property-row" data-property-id="text.key" data-invalid={unavailable}>
+    <FieldLabel htmlFor={id}>English Text Resource</FieldLabel>
+    <div className="property-value-action">
+      <Combobox items={resources} value={selected} disabled={disabled} limit={80}
+        itemToStringLabel={item=>item.key} itemToStringValue={item=>item.key}
+        filter={(item,search)=>item.key.toLowerCase().includes(search.toLowerCase()) ||
+          item.caption.toLowerCase().includes(search.toLowerCase())}
+        onValueChange={item=>{if(item && item.key!==value)commit(item.key)}}>
+        <ComboboxInput id={id} placeholder="Search English text" className="min-w-0 flex-1" disabled={disabled}
+          aria-invalid={unavailable} aria-describedby={errorId}/>
+        <ComboboxContent><ComboboxEmpty>No matching English text</ComboboxEmpty>
+          <ComboboxList>{item=><ComboboxItem key={item.key} value={item}>
+            <span className="shrink-0 text-xs">{item.key}</span><span className="truncate">{item.caption}</span>
+          </ComboboxItem>}</ComboboxList>
+        </ComboboxContent>
+      </Combobox>
+      {reset}
+    </div>
+    {unavailable && <FieldError id={errorId}>The English text resource is unavailable for this caption.</FieldError>}
+  </Field>
+}
+
+function CaptionText({field,label,value,partial,disabled,validate,preview,remember,commit,reset}:{
+  field:CaptionContentField;label:string;value:string;partial?:string;disabled:boolean
+  validate:(value:string)=>string|null;preview:(value:string|null)=>void
+  remember:(value:string|undefined)=>void;commit:(value:string)=>void;reset:ReactNode
+}) {
+  const id=useId()
+  const [draft,setDraft]=useState<string|null>(null)
+  const composition=useRef(false)
+  useEffect(()=>setDraft(null),[value,disabled])
+  const text=disabled?value:draft??partial??value
+  const formatted=field==="text.formatted"
+  const error=!disabled && (draft!==null || partial!==undefined) ? validate(text) : null
+  function update(next:string) {
+    const problem=validate(next)
+    remember(problem?next:undefined)
+    preview(problem?null:next)
+  }
+  function cancel() {
+    setDraft(null)
+    remember(undefined)
+    preview(null)
+  }
+  function finish() {
+    if(disabled || composition.current || draft===null && partial===undefined)return
+    const problem=validate(text)
+    if(problem){remember(text);preview(null);return}
+    if(value!==text) commit(text)
+    cancel()
+  }
+  return <Field className="property-row" data-property-id={field} data-invalid={!!error}>
+    <FieldLabel htmlFor={id}>{label}</FieldLabel>
+    <div className="property-value-action">
+      <Textarea id={id} className="min-h-8 w-full min-w-0 flex-1 resize-y text-sm" rows={formatted?3:1}
+        placeholder={field==="text.fallback"?"Optional":undefined} disabled={disabled} value={text} maxLength={8192}
+        aria-invalid={!!error} aria-describedby={error?id+"-error":formatted?id+"-help":undefined}
+        onChange={event=>{const next=event.currentTarget.value;setDraft(next);if(!composition.current)update(next)}}
+        onCompositionStart={()=>{composition.current=true}}
+        onCompositionEnd={event=>{composition.current=false;update(event.currentTarget.value)}}
+        onBlur={finish}
+        onKeyDown={event=>{
+          if(event.nativeEvent.isComposing || composition.current)return
+          if(event.key==="Escape"){event.preventDefault();event.stopPropagation();cancel()}
+          if(event.key==="Enter" && (event.ctrlKey||event.metaKey)){event.preventDefault();finish()}
+        }}/>
+      {reset}
+    </div>
+    {error?<FieldError id={id+"-error"}>{error}</FieldError>:
+      formatted && <FieldDescription id={id+"-help"}>{formattedCaptionHelp}</FieldDescription>}
   </Field>
 }
 
@@ -288,14 +390,16 @@ function InstanceName({owner,alias,disabled,edit}:{owner:BrowserRow;alias?:strin
   </Field>
 }
 
-export function ElementProperties({installation,owner,values,geometry,originalGeometry,sizing,hit,hitPreview,hitSize,
-  padding,paddingPreview,paddingSize,contentSize,originalFields,edit,readOnly:modeReadOnly,drafts,setDraft,previewField,alias,locked,inheritedLock}:{installation:string;owner:BrowserRow;alias?:string;
+export function ElementProperties({installation,owner,values,geometry,originalGeometry,sizing,hit,hitPreview,hitSize,captionFields,
+  padding,paddingPreview,paddingSize,contentSize,originalFields,appearance,edit,readOnly:modeReadOnly,drafts,setDraft,previewField,alias,locked,inheritedLock}:{installation:string;owner:BrowserRow;alias?:string;
   locked:boolean;inheritedLock:boolean;
   geometry?:MenuGeometry;originalGeometry?:MenuGeometry;sizing?:InspectorSizing;originalFields?:Record<string,number>;
   hit?:RowHitSettings;hitPreview?:RowHitSettings;hitSize?:LayoutSize;
   padding?:BoxEdges;paddingPreview?:BoxEdges;paddingSize?:LayoutSize;contentSize?:LayoutSize;
+  captionFields?:CaptionInspector;
+  appearance?:{original:Rgba8;values:AppearanceValues;hasStates:boolean};
   values:Record<string,number>;edit:(command:EditCommand)=>void;readOnly:boolean;
-  drafts:Record<string,string>;setDraft:(field:string,text:string|undefined)=>void;previewField:(field:string,next:number|null)=>void}) {
+  drafts:Record<string,string>;setDraft:(field:string,text:string|undefined)=>void;previewField:(field:string,next:number|string|Rgba8|null)=>void}) {
   const id=owner.id,title=alias??(owner.kind==="screen"?owner.screen!.name:owner.label)
   const readOnly=modeReadOnly||locked
   const identity=sourceProperties(owner)
@@ -305,7 +409,8 @@ export function ElementProperties({installation,owner,values,geometry,originalGe
   const sourceSize=useSourceSize(installation,texture)
   const descriptor=identity.find(field=>field.id==="core.descriptor")?.value
   const [query,setQuery]=useState("")
-  const [expanded,setExpanded]=useState<Category[]>(["Position","Layout","Typography"])
+  const [expanded,setExpanded]=useState<Category[]>(["Position","Layout","Typography","Appearance"])
+  const [appearanceState,setAppearanceState]=useState<AppearanceSample>("normal")
   const [collapsedMatches,setCollapsedMatches]=useState<Category[]>([])
   const [focusedInset,setFocusedInset]=useState<InsetEdge|null>(null)
   const [hitInsetsOpen,setHitInsetsOpen]=useState(false)
@@ -317,6 +422,13 @@ export function ElementProperties({installation,owner,values,geometry,originalGe
   const scale=original?.["text.scaleX"]
   const scaleValue=values["text.scaleX"]??originalFields?.["text.scaleX"]??scale?.original
   const matches=(...labels:string[])=>labels.some(label=>label.toLowerCase().includes(normalized))
+  const captionValues=captionFields && {...captionFields.original,...captionFields.values}
+  const captionMode=captionValues?.["text.mode"]??"gxt"
+  const activeContent=contentFields[captionMode]
+  const showMode=matches("Content","Text Mode",...Object.values(captionLabels))
+  const showCaption=matches("Content","Resolved Caption",captionFields?.resolved.text??caption??"")
+  const showContent=matches("Content",activeContent.label,captionValues?.[activeContent.field]??"")
+  const showFallback=captionMode==="gxt" && matches("Content",fallbackLabel,captionValues?.["text.fallback"]??"")
   const placementRecords = originalGeometry ? owner.entry ? [
     {id:"source.placementRule",label:"Placement Rule",value:placementLabels[originalGeometry.placement]},
     {id:"source.declaredLocation",label:"Declared Location",value:`X ${formatStudioNumber(owner.entry.x)} · Y ${formatStudioNumber(owner.entry.y)} px`},
@@ -332,9 +444,11 @@ export function ElementProperties({installation,owner,values,geometry,originalGe
   const paddingSearch=!!normalized && matches("Padding",...insetOrder.map(edge=>"Padding "+insetNames[edge]))
   const matchHit=hit && (matches("Layout","Hit Area","Source","Element Bounds","Insets") || hit.mode===HitArea.Insets && insetSearch)
   if(original && sizing && (matches("Layout","Sizing","Size","Dimensions","W","H","Width","Height","Content","Fixed") || matchHit || padding && paddingSearch)) groups.push("Layout")
-  if(captionKey && matches("Content","Resolved Caption",caption??"")) groups.push("Content")
+  if(captionFields ? showMode||showContent||showFallback||showCaption : captionKey && showCaption) groups.push("Content")
   if(scale && matches("Typography","Horizontal Font Scale")) groups.push("Typography")
   if(texture && matches("Image Resource","Source Size",sourceSize)) groups.push("Image Resource")
+  if(appearance && matches("Appearance","Text Colour")) groups.push("Appearance")
+  if(appearance?.hasStates && matches("Appearance States","State","Text Colour",...appearanceSamples.map(sample=>sample.label))) groups.push("Appearance States")
   const visibleIdentity=identity.filter(field=>matches("Identity",field.label,field.value))
   if(owner.screen?.id==="MENUPAGE_START_MENU" && owner.kind!=="screen" && matches("Visibility","Editor Locked","Editor Locking"))groups.push("Visibility")
   const showName=owner.screen?.id==="MENUPAGE_START_MENU" && matches("Identity","Name",title)
@@ -351,6 +465,30 @@ export function ElementProperties({installation,owner,values,geometry,originalGe
       previewField(field,null)
       edit({command:"reset",element:id,field})
     }}/>
+  }
+  function setCaption(field:CaptionField) {
+    return (value:string)=>{if(!readOnly)edit({command:"set",element:id,field,value})}
+  }
+  function captionReset(field:CaptionField,label:string){
+    return resetField(field,label,!!captionFields && Object.hasOwn(captionFields.values,field))
+  }
+  function captionText(field:CaptionContentField,label:string){
+    return <CaptionText key={field} field={field} label={label} value={captionValues?.[field]??""}
+      partial={drafts[field]} disabled={readOnly} validate={value=>captionFields!.validate(field,value)}
+      remember={text=>setDraft(field,text)} preview={value=>previewField(field,value)} commit={setCaption(field)}
+      reset={captionReset(field,label)}/>
+  }
+  function appearanceColour(field:AppearanceField, label:string, effective:Rgba8, inherited:string) {
+    const ownValue=appearance?.values[field]
+    return <PropertyColour key={field} field={field} label={label} value={ownValue??effective}
+      origin={ownValue?"Instance Override":inherited} disabled={readOnly}
+      drafts={drafts} setDraft={setDraft}
+      preview={next=>previewField(field,next)} commit={value=>edit({command:"set",element:id,field,value})}
+      reset={ownValue && <PropertyReset label={`Reset ${label} to Original`} disabled={readOnly} reset={()=>{
+        for(const channel of colourChannels) setDraft(`${field}.draft.${channel}`,undefined)
+        previewField(field,null)
+        edit({command:"reset",element:id,field})
+      }}/>}/>
   }
   const validateSize=(field:string,value:number)=>{
     if(!hit || !sizing || (field!=="layout.width" && field!=="layout.height"))return null
@@ -385,7 +523,7 @@ export function ElementProperties({installation,owner,values,geometry,originalGe
   function validatePadding(next:BoxEdges){
     return sizing?.mode===SizingMode.Content?validateContent(contentExtent(next)):null
   }
-  function sizingOptions():Choice[]{
+  function sizingOptions():Choice<SizingMode>[]{
     const contentError=hit && sizing?.mode===SizingMode.Fixed?validateContent(contentExtent()):null
     let fixedError:string|null=null
     if(sizing?.mode===SizingMode.Content){
@@ -466,9 +604,30 @@ export function ElementProperties({installation,owner,values,geometry,originalGe
                   edges={paddingPreview??padding} focused={focusedPadding}/>}>
                 {edgeInputs("Padding",paddingFields,padding,setFocusedPadding,validatePadding)}
               </CompoundProperty>}
-            </FieldGroup>}{category==="Content" && <dl className="property-row" data-property-id="source.resolvedCaption">
-              <dt>Resolved Caption</dt><dd>{caption??"Unavailable"}</dd>
-            </dl>}{category==="Image Resource" && <dl className="property-row" data-property-id="source.rasterSize">
+            </FieldGroup>}{category==="Content" && <FieldGroup className="gap-2">
+              {captionFields && <>
+                {showMode && <PropertyChoice field="text.mode" label="Text Mode" value={captionMode} disabled={readOnly}
+                  commit={setCaption("text.mode")} reset={captionReset("text.mode","Text Mode")}
+                  options={captionModes.map(option=>{
+                    const invalidDraft=drafts[activeContent.field]!==undefined || captionMode==="gxt" && drafts["text.fallback"]!==undefined
+                    const reason=option.value===captionMode?undefined:
+                      invalidDraft?"Finish or cancel the invalid text before switching Text Mode.":captionFields.validate("text.mode",option.value)??undefined
+                    return {...option,disabled:!!reason,reason}
+                  })}/>}
+                {showContent && (activeContent.field==="text.key" ?
+                  <CaptionResource value={captionValues?.["text.key"]??""} english={captionFields.english}
+                    unavailable={captionFields.resolved.unavailable} disabled={readOnly}
+                    commit={setCaption("text.key")} reset={captionReset("text.key",activeContent.label)}/> :
+                  captionText(activeContent.field,activeContent.label))}
+                {showFallback && captionText("text.fallback",fallbackLabel)}
+              </>}
+              {showCaption && <dl className="property-row" data-property-id="source.resolvedCaption">
+                <dt>Resolved Caption</dt>
+                <dd className="whitespace-pre-wrap">{captionFields?
+                  captionFields.resolved.text || (captionFields.resolved.unavailable?"Unavailable":"Empty"):
+                  caption??"Unavailable"}</dd>
+              </dl>}
+            </FieldGroup>}{category==="Image Resource" && <dl className="property-row" data-property-id="source.rasterSize">
               <dt>Source Size</dt><dd role="status">{sourceSize}</dd>
             </dl>}{category==="Typography" && scale && scaleValue!==undefined && <fieldset disabled={readOnly}>
               <PropertyNumberField field="text.scaleX" label="Horizontal Font Scale" step={0.01}
@@ -476,7 +635,17 @@ export function ElementProperties({installation,owner,values,geometry,originalGe
                 spec={scale} commit={set("text.scaleX")} {...draftProps("text.scaleX")}
                 validate={hit && sizing?.mode===SizingMode.Content?value=>validateContent(contentExtent(padding,value)):undefined}
                 resetControl={resetField("text.scaleX","Horizontal Font Scale")}/>
-            </fieldset>}{category==="Visibility" && <div className="property-row" data-property-id="editor.lock">
+            </fieldset>}
+            {category==="Appearance" && appearance && appearanceColour(textColour,"Text Colour",appearance.original,"Original")}
+            {category==="Appearance States" && appearance && <FieldGroup className="gap-2">
+              <PropertyChoice field="inspection.appearanceState" label="State" value={appearanceState} disabled={false}
+                commit={setAppearanceState} options={appearanceSamples.map(sample=>({value:sample.id,label:sample.label}))} reset={null}/>
+              {appearanceState==="normal" ? <FieldDescription>Edit Normal styling in Appearance.</FieldDescription> :
+                appearanceColour(stateTextColour(appearanceState),
+                  `${appearanceSamples.find(sample=>sample.id===appearanceState)!.label} Text Colour`,
+                  sampleTextColour(appearance.original,appearance.values,appearanceState),"Inherited")}
+            </FieldGroup>}
+            {category==="Visibility" && <div className="property-row" data-property-id="editor.lock">
               <span>Editor Locked</span><Switch.Root aria-label="Editor Locked" checked={locked} disabled={modeReadOnly||inheritedLock}
                 onCheckedChange={value=>edit({command:"lock",element:id,value})}
                 className="inline-flex h-5 w-9 items-center rounded-full bg-muted-foreground p-0.5 data-checked:bg-primary disabled:opacity-60">
@@ -495,7 +664,8 @@ export function ElementProperties({installation,owner,values,geometry,originalGe
             </dl>}</AccordionContent>
           </AccordionItem>)}
         </Accordion>
-        {original && !normalized && <Button variant="outline" size="sm" disabled={readOnly||!Object.keys(values).length}
+        {(original || captionFields) && !normalized && <Button variant="outline" size="sm"
+          disabled={readOnly||!Object.keys(values).length && !Object.keys(captionFields?.values??{}).length}
           onClick={()=>edit({command:"reset",element:id})}><RotateCcw/>Reset to Original</Button>}
       </div>
     </ScrollArea>
