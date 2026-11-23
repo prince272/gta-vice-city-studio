@@ -121,6 +121,8 @@ def lease(parent, scenario):
                                   "main-menu-image-tint": seed_language,
                                   "main-menu-font-family": seed_font_size,
                                   "main-menu-font-size": seed_font_size,
+                                  "main-menu-state-typography": seed_font_size,
+                                  "hud-bank-font": seed_language,
                                   "main-menu-preview-state": seed_preview_state}[scenario]()
             base = manifest["sha256"]
             if scenario.startswith("main-menu-") and scenario != "main-menu-preview-state":

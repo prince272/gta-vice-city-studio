@@ -4,7 +4,8 @@ export const textColour = appearance.baseField as "text.color"
 export const imageTint = appearance.imageTint.field as "image.tint"
 export type AppearanceState = "selected" | "hovered" | "focused" | "pressed" | "disabled"
 export type AppearanceSample = "normal" | AppearanceState
-type StateTextColour = `state.${AppearanceState}.${typeof textColour}`
+export type StateField<Field extends string> = `state.${AppearanceState}.${Field}`
+type StateTextColour = StateField<typeof textColour>
 export type AppearanceField = typeof textColour | typeof imageTint | StateTextColour
 export type Rgba8 = readonly [number, number, number, number]
 export type AppearanceValues = Partial<Record<AppearanceField, Rgba8>>
@@ -13,32 +14,35 @@ export const appearanceSamples = [{id: "normal" as const, label: "Normal"}, ...a
 export const colourChannels = ["hex", "red", "green", "blue", "alpha"] as const
 
 export function stateTextColour(state: AppearanceState): StateTextColour {
-  return `state.${state}.${textColour}`
+  return stateField(state,textColour)
+}
+
+export function stateField<Field extends string>(state: AppearanceState, field: Field): StateField<Field> {
+  return `state.${state}.${field}`
+}
+
+export function fieldState(field: string | undefined, base: string): AppearanceState | undefined {
+  return appearanceStates.find(({id})=>field===stateField(id,base))?.id
 }
 
 export function isAppearanceField(field: string | undefined): field is AppearanceField {
   return field === textColour || field === imageTint || appearanceStates.some(state => stateTextColour(state.id) === field)
 }
 
-const sampleStates: Record<AppearanceSample, readonly AppearanceState[]> = {
-  normal: [],
-  selected: ["selected"],
-  hovered: ["selected", "hovered"],
-  focused: ["selected", "focused"],
-  pressed: ["selected", "hovered", "focused", "pressed"],
-  disabled: ["selected", "disabled"],
-}
-
-export function resolveTextColour(base: Rgba8, overrides?: AppearanceValues, active: readonly AppearanceState[] = []) {
-  let colour = overrides?.[textColour] ?? base
+export function resolveSampleField<Value>(base: Value, field: string, overrides: Record<string, Value | undefined> | undefined,
+                                          sample: AppearanceSample, originals?: Record<string, Value | undefined>) {
+  const active:readonly string[]=appearance.previewLayers[sample]
+  let value = overrides?.[field] ?? originals?.[field] ?? base
   for (const {id} of appearanceStates) {
-    if (active.includes(id)) colour = overrides?.[stateTextColour(id)] ?? colour
+    if (!active.includes(id)) continue
+    const key=stateField(id,field)
+    value = overrides?.[key] ?? originals?.[key] ?? value
   }
-  return colour
+  return value
 }
 
 export function sampleTextColour(base: Rgba8, overrides: AppearanceValues | undefined, sample: AppearanceSample) {
-  return resolveTextColour(base, overrides, sampleStates[sample])
+  return resolveSampleField(base, textColour, overrides, sample)
 }
 
 export function parsePickerColour(value: string | null): Rgba8 | null {

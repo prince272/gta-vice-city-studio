@@ -1,4 +1,5 @@
 import {defaultMenuFontSize,type CaptionLines} from "../core/menu-caption"
+import type {FontRole} from "../core/font-resources"
 
 export interface TextPresenter {
   HEAPF32:Float32Array
@@ -7,11 +8,9 @@ export interface TextPresenter {
   _malloc(size:number):number
   _free(address:number):void
   stringToUTF8(value:string,address:number,capacity:number):void
-  _studioDesignFont(address:number,length:number,weight:number):number
   _studioDesignFace(address:number,length:number,index:number):number
-  _studioEnableDesignFallback():number
-  _studioDesignCoverage(face:number,weight:number,characters:number,count:number):number
-  _studioText(width:number,height:number,caption:number,x:number,y:number,scale:number,weight:number,size:number,face?:number):number
+  _studioDesignCoverage(face:number,characters:number,count:number):number
+  _studioText(width:number,height:number,caption:number,x:number,y:number,scale:number,size:number,face:number):number
   _studioGlyphs():number
   _studioAtlas(id:number):number
 }
@@ -19,18 +18,6 @@ interface Raster { width:number; height:number }
 export interface TextDetail {
   context:CanvasRenderingContext2D
   density:number
-}
-
-export function registerDesignFonts(presenter:TextPresenter,fonts:readonly {weight:number;bytes:Uint8Array}[]) {
-  for(const {weight,bytes} of fonts){
-    const address=presenter._malloc(bytes.length)
-    if(!address) throw new Error(`The Design renderer could not allocate Pricedown weight ${weight}.`)
-    try{
-      presenter.HEAPU8.set(bytes,address)
-      if(!presenter._studioDesignFont(address,bytes.length,weight))
-        throw new Error(`The Design renderer could not load Pricedown weight ${weight}.`)
-    }finally{presenter._free(address)}
-  }
 }
 
 export function registerDesignFace(presenter:TextPresenter,bytes:Uint8Array,index:number) {
@@ -44,13 +31,13 @@ export function registerDesignFace(presenter:TextPresenter,bytes:Uint8Array,inde
   } finally { presenter._free(address) }
 }
 
-function shape(presenter:TextPresenter,raster:Raster,caption:string,x:number,y:number,scale:number,weight:number,size:number,face?:number){
+function shape(presenter:TextPresenter,raster:Raster,caption:string,x:number,y:number,scale:number,size:number,face:number){
   const capacity=new TextEncoder().encode(caption).length+1
   const address=presenter._malloc(capacity)
   if(!address) throw new Error("The presenter could not allocate the caption")
   try{
     presenter.stringToUTF8(caption,address,capacity)
-    const count=presenter._studioText(raster.width,raster.height,address,x,y,scale,weight,size,face)
+    const count=presenter._studioText(raster.width,raster.height,address,x,y,scale,size,face)
     return {count,start:presenter._studioGlyphs()/4}
   }finally{presenter._free(address)}
 }
@@ -75,41 +62,45 @@ const textStyles = {
   heading: {rightAligned:true,heightScale:2,shadow:{colour:"#1e1e1e",x:-7,y:7},weight:900},
   helper: {rightAligned:true,heightScale:0.7,shadow:null,weight:600},
   sample: {rightAligned:false,heightScale:1,shadow:null,weight:600},
+  bank: {...rowStyle,rightAligned:true,weight:400},
 }
 export type MenuTextRole = keyof typeof textStyles
+export type DesignFace = number | null
+export type RoleFace = (role:MenuTextRole)=>DesignFace
+export const defaultRole=(role:MenuTextRole):FontRole=>
+  role==="bank"?"Bank":textStyles[role].weight===900?"Heading":"Standard"
 
-export function inspectMenuGlyphs(presenter:TextPresenter,text:string,pricedown:boolean,role:MenuTextRole,face=0) {
+type InkBounds={left:number;top:number;right:number;bottom:number}
+export interface AnchoredTextLayout {
+  heightScale:number
+  slant:number
+  measure:(bounds:InkBounds)=>void
+}
+
+export function inspectMenuGlyphs(presenter:TextPresenter,text:string,face:number) {
   const characters=[...new Set(text)].filter(character=>!/[\p{Cc}\p{Default_Ignorable_Code_Point}]/u.test(character))
-  const fallback:string[]=[]
-  const missing:string[]=[]
-  if (!characters.length) return {fallback,missing}
+  if (!characters.length) return []
   const address=presenter._malloc(characters.length*4)
   if (!address) throw new Error("Design couldn’t check glyph coverage.")
   try {
     const start=address/4
     presenter.HEAPU32.set(characters.map(character=>character.codePointAt(0)!),start)
-    const weight=pricedown?textStyles[role].weight:0
-    if (!presenter._studioDesignCoverage(face,weight,address,characters.length))
+    if (!presenter._studioDesignCoverage(face,address,characters.length))
       throw new Error("Design couldn’t check glyph coverage.")
-    characters.forEach((character,index)=>{
-      const coverage=presenter.HEAPU32[start+index]
-      if (coverage===1) fallback.push(character)
-      if (coverage===2) missing.push(character)
-    })
-    return {fallback,missing}
+    return characters.filter((_,index)=>presenter.HEAPU32[start+index]===0)
   } finally { presenter._free(address) }
 }
 
 // Measure and paint the same foreground quads. Shadows do not enlarge layout.
 export function measureMenuText(presenter:TextPresenter,raster:Raster,caption:CaptionLines,scale:number,
-                                pricedown:boolean,role:MenuTextRole,size=defaultMenuFontSize,face?:number) {
+                                role:MenuTextRole,size:number,face:DesignFace) {
+  if (face===null) return {width:0,height:0}
   const style=textStyles[role]
-  const weight=pricedown?style.weight:0
   let width=0,top=Infinity,bottom=-Infinity
   caption.forEach((line,index)=>{
     if (!line.length) return
     const y=index*size*raster.height/448*style.heightScale
-    const {count,start}=shape(presenter,raster,line.map(run=>run.text).join(""),0,y,scale,weight,size,face)
+    const {count,start}=shape(presenter,raster,line.map(run=>run.text).join(""),0,y,scale,size,face)
     if (!count) return
     const bounds=inkBounds(presenter,count,start)
     width=Math.max(width,(bounds.right-bounds.left)*480/raster.height)
@@ -121,7 +112,7 @@ export function measureMenuText(presenter:TextPresenter,raster:Raster,caption:Ca
 
 // Glyph positions, metrics, and coverage come from the C++ font engine.
 // The 2D host only uploads and submits its textured rectangles.
-export function textSurface(presenter:TextPresenter,pricedown:boolean) {
+export function textSurface(presenter:TextPresenter,roleFace:RoleFace) {
   const glyphTextures=new Map<string,HTMLCanvasElement>()
   const pixelBudget=1024*1024
   let allocatedPixels=0
@@ -163,11 +154,12 @@ export function textSurface(presenter:TextPresenter,pricedown:boolean) {
     return canvas
   }
   return (ctx:CanvasRenderingContext2D,caption:CaptionLines,x:number,y:number,scale:number,colour:string,
-           role:MenuTextRole="row",size=defaultMenuFontSize,detail?:TextDetail,face?:number)=>{
+           role:MenuTextRole="row",size=defaultMenuFontSize,detail?:TextDetail,face=roleFace(role),layout?:AnchoredTextLayout)=>{
+    if (face===null) return 0
+    const exact=face
     const raster=ctx.canvas
     const {height}=raster
     const style=textStyles[role]
-    const weight=pricedown?style.weight:0
     let glyphs=0
     caption.forEach((line,index)=>{
       if (!line.length) return
@@ -177,15 +169,18 @@ export function textSurface(presenter:TextPresenter,pricedown:boolean) {
         let prefix=""
         const ends=line.slice(0,-1).map(run=>{
           prefix+=run.text
-          return shape(presenter,target,prefix,x*ratio,topOfLine*ratio,scale,weight,size,face).count
+          return shape(presenter,target,prefix,x*ratio,topOfLine*ratio,scale,size,exact).count
         })
-        return {...shape(presenter,target,text,x*ratio,topOfLine*ratio,scale,weight,size,face),ends}
+        return {...shape(presenter,target,text,x*ratio,topOfLine*ratio,scale,size,exact),ends}
       }
       const logical=shapeLine(raster,1)
       if (!logical.count) return
       glyphs+=logical.count
       const ink=inkBounds(presenter,logical.count,logical.start)
       const offset=style.rightAligned?x-ink.right:0
+      const stretch=layout?.heightScale??style.heightScale
+      const origin=layout?ink.top:topOfLine
+      const measured={left:Infinity,top:Infinity,right:-Infinity,bottom:-Infinity}
       function paintLine(target:CanvasRenderingContext2D,{count,start,ends}:ReturnType<typeof shapeLine>,
                          detailedInk?:ReturnType<typeof inkBounds>){
         const sx=detailedInk?(ink.right-ink.left)/(detailedInk.right-detailedInk.left):1
@@ -202,13 +197,22 @@ export function textSurface(presenter:TextPresenter,pricedown:boolean) {
             const dy=(shadow?.y??0)*height/448
             const logicalLeft=detailedInk?ink.left+(left-detailedInk.left)*sx:left
             const logicalTop=detailedInk?ink.top+(top-detailedInk.top)*sy:top
-            const stretch=style.heightScale
+            const glyphX=logicalLeft+offset
+            const glyphY=topOfLine+(logicalTop-origin)*stretch+(layout?(x-glyphX)*layout.slant:0)
+            const glyphWidth=(right-left)*sx, glyphHeight=(bottom-top)*sy*stretch
             target.drawImage(image,1,1,image.width-2,image.height-2,
-              logicalLeft+offset+dx,topOfLine+(logicalTop-topOfLine)*stretch+dy,(right-left)*sx,(bottom-top)*sy*stretch)
+              glyphX+dx,glyphY+dy,glyphWidth,glyphHeight)
+            if(layout && target===ctx && !shadow){
+              measured.left=Math.min(measured.left,glyphX)
+              measured.top=Math.min(measured.top,glyphY)
+              measured.right=Math.max(measured.right,glyphX+glyphWidth)
+              measured.bottom=Math.max(measured.bottom,glyphY+glyphHeight)
+            }
           }
         }
       }
       paintLine(ctx,logical)
+      if(layout && Number.isFinite(measured.left)) layout.measure(measured)
       if(!detail)return
       const density=detail.density
       const expanded={width:Math.round(raster.width*density),height:Math.round(height*density)}

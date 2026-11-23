@@ -23,6 +23,8 @@ from image_resources import (MASK_FIELD, OWNERS as IMAGE_OWNERS, RESOURCE_FIELDS
 
 CATALOGUE = Path(__file__).resolve().parents[2] / "resources/catalogue"
 FIELDS = json.loads((CATALOGUE / "main-menu-fields.json").read_text())
+HUD_CAPTIONS = json.loads((CATALOGUE / "hud-bank-captions.json").read_text())
+FIELDS.update({element: {"text.size": HUD_CAPTIONS["fontSize"]} for element in HUD_CAPTIONS["owners"]})
 SOURCE_MOVABLE = {element for element, specs in FIELDS.items() if "layout.x" in specs}
 PRESETS = json.loads((CATALOGUE / "element-presets.json").read_text())
 MAIN = "MENUPAGE_START_MENU"
@@ -34,6 +36,7 @@ MENU = next(screen for screen in json.loads((CATALOGUE / "wasm-menus.json").read
 ROW_IDS = [entry["id"] for entry in MENU["entries"]]
 HEADING = MAIN + "/heading"
 CAPTION_KEYS = {HEADING: MENU["titleKey"], **{entry["id"]: entry["captionKey"] for entry in MENU["entries"]}}
+FONT_OWNERS = CAPTION_KEYS.keys() | HUD_CAPTIONS["owners"].keys()
 TEXT_MODE, TEXT_KEY, TEXT_LITERAL, TEXT_FORMATTED, TEXT_FALLBACK = (
     "text.mode", "text.key", "text.literal", "text.formatted", "text.fallback")
 TEXT_FIELDS = {TEXT_MODE, TEXT_KEY, TEXT_LITERAL, TEXT_FORMATTED, TEXT_FALLBACK}
@@ -78,13 +81,18 @@ PAD_LEFT, PAD_TOP, PAD_RIGHT, PAD_BOTTOM = (
 PADDING = (PAD_LEFT, PAD_TOP, PAD_RIGHT, PAD_BOTTOM)
 FONT_SIZE = "text.size"
 FONT_FACE = "text.face"
-FONT_LIBRARY = "studio.fonts"
+FONT_STATES = tuple(state["id"] for state in APPEARANCE["states"])
+STATE_FONT_SIZES = {f"state.{state}.{FONT_SIZE}": state for state in FONT_STATES}
+STATE_FONT_FACES = {f"state.{state}.{FONT_FACE}": state for state in FONT_STATES}
+STATE_FONT_FIELDS = STATE_FONT_SIZES.keys() | STATE_FONT_FACES.keys()
+SAVED_FONT_LIBRARY = "studio.fonts"
 FONT_FACE_ID = re.compile(r"font:[0-9a-f]{64}:(?:0|[1-9][0-9]{0,2})")
 HIT_DEPENDENCIES = {HIT_AREA, *INSETS, *PADDING, WIDTH, HEIGHT, SIZING, "text.scaleX", FONT_SIZE, FONT_FACE}
 # Main Menu has no custom page layout. These are the pinned Frontend.h
 # MENU_DEFAULT_CONTENT_X/Y and MENU_DEFAULT_LINE_HEIGHT source values.
 SOURCE_LAYOUT = {"menu.startX": 320, "menu.startY": 100, "menu.lineHeight": 29}
 PARENTS={MAIN:None, **{entry["id"]:MAIN for entry in MENU["entries"]}}
+PARENTS.update({element: HUD_CAPTIONS["screen"]["id"] for element in HUD_CAPTIONS["owners"]})
 for part in json.loads((CATALOGUE / "main-menu-parts.json").read_text()):
     PARENTS[MAIN+"/"+part["path"]]=MAIN+"/"+part["parent"] if part["parent"] else MAIN
 PRESET_NUMBERS = {preset: {field: spec for field, spec in FIELDS[ROW_IDS[0]].items()
@@ -110,6 +118,40 @@ def valid_font_face(value):
 
 def menu_button(preset):
     return preset is not None and PRESETS[preset]["type"] == "ButtonElement"
+
+
+def validate_font_owner(element, field, preset):
+    eligible = (preset is not None or element in FONT_OWNERS) if field == FONT_FACE else (
+        element in ROW_IDS or menu_button(preset))
+    if not eligible:
+        raise ValueError("This element has no editable font for this scope.")
+
+
+def font_edit(request, before, original, preset):
+    element, field = request["element"], request["field"]
+    validate_font_owner(element, field, preset)
+    values = dict(before)
+    if request["command"] == "reset":
+        values.pop(field, None)
+    else:
+        value = request.get("value")
+        if field in STATE_FONT_SIZES:
+            value = authored_number(element, FONT_SIZE, value, preset)
+        elif not valid_font_face(value):
+            raise ValueError("Choose a registered font face.")
+        if value == original.get(field):
+            values.pop(field, None)
+        else:
+            values[field] = value
+    return values
+
+
+def sample_font_value(values, original, field, sample):
+    value = values.get(field, original.get(field))
+    for state in APPEARANCE["previewLayers"][sample]:
+        scoped = f"state.{state}.{field}"
+        value = values.get(scoped, original.get(scoped, value))
+    return value
 
 
 def can_assign_menu_navigation(preset):
@@ -385,6 +427,7 @@ def create_instance(request, state, inventory, occupied):
         creation = {field: existing.get(field, value) for field, value in creation_defaults(metadata).items()}
         if FONT_FACE in existing:
             creation[FONT_FACE] = existing[FONT_FACE]
+        creation.update({field: value for field, value in existing.items() if field in STATE_FONT_FIELDS})
         # Offset the default placement so the copy can be selected in Design.
         for axis in (X, Y):
             if creation[axis] <= PRESET_NUMBERS[preset][axis]["max"] - 16:
@@ -634,12 +677,15 @@ def validate_hit_region(values, original, measurement, field=None):
             scale = values.get(field, original[field])
             if type(measurement.get("scale")) not in (float, int) or measurement["scale"] != scale:
                 raise ValueError("Wait for Design to measure the row at the selected font scale.")
-        if field == FONT_SIZE:
-            size = values.get(field, original[field])
+        sample = STATE_FONT_SIZES.get(field) or STATE_FONT_FACES.get(field)
+        if field == FONT_SIZE or sample:
+            size = sample_font_value(values, original, FONT_SIZE, sample) if sample else values.get(FONT_SIZE, original[FONT_SIZE])
             if type(measurement.get("size")) not in (float, int) or measurement["size"] != size:
                 raise ValueError("Wait for Design to measure the row at the selected Font Size.")
-        if field == FONT_FACE and measurement.get("face") != values.get(FONT_FACE, original.get(FONT_FACE)):
-            raise ValueError("Wait for Design to measure the row with the selected font face.")
+        if field == FONT_FACE or sample:
+            face = sample_font_value(values, original, FONT_FACE, sample) if sample else values.get(FONT_FACE, original.get(FONT_FACE))
+            if measurement.get("face") != face:
+                raise ValueError("Wait for Design to measure the row with the selected font face.")
     if not 0 < width < float("inf") or not 0 < height < float("inf"):
         raise ValueError("Hit Area requires a positive Width and Height.")
     if mode == INSET_HIT:
@@ -924,7 +970,7 @@ def state_for_ui(state):
     for element in instances:
         for field in TRANSLATABLE_FIELDS:
             caption_originals[element].pop(field, None)
-    geometry=lambda field: field not in TEXT_FIELDS and field not in (INSTANCE, TEXT_CAPTION, TEXT_LANGUAGE_MODES, FONT_FACE) and field not in APPEARANCE_FIELDS and field not in BEHAVIOR_FIELDS and field not in RESOURCE_FIELDS
+    geometry=lambda field: field not in TEXT_FIELDS and field not in (INSTANCE, TEXT_CAPTION, TEXT_LANGUAGE_MODES, FONT_FACE) and field not in STATE_FONT_FACES and field not in APPEARANCE_FIELDS and field not in BEHAVIOR_FIELDS and field not in RESOURCE_FIELDS
     return dict(revision=state["revision"], runtimeRevision=state.get("runtimeRevision",state["revision"]),
                 editor=state.get("editor",{}),
                 instances={element: {key: item[key] for key in ("parent", "preset", "name")}
@@ -940,7 +986,8 @@ def state_for_ui(state):
                 imageOverrides=project(state["overrides"], RESOURCE_FIELDS.__contains__),
                 fontOverrides={element: values[FONT_FACE] for element,values in state["overrides"].items() if FONT_FACE in values},
                 fontOriginals={element: values[FONT_FACE] for element,values in originals.items() if FONT_FACE in values},
-                importedFonts=sorted(state.get("project",{}).get(FONT_LIBRARY,{})),
+                stateFontOverrides=project(state["overrides"], STATE_FONT_FACES.__contains__),
+                stateFontOriginals=project(originals, STATE_FONT_FACES.__contains__),
                 bindings=project(state["overrides"], BEHAVIOR_FIELDS.__contains__),
                 bindingOriginals={element: item["binding"] for element, item in instances.items() if "binding" in item},
                 history=entries,
@@ -974,7 +1021,7 @@ def verify_record(state, identity):
             raise ValueError("Invalid saved element placement.")
         baseline = item["creation"]
         defaults = PRESETS[item["preset"]]["defaults"].keys()
-        if not isinstance(baseline, dict) or not defaults - {FONT_SIZE} <= baseline.keys() <= defaults | {FONT_FACE}:
+        if not isinstance(baseline, dict) or not defaults - {FONT_SIZE} <= baseline.keys() <= defaults | {FONT_FACE} | STATE_FONT_FIELDS:
             raise ValueError("Invalid element creation defaults.")
         fields(element, {key: value for key, value in baseline.items() if key != TEXT_KEY or value}, "runtime",
                preset=item["preset"], snapshot=True)
@@ -987,7 +1034,8 @@ def verify_record(state, identity):
 
     def fields(element, values, scope, *, preset=None, snapshot=False):
         if scope == "project":
-            if element == FONT_LIBRARY and isinstance(values, dict) and all(
+            # Keep historical font library records readable for Undo and Redo.
+            if element == SAVED_FONT_LIBRARY and isinstance(values, dict) and all(
                     valid_font_face(key) and value is True for key, value in values.items()):
                 return
             if (element != GAME or not isinstance(values, dict) or
@@ -1032,9 +1080,13 @@ def verify_record(state, identity):
                 if not caption_owner:
                     raise ValueError("This element has no editable caption.")
                 validate_caption_field(key, value)
-            elif key == FONT_FACE:
-                if not caption_owner or not valid_font_face(value):
+            elif key == FONT_FACE or key in STATE_FONT_FACES:
+                validate_font_owner(element, key, preset)
+                if not valid_font_face(value):
                     raise ValueError("Invalid font face for this element.")
+            elif key in STATE_FONT_SIZES:
+                validate_font_owner(element, key, preset)
+                validate_number(element, FONT_SIZE, value, preset)
             elif key in APPEARANCE_FIELDS:
                 validate_appearance_field(element, key, value, preset)
             elif key in RESOURCE_FIELDS:
@@ -1249,14 +1301,6 @@ def apply(root, request):
             if value is not None and not valid_language(value):
                 raise ValueError("Choose a validated game language.")
             values={} if value in (None,DEFAULT_LANGUAGE) else {LANGUAGE:value}
-        elif command=="import-font":
-            scope="project"
-            element=FONT_LIBRARY
-            before=state.get("project",{}).get(element,{})
-            value=request.get("value")
-            if not valid_font_face(value):
-                raise ValueError("Choose a validated font to import.")
-            values={**before,value:True}
         elif command in ("insert", "duplicate"):
             element, values = create_instance(request, state, *dictionaries())
             before = {}
@@ -1285,11 +1329,11 @@ def apply(root, request):
             field = request.get("field")
             is_caption = field in TEXT_FIELDS and command in ("set", "reset")
             is_appearance = field in APPEARANCE_FIELDS and command in ("set", "reset")
-            is_font_face = field == FONT_FACE and command in ("set", "reset")
+            is_font_edit = (field == FONT_FACE or field in STATE_FONT_FIELDS) and command in ("set", "reset")
             before = state["overrides"].get(element, {})
             instance = before.get(INSTANCE)
             if (not instance and element not in FIELDS
-                    and not (element == HEADING and (is_caption or is_appearance or is_font_face or command == "reset" and field is None))):
+                    and not (element == HEADING and (is_caption or is_appearance or is_font_edit or command == "reset" and field is None))):
                 raise ValueError("Unknown element instance")
             originals = {**state["originals"], element: creation_defaults(instance)} if instance else state["originals"]
             original = originals[element]
@@ -1312,19 +1356,8 @@ def apply(root, request):
                 values = caption_edit(request, before, original, english, state, dictionaries)
             elif is_appearance:
                 values = appearance_edit(request, before, original)
-            elif is_font_face:
-                if not instance and element not in CAPTION_KEYS:
-                    raise ValueError("This element has no editable font face.")
-                values = dict(before)
-                if command == "reset":
-                    values.pop(FONT_FACE, None)
-                elif valid_font_face(request.get("value")):
-                    if request["value"] == original.get(FONT_FACE):
-                        values.pop(FONT_FACE, None)
-                    else:
-                        values[FONT_FACE] = request["value"]
-                else:
-                    raise ValueError("Choose a registered font face.")
+            elif is_font_edit:
+                values = font_edit(request, before, original, instance and instance["preset"])
             elif command in ("set", "reset") and (field in RESOURCE_FIELDS or field in IMAGE_CROP_FIELDS
                                                   or field in (IMAGE_FIT, TEXTURE_ADDRESS)):
                 values = image_edit(request, before, original)
@@ -1335,7 +1368,7 @@ def apply(root, request):
             else:
                 values = runtime_edit(request, before, state["overrides"], originals)
             has_hit_area = HIT_AREA in original
-            affects_hit_area = field in HIT_DEPENDENCIES or is_caption
+            affects_hit_area = field in HIT_DEPENDENCIES or is_font_edit or is_caption
             if has_hit_area and affects_hit_area and before != values:
                 validate_hit_region(values, original, request.get("measurement"), field)
         else:

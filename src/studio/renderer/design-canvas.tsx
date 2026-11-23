@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { frontendTextures } from "../../designer/texture-dictionary"
 import { frontendImages, frontendMasks, imageMaskError, resolveImage, type ImageId, type ImageSelection } from "../../core/image-resources"
-import {inspectMenuGlyphs,measureMenuText,registerDesignFace,registerDesignFonts,textSurface,type MenuTextRole,type TextPresenter} from "../../designer/menu-text"
-import type {FontFaceId} from "../../core/font-resources"
+import {defaultRole,inspectMenuGlyphs,measureMenuText,registerDesignFace,textSurface,type DesignFace,type MenuTextRole,type TextPresenter} from "../../designer/menu-text"
+import {defaultFontLabels,matchesRoleFace,type FontFaceId,type FontRole} from "../../core/font-resources"
+import {hudBankFit,hudBankSlant} from "../../core/hud-bank-captions"
 import {drawMenuImage,type PaintContext} from "../../designer/menu-image"
 import {rowContentBox,stockImageLayout,type ImageLayout,type BoxEdges} from "../../core/menu-document"
+import {hasStandardMenuPreview,standardMenuLineHeight,standardMenuRows} from "../../core/standard-menu-preview"
 import {normalizeAuthoredNumber} from "../../core/number-format"
 import {observeDesignViewport,paintDesignForeground,prepareDesignDetail} from "./design-zoom"
 import { defaultMenuFontSize, resolveCaption, type CaptionLines } from "../../core/menu-caption"
@@ -27,8 +29,6 @@ async function loadDesign(identity:string){
   let presenter:FramePresenter
   try {
     presenter=await createPresenter({wasmBinary:resources.module})
-    if (!presenter._studioEnableDesignFallback()) throw new Error("Design couldn’t open the fallback font.")
-    registerDesignFonts(presenter,resources.fonts)
     for (const [id,pixels] of textures) images.set(id,await createImageBitmap(pixels))
   } catch(error) {
     for(const bitmap of images.values()) bitmap.close()
@@ -56,19 +56,40 @@ async function loadDesign(identity:string){
     for(const bitmap of images.values()) bitmap.close()
     for(const bitmap of composites.values()) bitmap.close()
   }
-  const pricedown=resources.fonts.length>0
-  const faces=new Map<FontFaceId,Promise<number>>()
+  const handles=new Map<FontFaceId,number>()
+  const requests=new Map<string,Promise<number>>()
+  const defaults=new Map<FontRole,number>()
+  for (const face of resources.fonts) {
+    try {
+      const handle=registerDesignFace(presenter,face.bytes,face.index)
+      handles.set(face.id,handle)
+      for(const role of Object.keys(defaultFontLabels) as FontRole[]){
+        if(matchesRoleFace(role,face)) defaults.set(role,handle)
+      }
+    } catch {
+      // An unreadable face leaves only that exact role or choice unavailable.
+    }
+  }
+  const roleFace=(role:MenuTextRole)=>defaults.get(defaultRole(role))??null
+  function registerFace(face:{id:FontFaceId;bytes:Uint8Array;index:number}) {
+    const existing=handles.get(face.id)
+    if (existing!==undefined) return existing
+    const handle=registerDesignFace(presenter,face.bytes,face.index)
+    handles.set(face.id,handle)
+    return handle
+  }
   function loadFace(id:FontFaceId,saved:boolean) {
-    const cached=faces.get(id)
+    const key=JSON.stringify([id,saved])
+    const cached=requests.get(key)
     if (cached) return cached
     const projectFace=resources.fonts.find(face=>face.id===id)
     const result=(projectFace?Promise.resolve(projectFace):window.studio.designFace(identity,id,saved))
-      .then(face=>registerDesignFace(presenter,face.bytes,face.index))
-    faces.set(id,result)
-    result.catch(()=>faces.delete(id))
+      .then(registerFace)
+    requests.set(key,result)
+    result.catch(()=>requests.delete(key))
     return result
   }
-  return {presenter,raster,close,pricedown,drawText:textSurface(presenter,pricedown),generation,loadFace}
+  return {presenter,raster,close,roleFace,drawText:textSurface(presenter,roleFace),generation,loadFace}
 }
 let cached:{identity:string;resources:ReturnType<typeof loadDesign>}|undefined
 export function releaseDesignResources(){
@@ -92,20 +113,25 @@ export async function loadDesignFace(identity:string,id:FontFaceId,saved:boolean
   return (await designResources(identity)).loadFace(id,saved)
 }
 
-export function useDesignGlyphCoverage(identity:string,text:string|undefined,role:MenuTextRole,face:number|undefined) {
+export function useDesignGlyphCoverage(identity:string,text:string|undefined,role:MenuTextRole,face:DesignFace|undefined) {
   const [sample,setSample]=useState<{key:string;messages:string[]}>()
   const key=identity && text ? JSON.stringify([identity,text,role,face]) : undefined
   useEffect(()=>{
     if (!key || !text) return
     let active=true
-    designResources(identity).then(({presenter,pricedown})=>{
+    designResources(identity).then(({presenter,roleFace})=>{
       if (!active) return
-      const {fallback,missing}=inspectMenuGlyphs(presenter,text,pricedown,role,face)
+      const exact=face===undefined?roleFace(role):face
+      if (exact===null) {
+        const sourceRole=defaultRole(role)
+        const recovery=sourceRole==="Bank"?"Restore the Studio font file and reconnect":"Check the project font folder"
+        setSample({key,messages:[`${defaultFontLabels[sourceRole]} is unavailable. ${recovery}, or choose another face.`]})
+        return
+      }
+      const missing=inspectMenuGlyphs(presenter,text,exact)
       const names=(characters:string[])=>characters.map(character=>
         `${character} (U+${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4,"0")})`).join(", ")
-      const messages=[]
-      if (fallback.length) messages.push(`Bowlby One supplies glyphs for ${names(fallback)}.`)
-      if (missing.length) messages.push(`No available glyphs for ${names(missing)}.`)
+      const messages=missing.length?[`The selected face has no glyphs for ${names(missing)}.`]:[]
       setSample({key,messages})
     }).catch(()=>{if (active)setSample({key,messages:["Design couldn’t check glyph coverage."]})})
     return ()=>{active=false}
@@ -113,13 +139,9 @@ export function useDesignGlyphCoverage(identity:string,text:string|undefined,rol
   return sample?.key===key?sample?.messages:undefined
 }
 
-export async function validateDesignFont(identity:string,bytes:Uint8Array) {
-  const {presenter}=await designResources(identity)
-  registerDesignFace(presenter,bytes,0)
-}
-export async function paintFontSample(identity:string,id:FontFaceId,canvas:HTMLCanvasElement,colour:string,signal:AbortSignal) {
+export async function paintFontSample(identity:string,id:FontFaceId,canvas:HTMLCanvasElement,colour:string,signal:AbortSignal,saved=false) {
   const {loadFace,drawText}=await designResources(identity)
-  const face=await loadFace(id,false)
+  const face=await loadFace(id,saved)
   if(signal.aborted) return
   const ctx=canvas.getContext("2d")!
   ctx.clearRect(0,0,canvas.width,canvas.height)
@@ -127,24 +149,109 @@ export async function paintFontSample(identity:string,id:FontFaceId,canvas:HTMLC
 }
 
 type Extent={width:number;height:number}
+export type HudCaptionSample={
+  id:string;right:number;bottom:number;scale:Point;colour:string
+  text:string;lines:CaptionLines;size:number;face?:DesignFace
+}
+type HudBounds={id:string;left:number;top:number;right:number;bottom:number}
+
+export function HudBankDesignCanvas({identity,captions,preview,view,zoom,selected,select,changeView}:{
+  identity:string;captions:readonly HudCaptionSample[];preview:Extent;view:CanvasView;zoom:number;selected:string
+  select:(id:string)=>void;changeView:(view:CanvasView)=>void
+}) {
+  const surface=useRef<HTMLCanvasElement>(null)
+  const detailSurface=useRef<HTMLCanvasElement>(null)
+  const [bounds,setBounds]=useState<HudBounds[]>([])
+  const [error,setError]=useState("")
+  const [pan,setPan]=useState<{start:Point;delta:Point}|null>(null)
+  const panX=view.panX+(pan?.delta.x??0), panY=view.panY+(pan?.delta.y??0)
+
+  useEffect(()=>{
+    let active=true
+    async function paint(){
+      const {drawText,roleFace}=await designResources(identity)
+      const canvas=surface.current
+      if(!active || !canvas || !detailSurface.current) return
+      const ctx=canvas.getContext("2d")
+      if(!ctx) throw Error("The Design canvas could not initialize")
+      ctx.clearRect(0,0,canvas.width,canvas.height)
+      const detail=prepareDesignDetail(canvas,detailSurface.current,zoom)
+      const scale=canvas.height/480
+      const nextBounds:HudBounds[]=[]
+      const bank=roleFace("bank")
+      for(const sample of captions){
+        const face=sample.face===undefined?bank:sample.face
+        const fit=face===bank?hudBankFit:{width:1,height:1}
+        drawText(ctx,sample.lines,canvas.width-sample.right*scale,canvas.height-sample.bottom*scale,
+          sample.scale.x*fit.width,sample.colour,"bank",sample.size,detail,face,{
+            heightScale:sample.scale.y/1.8*fit.height,slant:hudBankSlant,
+            measure:ink=>nextBounds.push({id:sample.id,...ink}),
+          })
+      }
+      canvas.dataset.drawn="true"
+      setBounds(nextBounds)
+    }
+    const repaint=()=>void paint().catch(reason=>{if(active)setError(String(reason))})
+    repaint()
+    const stop=surface.current && observeDesignViewport(surface.current,repaint)
+    return ()=>{active=false;stop?.()}
+  },[identity,captions,preview,zoom,panX,panY])
+  const selection=bounds.find(item=>item.id===selected)
+
+  return <>
+    {error && <p role="alert">{error}</p>}
+    <canvas ref={surface} width={preview.width} height={preview.height} tabIndex={0}
+      aria-label="HUD Design canvas" aria-description={captions.map(sample=>sample.text).join(" · ")}
+      className="design-surface" data-zoom={zoom} data-pan-x={view.panX} data-pan-y={view.panY}
+      style={{transform:`translate(-50%, -50%) translate(${panX}px,${panY}px) scale(${zoom})`}}
+      onPointerDown={event=>{
+        if(event.button!==1)return
+        event.preventDefault()
+        event.currentTarget.setPointerCapture(event.pointerId)
+        setPan({start:{x:event.clientX,y:event.clientY},delta:{x:0,y:0}})
+      }}
+      onPointerMove={event=>{if(pan)setPan({...pan,delta:{x:event.clientX-pan.start.x,y:event.clientY-pan.start.y}})}}
+      onPointerUp={event=>{
+        if(!pan || event.button!==1)return
+        const clamp=(n:number)=>Math.max(-100000,Math.min(100000,n))
+        changeView({...view,panX:clamp(view.panX+event.clientX-pan.start.x),panY:clamp(view.panY+event.clientY-pan.start.y)})
+        setPan(null)
+      }}
+      onLostPointerCapture={()=>setPan(null)}
+      onAuxClick={event=>{if(event.button===1)event.preventDefault()}}
+      onClick={event=>{
+        const rect=event.currentTarget.getBoundingClientRect()
+        const x=(event.clientX-rect.left)*preview.width/rect.width
+        const y=(event.clientY-rect.top)*preview.height/rect.height
+        // Inspect the frontmost painted caption first when slanted bounds overlap.
+        const sample=[...bounds].reverse().find(item=>x>=item.left && x<=item.right && y>=item.top && y<=item.bottom)
+        if(sample)select(sample.id)
+      }}/>
+    <canvas ref={detailSurface} className="design-detail" aria-hidden="true" hidden/>
+    {selection && <div className="design-selection" data-owner={selected} aria-hidden="true" style={{
+      left:`calc(50% + ${panX+(selection.left-preview.width/2)*zoom}px)`,
+      top:`calc(50% + ${panY+(selection.top-preview.height/2)*zoom}px)`,
+      width:(selection.right-selection.left)*zoom,height:(selection.bottom-selection.top)*zoom,
+    }}/>}
+  </>
+}
 const stockBackground=resolveImage(mainBackground)!
 const stockLogo=resolveImage(mainLogo)!
-export const optionsScreen="MENUPAGE_OPTIONS"
-type MeasureCaption=(caption:CaptionLines,role?:MenuTextRole,size?:number,face?:number)=>Extent
+type MeasureCaption=(caption:CaptionLines,role?:MenuTextRole,size?:number,face?:DesignFace)=>Extent
 export function useDesignContent(identity:string,screen:MenuDocument|undefined,raster:Extent){
   type Sample={identity:string;screen:MenuDocument;raster:Extent;logo?:Extent;measure?:MeasureCaption}
   const [sample,setSample]=useState<Sample>()
   useEffect(()=>{
-    if(!identity || !screen || (screen.id!=="MENUPAGE_START_MENU" && screen.id!==optionsScreen))return
+    if(!identity || !screen || (screen.id!=="MENUPAGE_START_MENU" && !hasStandardMenuPreview(screen)))return
     let active=true
-    designResources(identity).then(({presenter,raster:source,pricedown})=>{
+    designResources(identity).then(({presenter,raster:source,roleFace})=>{
       if(!active)return
       const cache=new Map<string,Extent>()
-      function measure(caption:CaptionLines,role:MenuTextRole="row",size=defaultMenuFontSize,face?:number) {
+      function measure(caption:CaptionLines,role:MenuTextRole="row",size=defaultMenuFontSize,face=roleFace(role)) {
         const key=JSON.stringify([role,size,face,...caption.map(line=>line.map(run=>run.text).join(""))])
         const known=cache.get(key)
         if (known) return known
-        const extent=measureMenuText(presenter,raster,caption,1,pricedown,role,size,face)
+        const extent=measureMenuText(presenter,raster,caption,1,role,size,face)
         if(cache.size>=64) cache.clear()
         cache.set(key,extent)
         return extent
@@ -181,21 +288,7 @@ function paintMenuBackdrop(ctx:PaintContext,presenter:FramePresenter,background:
   ctx.restore()
 }
 
-// Options uses the default layout in DrawStandardMenus. The compiled table
-// supplies the explicit first anchor and the zero-coordinate inheritance.
-const optionLineHeight=29
-function optionsRows(screen:MenuDocument){
-  let previous:Point|undefined
-  return screen.entries.map(entry=>{
-    const automatic=entry.x===0 && entry.y===0
-    const x=automatic?previous?.x??320:entry.x
-    const y=entry.y===0?(previous?previous.y+optionLineHeight:100):entry.y
-    previous={x,y}
-    return {...entry,x,y}
-  })
-}
-
-export function OptionsDesignCanvas({identity,screen,dictionary,english,preview,view,zoom,selected,measure,audioUnavailable,select,navigate,changeView}:{
+export function StandardMenuDesignCanvas({identity,screen,dictionary,english,preview,view,zoom,selected,measure,audioUnavailable,select,navigate,changeView}:{
   identity:string;screen:MenuDocument;dictionary:Readonly<Record<string,string>>;english:Readonly<Record<string,string>>;
   preview:Extent;view:CanvasView;zoom:number;selected:string;audioUnavailable:boolean;
   measure?:MeasureCaption;select:(id:string)=>void;navigate:(id:string)=>void;changeView:(view:CanvasView)=>void;
@@ -205,7 +298,7 @@ export function OptionsDesignCanvas({identity,screen,dictionary,english,preview,
   const [error,setError]=useState("")
   const [pan,setPan]=useState<{start:Point;delta:Point}|null>(null)
   const panX=view.panX+(pan?.delta.x??0), panY=view.panY+(pan?.delta.y??0)
-  const rows=useMemo(()=>optionsRows(screen),[screen])
+  const rows=useMemo(()=>standardMenuRows(screen.entries),[screen.entries])
   const selection=rows.find(row=>row.id===selected)
   const showAudioHelper=audioUnavailable && selection?.action==="MENUACTION_LOADRADIO"
   const audioHelper=useMemo(()=>showAudioHelper?resolveCaption({"text.key":"FEA_NAH"},dictionary,english):undefined,
@@ -248,7 +341,7 @@ export function OptionsDesignCanvas({identity,screen,dictionary,english,preview,
 
   return error?<p role="alert">{error}</p>:<>
     <canvas ref={surface} width={preview.width} height={preview.height} tabIndex={0}
-      aria-label="Options Design canvas" aria-description={audioHelper?.text} className="design-surface" data-zoom={zoom}
+      aria-label={`${screen.name} Design canvas`} aria-description={audioHelper?.text} className="design-surface" data-zoom={zoom}
       data-pan-x={view.panX} data-pan-y={view.panY}
       style={{transform:`translate(-50%, -50%) translate(${panX}px,${panY}px) scale(${zoom})`}}
       onPointerDown={event=>{
@@ -269,7 +362,7 @@ export function OptionsDesignCanvas({identity,screen,dictionary,english,preview,
       onClick={event=>{
         const bounds=event.currentTarget.getBoundingClientRect()
         const y=(event.clientY-bounds.top)*448/bounds.height
-        const row=rows.find(item=>y>item.y && y<item.y+optionLineHeight)
+        const row=rows.find(item=>y>item.y && y<item.y+standardMenuLineHeight)
         if(row){select(row.id);if(event.detail===2)navigate(row.id)}
       }}/>
     <canvas ref={detailSurface} className="design-detail" aria-hidden="true" hidden/>
@@ -291,7 +384,7 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,logoOpacity,images,im
   heading:CaptionLines;
   headingColour?:string;
   headingSize:number;
-  headingFace?:number;
+  headingFace?:DesignFace;
   headingExtent?:Extent;
   resolveRows:(positions?:ReadonlyMap<MovableElement,Point>)=>MenuTextRow[];
   extent:(element:MovableElement)=>Extent|undefined;

@@ -1,0 +1,356 @@
+import assert from "node:assert/strict"
+import {spawn} from "node:child_process"
+import {createHash} from "node:crypto"
+import {once} from "node:events"
+import fs from "node:fs/promises"
+import path from "node:path"
+import {createInterface} from "node:readline"
+import {fileURLToPath} from "node:url"
+import {button, connect, designRaster, editorFailure, journal, stoppedEditor, until} from "./stopped-editor.mjs"
+
+const output=process.argv[2], directory=path.dirname(output)
+const profile=path.join(directory,"state-font-profile")
+const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
+const editor=stoppedEditor(evidence)
+const menu="MENUPAGE_START_MENU", target=menu+"/entry/1", peer=menu+"/entry/0"
+const states=["Selected","Hovered","Focused","Pressed","Disabled"]
+const stateField=(state,field)=>`state.${state.toLowerCase()}.${field}`
+const fixture=spawn("python",[fileURLToPath(new URL("./caption-fallback-fixture.py",import.meta.url)),
+  directory,"main-menu-state-typography"],{windowsHide:true})
+const completed=once(fixture,"close").then(([code])=>code)
+const ready=createInterface({input:fixture.stdout})
+let page, installation, owner=target, fixtureErrors=""
+fixture.stderr.setEncoding("utf8").on("data",data=>{fixtureErrors+=data})
+
+const tree=id=>page.locator(`[data-instance-id="${id}"]`)
+const panel=()=>page.getByRole("region",{name:"Selected properties"})
+const search=()=>panel().getByLabel("Search Properties")
+const size=state=>panel().getByLabel(`${state} Font Size`,{exact:true})
+const family=state=>panel().getByRole("combobox",{name:`${state} Font Family`,exact:true})
+const option=label=>page.getByRole("option",{name:label,exact:true})
+const saved=async()=>JSON.parse(await fs.readFile(path.join(installation,".vice-city-studio/installation.json")))
+const canvas=()=>page.locator('canvas[aria-label="Main Menu Design canvas"][data-drawn="true"]')
+const bounds=(selector=`.design-selection[data-owner="${owner}"]`)=>page.locator(selector).evaluate(node=>
+  [parseFloat(node.style.width),parseFloat(node.style.height)])
+
+async function open(){
+  page=await editor.launch(profile)
+  await page.getByLabel("Installation Folder").fill(installation)
+  await connect(page,false,{keyboard:true})
+  await canvas().waitFor()
+  if(await tree(menu).getAttribute("aria-expanded")==="false")await tree(menu).locator(".disclosure").click()
+  await tree(target).click()
+}
+
+async function inspect(state){
+  await search().fill("Appearance States")
+  await panel().getByRole("combobox",{name:"State",exact:true}).click()
+  await option(state).click()
+  await until(()=>family(state).isEnabled(),`${state} font picker`)
+}
+
+async function preview(state){
+  const view=button(page,"View Options")
+  const submenu=page.getByRole("menuitem",{name:"Preview State",exact:true})
+  const popup=page.locator('[data-slot="dropdown-menu-sub-content"][data-open]')
+  await view.press("Enter")
+  await submenu.press("ArrowRight")
+  await until(()=>popup.getByRole("menuitemradio").evaluateAll(items=>items.includes(document.activeElement)),
+    "focus inside Preview State")
+  await page.keyboard.press("Home")
+  for(const item of ["Normal",...states]){
+    if(item===state)break
+    await page.keyboard.press("ArrowDown")
+  }
+  await until(()=>popup.getByRole("menuitemradio",{name:state,exact:true}).evaluate(node=>node===document.activeElement),
+    "focused preview state "+state)
+  await page.keyboard.press("Enter")
+  if(await view.getAttribute("aria-expanded")==="true")await page.keyboard.press("Escape")
+  await until(async()=>await view.getAttribute("aria-expanded")==="false","preview menu closed")
+}
+
+async function transaction(label,perform,step=1,editedOwner=owner){
+  evidence.step=label
+  const before=await saved()
+  await perform()
+  const after=await until(async()=>{
+    const record=await saved()
+    assert.ok(record.revision<=before.revision+1,label+" saved more than once")
+    return record.revision===before.revision+1 && record
+  },label+" saved once")
+  assert.equal(after.cursor,before.cursor+step)
+  assert.deepEqual(after.editor,before.editor)
+  assert.deepEqual(after.project,before.project)
+  const changedOwner=editedOwner??after.history.at(-1).element
+  const otherOwners=record=>Object.entries(record.overrides).filter(([id])=>id!==changedOwner)
+  assert.deepEqual(otherOwners(after),otherOwners(before))
+  evidence.checks.push({label,owner:changedOwner,revision:after.revision,cursor:after.cursor})
+  return after
+}
+
+async function chooseFace(state,query,label){
+  await family(state).click()
+  await family(state).fill(query)
+  return transaction(`Assign ${label} to ${state}`,()=>option(label).click())
+}
+
+async function insert(label){
+  await button(page,"Add Element").click()
+  const picker=page.getByRole("dialog",{name:"Add Element"})
+  await picker.getByLabel("Search Element Types").fill(label)
+  const record=await transaction(`Insert ${label}`,()=>button(picker,label).press("Enter"),1,null)
+  owner=record.history.at(-1).element
+  await tree(owner).click()
+  return record
+}
+
+function rasterMatching(predicate,label){
+  return until(async()=>{
+    const hash=await designRaster(page)
+    return predicate(hash) && hash
+  },label)
+}
+const exactRaster=hash=>rasterMatching(result=>result===hash,`exact Design raster ${hash}`)
+
+async function peerRaster(){
+  return canvas().evaluate(async canvas=>{
+    const top=Math.floor(166*canvas.height/448),bottom=Math.floor(195*canvas.height/448)
+    const {data}=canvas.getContext("2d").getImageData(0,top,canvas.width,bottom-top)
+    return new Uint8Array(await crypto.subtle.digest("SHA-256",data)).toHex()
+  })
+}
+
+try {
+  assert.equal(process.platform,"win32")
+  const parent=await journal()
+  const [line]=await Promise.race([once(ready,"line"),completed.then(code=>{
+    throw Error(`QA lease exited (${code}) ${fixtureErrors}`)
+  })])
+  installation=JSON.parse(line).path
+  await open()
+  await search().fill("Hit Area")
+  await panel().getByRole("combobox",{name:"Hit Area",exact:true}).click()
+  const original=await transaction("Set row Hit Area to Insets",()=>option("Insets").click())
+  const stock=await designRaster(page), stockBounds=await bounds(), peerInk=await peerRaster()
+  const stockHit=await bounds(".design-hit-region")
+  assert.deepEqual(stockHit,stockBounds)
+
+  await inspect("Selected")
+  await preview("Selected")
+  await exactRaster(stock)
+  assert.equal(await size("Selected").inputValue(),"21")
+  assert.equal(await family("Selected").inputValue(),"Inherited · Pricedown Semi Bold")
+
+  const primaryFace="Bowlby One Regular"
+  const familyEdit=await chooseFace("Selected","Bowlby One",primaryFace)
+  const selectedFace=familyEdit.overrides[target][stateField("Selected","text.face")]
+  const bytes=await fs.readFile("resources/fonts/bowlby-one/BowlbyOne-Regular.ttf")
+  const faceHash=createHash("sha256").update(bytes).digest("hex")
+  assert.equal(selectedFace,`font:${faceHash}:0`)
+  assert.deepEqual(familyEdit.overrides[target],{...original.overrides[target],[stateField("Selected","text.face")]:selectedFace})
+  const faceRaster=await rasterMatching(hash=>hash!==stock,"exact Studio face changes selected row raster")
+  await until(async()=>JSON.stringify(await bounds())!==JSON.stringify(stockBounds),"selected face measured bounds")
+  const faceBounds=await bounds()
+  assert.deepEqual(await bounds(".design-hit-region"),faceBounds)
+  assert.equal(await peerRaster(),peerInk)
+
+  await size("Selected").fill("0.999")
+  await until(async()=>await size("Selected").getAttribute("aria-invalid")==="true","reject state Font Size outside range")
+  await size("Selected").press("Enter")
+  await exactRaster(faceRaster)
+  assert.deepEqual(await saved(),familyEdit)
+  await size("Selected").press("Escape")
+  await until(async()=>await size("Selected").inputValue()==="21","cancel invalid state draft")
+  await size("Selected").fill("123.456")
+  const sizeRaster=await rasterMatching(hash=>hash!==faceRaster,"preview normalized state Font Size")
+  const sizeBounds=await bounds()
+  assert.ok(sizeBounds[0]>4*faceBounds[0] && sizeBounds[1]>4*faceBounds[1])
+  assert.deepEqual(await bounds(".design-hit-region"),sizeBounds)
+  assert.deepEqual(await saved(),familyEdit)
+  await size("Selected").press("Escape")
+  await exactRaster(faceRaster)
+  assert.deepEqual(await bounds(),faceBounds)
+  await size("Selected").fill("123.456")
+  await exactRaster(sizeRaster)
+  const sized=await transaction("Commit 123.456 as 123.46 in Selected",()=>size("Selected").press("Enter"))
+  assert.deepEqual(sized.overrides[target],{...familyEdit.overrides[target],[stateField("Selected","text.size")]:123.46})
+  await until(async()=>await size("Selected").inputValue()==="123.46","normalized state size in inspector")
+  await exactRaster(sizeRaster)
+  await preview("Normal")
+  await exactRaster(stock)
+  assert.deepEqual(await bounds(),stockBounds)
+  await tree(peer).click()
+  await exactRaster(stock)
+  await tree(target).click()
+  await preview("Selected")
+  await exactRaster(sizeRaster)
+  evidence.checks.push({label:"Independent state face, size and hit bounds",selectedFace,stock,faceRaster,sizeRaster,
+    stockBounds,faceBounds,sizeBounds,peerInk})
+
+  await editor.close()
+  await open()
+  await inspect("Selected")
+  await preview("Selected")
+  await exactRaster(sizeRaster)
+  assert.equal(await family("Selected").inputValue(),primaryFace)
+  assert.equal(await size("Selected").inputValue(),"123.46")
+  assert.deepEqual(await saved(),sized)
+  const resetSize=await transaction("Reset Selected Font Size",()=>button(panel(),"Reset Selected Font Size to Original").click())
+  assert.deepEqual(resetSize.overrides,familyEdit.overrides)
+  await exactRaster(faceRaster)
+  await transaction("Undo Selected Font Size reset",()=>button(page,"Undo").click(),-1)
+  await exactRaster(sizeRaster)
+  await transaction("Redo Selected Font Size reset",()=>button(page,"Redo").click())
+  await exactRaster(faceRaster)
+
+  for(const state of states.slice(1)){
+    await inspect(state)
+    await preview(state)
+    await exactRaster(faceRaster)
+    assert.match(await family(state).inputValue(),/^Inherited · Bowlby One Regular$/u)
+    assert.equal(await size(state).inputValue(),"21")
+    const newFace="Kaushan Script Regular"
+    const changed=await chooseFace(state,"Kaushan Script",newFace)
+    assert.match(changed.overrides[target][stateField(state,"text.face")],/^font:[0-9a-f]{64}:0$/u)
+    const otherFace=await rasterMatching(hash=>hash!==faceRaster,`${state} face overrides selected face`)
+    await size(state).fill("33.25")
+    const previewed=await rasterMatching(hash=>hash!==otherFace,`${state} size preview`)
+    const resized=await transaction(`Commit ${state} Font Size`,()=>size(state).press("Enter"))
+    assert.equal(resized.overrides[target][stateField(state,"text.size")],33.25)
+    await exactRaster(previewed)
+    await transaction(`Reset ${state} Font Size`,()=>button(panel(),`Reset ${state} Font Size to Original`).click())
+    await exactRaster(otherFace)
+    const reset=await transaction(`Reset ${state} Font Family`,()=>button(panel(),`Reset ${state} Font Family to Original`).click())
+    assert.deepEqual(reset.overrides,familyEdit.overrides)
+    await exactRaster(faceRaster)
+    evidence.checks.push({label:`${state} inherits the lower-priority exact face independently`,otherFace,previewed})
+  }
+
+  await inspect("Selected")
+  await preview("Selected")
+  const resetFace=await transaction("Reset Selected Font Family",()=>button(panel(),"Reset Selected Font Family to Original").click())
+  assert.deepEqual(resetFace.overrides,original.overrides)
+  await exactRaster(stock)
+  await transaction("Undo Selected Font Family reset",()=>button(page,"Undo").click(),-1)
+  await exactRaster(faceRaster)
+  const final=await transaction("Redo Selected Font Family reset",()=>button(page,"Redo").click())
+  await exactRaster(stock)
+  await editor.close()
+  await open()
+  await inspect("Selected")
+  await preview("Selected")
+  await exactRaster(stock)
+  assert.deepEqual(await saved(),final)
+  assert.equal(await family("Selected").inputValue(),"Inherited · Pricedown Semi Bold")
+  assert.equal(await size("Selected").inputValue(),"21")
+  assert.equal(await peerRaster(),peerInk)
+  for(const state of states){
+    for(const field of ["text.face","text.size"]){
+      const verified=["control","effective value","Design","single commit","scoped Reset","sibling preserved"]
+      if(field==="text.size")verified.push("preview")
+      if(state==="Selected")verified.push("Undo/Redo","reopen")
+      if(state==="Selected" && field==="text.size")verified.push("invalid draft recovery","cancel","two-decimal normalization")
+      evidence.checks.push({id:"property-observations",owner:target,field,state:state.toLowerCase(),scope:"instance",verified})
+    }
+  }
+
+  for(const row of [peer,menu+"/entry/2"]){
+    owner=row
+    await tree(row).click()
+    await exactRaster(stock)
+    for(const state of states){
+      await inspect(state)
+      await preview(state)
+      const faceAssignment=await chooseFace(state,"Bowlby One",primaryFace)
+      assert.deepEqual(faceAssignment.overrides[row],{[stateField(state,"text.face")]:selectedFace})
+      const facePixels=await rasterMatching(hash=>hash!==stock,`${row} ${state} exact face`)
+      await size(state).fill("29.5")
+      const sizePixels=await rasterMatching(hash=>hash!==facePixels,`${row} ${state} size draft`)
+      const sizeAssignment=await transaction(`${row} ${state} size`,()=>size(state).press("Enter"))
+      assert.deepEqual(sizeAssignment.overrides[row],{...faceAssignment.overrides[row],[stateField(state,"text.size")]:29.5})
+      await exactRaster(sizePixels)
+      await transaction(`${row} reset ${state} size`,()=>button(panel(),`Reset ${state} Font Size to Original`).click())
+      await exactRaster(facePixels)
+      const restored=await transaction(`${row} reset ${state} face`,()=>button(panel(),`Reset ${state} Font Family to Original`).click())
+      assert.deepEqual(restored.overrides,final.overrides)
+      await exactRaster(stock)
+      for(const field of ["text.face","text.size"]){
+        const verified=["control","effective value","Design","single commit","scoped Reset","sibling preserved"]
+        if(field==="text.size")verified.push("preview")
+        evidence.checks.push({id:"property-observations",owner:row,field,state:state.toLowerCase(),scope:"instance",verified})
+      }
+    }
+  }
+
+  await tree(menu+"/heading").click()
+  await search().fill("Appearance States")
+  assert.equal(await panel().getByRole("combobox",{name:"State",exact:true}).count(),0)
+  await insert("Text")
+  await search().fill("Appearance States")
+  assert.equal(await panel().getByRole("combobox",{name:"State",exact:true}).count(),0)
+  await insert("Menu Text Button")
+  const first=owner, sizeField=stateField("Selected","text.size"), faceField=stateField("Selected","text.face")
+  await inspect("Selected")
+  await preview("Selected")
+  await chooseFace("Selected","Bowlby One",primaryFace)
+  await size("Selected").fill("32.25")
+  const beforeCopy=await transaction("Author the button's selected size",()=>size("Selected").press("Enter"))
+  await tree(first).click({button:"right"})
+  const duplicate=await transaction("Duplicate the authored button",()=>page.getByRole("menuitem",{name:"Duplicate",exact:true}).click(),1,null)
+  owner=duplicate.history.at(-1).element
+  const copy=owner, creation=duplicate.overrides[copy]["core.instance"].creation
+  assert.deepEqual(duplicate.overrides[first],beforeCopy.overrides[first])
+  assert.equal(creation[faceField],selectedFace)
+  assert.equal(creation[sizeField],32.25)
+  assert.notEqual(duplicate.overrides[copy]["text.caption"].key,duplicate.overrides[first]["text.caption"].key)
+
+  await tree(copy).click()
+  await inspect("Selected")
+  const copyNormal=await designRaster(page)
+  await preview("Selected")
+  const copyStock=await rasterMatching(hash=>hash!==copyNormal,"copy's captured state typography painted")
+  assert.equal(await family("Selected").inputValue(),"Creation Default · Bowlby One Regular")
+  assert.equal(await size("Selected").inputValue(),"32.25")
+  await chooseFace("Selected","Kaushan Script","Kaushan Script Regular")
+  const overrideRaster=await rasterMatching(hash=>hash!==copyStock,"copy's selected face override painted")
+  await size("Selected").fill("42.25")
+  await transaction("Change the duplicate's selected size",()=>size("Selected").press("Enter"))
+  await transaction("Reset duplicate state size to Creation Defaults",()=>button(panel(),"Reset Selected Font Size to Creation Defaults").click())
+  await exactRaster(overrideRaster)
+  const resetCopy=await transaction("Reset duplicate state face to Creation Defaults",()=>button(panel(),"Reset Selected Font Family to Creation Defaults").click())
+  assert.deepEqual(resetCopy.overrides,duplicate.overrides)
+  await exactRaster(copyStock)
+  await transaction("Undo duplicate state face reset",()=>button(page,"Undo").click(),-1)
+  await exactRaster(overrideRaster)
+  const restoredCopy=await transaction("Redo duplicate state face reset",()=>button(page,"Redo").click())
+  await exactRaster(copyStock)
+  await editor.close()
+  await open()
+  await tree(copy).click()
+  await inspect("Selected")
+  await preview("Selected")
+  await exactRaster(copyStock)
+  assert.deepEqual(await saved(),restoredCopy)
+  evidence.checks.push({label:"Duplicated button retains keyed caption and captured state Creation Defaults",first,copy,
+    face:creation[faceField],size:creation[sizeField],copyStock,overrideRaster})
+
+  assert.deepEqual(await journal(),parent)
+  assert.deepEqual((await editorFailure(page)).rendererErrors,[])
+  evidence.outcome="Passed"
+}catch(error){
+  evidence.failure=String(error).split("Call log:")[0]
+  if(page && !page.isClosed())evidence.editor=await editorFailure(page)
+  process.exitCode=1
+  console.error(error)
+}finally{
+  try{await editor.close()}
+  finally{
+    fixture.stdin.end()
+    if(await completed!==0){
+      evidence.outcome="Failed"
+      evidence.fixtureFailure=fixtureErrors
+      process.exitCode=1
+    }
+    await fs.writeFile(output,JSON.stringify(evidence,null,2))
+  }
+}

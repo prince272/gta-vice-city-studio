@@ -264,8 +264,9 @@ def inventory():
         coverage, "A/field/image.tint", "main-menu-image-tint", candidate)
     font_size_area, font_size_checks = editor_evidence(coverage, "A/field/text.size", "main-menu-font-size", candidate)
     font_family_area, font_family_checks = editor_evidence(coverage, "A/field/text.face", "main-menu-font-family", candidate)
+    state_font_area, state_font_checks = editor_evidence(coverage, "A/field/text.face", "main-menu-state-typography", candidate)
     typography_checks = {(check["owner"], check["field"], check["state"], check["scope"]): check["verified"]
-                         for check in font_size_checks + font_family_checks if check.get("id") == "property-observations"}
+                         for check in font_size_checks + font_family_checks + state_font_checks if check.get("id") == "property-observations"}
     image_resources = load(CATALOGUE / "frontend-image-resources.json")
     appearance = load(CATALOGUE / "main-menu-appearance.json")
     colour_source = appearance["sourceColour"]
@@ -385,6 +386,8 @@ def inventory():
                                        and field == image_tint["field"])
                     typography_owner = "text.size" in baseline_fields.get(id_, {})
                     registered_face = typography_owner and field == "text.face" and state == "normal" and scope == "instance"
+                    registered_state_font = id_ in entries and state != "normal" and scope == "instance" and field in {"text.face", "text.size"}
+                    registered_numeric = supported or registered_state_font and field == "text.size"
                     registered_role = typography_owner and field == "text.font" and scope == "source"
                     journey = {}
                     if registered_geometry:
@@ -405,14 +408,19 @@ def inventory():
                                         editableWhen="Writable source-owned image in stopped Design",
                                         designEffect="Modulate the selected image RGB and alpha independently of surface opacity.")
                         journey = dict(contract=contract, editorJourney=property_journey(contract, tested_fields.get((id_, field), {})))
-                    if registered_face or field == "text.size" and supported:
+                    if registered_face or registered_state_font or field == "text.size" and supported:
                         verified = typography_checks.get((id_, field, state, scope), [])
                         role = "Heading" if part == "heading" else "Standard"
-                        contract = dict(scope=scope, reset="Reset to Original at this instance and field",
-                                        editableWhen="Writable caption owner in stopped Design",
-                                        control="Font Family Combobox" if registered_face else "NumberField",
-                                        unit=None if registered_face else "design pixels",
-                                        default=role if registered_face else baseline_fields[id_][field]["original"],
+                        face = field == "text.face"
+                        default = "Inherit each field from the lower-priority active styles" if registered_state_font else (
+                            role if face else baseline_fields[id_][field]["original"])
+                        contract = dict(scope=scope, reset="Reset to Original at this instance, state and field",
+                                        editableWhen=(f"Writable row with {state} selected in Appearance States" if registered_state_font
+                                                      else "Writable caption owner in stopped Design"),
+                                        control="Font Family Combobox" if face else "NumberField",
+                                        unit=None if face else "design pixels", default=default,
+                                        options="Validated exact managed faces" if face else None,
+                                        limits=None if face else [baseline_fields[id_][field][bound] for bound in ("min", "max")],
                                         designEffect="Remeasure and paint the caption using native scalable glyphs.")
                         journey = dict(contract=contract, editorJourney=dict(outcome="Partial" if verified else "Pending",
                             verified=verified, pending=["Complete the applicable editor journey for this owner and scope."]))
@@ -470,11 +478,11 @@ def inventory():
                     numeric_witness = witness if witness in checks else None
                     new_row = supported and id_ in observed_rows and field in {"layout.x","layout.y","text.scaleX"}
                     bindings.append(dict(owner=id_,field=field,state=state,scope=scope,access=mode,
-                        consumer=consumer(family, field, mode),registeredNumericConsumer=supported,
+                        consumer=consumer(family, field, mode),registeredNumericConsumer=registered_numeric,
                         identityReadout=identity_readout,readoutProven=(identity_proven or source_verified or
                             fixed_logo_placement and journey["editorJourney"]["outcome"]=="Passed"),
                         nameConsumer=field=="core.name",lockConsumer=field=="editor.lock",
-                        editorImplementation="Implemented" if supported or registered_geometry or registered_caption or registered_colour or registered_resource or registered_tint or registered_face or identity_readout or source_readout
+                        editorImplementation="Implemented" if supported or registered_geometry or registered_caption or registered_colour or registered_resource or registered_tint or registered_face or registered_state_font or identity_readout or source_readout
                             or field in {"core.name","editor.lock"} else "Open",
                         editorVerification="Passed" if identity_proven or source_verified else journey.get("editorJourney",{}).get("outcome","Pending"),
                         runtimeIntegration=("Partial" if supported and part.startswith("entry/") and field in {"layout.x","layout.y"}
@@ -517,7 +525,7 @@ def inventory():
         imageLayoutEvidence=image_layout_area,
         imageResourceEvidence=image_resource_area,
         imageTintEvidence=image_tint_area,
-        fontSizeEvidence=font_size_area, fontFamilyEvidence=font_family_area,
+        fontSizeEvidence=font_size_area, fontFamilyEvidence=font_family_area, stateTypographyEvidence=state_font_area,
         rowEvidence=dict(path=str(row_proof.relative_to(ROOT)),build=row_run.get("studio"),engine=row_run.get("engine"),current=row_current),
         nameEvidence=dict(path=str(name_proof.relative_to(ROOT)),build=name_run.get("studio"),current=name_current),
         lockEvidence=dict(path=str(lock_proof.relative_to(ROOT)),build=lock_run.get("studio"),current=lock_current),

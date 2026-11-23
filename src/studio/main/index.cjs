@@ -12,8 +12,10 @@ const fonts = require("./font-library.cjs")
 const propertyCatalogue = require("../../../resources/catalogue/main-menu-fields.json")
 const elementPresets = require("../../../resources/catalogue/element-presets.json")
 const mainMenuParts = require("../../../resources/catalogue/main-menu-parts.json")
+const hudBank = require("../../../resources/catalogue/hud-bank-captions.json")
 const { dictionary: frontendDictionary, owners: frontendImageOwners } = require("../../../resources/catalogue/frontend-image-resources.json")
 const menuAppearance = require("../../../resources/catalogue/main-menu-appearance.json")
+const fontFaceFields = new Set(["text.face", ...menuAppearance.states.map(({id})=>`state.${id}.text.face`)])
 const previewSizes = require("../../../resources/catalogue/preview-sizes.json")
 const log = require("pino")({ name: "vice-city-studio" })
 
@@ -233,7 +235,8 @@ function restoreDocuments(saved, screens, instances = {}) {
   for(const screen of screens){
     const id=saved?.selection?.[screen.id]
     if(id===screen.id || instances[id]?.parent===screen.id || screen.entries.some(entry=>entry.id===id) ||
-       (screen.id==="MENUPAGE_START_MENU" && mainMenuParts.some(part=>id===screen.id+"/"+part.path))) selection[screen.id]=id
+       (screen.id==="MENUPAGE_START_MENU" && mainMenuParts.some(part=>id===screen.id+"/"+part.path)) ||
+       (screen.id===hudBank.screen.id && Object.hasOwn(hudBank.owners,id))) selection[screen.id]=id
   }
   const branches=new Set(ids)
   if(ids.has("MENUPAGE_START_MENU")){
@@ -249,7 +252,8 @@ function restoreDocuments(saved, screens, instances = {}) {
   const authoredCatalogue=Object.fromEntries(Object.entries(instances).map(([element,item])=>[element,
     Object.fromEntries(Object.entries(propertyCatalogue["MENUPAGE_START_MENU/entry/0"]).filter(([field])=>
       Object.hasOwn(elementPresets[item.preset].defaults,field)))]))
-  for(const [element,specs] of Object.entries({...propertyCatalogue,...authoredCatalogue})){
+  const hudCatalogue=Object.fromEntries(Object.keys(hudBank.owners).map(id=>[id,{"text.size":hudBank.fontSize}]))
+  for(const [element,specs] of Object.entries({...propertyCatalogue,...authoredCatalogue,...hudCatalogue})){
     for(const field of Object.keys(specs)){
       const text=saved?.numericDrafts?.[element]?.[field]
       if(typeof text==="string" && text.length<=128) (numericDrafts[element]??={})[field]=text
@@ -418,16 +422,8 @@ expose("edit", async request => {
     if (request.command === "language" && request.value !== null &&
         !connection.gameText.languages.some(language=>language.id === request.value))
       throw new Error("This language is unavailable. Choose a validated dictionary.")
-    if (request.command === "set" && request.field === "text.face") {
-      const face=await fonts.getFace(connection.root,request.value,false,connection.manifest.authored.importedFonts)
-      await fonts.manageFace(connection.root,face)
-    }
-    if (request.command === "import-font") {
-      if (request.authorized!==true) throw Error("Confirm that you have permission to use this font.")
-      const face=fonts.importedFace(request.bytes)
-      await fonts.manageFace(connection.root,face)
-      request={command:request.command,revision:request.revision,value:face.id}
-    }
+    if (request.command === "set" && fontFaceFields.has(request.field))
+      await fonts.getFace(connection.root,request.value)
     const authored = await python("src/services/authoring.py", [connection.root],
       {...request,identity:connection.manifest.projectIdentity,imageDictionary:frontendResource(connection.manifest).sha256})
     connection.manifest.authored = authored
@@ -444,12 +440,12 @@ function fontProject(session) {
   return connection
 }
 expose("fontFaces",session=>{
-  const {root,manifest}=fontProject(session)
-  return fonts.listFaces(root,manifest.authored.importedFonts)
+  const {root}=fontProject(session)
+  return fonts.listFaces(root)
 })
 expose("designFace",(session,id,saved)=>{
-  const {root,manifest}=fontProject(session)
-  return fonts.getFace(root,id,saved===true,manifest.authored.importedFonts)
+  const {root}=fontProject(session)
+  return fonts.getFace(root,id,saved===true)
 })
 expose("design", async () => {
   if (!connection) throw new Error("Connect an installation to open Design")

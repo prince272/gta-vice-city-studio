@@ -1,15 +1,15 @@
 {
-  "scope": "game-language",
-  "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
-  "finalCandidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
+  "scope": "editor-areas",
+  "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
+  "finalCandidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
   "candidateStable": true,
-  "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
+  "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
   "build": {
-    "inputs": "202ccb59219f79bb2c2ecfdd70444a7af2f3bef61a4e35e6457ea1e72150ae30",
-    "compiled": "1c4fa877d0b54bbb86ef2a934976a4c5f52d6586598c14786f13f4c9267b6c8b"
+    "inputs": "03c6c32b3dafcbccf2229ecf4a9a61182b2382b40608766f5dcf2914239a2fad",
+    "compiled": "0302fe4c16c749b8d5464de880d39ffc2255964d234359aca1576d7c315a0d57"
   },
   "checks": {
-    "game-language": {
+    "main-menu-font-family": {
       "outcome": "Passed",
       "gameplaySessionsStarted": 0,
       "playerBefore": {
@@ -24,8 +24,26 @@
         "entries": 0,
         "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
       },
-      "evidence": "out/test-runs/editor-only/24d13dc09f5f494b9a86969db6d230f6/game-language.json",
-      "script": "tests/e2e/game-language.mjs"
+      "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/main-menu-font-family.json",
+      "script": "tests/e2e/main-menu-font-family.mjs"
+    },
+    "hud-bank-font": {
+      "outcome": "Passed",
+      "gameplaySessionsStarted": 0,
+      "playerBefore": {
+        "directory": "GTA Vice City User Files",
+        "existed": true,
+        "entries": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "playerAfter": {
+        "directory": "GTA Vice City User Files",
+        "existed": true,
+        "entries": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/hud-bank-font.json",
+      "script": "tests/e2e/hud-bank-font.mjs"
     }
   },
   "gameplayStayedStopped": true,
@@ -96,6 +114,7 @@
     "A/case/FONT-06",
     "A/case/FONT-07",
     "A/case/FONT-ID-01",
+    "A/case/GXT-01",
     "A/case/GXT-02",
     "A/case/GXT-03",
     "A/case/HOST-01",

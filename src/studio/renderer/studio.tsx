@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import {usePanelRef,type Layout,type LayoutChangedMeta} from "react-resizable-panels"
 import { AppWindow, ChevronDown,ChevronUp, CircleAlert, CopyPlus, File, FolderOpen, Info, LayoutPanelLeft, Map as MapIcon, Monitor,Moon,Sun,
@@ -15,7 +15,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { ConnectDialog } from "./connect-dialog"
 import { useDocuments, DocumentsBar } from "./documents"
-import { DesignCanvas,loadDesignFace,OptionsDesignCanvas,optionsScreen,releaseDesignResources,useDesignContent,useDesignGlyphCoverage } from "./design-canvas"
+import { DesignCanvas,HudBankDesignCanvas,loadDesignFace,StandardMenuDesignCanvas,releaseDesignResources,useDesignContent,useDesignGlyphCoverage } from "./design-canvas"
 import { ElementActions, ElementProperties, GameLanguageProperty } from "./element-properties"
 import { FontAssets } from "./font-assets"
 import {History} from "./history"
@@ -27,9 +27,11 @@ import { captionContent, captionError, defaultMenuFontSize, isCaptionField, isTr
   type CaptionField, type CaptionValues } from "../../core/menu-caption"
 import { defaultGameLanguage, gameLanguage, type GameTextInventory } from "../../core/game-text"
 import { textFace, type FontFaceId, type StudioFontFace } from "../../core/font-resources"
+import { hasStandardMenuPreview, optionsScreen } from "../../core/standard-menu-preview"
+import { hudBankFontSize, hudBankOwners, hudBankScale, hudScreen } from "../../core/hud-bank-captions"
 import { frontendImages, isImageResourceField, resolveImage, type ImageId, type MaskId,
   type ImageResourceField, type ImageResourceValues } from "../../core/image-resources"
-import { appearanceSamples, colourHex, imageTint, isAppearanceField, sampleTextColour, textColour,
+import { appearanceSamples, colourHex, fieldState, imageTint, isAppearanceField, resolveSampleField, sampleTextColour, textColour,
   type AppearanceSample, type Rgba8 } from "../../core/menu-appearance"
 import { mainLogo,movable,lockingOwner,fitView,zoomPresets,offsetPosition,mainMenuGeometry,mainMenuSize,mainMenuHitSettings,PlacementMode,type FieldValues,type MenuTextRow,type MovableElement,type Point,type CanvasView,type AuthoredRevision,type EditCommand } from "../../core/menu-document"
 import previewSizes from "../../../resources/catalogue/preview-sizes.json"
@@ -113,8 +115,18 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const [fontCatalogue,setFontCatalogue]=useState<{session:string;faces:StudioFontFace[];error?:string}>()
   const [loadedFonts,setLoadedFonts]=useState<{session:string;faces:Map<FontFaceId,number|string>}>()
   const fontOverrides=useMemo(()=>authored?{...authored.fontOriginals,...authored.fontOverrides}:undefined,[authored])
+  const stateFonts=authored?.stateFontOverrides
+  const originalStateFonts=authored?.stateFontOriginals
   const originalFonts=authored?.fontOriginals
-  const fontLibraryRevision=authored?.importedFonts.join(",")
+  const rememberDesignFace=useCallback((session:string,id:FontFaceId,result:number|string)=>{
+    setLoadedFonts(previous=>{
+      const current=previous?.session===session?previous.faces:undefined
+      if(current?.get(id)===result)return previous
+      const faces=new Map(current)
+      faces.set(id,result)
+      return {session,faces}
+    })
+  },[])
   useEffect(()=>{
     if (!identity) return
     let current=true
@@ -124,27 +136,20 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       if(current)setFontCatalogue({session:identity,faces:[],error:String(error)})
     })
     return ()=>{current=false}
-  },[identity,fontLibraryRevision])
+  },[identity])
   useEffect(()=>{
     if (!identity || !fontOverrides || playing) return
     let current=true
-    for (const id of new Set([...Object.values(fontOverrides),...Object.values(originalFonts??{})])) {
+    for (const id of new Set([...Object.values(fontOverrides),...Object.values(originalFonts??{}),
+      ...Object.values(stateFonts??{}).flatMap(faces=>Object.values(faces)),
+      ...Object.values(originalStateFonts??{}).flatMap(faces=>Object.values(faces))])) {
       loadDesignFace(identity,id,true).then(
-        face=>record(id,face),
-        error=>record(id, String(error)),
+        face=>{if(current)rememberDesignFace(identity,id,face)},
+        error=>{if(current)rememberDesignFace(identity,id,String(error))},
       )
     }
-    function record(id:FontFaceId,result:number|string) {
-      if (!current) return
-      setLoadedFonts(previous=>{
-        const faces=new Map(previous?.session===identity?previous.faces:[])
-        if(faces.get(id)===result) return previous
-        faces.set(id,result)
-        return {session:identity,faces}
-      })
-    }
     return ()=>{current=false}
-  },[identity,fontOverrides,originalFonts,playing])
+  },[identity,fontOverrides,originalFonts,stateFonts,originalStateFonts,playing,rememberDesignFace])
   const [english,setEnglish] = useState<Readonly<Record<string,string>>>({})
   const [inventory,setInventory] = useState<GameTextInventory>(emptyGameText)
   const pendingGameText=useRef<{identity:string;gameText:GameTextInventory}|null>(null)
@@ -176,7 +181,9 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const optionsActive=docs.active===optionsScreen
   const optionsAudioSelected=optionsActive && docs.selectedOwner?.entry?.action==="MENUACTION_LOADRADIO"
   const optionsAudioUnavailable=optionsAudioUnavailableFor===identity
-  const hasCanvas=!!name && !map && !playing && !busy && (optionsActive || docs.active==="MENUPAGE_START_MENU")
+  const standardMenuActive=hasStandardMenuPreview(docs.screen)
+  const hudActive=docs.active===hudScreen
+  const hasCanvas=!!name && !map && !playing && !busy && (hudActive || standardMenuActive || docs.active==="MENUPAGE_START_MENU")
   function changeView(view:CanvasView){
     if(!hasCanvas) return
     setViews(all=>({...all,[docs.active]:view}))
@@ -258,9 +265,18 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const fontStatus=(id?:FontFaceId)=>id && loadedFonts?.session===identity?loadedFonts.faces.get(id):undefined
   function fontHandle(id?:FontFaceId) {
     const face=fontStatus(id)
-    return typeof face==="number"?face:undefined
+    return typeof face==="number"?face:id?null:undefined
   }
-  const exactFont=(element:string)=>fontHandle(fontOverrides?.[element])
+  const rowSelection=movable(docs.selected) && docs.selected!==mainLogo ? docs.selected : undefined
+  const buttonSelection=rowSelection &&
+    (!authoredInstance(rowSelection) || isMenuTextButton(authored?.instances[rowSelection]))?rowSelection:undefined
+  const activeSample=appearanceSample?.identity===identity && appearanceSample.element===buttonSelection?appearanceSample.sample:"normal"
+  const sampleFor=(element:string)=>element===buttonSelection?activeSample:"normal"
+  const resolvedFace=(element:string,sample=sampleFor(element))=>
+    resolveSampleField(fontOverrides?.[element],textFace,stateFonts?.[element],sample,originalStateFonts?.[element])
+  const resolvedSize=(element:string,fields:FieldValues,sample=sampleFor(element))=>
+    resolveSampleField(defaultMenuFontSize,textSize,fields[element],sample,originals?.[element])
+  const exactFont=(element:string)=>fontHandle(resolvedFace(element))
   function caption(element:string,values?:CaptionValues) {
     const effectiveValues={...authored?.captionOriginals[element],...values}
     const field=captionContent(effectiveValues["text.mode"])
@@ -273,18 +289,23 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     }
     return {...resolveCaption(effectiveValues,dictionary,english),translationFallback:translation?.source}
   }
-  const selectedFaceId=fontOverrides?.[docs.selected]
+  const selectedFaceId=resolvedFace(docs.selected)
   const selectedFontStatus=fontStatus(selectedFaceId)
-  const selectedCaption=authored?.captionOriginals[docs.selected] && caption(docs.selected,designCaptions[docs.selected])
-  const coverageText=!playing && (!selectedFaceId || selectedFontStatus!==undefined)
+  const hudCaptions=hudActive?hudBankOwners.map(([id,sample])=>({
+    id,...sample,...resolveCaption({"text.key":sample.key},dictionary,english),
+    scale:hudBankScale(sample,captionLanguage),
+    size:paintValue(id,textSize)??hudBankFontSize.original,face:exactFont(id),
+  })):[]
+  const hudSelection=hudCaptions.find(sample=>sample.id===docs.selected)
+  const selectedCaption=hudSelection??(authored?.captionOriginals[docs.selected] && caption(docs.selected,designCaptions[docs.selected]))
+  const coverageText=!playing && (!selectedFaceId || typeof selectedFontStatus==="number")
     ?selectedCaption?.lines.flat().map(run=>run.text).join(""):undefined
   const glyphCoverage=useDesignGlyphCoverage(identity,coverageText,
-    docs.selected===mainHeading?"heading":authoredInstance(docs.selected)?"newCaption":"row",exactFont(docs.selected))
-  const faceRecovery=typeof selectedFontStatus==="string"
-    ?"Design is previewing the default font. Restore the assigned font and reconnect, or choose another face."
-    :undefined
-  function measure(element:MovableElement,fields:FieldValues,captions:Record<string,CaptionValues>,fontSize?:number,
-                   font={handle:exactFont(element),id:fontOverrides?.[element]}) {
+    hudSelection?"bank":docs.selected===mainHeading?"heading":authoredInstance(docs.selected)?"newCaption":"row",exactFont(docs.selected))
+  const faceRecoveryMessage="The assigned face is unavailable. Restore its font file and reconnect, or choose another face."
+  const faceRecovery=typeof selectedFontStatus==="string"?faceRecoveryMessage:undefined
+  function measure(element:MovableElement,fields:FieldValues,captions:Record<string,CaptionValues>,sample:AppearanceSample="normal",
+                   size=resolvedSize(element,fields,sample),font?:{id?:FontFaceId;handle:number|null|undefined}) {
     const source=originals?.[element]
     if(!source)return
     if(element===mainLogo && content?.logo){
@@ -294,25 +315,21 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     if(!content?.measure)return
     const role=authoredInstance(element)?"newCaption":"row"
     const originalSize=source[textSize]??defaultMenuFontSize
-    const size=fontSize??fields[element]?.[textSize]??originalSize
-    const intrinsic=content.measure(caption(element,captions[element]).lines,role,size,font.handle)
+    const face=font?font.id:resolvedFace(element,sample)
+    const intrinsic=content.measure(caption(element,captions[element]).lines,role,size,font?font.handle:fontHandle(face))
     const stock=content.measure(caption(element).lines,role,originalSize,fontHandle(originalFonts?.[element]))
     // The presenter scales submitted glyph X about the row's centre. Height
     // is independent of horizontal font scale and of the layout rectangle.
     const originalScale=source["text.scaleX"]
     const scale=fields[element]?.["text.scaleX"]??originalScale
-    return {width:intrinsic.width*scale,height:intrinsic.height,scale,size,face:font.id,
+    return {width:intrinsic.width*scale,height:intrinsic.height,scale,size,face,
       originalWidth:stock.width*originalScale,originalHeight:stock.height}
   }
-  function extent(element:MovableElement,fields:FieldValues,captions:Record<string,CaptionValues>){
-    const measured=measure(element,fields,captions)
+  function extent(element:MovableElement,fields:FieldValues,captions:Record<string,CaptionValues>,sample:AppearanceSample="normal"){
+    const measured=measure(element,fields,captions,sample)
     return originals && measured?mainMenuSize(element,fields,originals,measured):undefined
   }
-  const selectedSize=movable(docs.selected)?extent(docs.selected,committed,committedCaptions):undefined
-  const rowSelection=movable(docs.selected) && docs.selected!==mainLogo ? docs.selected : undefined
-  const buttonSelection=rowSelection &&
-    (!authoredInstance(rowSelection) || isMenuTextButton(authored?.instances[rowSelection]))?rowSelection:undefined
-  const activeSample=appearanceSample?.identity===identity && appearanceSample.element===rowSelection?appearanceSample.sample:"normal"
+  const selectedSize=movable(docs.selected)?extent(docs.selected,committed,committedCaptions,activeSample):undefined
   const selectedAppearance=authored?.appearanceOriginals[docs.selected]
   function paintColour(element:string, sample:AppearanceSample="normal"){
     const source=authored?.appearanceOriginals[element]?.[textColour]
@@ -347,10 +364,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     for(const id of ids){
       if(!movable(id) || id===mainLogo) continue
       const {x,y}=mainMenuGeometry(id,fields,originals)
-      const colour=paintColour(id,id===rowSelection?activeSample:"normal")
+      const colour=paintColour(id,sampleFor(id))
       if(colour) rows.push({id,caption:caption(id,designCaptions[id]).lines,x,y,colour,
         scale:fields[id]?.["text.scaleX"]??originals[id]["text.scaleX"],
-        size:fields[id]?.[textSize]??originals[id][textSize]??defaultMenuFontSize,face:exactFont(id)})
+        size:resolvedSize(id,fields),face:exactFont(id)})
     }
     return rows
   }
@@ -360,24 +377,29 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const translation=typeof request!=="function" && (request.command==="set" || request.command==="reset") && isTranslationField(request.field)
     const saving=typeof request!=="function" && request.command==="set" && request.element && request.field &&
       request.field!=="layout.placement" && request.field!=="layout.sizing" && request.field!=="input.hitBounds" &&
-      request.field!==textFace && request.value!==undefined
+      request.field!==textFace && !fieldState(request.field,textFace) && request.value!==undefined
       ? {identity,element:request.element,field:request.field,value:request.value,language:translation?captionLanguage:undefined} : null
     if(saving) setSavingFields(fields=>[...fields,saving])
     const result=edits.current.then(async()=>{
       if(owner.current!==current) return false
       let command=typeof request==="function"?request(current.state):request
       if(translation) command={...command,language:game.saved} as EditCommand
-      const selectedFont=command.command==="set" && command.field===textFace && typeof command.value==="string"
+      const scopeField="field" in command?command.field:undefined
+      const faceState=fieldState(scopeField,textFace)
+      const sizeState=fieldState(scopeField,textSize)
+      const selectedFont=command.command==="set" && (command.field===textFace || faceState) && typeof command.value==="string"
         ?command.value as FontFaceId:undefined
       const selectedHandle=selectedFont?await loadDesignFace(identity,selectedFont,false):undefined
       if(owner.current!==current) return false
       if((command.command==="set" || command.command==="reset") && command.element && movable(command.element)){
+        const element=command.element
         const fields={...current.state.overrides}
         const captions=captionsFor(current.state)
-        if(command.field==="text.scaleX" || command.field===textSize){
-          fields[command.element]={...fields[command.element]}
-          if(command.command==="reset")delete fields[command.element][command.field]
-          else if(typeof command.value==="number")fields[command.element][command.field]=command.value
+        const field=command.field
+        if(field && (field==="text.scaleX" || field===textSize || sizeState)){
+          fields[element]={...fields[element]}
+          if(command.command==="reset")delete fields[element][field]
+          else if(typeof command.value==="number")fields[element][field]=command.value
         }
         if(isCaptionField(command.field)){
           const values={...captions[command.element]}
@@ -385,14 +407,23 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           else if(typeof command.value==="string")Object.assign(values,{[command.field]:command.value})
           captions[command.element]=values
         }
-        const id=(command.field===textFace?selectedFont:current.state.fontOverrides[command.element])??
-          current.state.fontOriginals[command.element]
-        const handle=selectedHandle??(id?await loadDesignFace(identity,id,true).catch(()=>undefined):undefined)
+        const faces={...current.state.stateFontOverrides[element]}
+        if(faceState && field){
+          if(selectedFont)faces[field]=selectedFont
+          else delete faces[field]
+        }
+        const sample=faceState??sizeState??"normal"
+        const baseFace=(field===textFace?selectedFont:current.state.fontOverrides[element])??current.state.fontOriginals[element]
+        const id=resolveSampleField(baseFace,textFace,faces,sample,current.state.stateFontOriginals[element])
+        const handle=id===selectedFont?selectedHandle:id?await loadDesignFace(identity,id,true).catch(()=>undefined):undefined
         if(owner.current!==current) return false
-        command={...command,measurement:id && !handle?undefined:measure(command.element,fields,captions,undefined,{id,handle})}
+        command={...command,measurement:id && handle===undefined?undefined:
+          measure(element,fields,captions,sample,undefined,{id,handle})}
       }
       const next=await window.studio.edit({...command,identity,revision:current.state.revision})
       if(owner.current===current){
+        // Publish the native handle with the saved reference so the first frame can use the exact face.
+        if(selectedFont && selectedHandle!==undefined)rememberDesignFace(identity,selectedFont,selectedHandle)
         current.state=next;setAuthored(next);setMessage("")
         if(command.command==="insert" || command.command==="duplicate"){
           const id=next.history.at(-1)?.element
@@ -578,10 +609,9 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             setLock={playing||busy?undefined:(element,value)=>void edit({command:"lock",element,value})}
             navigate={playing||busy?undefined:item=>{if(item.screen) void docs.navigate(item.screen.id,item.id)}}
             expanded={docs.elementsExpanded} setExpanded={docs.setElementsExpanded}/>,
-          Assets: name && <FontAssets key={identity} identity={identity} disabled={playing||busy}
+          Assets: name && <FontAssets key={identity} identity={identity}
             faces={fontCatalogue?.session===identity?fontCatalogue.faces:undefined}
-            error={fontCatalogue?.session===identity?fontCatalogue.error:undefined}
-            save={bytes=>edit({command:"import-font",bytes,authorized:true})}/>
+            error={fontCatalogue?.session===identity?fontCatalogue.error:undefined}/>
         }}/></ResizablePanel>
         <ResizableHandle aria-label="Resize Elements pane"/><ResizablePanel id="documents" minSize="30%" style={{overflow:"clip"}}>
           <ScrollArea className="design-workspace size-full" scrollbarOrientation="horizontal">
@@ -630,19 +660,21 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 headingFace={exactFont(mainHeading)}
                 headingExtent={docs.selected===mainHeading?content?.measure?.(
                   caption(mainHeading,designCaptions[mainHeading]).lines,"heading",headingSize,exactFont(mainHeading)):undefined}
-                resolveRows={resolveRows} extent={element=>extent(element,design,designCaptions)} locked={locked}
+                resolveRows={resolveRows} extent={element=>extent(element,design,designCaptions,sampleFor(element))} locked={locked}
                 paddingFor={element=>mainMenuPadding(element,design,originals!)}
                 hitSettings={element=>mainMenuHitSettings(element,design,originals!)}
                 lineHeight={originals!.MENUPAGE_START_MENU["menu.lineHeight"]}
                 view={camera} zoom={zoom} preview={preview} changeView={changeView} selected={docs.selected} nudge={nudge}
                 move={async(element,position)=>{await edit({command:"move",element,position})}}
                 navigate={id=>void docs.navigate(docs.active,id)}
-                select={docs.selectInstance}/> : optionsActive ?
-                <OptionsDesignCanvas identity={identity} screen={docs.screen} dictionary={dictionary} english={english}
+                select={docs.selectInstance}/> : hudActive ?
+                <HudBankDesignCanvas identity={identity} captions={hudCaptions} selected={docs.selected}
+                  preview={preview} view={camera} zoom={zoom} select={docs.selectInstance} changeView={changeView}/> : standardMenuActive ?
+                <StandardMenuDesignCanvas key={docs.screen.id} identity={identity} screen={docs.screen} dictionary={dictionary} english={english}
                   preview={preview} view={camera} zoom={zoom} selected={docs.selected} measure={content?.measure}
                   changeView={changeView}
-                  audioUnavailable={optionsAudioUnavailable} select={docs.selectInstance}
-                  navigate={id=>void docs.navigate(optionsScreen,id)}/> :
+                  audioUnavailable={optionsActive && optionsAudioUnavailable} select={docs.selectInstance}
+                  navigate={id=>void docs.navigate(docs.active,id)}/> :
                 <p className="p-4 text-muted-foreground">Design preview is unavailable for {docs.screen.name}. Select an entry in Elements to inspect its source properties.</p>}
               </TabsContent>}
               {(docs.blocked||message) && <Alert variant="destructive" className="absolute inset-x-0 top-0 z-10 wrap-anywhere">
@@ -655,10 +687,13 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         <ResizableHandle aria-label="Resize Properties pane"/><ResizablePanel id="inspector" defaultSize="24%" minSize="16%"><Pane label="Inspector" names={["Properties","Actions"]} content={{
           Properties: docs.selectedOwner && <ElementProperties key={identity+"/"+docs.selected} installation={identity} owner={docs.selectedOwner}
             game={game}
+            hudSample={hudSelection}
             fonts={fontCatalogue?.session===identity?fontCatalogue:undefined}
             fontFace={authored?.fontOverrides[docs.selected]}
             originalFace={authored?.fontOriginals[docs.selected]}
-            fontAvailability={faceRecovery} glyphCoverage={glyphCoverage}
+            fontAvailability={id=>typeof fontStatus(id)==="string"?faceRecoveryMessage:undefined}
+            stateFaces={stateFonts?.[docs.selected]} stateFaceOriginals={originalStateFonts?.[docs.selected]}
+            previewState={activeSample} glyphCoverage={glyphCoverage}
             values={committed[docs.selected]??{}} geometry={selectedGeometry} originalGeometry={originalGeometry}
             sizing={sizing} originalFields={sourceFields} hit={hit} hitPreview={hitPreview}
             cropPreview={cropFor(docs.selected,design,designImages)}
@@ -669,10 +704,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               {identity,element:docs.selected,field,value})}
             padding={rowSelection && originals?mainMenuPadding(rowSelection,committed,originals):undefined}
             paddingPreview={rowSelection && originals?mainMenuPadding(rowSelection,design,originals):undefined}
-            paddingSize={rowSelection?extent(rowSelection,design,designCaptions):undefined}
+            paddingSize={rowSelection?extent(rowSelection,design,designCaptions,activeSample):undefined}
             contentSize={rowSelection?measure(rowSelection,committed,committedCaptions):undefined}
-            contentAtFontSize={rowSelection?size=>measure(rowSelection,committed,committedCaptions,size):undefined}
-            hitSize={rowSelection?extent(rowSelection,design,designCaptions):undefined}
+            contentAtFontSize={rowSelection?(size,sample)=>measure(rowSelection,committed,committedCaptions,sample,size):undefined}
+            hitSize={rowSelection?extent(rowSelection,design,designCaptions,activeSample):undefined}
             captionFields={authored?.captionOriginals[docs.selected] && {
               original:authored.captionOriginals[docs.selected],values:committedCaptions[docs.selected]??{},
               resolved:caption(docs.selected,designCaptions[docs.selected]),resources,validate:validateCaption,

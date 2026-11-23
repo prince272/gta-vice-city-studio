@@ -2,8 +2,9 @@ import fields from "../../resources/catalogue/main-menu-fields.json"
 import mainMenuParts from "../../resources/catalogue/main-menu-parts.json"
 import presets from "../../resources/catalogue/element-presets.json"
 import { normalizeAuthoredNumber } from "./number-format"
+import { hudBankFontSize, hudBankOwner, hudBankOwners, hudScreen } from "./hud-bank-captions"
 import type { CaptionField, CaptionValues, CaptionLines, LocalizedCaption } from "./menu-caption"
-import type { AppearanceField, AppearanceValues, Rgba8 } from "./menu-appearance"
+import type { AppearanceField, AppearanceValues, Rgba8, StateField } from "./menu-appearance"
 import { frontendImages, imageOwner, type ImageId, type MaskId, type ImageResourceField, type ImageResourceValues } from "./image-resources"
 
 export interface MenuEntry {
@@ -103,9 +104,10 @@ const presetNumbers=Object.fromEntries((Object.keys(presets) as ElementPresetId[
 export function elementNumbers(id:MovableElement,preset?:ElementPresetId):Record<string,NumberSpec>
 export function elementNumbers(id:string,preset?:ElementPresetId):Record<string,NumberSpec>|undefined
 export function elementNumbers(id:string,preset:ElementPresetId="text"):Record<string,NumberSpec>|undefined {
+  if (hudBankOwner(id)) return {"text.size":hudBankFontSize}
   return authoredInstance(id)?presetNumbers[preset]:Object.hasOwn(sourceNumbers,id)?sourceNumbers[id]:undefined
 }
-export type MenuTextRow={id:Exclude<MovableElement,typeof mainLogo>;caption:CaptionLines;x:number;y:number;scale:number;size:number;colour:string;face?:number}
+export type MenuTextRow={id:Exclude<MovableElement,typeof mainLogo>;caption:CaptionLines;x:number;y:number;scale:number;size:number;colour:string;face?:number|null}
 export interface Point {x:number;y:number}
 // Stable overlay discriminants. The original menu table uses a coordinate
 // sentinel; an explicit authored origin has to survive independently of it.
@@ -289,7 +291,8 @@ export interface AuthoredRevision {
   imageOverrides:Record<string,ImageResourceValues>
   fontOverrides:Record<string,import("./font-resources").FontFaceId>
   fontOriginals:Record<string,import("./font-resources").FontFaceId>
-  importedFonts:import("./font-resources").FontFaceId[]
+  stateFontOverrides:Record<string,Record<string,import("./font-resources").FontFaceId>>
+  stateFontOriginals:AuthoredRevision["stateFontOverrides"]
   bindings:NavigationBindings
   bindingOriginals:NavigationBindings
   history:{element:string;command:string;fields:string[];revision:number|null;time:string|null;applied:boolean}[]
@@ -306,12 +309,11 @@ export function validInstanceName(name:string) {
   return !!name.trim() && Array.from(name).length<=128 && !/[\p{Cc}\p{Cs}]/u.test(name)
 }
 export type EditCommand = {command:"language";value:string|null} |
-  {command:"import-font";bytes:Uint8Array<ArrayBuffer>;authorized:true} |
   {command:"behavior";element:string;target:string|null} |
   {command:"insert";parent:string;preset:ElementPresetId;language:string} |
   {command:"duplicate";element:string} |
   {command:"rename";element:string;value:string|null} | {command:"lock";element:string;value:boolean} | {
-  command:"set";element:string;field:"text.face";value:import("./font-resources").FontFaceId;measurement?:SizeMeasurement
+  command:"set";element:string;field:"text.face"|StateField<"text.face">;value:import("./font-resources").FontFaceId;measurement?:SizeMeasurement
 } | {
   command:"set";element:string;field:CaptionField;value:string;language?:string;measurement?:SizeMeasurement
 } | {
@@ -338,10 +340,12 @@ export interface BrowserRow {
   screen?: MenuDocument
   entry?: MenuEntry
   part?: typeof mainMenuParts[number]
+  hudCaption?: NonNullable<ReturnType<typeof hudBankOwner>>
   instance?: AuthoredInstance
   parent?: string
 }
 export function rowDescriptor(row:BrowserRow) {
+  if(row.hudCaption) return "Text"
   if(row.instance) return isMenuTextButton(row.instance)?presets["menu-text-button"].visualDescriptor:presets[row.instance.preset].label
   if(row.part) return row.part.type
   if(row.kind==="screen") return "Screen"
@@ -353,13 +357,14 @@ export function rowDescriptor(row:BrowserRow) {
 export function sourceProperties(row:BrowserRow) {
   if(!row.screen) return []
   const screen=row.screen, entry=row.entry,part=row.part,instance=row.instance
-  const type=part?.type??(entry?entry.action==="MENUACTION_CHANGEMENU"?"Button":"Menu Entry":"Screen")
+  const type=part?.type??(row.hudCaption?"Text":entry?entry.action==="MENUACTION_CHANGEMENU"?"Button":"Menu Entry":"Screen")
   const menuButton=isMenuTextButton(instance)
   const descriptor=menuButton || entry?.action===changeMenuAction?"Text / Menu Text":rowDescriptor(row)
-  const source=instance?"Created in Studio":part?.source??(entry?`${screen.id} · slot ${entry.slot} · ${entry.captionKey}`:`${screen.id} · ${screen.titleKey}`)
-  const role=instance?(menuButton?"Activation":"Display"):part?.role??(entry?entry.action:"Screen document")
+  const source=instance?"Created in Studio":row.hudCaption?.source??part?.source??
+    (entry?`${screen.id} · slot ${entry.slot} · ${entry.captionKey}`:screen.titleKey?`${screen.id} · ${screen.titleKey}`:screen.id)
+  const role=instance?(menuButton?"Activation":"Display"):part?.role??(row.hudCaption?"Display":entry?entry.action:"Screen document")
   return [
-    {id:"core.id",label:entry||part||instance?"Element ID":"Screen ID",value:row.id},
+    {id:"core.id",label:row.kind==="screen"?"Screen ID":"Element ID",value:row.id},
     {id:"core.type",label:"Technical Type",value:instance?presets[instance.preset].type:
       type==="Screen"?type:type==="Menu Entry"?"MenuEntry":type+"Element"},
     {id:"core.source",label:"Source Identity",value:source},
@@ -388,7 +393,10 @@ export function documentRows(screens: MenuDocument[], search: string, editor?:Ed
     const authored:BrowserRow[]=Object.entries(instances??{}).filter(([,item])=>item.parent===screen.id).map(([id,instance])=>({
       id, label:instance.name, kind:"instance", children:[], parent:instance.parent, screen, instance,
     }))
-    const children=[...parts,...entries,...authored]
+    const hud:BrowserRow[]=screen.id===hudScreen?hudBankOwners.map(([id,hudCaption])=>({
+      id,label:hudCaption.name,kind:"part",children:[],parent:screen.id,screen,hudCaption,
+    })):[]
+    const children=[...parts,...entries,...authored,...hud]
     for(const child of children) child.label=editor?.[child.id]?.["core.name"]??child.label
     const byId=new Map(children.map(item=>[item.id,item]))
     for(const item of children) byId.get(item.parent!)?.children.push(item.id)

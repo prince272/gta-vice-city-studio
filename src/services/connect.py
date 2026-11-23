@@ -51,7 +51,8 @@ def validate(root, report=lambda _check: None):
     validate_dictionary(manifest["frontendTextures"][Path(DICTIONARY).stem])
     catalogue = Path(__file__).resolve().parents[2] / "resources/catalogue/wasm-menus.json"
     compiled = json.loads(catalogue.read_text(encoding="utf-8"))
-    screens = compiled["screens"]
+    hud = json.loads(catalogue.with_name("hud-bank-captions.json").read_text(encoding="utf-8"))
+    screens = [*compiled["screens"], hud["screen"]]
     english = {**compiled.get("englishExtensions", {}), **english}
     for screen in screens:
         screen["titleCaption"] = english.get(screen["titleKey"])

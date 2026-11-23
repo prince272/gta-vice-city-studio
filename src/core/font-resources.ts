@@ -2,6 +2,20 @@ export const textFace = "text.face"
 export type FontFaceId = `font:${string}:${number}`
 export type FontRole = "Standard" | "Heading" | "Bank"
 
+export const bankFaceId:FontFaceId = "font:6d8d379d9bba98178bee476d68114c8f83812c18005ecccf679e70f60e03d8f6:0"
+export const defaultFontLabels = {
+  Standard:"Pricedown SemiBold",
+  Heading:"Pricedown Black",
+  Bank:"Kaushan Script Regular",
+} satisfies Record<FontRole,string>
+
+export function matchesRoleFace(role:FontRole,face:StudioFontFace) {
+  if (face.source!=="project") return false
+  if (role==="Bank") return face.id===bankFaceId
+  return face.family.toLowerCase()==="pricedown" &&
+    face.style.replace(/\s+/gu,"").toLowerCase()===(role==="Standard"?"semibold":"black")
+}
+
 export interface StudioFontFace {
   id:FontFaceId
   sha256:string
@@ -9,7 +23,7 @@ export interface StudioFontFace {
   family:string
   style:string
   weight:number
-  source:"project"|"windows"|"import"
+  source:"project"|"legacy"
   embedding:number
   notice:string|null
   licenseUrl:string|null

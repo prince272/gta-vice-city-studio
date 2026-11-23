@@ -5,6 +5,14 @@
     "field": "image.tint",
     "sourceColour": [255, 255, 255, 255]
   },
+  "previewLayers": {
+    "normal": [],
+    "selected": ["selected"],
+    "hovered": ["selected", "hovered"],
+    "focused": ["selected", "focused"],
+    "pressed": ["selected", "hovered", "focused", "pressed"],
+    "disabled": ["selected", "disabled"]
+  },
   "states": [
     {"id": "selected", "label": "Selected"},
     {"id": "hovered", "label": "Hovered"},

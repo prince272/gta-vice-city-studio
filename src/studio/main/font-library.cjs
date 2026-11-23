@@ -1,6 +1,6 @@
 const fs = require("node:fs/promises")
 const path = require("node:path")
-const { createHash, randomUUID } = require("node:crypto")
+const { createHash } = require("node:crypto")
 
 const maximumFontBytes = 32 * 1024 * 1024
 const faceIdPattern = /^font:([0-9a-f]{64}):(0|[1-9][0-9]{0,2})$/
@@ -67,10 +67,14 @@ function inspectFont(bytes) {
 }
 
 // The OS/2 embedding flags qualify editable local use. They do not grant
-// permission to ship an installed or customer-supplied font with a game.
+// permission to ship a font with a game.
 function permitsEditing(face) {
-  return ![0x0002,0x0200].some(flag=>face.embedding&flag) &&
+  return permitsPreview(face) &&
     ((face.embedding&0x000c)===0 || (face.embedding&0x0008)!==0)
+}
+
+function permitsPreview(face) {
+  return (face.embedding & 0x0202)===0
 }
 
 async function readFont(filename) {
@@ -82,65 +86,48 @@ async function readFont(filename) {
   } finally { await handle.close() }
 }
 
-const pricedownStyles=["Hairline","Thin","ExtraLight","Light","Regular","SemiBold","Bold","Heavy","Black"]
+const projectFontDirectory=path.join(__dirname,"../../../resources/fonts")
 let projectFonts
 function projectFaces() {
-  if (!projectFonts) projectFonts=(async()=>{
-    const directory=process.env.STUDIO_DESIGN_FONT_DIR
-    if (!directory) return []
-    if (!path.isAbsolute(directory)) throw new Error("STUDIO_DESIGN_FONT_DIR must be an absolute path to the Pricedown TTF folder.")
-    return Promise.all(pricedownStyles.map(async style=>{
-      const filename=path.join(directory,`Pricedown-${style}.ttf`)
-      const bytes=await readFont(filename)
-      const [face]=inspectFont(bytes)
-      if (!face || face.family.toLowerCase()!=="pricedown")
-        throw new Error(`Pricedown ${style} is unavailable. Check the project font folder.`)
-      return {...face,source:"project",bytes}
-    }))
-  })().catch(error=>{projectFonts=undefined;throw error})
+  if (!projectFonts) projectFonts=discoverProjectFaces().catch(error=>{projectFonts=undefined;throw error})
   return projectFonts
 }
 
-let installedFonts
-function installedFaces() {
-  if (!installedFonts) installedFonts=(async()=>{
-    if (process.platform!=="win32") return []
-    const directories=[
-      path.join(process.env.SystemRoot??"C:\\Windows","Fonts"),
-      process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA,"Microsoft","Windows","Fonts"),
-    ]
-    const faces=[]
-    for (const directory of directories.filter(Boolean)) {
-      const files=await fs.readdir(directory,{withFileTypes:true}).catch(error=>{
-        if(error.code==="ENOENT") return []
-        throw error
-      })
-      for (const entry of files) {
-        if (!entry.isFile() || !fontExtension.test(entry.name)) continue
-        const filename=path.join(directory,entry.name)
-        let bytes
-        try { bytes=await readFont(filename) } catch { continue }
-        for (const face of inspectFont(bytes).filter(permitsEditing))
-          faces.push({...face,source:"windows",filename})
+async function discoverProjectFaces() {
+  const faces=new Map()
+  async function collect(directory) {
+    const entries=await fs.readdir(directory,{withFileTypes:true}).catch(error=>{
+      if (error.code==="ENOENT") return []
+      throw error
+    })
+    for (const entry of entries) {
+      if (entry.isSymbolicLink()) continue
+      const filename=path.join(directory,entry.name)
+      if (entry.isDirectory()) {
+        await collect(filename)
+      } else if (entry.isFile() && fontExtension.test(entry.name)) {
+        const bytes=await readFont(filename).catch(()=>null)
+        if (!bytes) continue
+        for (const face of inspectFont(bytes).filter(permitsPreview))
+          faces.set(face.id,{...face,source:"project",bytes})
       }
     }
-    return faces
-  })().catch(error=>{installedFonts=undefined;throw error})
-  return installedFonts
+  }
+  await collect(projectFontDirectory)
+  return [...faces.values()]
 }
 
 function publicFace({filename,bytes,...face}) {
   return {...face,targets:{design:true,embedded:"pending",web:"unlicensed"}}
 }
 
-async function assetFolder(root,create=false) {
+async function assetFolder(root) {
   let directory=root
   for (const name of [".vice-city-studio","assets","fonts"]) {
     directory=path.join(directory,name)
-    if (create) await fs.mkdir(directory).catch(error=>{if(error.code!=="EEXIST") throw error})
     let item
     try { item=await fs.lstat(directory) } catch(error) {
-      if (error.code==="ENOENT" && !create) return null
+      if (error.code==="ENOENT") return null
       throw error
     }
     if (!item.isDirectory() || item.isSymbolicLink() ||
@@ -150,8 +137,7 @@ async function assetFolder(root,create=false) {
   return directory
 }
 
-async function managedFaces(root) {
-  const folder=await assetFolder(root)
+async function managedFaces(folder) {
   if (!folder) return []
   const files=await fs.readdir(folder,{withFileTypes:true})
   const faces=[]
@@ -161,71 +147,39 @@ async function managedFaces(root) {
     let face
     try { face=JSON.parse(metadata) } catch { continue }
     const match=faceIdPattern.exec(face?.id)
-    if (match && (face.source==="windows" || face.source==="import") &&
-        item.name===`${match[1]}.${match[2]}.json`) faces.push(face)
+    if (match && item.name===`${match[1]}.${match[2]}.json` &&
+        typeof face.family==="string" && typeof face.style==="string" && Number.isInteger(face.weight))
+      faces.push(face)
   }
   return faces
 }
 
-async function listFaces(root,imported=[]) {
-  const [installed,project,managed]=await Promise.all([installedFaces(),projectFaces(),managedFaces(root)])
-  const registered=managed.filter(face=>face.source==="windows" || imported.includes(face.id))
-    .map(face=>imported.includes(face.id)?{...face,source:"import"}:face)
-  const byId=new Map([...installed,...project,...registered].map(face=>[face.id,face]))
+async function listFaces(root) {
+  const [project,managed]=await Promise.all([projectFaces(),assetFolder(root).then(managedFaces)])
+  const legacy=managed.map(face=>({...face,source:"legacy"}))
+  const byId=new Map([...legacy,...project].map(face=>[face.id,face]))
   return [...byId.values()].map(publicFace).sort((a,b)=>a.family.localeCompare(b.family) ||
     a.weight-b.weight || a.style.localeCompare(b.style) || a.id.localeCompare(b.id))
 }
 
-async function getFace(root,id,managedOnly=false,imported=[]) {
+async function getFace(root,id,saved=false) {
   const match=faceIdPattern.exec(id)
   if (!match) throw new Error("Choose a registered font face.")
-  let face=(await projectFaces()).find(item=>item.id===id)
-  if (face) return {...publicFace(face),bytes:face.bytes}
-  face=(await managedFaces(root)).find(item=>item.id===id && (item.source==="windows" || imported.includes(id)))
-  if (face) {
-    const filename=path.join(await assetFolder(root),`${match[1]}.sfnt`)
-    const item=await fs.lstat(filename).catch(()=>null)
-    if (!item?.isFile() || item.isSymbolicLink())
-      throw new Error("The managed font file is missing. Restore it or choose another font.")
-    face={...face,filename,source:imported.includes(id)?"import":face.source}
-  } else if (!managedOnly) {
-    face=(await installedFaces()).find(item=>item.id===id)
-  }
-  if (!face) throw new Error("This font face is unavailable. Choose another font.")
-  const bytes=await readFont(face.filename)
+  const project=(await projectFaces()).find(item=>item.id===id)
+  if (project) return {...publicFace(project),bytes:project.bytes}
+  // Only resolving an existing assignment can read a managed copy.
+  const folder=saved ? await assetFolder(root) : null
+  if (!(await managedFaces(folder)).some(face=>face.id===id))
+    throw new Error("This font face is unavailable. Choose another font.")
+  const filename=path.join(folder,`${match[1]}.sfnt`)
+  const item=await fs.lstat(filename).catch(()=>null)
+  if (!item?.isFile() || item.isSymbolicLink())
+    throw new Error("The managed font file is missing. Restore it or choose another font.")
+  const bytes=await readFont(filename)
   const verified=inspectFont(bytes).find(item=>item.id===id)
   if (!verified || !permitsEditing(verified))
     throw new Error("The font file changed or its embedding permissions prevent editing.")
-  return {...publicFace({...verified,source:face.source}),bytes}
+  return {...publicFace({...verified,source:"legacy"}),bytes}
 }
 
-async function writeOnce(filename,data) {
-  const temporary=filename+"."+randomUUID()+".new"
-  await fs.writeFile(temporary,data,{flag:"wx"})
-  try {
-    await fs.link(temporary,filename).catch(error=>{if(error.code!=="EEXIST") throw error})
-  } finally { await fs.unlink(temporary) }
-}
-
-async function manageFace(root,face) {
-  if (face.source==="project") return
-  const folder=await assetFolder(root,true)
-  const binary=path.join(folder,`${face.sha256}.sfnt`)
-  await writeOnce(binary,face.bytes)
-  const item=await fs.lstat(binary)
-  if (!item.isFile() || item.isSymbolicLink() || digest(await readFont(binary))!==face.sha256)
-    throw Error("The managed font file changed. Restore it before assigning this font.")
-  await writeOnce(path.join(folder,`${face.sha256}.${face.index}.json`),JSON.stringify(publicFace(face)))
-}
-
-function importedFace(value) {
-  if (!(value instanceof Uint8Array) || value.length<12 || value.length>maximumFontBytes)
-    throw Error("Choose a TrueType or OpenType font under 32 MB.")
-  const bytes=Buffer.from(value)
-  const [face]=ascii(bytes,0)==="ttcf"?[]:inspectFont(bytes)
-  if (!face) throw Error("Choose a compatible .ttf or .otf font file.")
-  if (!permitsEditing(face)) throw Error("This font's embedding permissions prevent editing.")
-  return {...face,source:"import",bytes}
-}
-
-module.exports={getFace,importedFace,inspectFont,listFaces,manageFace,projectFaces}
+module.exports={getFace,listFaces,projectFaces}

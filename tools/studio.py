@@ -105,9 +105,15 @@ EDITOR_AREAS = {
                             ("field/text.size", "case/FONT-03", "case/FONT-05", "case/PROP-UX-03",
                              "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
     "main-menu-font-family": ("tests/e2e/main-menu-font-family.mjs",
-                              ("field/text.face", "case/FONT-03", "case/FONT-05", "case/PROP-UX-04",
+                              ("field/text.face", "case/FONT-01", "case/FONT-03", "case/FONT-05", "case/FONT-06", "case/PROP-UX-04",
                                "case/PROP-UX-05", "case/PROP-UX-08")),
+    "main-menu-state-typography": ("tests/e2e/main-menu-state-typography.mjs",
+                                   ("field/text.face", "field/text.size", "case/FONT-03", "case/FONT-05", "case/FONT-06",
+                                    "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
     "design-text-density": ("tests/e2e/design-text-density.mjs", ("case/FONT-06",)),
+    "hud-bank-font": ("tests/e2e/hud-bank-font.mjs", ("case/GXT-02", "case/FONT-01", "case/FONT-03",
+                      "case/FONT-05", "case/FONT-06", "case/RENDER-03", "field/text.face", "field/text.size")),
+    "standard-menu-preview": ("tests/e2e/standard-menu-preview.mjs", ("case/HOST-05", "case/RENDER-03")),
     "main-menu-appearance": ("tests/e2e/main-menu-appearance.mjs",
                              ("field/text.color", "case/APPEAR-01", "case/PROP-UX-04", "case/PROP-UX-05",
                               "case/PROP-UX-08", "case/PROP-UX-10")),
@@ -138,19 +144,25 @@ EDITOR_AREAS = {
 }
 
 
-def verify_editor(area):
+def verify_editor(area=None, *additional_areas):
     """Run the registered Windows editor checks without invoking a game suite."""
     if not current():
         print("Build the current Studio renderer with npm.cmd run build before verification.", file=sys.stderr)
         return 1
     spec = ROOT / "Prompt.md"
     rows = discover(spec.read_text(encoding="utf-8-sig").splitlines())
+    specification = digest(spec)
     coverage_path = ROOT / "docs/coverage.json"
     coverage = json.loads(coverage_path.read_text(encoding="utf-8"))
     candidate = verification_identity()
+    build = json.loads((STATE/"studio-build.json").read_text(encoding="utf-8"))
     run_dir = ROOT / "out/test-runs/editor-only" / uuid.uuid4().hex
     run_dir.mkdir(parents=True)
-    selected = {area: EDITOR_AREAS[area]} if area else EDITOR_AREAS
+    areas = (area, *additional_areas) if area else additional_areas
+    selected = {name: EDITOR_AREAS[name] for name in areas} if areas else EDITOR_AREAS
+    scope = "full-editor"
+    if areas:
+        scope = next(iter(selected)) if len(selected) == 1 else "editor-areas"
     results = {}
     eligible_evidence = {}
     for name, (script, requirements) in selected.items():
@@ -168,7 +180,7 @@ def verify_editor(area):
         results[name] = result
         eligible_evidence[name] = (result, requirements, digest(output) if output.is_file() else None)
     final_candidate = verification_identity()
-    stable = candidate == final_candidate
+    stable = candidate == final_candidate and current()
     for name, (result, requirements, sha256) in eligible_evidence.items():
         for requirement in requirements:
             key = "A/" + requirement
@@ -177,11 +189,11 @@ def verify_editor(area):
                 raise ValueError("Reconcile changed requirement " + key + " before assigning editor evidence.")
             editor = existing.setdefault("editorAcceptance", {"outcome":"Partial"})
             editor.setdefault("areas", {})[name] = {
-                **result, "candidate":candidate, "specification":digest(spec), "sha256":sha256,
+                **result, "candidate":candidate, "specification":specification, "sha256":sha256,
                 "outcome":result["outcome"] if stable else "Invalidated",
             }
             existing.setdefault("runtimeAcceptance", {"outcome":"Unmapped"})
-    coverage["editorScope"] = dict(specification=digest(spec), unmappedOutcome="Unmapped",
+    coverage["editorScope"] = dict(specification=specification, unmappedOutcome="Unmapped",
                                    runtimeEvidence="Historical product results retain their original specification identity.")
     save(coverage_path, coverage)
     pending = []
@@ -194,10 +206,9 @@ def verify_editor(area):
                 or any(results.get(name,{}).get("outcome") != "Passed" for name in required_areas)):
             pending.append(key)
     checks_passed = stable and all(item["outcome"] == "Passed" for item in results.values())
-    complete = not area and checks_passed and not pending
-    report = dict(scope=area or "full-editor", candidate=candidate, finalCandidate=final_candidate,
-                  candidateStable=stable, specification=digest(spec),
-                  build=json.loads((STATE/"studio-build.json").read_text(encoding="utf-8")),
+    complete = not areas and checks_passed and not pending
+    report = dict(scope=scope, candidate=candidate, finalCandidate=final_candidate,
+                  candidateStable=stable, specification=specification, build=build,
                   checks=results, gameplayStayedStopped=all(item["gameplaySessionsStarted"] == 0 for item in results.values()),
                   editorAcceptance="Passed" if complete else "Incomplete", pendingRequirements=pending)
     save(run_dir / "report.json", report)
@@ -206,7 +217,7 @@ def verify_editor(area):
         print("Candidate changed during verification. Rerun the same checks against the completed build.", file=sys.stderr)
     print(f"Editor checks: {'Passed' if checks_passed else 'Failed'}. Full editor acceptance: {report['editorAcceptance']}. "
           f"Report: {(run_dir/'report.json').relative_to(ROOT).as_posix()}")
-    return 0 if complete or (area and checks_passed) else 1
+    return 0 if complete or (areas and checks_passed) else 1
 
 
 def verify(gate,fresh=False):
@@ -632,14 +643,15 @@ if __name__ == "__main__":
     verify_mode.add_argument("--gate", choices=["A", "final"])
     verify_mode.add_argument("--editor-only", action="store_true",
                              help="Use only the real Windows editor checks and report gameplay starts.")
-    verify_args.add_argument("--editor-area", choices=sorted(EDITOR_AREAS))
+    verify_args.add_argument("--editor-area", action="append", choices=sorted(EDITOR_AREAS),
+                             help="Run a focused editor area. Repeat to check several areas in one report.")
     verify_args.add_argument("--fresh",action="store_true",help="Execute the embedded Windows suite even with a matching receipt.")
     args = parser.parse_args()
     if args.command == "verify":
         if args.editor_only:
             if args.fresh:
                 parser.error("--fresh is for the product gate verifier")
-            sys.exit(verify_editor(args.editor_area))
+            sys.exit(verify_editor(*(args.editor_area or ())))
         if args.editor_area:
             parser.error("--editor-area requires --editor-only")
         sys.exit(verify(args.gate,args.fresh))

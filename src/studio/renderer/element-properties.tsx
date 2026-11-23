@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { AppWindow, RotateCcw, Search, X } from "lucide-react"
 import { Switch } from "@base-ui/react/switch"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox"
 import { FontFamilyPicker } from "./font-family-picker"
-import { textFace, type FontFaceId, type StudioFontFace } from "../../core/font-resources"
+import { defaultFontLabels, matchesRoleFace, textFace, type FontFaceId, type FontRole, type StudioFontFace } from "../../core/font-resources"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
@@ -20,12 +20,12 @@ import { mainHeading, elementNumbers, surfaceOpacity, textureFilter, TextureFilt
   mainMenuHitRegion, paddingFields, paddedSize, rowContentBox, sourceProperties, validInstanceName,
   canAssignMenuNavigation, changeMenuAction, supportedMenuTargets,
   type BrowserRow, type EditCommand, type ImageCrop, type MenuDocument, type NavigationBinding, type MenuGeometry, type NumberSpec, type RowHitSettings, type LayoutSize, type BoxEdges } from "../../core/menu-document"
-import { designImageRaster } from "./design-canvas"
+import { designImageRaster, type HudCaptionSample } from "./design-canvas"
 import { ImageResourcePicker, type ImageResourceOption, type ResourceValue } from "./image-resource-picker"
 import { frontendImages, frontendMasks, imageMaskError, imageOwner, imageRepeatable, imageTileError, maskField, resolveImage,
   type ImageId, type MaskId, type ImageResourceField, type ImageResourceValues, type ImageSelection } from "../../core/image-resources"
 import { PropertyColour } from "./property-colour"
-import { appearanceSamples, colourChannels, imageTint, sampleTextColour, stateTextColour, textColour, type AppearanceField,
+import { appearanceSamples, colourChannels, imageTint, resolveSampleField, sampleTextColour, stateField, stateTextColour, textColour, type AppearanceField,
   type AppearanceSample, type AppearanceValues, type Rgba8 } from "../../core/menu-appearance"
 import { formatStudioNumber, normalizeAuthoredNumber, studioNumberFormat } from "../../core/number-format"
 import { captionError, captionLabels, captionModes, formattedCaptionHelp, isTranslationField, textSize,
@@ -511,20 +511,22 @@ function InstanceName({owner,alias,disabled,edit}:{owner:BrowserRow;alias?:strin
   </Field>
 }
 
-export function ElementProperties({installation,owner,values,geometry,originalGeometry,sizing,hit,hitPreview,hitSize,captionFields,game,
+export function ElementProperties({installation,owner,values,geometry,originalGeometry,sizing,hit,hitPreview,hitSize,captionFields,game,hudSample,
   padding,paddingPreview,paddingSize,contentSize,contentAtFontSize,cropPreview,originalFields,appearance,edit,readOnly:modeReadOnly,drafts,setDraft,previewField,
-  imageValues,imagePreview,previewImage,alias,locked,inheritedLock,fonts,fontFace,originalFace,fontAvailability,glyphCoverage}:{installation:string;owner:BrowserRow;alias?:string;
+  imageValues,imagePreview,previewImage,alias,locked,inheritedLock,fonts,fontFace,originalFace,fontAvailability,stateFaces,stateFaceOriginals,previewState,glyphCoverage}:{installation:string;owner:BrowserRow;alias?:string;
   locked:boolean;inheritedLock:boolean;
   geometry?:MenuGeometry;originalGeometry?:MenuGeometry;sizing?:InspectorSizing;originalFields?:Record<string,number>;
   hit?:RowHitSettings;hitPreview?:RowHitSettings;hitSize?:LayoutSize;
   padding?:BoxEdges;paddingPreview?:BoxEdges;paddingSize?:LayoutSize;contentSize?:LayoutSize;
-  contentAtFontSize?:(size:number)=>LayoutSize|undefined;
+  contentAtFontSize?:(size:number,sample:AppearanceSample)=>LayoutSize|undefined;
   cropPreview?:ImageCrop;
   imageValues?:ImageResourceValues;imagePreview?:ImageSelection;
   previewImage:(field:ImageResourceField,value?:ResourceValue)=>void;
   captionFields?:CaptionInspector;
+  hudSample?:HudCaptionSample;
   fonts?:{faces:StudioFontFace[];error?:string};fontFace?:FontFaceId;originalFace?:FontFaceId;
-  fontAvailability?:string;glyphCoverage?:readonly string[];
+  fontAvailability:(face?:FontFaceId)=>string|undefined;stateFaces?:Record<string,FontFaceId>;stateFaceOriginals?:Record<string,FontFaceId>;
+  previewState:AppearanceSample;glyphCoverage?:readonly string[];
   game:GameLanguageInspector;
   appearance?:{originals:AppearanceValues;values:AppearanceValues;hasStates:boolean};
   values:Record<string,number>;edit:(command:EditCommand)=>Promise<boolean>;readOnly:boolean;
@@ -533,8 +535,8 @@ export function ElementProperties({installation,owner,values,geometry,originalGe
   const readOnly=modeReadOnly||locked
   const baseline=owner.instance?"Creation Defaults":"Original"
   const identity=sourceProperties(owner)
-  const captionKey=id===mainHeading?owner.screen?.titleKey:owner.entry?.captionKey
-  const caption=id===mainHeading?owner.screen?.titleCaption:owner.entry?.caption
+  const captionKey=owner.hudCaption?.key??(id===mainHeading?owner.screen?.titleKey:owner.entry?.captionKey)
+  const caption=hudSample?.text??(id===mainHeading?owner.screen?.titleCaption:owner.entry?.caption)
   const resourceOwner=imageOwner(id)
   const selectedImage=resolveImage(id,imageValues)
   const sourceSize=useSourceSize(installation,imagePreview?.image??selectedImage?.image)
@@ -558,12 +560,15 @@ export function ElementProperties({installation,owner,values,geometry,originalGe
   const fontSizeSpec=original?.[textSize]
   const fontSize=values[textSize]??originalFields?.[textSize]??fontSizeSpec?.original
   const showFontSize=fontSizeSpec && fontSize!==undefined && matches("Typography","Font Size")
-  const showFontFamily=fontSizeSpec && matches("Typography","Font Family","Vice City Style Preset")
-  const fontRole=id===mainHeading?"Heading":owner.instance?undefined:"Standard"
-  const defaultWeight=fontRole==="Standard"?600:900
-  const roleFace=fonts?.faces.find(face=>originalFace?face.id===originalFace:face.source==="project" && face.weight===defaultWeight)
-  const defaultFace=roleFace?`${roleFace.family} ${roleFace.style}`:originalFace?"Unavailable font":"Bowlby One"
+  const roleLabel=owner.hudCaption?"Source Font Role":"Vice City Style Preset"
+  const showFontFamily=fontSizeSpec && matches("Typography","Font Family",roleLabel)
+  const fontRole:FontRole|undefined=owner.hudCaption?"Bank":id===mainHeading?"Heading":owner.instance?undefined:"Standard"
+  const defaultRole=fontRole??"Heading"
+  const roleFace=fonts?.faces.find(face=>originalFace?face.id===originalFace:matchesRoleFace(defaultRole,face))
+  const defaultFace=roleFace?`${roleFace.family} ${roleFace.style}`:originalFace?"Unavailable font":
+    `${defaultFontLabels[defaultRole]} unavailable`
   const showFontScale=scale && scaleValue!==undefined && matches("Typography","Horizontal Font Scale")
+  const showHudScale=hudSample && matches("Typography","Source Font Scale","Horizontal Font Scale","Vertical Font Scale")
   const originalTextColour=appearance?.originals[textColour]
   const originalTint=appearance?.originals[imageTint]
   const showTextColour=originalTextColour && matches("Appearance","Text Colour")
@@ -594,7 +599,9 @@ export function ElementProperties({installation,owner,values,geometry,originalGe
     {id:"source.hitPolicy",label:"Hit Policy",value:"Source row band"},
   ] : [
     {id:"source.placement",label:"Source Placement",value:`X ${formatStudioNumber(originalGeometry.x)} · Y ${formatStudioNumber(originalGeometry.y)} px`},
-  ] : []
+  ] : hudSample?[
+    {id:"source.placement",label:"Source Anchor",value:`Right ${formatStudioNumber(hudSample.right)} · Bottom ${formatStudioNumber(hudSample.bottom)} px`},
+  ]:[]
   const visibleRecords=placementRecords.filter(record=>matches("Original Settings",record.label,record.value))
   const groups:Category[]=[]
   if(original && geometry && matches("Position","Placement","Location","X","Y",...geometry.choices.map(mode=>placementLabels[mode]))) groups.push("Position")
@@ -602,15 +609,17 @@ export function ElementProperties({installation,owner,values,geometry,originalGe
   const paddingSearch=!!normalized && matches("Padding",...insetOrder.map(edge=>"Padding "+insetNames[edge]))
   const matchHit=hit && (matches("Layout","Hit Area","Source","Element Bounds","Insets") || hit.mode===HitArea.Insets && insetSearch)
   if(original && sizing && (matches("Layout","Sizing","Size","Dimensions","W","H","Width","Height","Content","Fixed") || matchHit || padding && paddingSearch)) groups.push("Layout")
-  if(captionFields ? showMode||showContent||showFallback||showCaption : captionKey && showCaption) groups.push("Content")
-  if(showFontFamily || showFontSize || showFontScale) groups.push("Typography")
+  const showHudKey=owner.hudCaption && matches("Content","Design Sample Key",captionKey??"")
+  if(captionFields ? showMode||showContent||showFallback||showCaption : captionKey && (showCaption||showHudKey)) groups.push("Content")
+  if(showFontFamily || showFontSize || showFontScale || showHudScale) groups.push("Typography")
   const showImage=!!resourceOwner?.field && matches("Image Resource","Image",...Object.values(frontendImages).map(item=>item.label))
   const showMask=!!resourceOwner?.field && matches("Image Resource","Mask","No Mask",...Object.values(frontendMasks).map(item=>item.label))
   const showSourceSize=!!resourceOwner && matches("Image Resource","Source Size",sourceSize)
   if(showImage || showMask || showSourceSize) groups.push("Image Resource")
   if(showImageFit || showImageAlignment || cropGroups.length) groups.push("Image Layout")
   if(showOpacity || showTextureFilter || showTextColour || showTint) groups.push("Appearance")
-  if(originalTextColour && appearance?.hasStates && matches("Appearance States","State","Text Colour",...appearanceSamples.map(sample=>sample.label))) groups.push("Appearance States")
+  if(originalTextColour && appearance?.hasStates && matches("Appearance States","State","Text Colour","Font Family","Font Size",
+    ...appearanceSamples.flatMap(sample=>[sample.label,`${sample.label} Font Family`,`${sample.label} Font Size`]))) groups.push("Appearance States")
   const visibleIdentity=identity.filter(field=>matches("Identity",field.label,field.value))
   if(owner.screen?.id==="MENUPAGE_START_MENU" && owner.kind!=="screen" && matches("Visibility","Editor Locked","Editor Locking"))groups.push("Visibility")
   const showName=owner.screen?.id==="MENUPAGE_START_MENU" && matches("Identity","Name",title)
@@ -699,9 +708,34 @@ export function ElementProperties({installation,owner,values,geometry,originalGe
   function validateContent(extent:LayoutSize|undefined){
     return hit?hitAreaError(hit.mode,extent,hit.insets):null
   }
-  function validateFontSize(size:number){
-    const intrinsic=contentAtFontSize?.(size)
+  function validateFontSize(size:number,sample:AppearanceSample="normal"){
+    const intrinsic=contentAtFontSize?.(size,sample)
     return validateContent(intrinsic && padding?paddedSize(intrinsic,padding):intrinsic)
+  }
+  function stateTypography(sample:Exclude<AppearanceSample,"normal">,label:string){
+    if(!fontSizeSpec || fontSize===undefined)return null
+    const sizeField=stateField(sample,textSize),faceField=stateField(sample,textFace)
+    const sizeLabel=`${label} Font Size`,faceLabel=`${label} Font Family`
+    const face=stateFaces?.[faceField]
+    const lowerFaces={...stateFaces}
+    delete lowerFaces[faceField]
+    const inherited=resolveSampleField(fontFace??originalFace,textFace,lowerFaces,sample,stateFaceOriginals)
+    const inheritedFace=fonts?.faces.find(item=>item.id===inherited)
+    const inheritedLabel=inheritedFace?`${inheritedFace.family} ${inheritedFace.style}`:inherited?"Unavailable font":defaultFace
+    return <Fragment key={sample}>
+      <FontFamilyPicker identity={installation} field={faceField} fieldLabel={faceLabel} faces={fonts?.faces??[]}
+        label={`${stateFaceOriginals?.[faceField]?"Creation Default":"Inherited"} · ${inheritedLabel}`}
+        value={face} availability={fontAvailability(face??inherited)??fonts?.error}
+        glyphCoverage={previewState===sample?glyphCoverage:undefined} disabled={readOnly||!fonts}
+        reset={resetField(faceField,faceLabel,!!face)}
+        commit={value=>value?edit({command:"set",element:id,field:faceField,value}):edit({command:"reset",element:id,field:faceField})}/>
+      <PropertyNumberField field={sizeField} label={sizeLabel} spec={fontSizeSpec} presentation={designPixels} step={0.25}
+        value={resolveSampleField<number>(fontSize,textSize,values,sample,originalFields)} commit={set(sizeField)} {...draftProps(sizeField)}
+        validate={hit && sizing?.mode===SizingMode.Content?size=>validateFontSize(size,sample):undefined}
+        resetControl={resetField(sizeField,sizeLabel)}/>
+      <FieldDescription>{Object.hasOwn(values,sizeField)?"Font Size · Instance Override":
+        originalFields?.[sizeField]!==undefined?"Font Size · Creation Default":"Font Size · Inherited"}</FieldDescription>
+    </Fragment>
   }
   function validatePadding(next:BoxEdges){
     return sizing?.mode===SizingMode.Content?validateContent(contentExtent(next)):null
@@ -811,6 +845,9 @@ export function ElementProperties({installation,owner,values,geometry,originalGe
                   captionFields.resolved.text || (captionFields.resolved.unavailable?"Unavailable":"Empty"):
                   caption??"Unavailable"}</dd>
               </dl>}
+              {showHudKey && <dl className="property-row" data-property-id="source.sampleKey">
+                <dt>Design Sample Key</dt><dd>{captionKey}</dd>
+              </dl>}
               {showCaption && captionFields?.resolved.usedEnglishFallback && <FieldDescription>Showing English text.</FieldDescription>}
               {showCaption && captionFields?.resolved.translationFallback && <FieldDescription role="status">
                 {captionFields.resolved.translationFallback==="english"?
@@ -840,7 +877,7 @@ export function ElementProperties({installation,owner,values,geometry,originalGe
             </FieldGroup>}{category==="Typography" && <FieldGroup className="gap-2">
               {showFontFamily && <FontFamilyPicker identity={installation} label={`${defaultFace} (Default)`}
                 faces={fonts?.faces??[]} value={fontFace}
-                availability={fontAvailability??fonts?.error} glyphCoverage={glyphCoverage}
+                availability={fontAvailability(fontFace??originalFace)??fonts?.error} glyphCoverage={previewState==="normal"?glyphCoverage:undefined}
                 disabled={readOnly||!fonts} reset={resetField(textFace,"Font Family",!!fontFace)}
                 commit={face=>face?edit({command:"set",element:id,field:textFace,value:face}):
                   edit({command:"reset",element:id,field:textFace})}/>}
@@ -849,9 +886,13 @@ export function ElementProperties({installation,owner,values,geometry,originalGe
                 validate={hit && sizing?.mode===SizingMode.Content?validateFontSize:undefined}
                 resetControl={resetField(textSize,"Font Size")}/>}
               {showFontFamily && fontRole && <Field className="property-row" data-property-id="text.font">
-                <FieldLabel>Vice City Style Preset</FieldLabel>
+                <FieldLabel>{roleLabel}</FieldLabel>
                 <span className="text-muted-foreground">{fontRole}</span>
               </Field>}
+              {showHudScale && <dl className="property-row" data-property-id="source.fontScale">
+                <dt>Source Font Scale</dt>
+                <dd>X {formatStudioNumber(hudSample.scale.x)} · Y {formatStudioNumber(hudSample.scale.y)}</dd>
+              </dl>}
               {showFontScale && <PropertyNumberField field="text.scaleX" label="Horizontal Font Scale" step={0.01}
                 value={scaleValue}
                 spec={scale} commit={set("text.scaleX")} {...draftProps("text.scaleX")}
@@ -895,10 +936,12 @@ export function ElementProperties({installation,owner,values,geometry,originalGe
             {category==="Appearance States" && appearance && originalTextColour && <FieldGroup className="gap-2">
               <PropertyChoice field="inspection.appearanceState" label="State" value={appearanceState} disabled={false}
                 commit={setAppearanceState} options={appearanceSamples.map(sample=>({value:sample.id,label:sample.label}))} reset={null}/>
-              {appearanceState==="normal" ? <FieldDescription>Edit Normal styling in Appearance.</FieldDescription> :
-                appearanceColour(stateTextColour(appearanceState),
+              {appearanceState==="normal" ? <FieldDescription>Edit Normal styling in Appearance and Typography.</FieldDescription> : <>
+                {appearanceColour(stateTextColour(appearanceState),
                   `${appearanceSamples.find(sample=>sample.id===appearanceState)!.label} Text Colour`,
                   sampleTextColour(originalTextColour,appearance.values,appearanceState),"Inherited")}
+                {stateTypography(appearanceState,appearanceSamples.find(sample=>sample.id===appearanceState)!.label)}
+              </>}
             </FieldGroup>}
             {category==="Visibility" && <div className="property-row" data-property-id="editor.lock">
               <span>Editor Locked</span><Switch.Root aria-label="Editor Locked" checked={locked} disabled={modeReadOnly||inheritedLock}

@@ -2843,7 +2843,51 @@
       "result": "Not Run",
       "next": "Verify zero bitmap rendering and zero automatic font substitution in all stopped previews. After full editor acceptance, exercise every live category in isolated Play with legacy sheets unavailable and no alternate face selected for missing fonts or glyphs.",
       "editorAcceptance": {
-        "outcome": "Unmapped"
+        "outcome": "Partial",
+        "areas": {
+          "main-menu-font-family": {
+            "outcome": "Passed",
+            "gameplaySessionsStarted": 0,
+            "playerBefore": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "playerAfter": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/main-menu-font-family.json",
+            "script": "tests/e2e/main-menu-font-family.mjs",
+            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "141e8408ee41e05828a95656aa204c2071dd0e33baabd18cccc2412de61efa6e"
+          },
+          "hud-bank-font": {
+            "outcome": "Passed",
+            "gameplaySessionsStarted": 0,
+            "playerBefore": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "playerAfter": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/hud-bank-font.json",
+            "script": "tests/e2e/hud-bank-font.mjs",
+            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "1ac259d9a0e9b9d9dce634a7fcb855a543a249f7ad8dc5f59a8e1e59dfb2e8a7"
+          }
+        }
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -2902,7 +2946,7 @@
     },
     "A/case/FONT-03": {
       "gate": "A",
-      "name": "`FONT-03` Typography inspector and imported faces",
+      "name": "`FONT-03` Typography inspector and Studio fonts",
       "source": [
         3416
       ],
@@ -2932,11 +2976,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/70cc1a66a8424b0387a8ffb99b21811e/main-menu-font-size.json",
+            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-font-size.json",
             "script": "tests/e2e/main-menu-font-size.mjs",
-            "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
-            "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
-            "sha256": "55009413a49577fcfd9890f1b6fd5fdb43bf1763326b4d7a5064ef3a4cf51289"
+            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "7595551566dca23b6ede2dbf3cebca7411ead791b641fccf2ea12651c49eb535"
           },
           "main-menu-font-family": {
             "outcome": "Passed",
@@ -2953,11 +2997,53 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/97518b0a68754ffcae1cc314dec69538/main-menu-font-family.json",
+            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/main-menu-font-family.json",
             "script": "tests/e2e/main-menu-font-family.mjs",
-            "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
-            "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
-            "sha256": "e5a6b4a3ef315f4998e5b72498580d69c2f8b97352c4297d3692a30272f7ca0c"
+            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "141e8408ee41e05828a95656aa204c2071dd0e33baabd18cccc2412de61efa6e"
+          },
+          "hud-bank-font": {
+            "outcome": "Passed",
+            "gameplaySessionsStarted": 0,
+            "playerBefore": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "playerAfter": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/hud-bank-font.json",
+            "script": "tests/e2e/hud-bank-font.mjs",
+            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "1ac259d9a0e9b9d9dce634a7fcb855a543a249f7ad8dc5f59a8e1e59dfb2e8a7"
+          },
+          "main-menu-state-typography": {
+            "outcome": "Passed",
+            "gameplaySessionsStarted": 0,
+            "playerBefore": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "playerAfter": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-state-typography.json",
+            "script": "tests/e2e/main-menu-state-typography.mjs",
+            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "e43bfcce96d600746784efbbb19686c1b2f63a4aa622d140052e496a54f26854"
           }
         },
         "next": "Verify searchable managed faces, compatible imports, missing-face and glyph diagnostics, Shared Design and remaining editor owners."
@@ -3020,11 +3106,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/70cc1a66a8424b0387a8ffb99b21811e/main-menu-font-size.json",
+            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-font-size.json",
             "script": "tests/e2e/main-menu-font-size.mjs",
-            "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
-            "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
-            "sha256": "55009413a49577fcfd9890f1b6fd5fdb43bf1763326b4d7a5064ef3a4cf51289"
+            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "7595551566dca23b6ede2dbf3cebca7411ead791b641fccf2ea12651c49eb535"
           },
           "main-menu-font-family": {
             "outcome": "Passed",
@@ -3041,11 +3127,53 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/97518b0a68754ffcae1cc314dec69538/main-menu-font-family.json",
+            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/main-menu-font-family.json",
             "script": "tests/e2e/main-menu-font-family.mjs",
-            "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
-            "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
-            "sha256": "e5a6b4a3ef315f4998e5b72498580d69c2f8b97352c4297d3692a30272f7ca0c"
+            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "141e8408ee41e05828a95656aa204c2071dd0e33baabd18cccc2412de61efa6e"
+          },
+          "hud-bank-font": {
+            "outcome": "Passed",
+            "gameplaySessionsStarted": 0,
+            "playerBefore": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "playerAfter": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/hud-bank-font.json",
+            "script": "tests/e2e/hud-bank-font.mjs",
+            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "1ac259d9a0e9b9d9dce634a7fcb855a543a249f7ad8dc5f59a8e1e59dfb2e8a7"
+          },
+          "main-menu-state-typography": {
+            "outcome": "Passed",
+            "gameplaySessionsStarted": 0,
+            "playerBefore": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "playerAfter": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-state-typography.json",
+            "script": "tests/e2e/main-menu-state-typography.mjs",
+            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "e43bfcce96d600746784efbbb19686c1b2f63a4aa622d140052e496a54f26854"
           }
         },
         "next": "Verify face persistence, linked Shared Designs, reconnect and crash recovery. Runtime revision acceptance remains separate."
@@ -3086,11 +3214,74 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/a70ddbe51e9b46afa26fcd7a9a166723/design-text-density.json",
+            "evidence": "out/test-runs/editor-only/029870624209426ab5bbe69232b12536/design-text-density.json",
             "script": "tests/e2e/design-text-density.mjs",
-            "candidate": "32ebbd8f64449123b55c83828979c469ac5d6b652f285e167540347c94b252a8",
-            "specification": "e7c16d74f2a189596acbdab0efaa82d75a5a5dea886f2682be501e7a9a76d5a2",
+            "candidate": "a22301a80929ec42c2e3042170d2c9ccb67d0800284e146829b4aa76b772b5c1",
+            "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
             "sha256": "28819f233c767241c131419a585ef1925f3199edb617c8f9488fb9e68ba8e916"
+          },
+          "main-menu-font-family": {
+            "outcome": "Passed",
+            "gameplaySessionsStarted": 0,
+            "playerBefore": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "playerAfter": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/main-menu-font-family.json",
+            "script": "tests/e2e/main-menu-font-family.mjs",
+            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "141e8408ee41e05828a95656aa204c2071dd0e33baabd18cccc2412de61efa6e"
+          },
+          "hud-bank-font": {
+            "outcome": "Passed",
+            "gameplaySessionsStarted": 0,
+            "playerBefore": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "playerAfter": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/hud-bank-font.json",
+            "script": "tests/e2e/hud-bank-font.mjs",
+            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "1ac259d9a0e9b9d9dce634a7fcb855a543a249f7ad8dc5f59a8e1e59dfb2e8a7"
+          },
+          "main-menu-state-typography": {
+            "outcome": "Passed",
+            "gameplaySessionsStarted": 0,
+            "playerBefore": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "playerAfter": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-state-typography.json",
+            "script": "tests/e2e/main-menu-state-typography.mjs",
+            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "e43bfcce96d600746784efbbb19686c1b2f63a4aa622d140052e496a54f26854"
           }
         },
         "next": "Exercise remaining face, wrap, glyph fallback, encoding, cache and performance cases across all applicable editors and later Play."
@@ -3807,7 +3998,7 @@
         "outcome": "Partial",
         "areas": {
           "main-menu-preview-state": {
-            "outcome": "Passed",
+            "outcome": "Invalidated",
             "gameplaySessionsStarted": 0,
             "playerBefore": {
               "directory": "GTA Vice City User Files",
@@ -3821,11 +4012,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/9ab044cf035843c69194510c7e91b275/main-menu-preview-state.json",
+            "evidence": "out/test-runs/editor-only/83979048cac146dd84e065aa63b74f1b/main-menu-preview-state.json",
             "script": "tests/e2e/main-menu-preview-state.mjs",
-            "candidate": "bc50186a66bcf054de983689caf43e584aa628796ca76b1f3198f2c8165cf2b7",
-            "specification": "e7c16d74f2a189596acbdab0efaa82d75a5a5dea886f2682be501e7a9a76d5a2",
-            "sha256": "8e0f3de4a23c70e3a14cd3b801c1b290d320fb939bd5f27d1eee47b23ad3498e"
+            "candidate": "b6b333e7fed514190f520c44396565baaf76799df64a69db3bedffa81cfd79e0",
+            "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
+            "sha256": "53b524d7fad653e6c42fdca89fd75b6b09d2756ecb1cb17b709f34e450c3f6d5"
           }
         }
       },
@@ -3881,7 +4072,7 @@
         "outcome": "Partial",
         "areas": {
           "main-menu-preview-state": {
-            "outcome": "Passed",
+            "outcome": "Invalidated",
             "gameplaySessionsStarted": 0,
             "playerBefore": {
               "directory": "GTA Vice City User Files",
@@ -3895,11 +4086,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/9ab044cf035843c69194510c7e91b275/main-menu-preview-state.json",
+            "evidence": "out/test-runs/editor-only/83979048cac146dd84e065aa63b74f1b/main-menu-preview-state.json",
             "script": "tests/e2e/main-menu-preview-state.mjs",
-            "candidate": "bc50186a66bcf054de983689caf43e584aa628796ca76b1f3198f2c8165cf2b7",
-            "specification": "e7c16d74f2a189596acbdab0efaa82d75a5a5dea886f2682be501e7a9a76d5a2",
-            "sha256": "8e0f3de4a23c70e3a14cd3b801c1b290d320fb939bd5f27d1eee47b23ad3498e"
+            "candidate": "b6b333e7fed514190f520c44396565baaf76799df64a69db3bedffa81cfd79e0",
+            "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
+            "sha256": "53b524d7fad653e6c42fdca89fd75b6b09d2756ecb1cb17b709f34e450c3f6d5"
           }
         }
       },
@@ -5815,11 +6006,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/e88ff55fd6e6432e932a3f68f473789e/caption-translations.json",
+            "evidence": "out/test-runs/editor-only/e0e0f8e2363a41f384d71458de60621b/caption-translations.json",
             "script": "tests/e2e/caption-translations.mjs",
-            "candidate": "32ebbd8f64449123b55c83828979c469ac5d6b652f285e167540347c94b252a8",
-            "specification": "e7c16d74f2a189596acbdab0efaa82d75a5a5dea886f2682be501e7a9a76d5a2",
-            "sha256": "098c9ac7726b70b241c14c8acb6c910bb02a537ab939343e875d2df1aa6e651e"
+            "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
+            "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
+            "sha256": "db40be9395cda4537a3184ecb69d6b821e31b35b61b757e23df0453fe74b5438"
           }
         }
       },
@@ -6380,7 +6571,36 @@
       "tests": [],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Map each applicable assertion to its consumer and executable test.",
+      "editorAcceptance": {
+        "outcome": "Partial",
+        "areas": {
+          "standard-menu-preview": {
+            "outcome": "Passed",
+            "gameplaySessionsStarted": 0,
+            "playerBefore": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "playerAfter": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "evidence": "out/test-runs/editor-only/029870624209426ab5bbe69232b12536/standard-menu-preview.json",
+            "script": "tests/e2e/standard-menu-preview.mjs",
+            "candidate": "a22301a80929ec42c2e3042170d2c9ccb67d0800284e146829b4aa76b772b5c1",
+            "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
+            "sha256": "db52860384243c790a24a2c71eec1ec6f27ea20810337b5312b544e7271423b2"
+          }
+        }
+      },
+      "runtimeAcceptance": {
+        "outcome": "Unmapped"
+      }
     },
     "A/case/RENDER-01": {
       "gate": "A",
@@ -6425,7 +6645,57 @@
       "tests": [],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Map each applicable assertion to its consumer and executable test.",
+      "editorAcceptance": {
+        "outcome": "Partial",
+        "areas": {
+          "standard-menu-preview": {
+            "outcome": "Passed",
+            "gameplaySessionsStarted": 0,
+            "playerBefore": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "playerAfter": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "evidence": "out/test-runs/editor-only/029870624209426ab5bbe69232b12536/standard-menu-preview.json",
+            "script": "tests/e2e/standard-menu-preview.mjs",
+            "candidate": "a22301a80929ec42c2e3042170d2c9ccb67d0800284e146829b4aa76b772b5c1",
+            "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
+            "sha256": "db52860384243c790a24a2c71eec1ec6f27ea20810337b5312b544e7271423b2"
+          },
+          "hud-bank-font": {
+            "outcome": "Passed",
+            "gameplaySessionsStarted": 0,
+            "playerBefore": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "playerAfter": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/hud-bank-font.json",
+            "script": "tests/e2e/hud-bank-font.mjs",
+            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "1ac259d9a0e9b9d9dce634a7fcb855a543a249f7ad8dc5f59a8e1e59dfb2e8a7"
+          }
+        }
+      },
+      "runtimeAcceptance": {
+        "outcome": "Unmapped"
+      }
     },
     "A/case/HOST-06": {
       "gate": "A",
@@ -7140,11 +7410,32 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/70cc1a66a8424b0387a8ffb99b21811e/main-menu-font-size.json",
+            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-font-size.json",
             "script": "tests/e2e/main-menu-font-size.mjs",
-            "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
-            "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
-            "sha256": "55009413a49577fcfd9890f1b6fd5fdb43bf1763326b4d7a5064ef3a4cf51289"
+            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "7595551566dca23b6ede2dbf3cebca7411ead791b641fccf2ea12651c49eb535"
+          },
+          "main-menu-state-typography": {
+            "outcome": "Passed",
+            "gameplaySessionsStarted": 0,
+            "playerBefore": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "playerAfter": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-state-typography.json",
+            "script": "tests/e2e/main-menu-state-typography.mjs",
+            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "e43bfcce96d600746784efbbb19686c1b2f63a4aa622d140052e496a54f26854"
           }
         }
       },
@@ -7436,11 +7727,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/70cc1a66a8424b0387a8ffb99b21811e/main-menu-font-size.json",
+            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-font-size.json",
             "script": "tests/e2e/main-menu-font-size.mjs",
-            "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
-            "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
-            "sha256": "55009413a49577fcfd9890f1b6fd5fdb43bf1763326b4d7a5064ef3a4cf51289"
+            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "7595551566dca23b6ede2dbf3cebca7411ead791b641fccf2ea12651c49eb535"
           },
           "main-menu-font-family": {
             "outcome": "Passed",
@@ -7457,11 +7748,32 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/97518b0a68754ffcae1cc314dec69538/main-menu-font-family.json",
+            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/main-menu-font-family.json",
             "script": "tests/e2e/main-menu-font-family.mjs",
-            "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
-            "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
-            "sha256": "e5a6b4a3ef315f4998e5b72498580d69c2f8b97352c4297d3692a30272f7ca0c"
+            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "141e8408ee41e05828a95656aa204c2071dd0e33baabd18cccc2412de61efa6e"
+          },
+          "main-menu-state-typography": {
+            "outcome": "Passed",
+            "gameplaySessionsStarted": 0,
+            "playerBefore": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "playerAfter": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-state-typography.json",
+            "script": "tests/e2e/main-menu-state-typography.mjs",
+            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "e43bfcce96d600746784efbbb19686c1b2f63a4aa622d140052e496a54f26854"
           }
         }
       },
@@ -7753,11 +8065,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/70cc1a66a8424b0387a8ffb99b21811e/main-menu-font-size.json",
+            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-font-size.json",
             "script": "tests/e2e/main-menu-font-size.mjs",
-            "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
-            "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
-            "sha256": "55009413a49577fcfd9890f1b6fd5fdb43bf1763326b4d7a5064ef3a4cf51289"
+            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "7595551566dca23b6ede2dbf3cebca7411ead791b641fccf2ea12651c49eb535"
           },
           "main-menu-font-family": {
             "outcome": "Passed",
@@ -7774,11 +8086,32 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/97518b0a68754ffcae1cc314dec69538/main-menu-font-family.json",
+            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/main-menu-font-family.json",
             "script": "tests/e2e/main-menu-font-family.mjs",
-            "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
-            "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
-            "sha256": "e5a6b4a3ef315f4998e5b72498580d69c2f8b97352c4297d3692a30272f7ca0c"
+            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "141e8408ee41e05828a95656aa204c2071dd0e33baabd18cccc2412de61efa6e"
+          },
+          "main-menu-state-typography": {
+            "outcome": "Passed",
+            "gameplaySessionsStarted": 0,
+            "playerBefore": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "playerAfter": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-state-typography.json",
+            "script": "tests/e2e/main-menu-state-typography.mjs",
+            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "e43bfcce96d600746784efbbb19686c1b2f63a4aa622d140052e496a54f26854"
           }
         }
       },
@@ -8087,11 +8420,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/70cc1a66a8424b0387a8ffb99b21811e/main-menu-font-size.json",
+            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-font-size.json",
             "script": "tests/e2e/main-menu-font-size.mjs",
-            "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
-            "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
-            "sha256": "55009413a49577fcfd9890f1b6fd5fdb43bf1763326b4d7a5064ef3a4cf51289"
+            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "7595551566dca23b6ede2dbf3cebca7411ead791b641fccf2ea12651c49eb535"
           },
           "main-menu-font-family": {
             "outcome": "Passed",
@@ -8108,11 +8441,32 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/97518b0a68754ffcae1cc314dec69538/main-menu-font-family.json",
+            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/main-menu-font-family.json",
             "script": "tests/e2e/main-menu-font-family.mjs",
-            "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
-            "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
-            "sha256": "e5a6b4a3ef315f4998e5b72498580d69c2f8b97352c4297d3692a30272f7ca0c"
+            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "141e8408ee41e05828a95656aa204c2071dd0e33baabd18cccc2412de61efa6e"
+          },
+          "main-menu-state-typography": {
+            "outcome": "Passed",
+            "gameplaySessionsStarted": 0,
+            "playerBefore": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "playerAfter": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-state-typography.json",
+            "script": "tests/e2e/main-menu-state-typography.mjs",
+            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "e43bfcce96d600746784efbbb19686c1b2f63a4aa622d140052e496a54f26854"
           }
         }
       },
@@ -11444,11 +11798,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/e88ff55fd6e6432e932a3f68f473789e/caption-translations.json",
+            "evidence": "out/test-runs/editor-only/e0e0f8e2363a41f384d71458de60621b/caption-translations.json",
             "script": "tests/e2e/caption-translations.mjs",
-            "candidate": "32ebbd8f64449123b55c83828979c469ac5d6b652f285e167540347c94b252a8",
-            "specification": "e7c16d74f2a189596acbdab0efaa82d75a5a5dea886f2682be501e7a9a76d5a2",
-            "sha256": "098c9ac7726b70b241c14c8acb6c910bb02a537ab939343e875d2df1aa6e651e"
+            "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
+            "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
+            "sha256": "db40be9395cda4537a3184ecb69d6b821e31b35b61b757e23df0453fe74b5438"
           }
         }
       },
@@ -11503,11 +11857,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/e88ff55fd6e6432e932a3f68f473789e/caption-translations.json",
+            "evidence": "out/test-runs/editor-only/e0e0f8e2363a41f384d71458de60621b/caption-translations.json",
             "script": "tests/e2e/caption-translations.mjs",
-            "candidate": "32ebbd8f64449123b55c83828979c469ac5d6b652f285e167540347c94b252a8",
-            "specification": "e7c16d74f2a189596acbdab0efaa82d75a5a5dea886f2682be501e7a9a76d5a2",
-            "sha256": "098c9ac7726b70b241c14c8acb6c910bb02a537ab939343e875d2df1aa6e651e"
+            "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
+            "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
+            "sha256": "db40be9395cda4537a3184ecb69d6b821e31b35b61b757e23df0453fe74b5438"
           }
         }
       },
@@ -11562,11 +11916,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/e88ff55fd6e6432e932a3f68f473789e/caption-translations.json",
+            "evidence": "out/test-runs/editor-only/e0e0f8e2363a41f384d71458de60621b/caption-translations.json",
             "script": "tests/e2e/caption-translations.mjs",
-            "candidate": "32ebbd8f64449123b55c83828979c469ac5d6b652f285e167540347c94b252a8",
-            "specification": "e7c16d74f2a189596acbdab0efaa82d75a5a5dea886f2682be501e7a9a76d5a2",
-            "sha256": "098c9ac7726b70b241c14c8acb6c910bb02a537ab939343e875d2df1aa6e651e"
+            "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
+            "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
+            "sha256": "db40be9395cda4537a3184ecb69d6b821e31b35b61b757e23df0453fe74b5438"
           }
         }
       },
@@ -13078,11 +13432,53 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/97518b0a68754ffcae1cc314dec69538/main-menu-font-family.json",
+            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/main-menu-font-family.json",
             "script": "tests/e2e/main-menu-font-family.mjs",
-            "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
-            "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
-            "sha256": "e5a6b4a3ef315f4998e5b72498580d69c2f8b97352c4297d3692a30272f7ca0c"
+            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "141e8408ee41e05828a95656aa204c2071dd0e33baabd18cccc2412de61efa6e"
+          },
+          "hud-bank-font": {
+            "outcome": "Passed",
+            "gameplaySessionsStarted": 0,
+            "playerBefore": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "playerAfter": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/hud-bank-font.json",
+            "script": "tests/e2e/hud-bank-font.mjs",
+            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "1ac259d9a0e9b9d9dce634a7fcb855a543a249f7ad8dc5f59a8e1e59dfb2e8a7"
+          },
+          "main-menu-state-typography": {
+            "outcome": "Passed",
+            "gameplaySessionsStarted": 0,
+            "playerBefore": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "playerAfter": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-state-typography.json",
+            "script": "tests/e2e/main-menu-state-typography.mjs",
+            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "e43bfcce96d600746784efbbb19686c1b2f63a4aa622d140052e496a54f26854"
           }
         }
       },
@@ -13197,11 +13593,53 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/70cc1a66a8424b0387a8ffb99b21811e/main-menu-font-size.json",
+            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-font-size.json",
             "script": "tests/e2e/main-menu-font-size.mjs",
-            "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
-            "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
-            "sha256": "55009413a49577fcfd9890f1b6fd5fdb43bf1763326b4d7a5064ef3a4cf51289"
+            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "7595551566dca23b6ede2dbf3cebca7411ead791b641fccf2ea12651c49eb535"
+          },
+          "hud-bank-font": {
+            "outcome": "Passed",
+            "gameplaySessionsStarted": 0,
+            "playerBefore": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "playerAfter": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/hud-bank-font.json",
+            "script": "tests/e2e/hud-bank-font.mjs",
+            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "1ac259d9a0e9b9d9dce634a7fcb855a543a249f7ad8dc5f59a8e1e59dfb2e8a7"
+          },
+          "main-menu-state-typography": {
+            "outcome": "Passed",
+            "gameplaySessionsStarted": 0,
+            "playerBefore": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "playerAfter": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "evidence": "out/test-runs/editor-only/888cb70d54bc462b81eb645a2450418a/main-menu-state-typography.json",
+            "script": "tests/e2e/main-menu-state-typography.mjs",
+            "candidate": "4578b52dc38deff7d53c58aadd0fe7a5467d94e466ce95b2f0d114f849aef81a",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "e43bfcce96d600746784efbbb19686c1b2f63a4aa622d140052e496a54f26854"
           }
         },
         "next": "Extend independent Font Size to every compatible owner and verify typography scopes, wrap and publish."
@@ -30230,9 +30668,9 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/24d13dc09f5f494b9a86969db6d230f6/game-language.json",
+            "evidence": "out/test-runs/editor-only/029870624209426ab5bbe69232b12536/game-language.json",
             "script": "tests/e2e/game-language.mjs",
-            "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
+            "candidate": "a22301a80929ec42c2e3042170d2c9ccb67d0800284e146829b4aa76b772b5c1",
             "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
             "sha256": "f160bc8f780a311043900ea83d37a45468b518bfe0cd9e255ac7f9737e867163"
           }
@@ -30287,11 +30725,32 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/24d13dc09f5f494b9a86969db6d230f6/game-language.json",
+            "evidence": "out/test-runs/editor-only/029870624209426ab5bbe69232b12536/game-language.json",
             "script": "tests/e2e/game-language.mjs",
-            "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
+            "candidate": "a22301a80929ec42c2e3042170d2c9ccb67d0800284e146829b4aa76b772b5c1",
             "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
             "sha256": "f160bc8f780a311043900ea83d37a45468b518bfe0cd9e255ac7f9737e867163"
+          },
+          "hud-bank-font": {
+            "outcome": "Passed",
+            "gameplaySessionsStarted": 0,
+            "playerBefore": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "playerAfter": {
+              "directory": "GTA Vice City User Files",
+              "existed": true,
+              "entries": 0,
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+            },
+            "evidence": "out/test-runs/editor-only/9d2973f716d94d0ebefde0f28fcac3f6/hud-bank-font.json",
+            "script": "tests/e2e/hud-bank-font.mjs",
+            "candidate": "f20b1f7d68bacdfcb115e6d8568c1ce2098234a0d7ba3f70da957cbb88abe841",
+            "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
+            "sha256": "1ac259d9a0e9b9d9dce634a7fcb855a543a249f7ad8dc5f59a8e1e59dfb2e8a7"
           }
         }
       },
@@ -30344,11 +30803,11 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/e88ff55fd6e6432e932a3f68f473789e/caption-translations.json",
+            "evidence": "out/test-runs/editor-only/e0e0f8e2363a41f384d71458de60621b/caption-translations.json",
             "script": "tests/e2e/caption-translations.mjs",
-            "candidate": "32ebbd8f64449123b55c83828979c469ac5d6b652f285e167540347c94b252a8",
-            "specification": "e7c16d74f2a189596acbdab0efaa82d75a5a5dea886f2682be501e7a9a76d5a2",
-            "sha256": "098c9ac7726b70b241c14c8acb6c910bb02a537ab939343e875d2df1aa6e651e"
+            "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
+            "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
+            "sha256": "db40be9395cda4537a3184ecb69d6b821e31b35b61b757e23df0453fe74b5438"
           }
         }
       },
@@ -30438,9 +30897,9 @@
               "entries": 0,
               "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
             },
-            "evidence": "out/test-runs/editor-only/24d13dc09f5f494b9a86969db6d230f6/game-language.json",
+            "evidence": "out/test-runs/editor-only/029870624209426ab5bbe69232b12536/game-language.json",
             "script": "tests/e2e/game-language.mjs",
-            "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
+            "candidate": "a22301a80929ec42c2e3042170d2c9ccb67d0800284e146829b4aa76b772b5c1",
             "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
             "sha256": "f160bc8f780a311043900ea83d37a45468b518bfe0cd9e255ac7f9737e867163"
           }
@@ -30470,7 +30929,7 @@
     }
   },
   "editorScope": {
-    "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
+    "specification": "2bb54d9db9cad9b165e781c8a01e1b8127814144cf806cebcf267d4972c9aed7",
     "unmappedOutcome": "Unmapped",
     "runtimeEvidence": "Historical product results retain their original specification identity."
   },

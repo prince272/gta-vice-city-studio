@@ -9,37 +9,37 @@
     },
     ".git": {
       "policy": "protected version history",
-      "files": 2223,
-      "logical": 38450207,
-      "uniqueAllocated": 41049376,
+      "files": 2453,
+      "logical": 42156211,
+      "uniqueAllocated": 45020224,
       "skipped": []
     },
     ".vs": {
       "policy": "existing IDE metadata, ownership deferred",
-      "files": 24,
-      "logical": 324439912,
-      "uniqueAllocated": 324469480,
+      "files": 22,
+      "logical": 328116971,
+      "uniqueAllocated": 328152360,
       "skipped": []
     },
     "engine/revc": {
       "policy": "protected upstream source and adaptations",
       "files": 3261,
-      "logical": 145551618,
-      "uniqueAllocated": 151664376,
+      "logical": 145551158,
+      "uniqueAllocated": 151664312,
       "skipped": []
     },
     "vendors": {
       "policy": "protected dependencies and toolchain",
-      "files": 27733,
-      "logical": 2280909256,
-      "uniqueAllocated": 2329302152,
+      "files": 27735,
+      "logical": 2281045118,
+      "uniqueAllocated": 2329441416,
       "skipped": []
     },
     "out/game-builds": {
       "policy": "incremental reVC build, retained for next compile",
       "files": 573,
-      "logical": 76125561,
-      "uniqueAllocated": 77220608,
+      "logical": 76093806,
+      "uniqueAllocated": 77183744,
       "skipped": []
     },
     "out/asset-bases": {
@@ -65,16 +65,16 @@
     },
     "out/test-runs": {
       "policy": "isolated test profile and evidence",
-      "files": 20470,
-      "logical": 2451381179,
-      "uniqueAllocated": 2462447528,
+      "files": 22582,
+      "logical": 2676224783,
+      "uniqueAllocated": 2688360336,
       "skipped": []
     },
     "out/studio-build": {
       "policy": "Studio dependencies and build",
       "files": 8,
-      "logical": 1131561,
-      "uniqueAllocated": 1144048,
+      "logical": 1139026,
+      "uniqueAllocated": 1152240,
       "skipped": []
     }
   },
@@ -140,8 +140,8 @@
       "skipped": []
     }
   },
-  "freeBytes": 823252365312,
-  "tempFreeBytes": 823252365312,
+  "freeBytes": 811244220416,
+  "tempFreeBytes": 811244220416,
   "capacityEstimateBytes": 17179869184,
   "reserveBytes": 8589934592,
   "estimateBasis": "Conservative initial aggregate ceiling for one SDK, dependency set and Release build; refine from measured peaks.",

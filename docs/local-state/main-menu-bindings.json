@@ -1,7 +1,7 @@
 {
   "screen": "MENUPAGE_START_MENU",
   "profile": "Emscripten / GL3 / SDL2 / OpenAL / English",
-  "specification": "79ea09dd879fb9e81810a75865e0d3aab0d848e7573216e10faea4e11e19dc53",
+  "specification": "b7002c53de34f1cba66dddf401f686258a118dd795f7270b3f325fdd81f02ad5",
   "historicalCoverageSpecification": "c4745b83ccf3bf8e1c01c0c73463c0e8ac6e89c47984d6f705ac86771aa44575",
   "owners": [
     {
@@ -1029,7 +1029,7 @@
     "text.face": {
       "requirement": "A/field/text.face",
       "line": 4162,
-      "domain": "Searchable Pricedown, installed Windows and authorized imported faces, with family, style, weight and sample. Stable reference to the exact managed face",
+      "domain": "Searchable Studio-bundled and authorized imported faces, with family, style, weight and sample. Stable reference to the exact managed face",
       "observation": "Drives FreeType/HarfBuzz layout, drawing and hit regions. Show missing faces and glyphs without substituting a different font. Honor explicit instance and Shared Design choices."
     },
     "text.fallback": {
@@ -15630,11 +15630,13 @@
       "observedEdit": null,
       "contract": {
         "scope": "instance",
-        "reset": "Reset to Original at this instance and field",
+        "reset": "Reset to Original at this instance, state and field",
         "editableWhen": "Writable caption owner in stopped Design",
         "control": "Font Family Combobox",
         "unit": null,
         "default": "Heading",
+        "options": "Validated exact managed faces",
+        "limits": null,
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
       "editorJourney": {
@@ -16297,28 +16299,38 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
       "contract": {
         "scope": "instance",
-        "reset": "Reset to Original at this instance and field",
+        "reset": "Reset to Original at this instance, state and field",
         "editableWhen": "Writable caption owner in stopped Design",
         "control": "NumberField",
         "unit": "design pixels",
         "default": 21,
+        "options": null,
+        "limits": [
+          1,
+          1024
+        ],
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "single commit",
+          "heading reflow",
+          "scoped Reset"
+        ],
         "pending": [
           "Complete the applicable editor journey for this owner and scope."
         ]
       },
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/heading",
@@ -24997,11 +25009,13 @@
       "observedEdit": null,
       "contract": {
         "scope": "instance",
-        "reset": "Reset to Original at this instance and field",
+        "reset": "Reset to Original at this instance, state and field",
         "editableWhen": "Writable caption owner in stopped Design",
         "control": "Font Family Combobox",
         "unit": null,
         "default": "Standard",
+        "options": "Validated exact managed faces",
+        "limits": null,
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
       "editorJourney": {
@@ -25045,13 +25059,38 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with selected selected in Appearance States",
+        "control": "Font Family Combobox",
+        "unit": null,
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": "Validated exact managed faces",
+        "limits": null,
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -25085,13 +25124,38 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with hovered selected in Appearance States",
+        "control": "Font Family Combobox",
+        "unit": null,
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": "Validated exact managed faces",
+        "limits": null,
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -25125,13 +25189,38 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with focused selected in Appearance States",
+        "control": "Font Family Combobox",
+        "unit": null,
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": "Validated exact managed faces",
+        "limits": null,
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -25165,13 +25254,38 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with pressed selected in Appearance States",
+        "control": "Font Family Combobox",
+        "unit": null,
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": "Validated exact managed faces",
+        "limits": null,
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -25205,13 +25319,38 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with disabled selected in Appearance States",
+        "control": "Font Family Combobox",
+        "unit": null,
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": "Validated exact managed faces",
+        "limits": null,
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -26271,11 +26410,16 @@
       "observedEdit": null,
       "contract": {
         "scope": "instance",
-        "reset": "Reset to Original at this instance and field",
+        "reset": "Reset to Original at this instance, state and field",
         "editableWhen": "Writable caption owner in stopped Design",
         "control": "NumberField",
         "unit": "design pixels",
         "default": 21,
+        "options": null,
+        "limits": [
+          1,
+          1024
+        ],
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
       "editorJourney": {
@@ -26314,18 +26458,47 @@
       "scope": "instance",
       "access": "edit",
       "consumer": "Document and authoring service \u2192 text/layout presenter \u2192 Design and reVC frontend",
-      "registeredNumericConsumer": false,
+      "registeredNumericConsumer": true,
       "identityReadout": false,
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with selected selected in Appearance States",
+        "control": "NumberField",
+        "unit": "design pixels",
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": null,
+        "limits": [
+          1,
+          1024
+        ],
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved",
+          "preview"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -26354,18 +26527,47 @@
       "scope": "instance",
       "access": "edit",
       "consumer": "Document and authoring service \u2192 text/layout presenter \u2192 Design and reVC frontend",
-      "registeredNumericConsumer": false,
+      "registeredNumericConsumer": true,
       "identityReadout": false,
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with hovered selected in Appearance States",
+        "control": "NumberField",
+        "unit": "design pixels",
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": null,
+        "limits": [
+          1,
+          1024
+        ],
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved",
+          "preview"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -26394,18 +26596,47 @@
       "scope": "instance",
       "access": "edit",
       "consumer": "Document and authoring service \u2192 text/layout presenter \u2192 Design and reVC frontend",
-      "registeredNumericConsumer": false,
+      "registeredNumericConsumer": true,
       "identityReadout": false,
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with focused selected in Appearance States",
+        "control": "NumberField",
+        "unit": "design pixels",
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": null,
+        "limits": [
+          1,
+          1024
+        ],
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved",
+          "preview"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -26434,18 +26665,47 @@
       "scope": "instance",
       "access": "edit",
       "consumer": "Document and authoring service \u2192 text/layout presenter \u2192 Design and reVC frontend",
-      "registeredNumericConsumer": false,
+      "registeredNumericConsumer": true,
       "identityReadout": false,
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with pressed selected in Appearance States",
+        "control": "NumberField",
+        "unit": "design pixels",
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": null,
+        "limits": [
+          1,
+          1024
+        ],
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved",
+          "preview"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -26474,18 +26734,47 @@
       "scope": "instance",
       "access": "edit",
       "consumer": "Document and authoring service \u2192 text/layout presenter \u2192 Design and reVC frontend",
-      "registeredNumericConsumer": false,
+      "registeredNumericConsumer": true,
       "identityReadout": false,
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with disabled selected in Appearance States",
+        "control": "NumberField",
+        "unit": "design pixels",
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": null,
+        "limits": [
+          1,
+          1024
+        ],
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved",
+          "preview"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -32728,11 +33017,13 @@
       "observedEdit": null,
       "contract": {
         "scope": "instance",
-        "reset": "Reset to Original at this instance and field",
+        "reset": "Reset to Original at this instance, state and field",
         "editableWhen": "Writable caption owner in stopped Design",
         "control": "Font Family Combobox",
         "unit": null,
         "default": "Standard",
+        "options": "Validated exact managed faces",
+        "limits": null,
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
       "editorJourney": {
@@ -32740,16 +33031,16 @@
         "verified": [
           "control",
           "search and cancellation",
-          "nine Pricedown faces",
-          "exact Windows collection member",
+          "nine automatically discovered Pricedown faces",
+          "no Windows font choices",
           "authorized import",
           "native sample and reflow",
           "single commit",
           "scoped Reset",
           "Undo and Redo",
           "reopen",
-          "fallback glyph pixels and diagnostics",
-          "missing managed face preserves assignment and recovers after reconnect"
+          "exact-face glyph pixels and diagnostics",
+          "missing managed face submits zero glyphs and recovers after reconnect"
         ],
         "pending": [
           "Complete the applicable editor journey for this owner and scope."
@@ -32789,13 +33080,40 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with selected selected in Appearance States",
+        "control": "Font Family Combobox",
+        "unit": null,
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": "Validated exact managed faces",
+        "limits": null,
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved",
+          "Undo/Redo",
+          "reopen"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -32829,13 +33147,38 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with hovered selected in Appearance States",
+        "control": "Font Family Combobox",
+        "unit": null,
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": "Validated exact managed faces",
+        "limits": null,
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -32869,13 +33212,38 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with focused selected in Appearance States",
+        "control": "Font Family Combobox",
+        "unit": null,
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": "Validated exact managed faces",
+        "limits": null,
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -32909,13 +33277,38 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with pressed selected in Appearance States",
+        "control": "Font Family Combobox",
+        "unit": null,
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": "Validated exact managed faces",
+        "limits": null,
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -32949,13 +33342,38 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with disabled selected in Appearance States",
+        "control": "Font Family Combobox",
+        "unit": null,
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": "Validated exact managed faces",
+        "limits": null,
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -34008,28 +34426,47 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
       "contract": {
         "scope": "instance",
-        "reset": "Reset to Original at this instance and field",
+        "reset": "Reset to Original at this instance, state and field",
         "editableWhen": "Writable caption owner in stopped Design",
         "control": "NumberField",
         "unit": "design pixels",
         "default": 21,
+        "options": null,
+        "limits": [
+          1,
+          1024
+        ],
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "design-pixel units",
+          "quarter-pixel step",
+          "bounds validation",
+          "live preview",
+          "cancel",
+          "two-decimal normalization",
+          "selection and hit reflow",
+          "peer ink preserved",
+          "single commit",
+          "reopen",
+          "scoped Reset",
+          "Undo and Redo"
+        ],
         "pending": [
           "Complete the applicable editor journey for this owner and scope."
         ]
       },
-      "evidenceOnCurrentBuild": false
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -34058,18 +34495,52 @@
       "scope": "instance",
       "access": "edit",
       "consumer": "Document and authoring service \u2192 text/layout presenter \u2192 Design and reVC frontend",
-      "registeredNumericConsumer": false,
+      "registeredNumericConsumer": true,
       "identityReadout": false,
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with selected selected in Appearance States",
+        "control": "NumberField",
+        "unit": "design pixels",
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": null,
+        "limits": [
+          1,
+          1024
+        ],
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved",
+          "preview",
+          "Undo/Redo",
+          "reopen",
+          "invalid draft recovery",
+          "cancel",
+          "two-decimal normalization"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -34098,18 +34569,47 @@
       "scope": "instance",
       "access": "edit",
       "consumer": "Document and authoring service \u2192 text/layout presenter \u2192 Design and reVC frontend",
-      "registeredNumericConsumer": false,
+      "registeredNumericConsumer": true,
       "identityReadout": false,
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with hovered selected in Appearance States",
+        "control": "NumberField",
+        "unit": "design pixels",
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": null,
+        "limits": [
+          1,
+          1024
+        ],
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved",
+          "preview"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -34138,18 +34638,47 @@
       "scope": "instance",
       "access": "edit",
       "consumer": "Document and authoring service \u2192 text/layout presenter \u2192 Design and reVC frontend",
-      "registeredNumericConsumer": false,
+      "registeredNumericConsumer": true,
       "identityReadout": false,
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with focused selected in Appearance States",
+        "control": "NumberField",
+        "unit": "design pixels",
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": null,
+        "limits": [
+          1,
+          1024
+        ],
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved",
+          "preview"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -34178,18 +34707,47 @@
       "scope": "instance",
       "access": "edit",
       "consumer": "Document and authoring service \u2192 text/layout presenter \u2192 Design and reVC frontend",
-      "registeredNumericConsumer": false,
+      "registeredNumericConsumer": true,
       "identityReadout": false,
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with pressed selected in Appearance States",
+        "control": "NumberField",
+        "unit": "design pixels",
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": null,
+        "limits": [
+          1,
+          1024
+        ],
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved",
+          "preview"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -34218,18 +34776,47 @@
       "scope": "instance",
       "access": "edit",
       "consumer": "Document and authoring service \u2192 text/layout presenter \u2192 Design and reVC frontend",
-      "registeredNumericConsumer": false,
+      "registeredNumericConsumer": true,
       "identityReadout": false,
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with disabled selected in Appearance States",
+        "control": "NumberField",
+        "unit": "design pixels",
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": null,
+        "limits": [
+          1,
+          1024
+        ],
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved",
+          "preview"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -40472,11 +41059,13 @@
       "observedEdit": null,
       "contract": {
         "scope": "instance",
-        "reset": "Reset to Original at this instance and field",
+        "reset": "Reset to Original at this instance, state and field",
         "editableWhen": "Writable caption owner in stopped Design",
         "control": "Font Family Combobox",
         "unit": null,
         "default": "Standard",
+        "options": "Validated exact managed faces",
+        "limits": null,
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
       "editorJourney": {
@@ -40520,13 +41109,38 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with selected selected in Appearance States",
+        "control": "Font Family Combobox",
+        "unit": null,
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": "Validated exact managed faces",
+        "limits": null,
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -40560,13 +41174,38 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with hovered selected in Appearance States",
+        "control": "Font Family Combobox",
+        "unit": null,
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": "Validated exact managed faces",
+        "limits": null,
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -40600,13 +41239,38 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with focused selected in Appearance States",
+        "control": "Font Family Combobox",
+        "unit": null,
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": "Validated exact managed faces",
+        "limits": null,
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -40640,13 +41304,38 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with pressed selected in Appearance States",
+        "control": "Font Family Combobox",
+        "unit": null,
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": "Validated exact managed faces",
+        "limits": null,
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -40680,13 +41369,38 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with disabled selected in Appearance States",
+        "control": "Font Family Combobox",
+        "unit": null,
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": "Validated exact managed faces",
+        "limits": null,
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -41746,11 +42460,16 @@
       "observedEdit": null,
       "contract": {
         "scope": "instance",
-        "reset": "Reset to Original at this instance and field",
+        "reset": "Reset to Original at this instance, state and field",
         "editableWhen": "Writable caption owner in stopped Design",
         "control": "NumberField",
         "unit": "design pixels",
         "default": 21,
+        "options": null,
+        "limits": [
+          1,
+          1024
+        ],
         "designEffect": "Remeasure and paint the caption using native scalable glyphs."
       },
       "editorJourney": {
@@ -41789,18 +42508,47 @@
       "scope": "instance",
       "access": "edit",
       "consumer": "Document and authoring service \u2192 text/layout presenter \u2192 Design and reVC frontend",
-      "registeredNumericConsumer": false,
+      "registeredNumericConsumer": true,
       "identityReadout": false,
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with selected selected in Appearance States",
+        "control": "NumberField",
+        "unit": "design pixels",
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": null,
+        "limits": [
+          1,
+          1024
+        ],
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved",
+          "preview"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -41829,18 +42577,47 @@
       "scope": "instance",
       "access": "edit",
       "consumer": "Document and authoring service \u2192 text/layout presenter \u2192 Design and reVC frontend",
-      "registeredNumericConsumer": false,
+      "registeredNumericConsumer": true,
       "identityReadout": false,
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with hovered selected in Appearance States",
+        "control": "NumberField",
+        "unit": "design pixels",
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": null,
+        "limits": [
+          1,
+          1024
+        ],
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved",
+          "preview"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -41869,18 +42646,47 @@
       "scope": "instance",
       "access": "edit",
       "consumer": "Document and authoring service \u2192 text/layout presenter \u2192 Design and reVC frontend",
-      "registeredNumericConsumer": false,
+      "registeredNumericConsumer": true,
       "identityReadout": false,
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with focused selected in Appearance States",
+        "control": "NumberField",
+        "unit": "design pixels",
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": null,
+        "limits": [
+          1,
+          1024
+        ],
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved",
+          "preview"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -41909,18 +42715,47 @@
       "scope": "instance",
       "access": "edit",
       "consumer": "Document and authoring service \u2192 text/layout presenter \u2192 Design and reVC frontend",
-      "registeredNumericConsumer": false,
+      "registeredNumericConsumer": true,
       "identityReadout": false,
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with pressed selected in Appearance States",
+        "control": "NumberField",
+        "unit": "design pixels",
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": null,
+        "limits": [
+          1,
+          1024
+        ],
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved",
+          "preview"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -41949,18 +42784,47 @@
       "scope": "instance",
       "access": "edit",
       "consumer": "Document and authoring service \u2192 text/layout presenter \u2192 Design and reVC frontend",
-      "registeredNumericConsumer": false,
+      "registeredNumericConsumer": true,
       "identityReadout": false,
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
-      "editorVerification": "Pending",
+      "editorImplementation": "Implemented",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
-      "evidenceOnCurrentBuild": false
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this instance, state and field",
+        "editableWhen": "Writable row with disabled selected in Appearance States",
+        "control": "NumberField",
+        "unit": "design pixels",
+        "default": "Inherit each field from the lower-priority active styles",
+        "options": null,
+        "limits": [
+          1,
+          1024
+        ],
+        "designEffect": "Remeasure and paint the caption using native scalable glyphs."
+      },
+      "editorJourney": {
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective value",
+          "Design",
+          "single commit",
+          "scoped Reset",
+          "sibling preserved",
+          "preview"
+        ],
+        "pending": [
+          "Complete the applicable editor journey for this owner and scope."
+        ]
+      },
+      "evidenceOnCurrentBuild": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -42792,15 +43656,15 @@
       "editor": 53,
       "edit": 1666
     },
-    "registeredNumericConsumers": 72,
+    "registeredNumericConsumers": 87,
     "preInventoryConsumers": 13,
-    "workingConsumers": 293,
+    "workingConsumers": 323,
     "editorVerified": 1,
-    "editorPartiallyVerified": 1,
+    "editorPartiallyVerified": 33,
     "runtimeVerified": 0,
     "editorNameConsumers": 16,
     "currentlyProvenReadouts": 1,
-    "observedOnCurrentBuild": 2,
+    "observedOnCurrentBuild": 34,
     "independentlyObservedNumericEdits": 10
   },
   "numericEvidence": {
@@ -42906,15 +43770,21 @@
     "current": false
   },
   "fontSizeEvidence": {
-    "path": "out/test-runs/editor-only/9f81fc8a21994e9bb75495b1932290d2/main-menu-font-size.json",
-    "candidate": "80a4679a2522b18f7efe7ce7d50e9c1a0057679f47136fc8220cfc0c88b98211",
-    "sha256": "a8a8f344691f14d4c281cc91afea102c5271646e262122318112d7689347e46a",
-    "current": false
+    "path": "out/test-runs/editor-only/e3953f802050424b8f171581748a739a/main-menu-font-size.json",
+    "candidate": "abe779fbccb084f1f90bc80b8a21b375cedf59bfd3c2dafeb2497d1b0ec8f95a",
+    "sha256": "b1c3182164e1c4f0b44efe5ea687a6e103de19d3e6fb9241f4525a2b5d819895",
+    "current": true
   },
   "fontFamilyEvidence": {
-    "path": "out/test-runs/editor-only/97518b0a68754ffcae1cc314dec69538/main-menu-font-family.json",
-    "candidate": "c5c06ddefa5669820f1b7769f5b16f75b2566e4887df14fb41d373265e5f5c08",
-    "sha256": "e5a6b4a3ef315f4998e5b72498580d69c2f8b97352c4297d3692a30272f7ca0c",
+    "path": "out/test-runs/editor-only/e3953f802050424b8f171581748a739a/main-menu-font-family.json",
+    "candidate": "abe779fbccb084f1f90bc80b8a21b375cedf59bfd3c2dafeb2497d1b0ec8f95a",
+    "sha256": "6b557a6da34dd53f53d72a6440ae8abddaa920c5467bd334c6b3915bfa972e6b",
+    "current": true
+  },
+  "stateTypographyEvidence": {
+    "path": "out/test-runs/editor-only/e3953f802050424b8f171581748a739a/main-menu-state-typography.json",
+    "candidate": "abe779fbccb084f1f90bc80b8a21b375cedf59bfd3c2dafeb2497d1b0ec8f95a",
+    "sha256": "4cd9a59ecd94c93045f7d08ffce23bfd5d46b529806aad0412ebf078b586f3f6",
     "current": true
   },
   "rowEvidence": {

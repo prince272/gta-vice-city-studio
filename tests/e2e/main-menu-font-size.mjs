@@ -96,12 +96,10 @@ try {
     throw Error("The font-size QA lease exited early ("+code+"): "+fixtureErrors)
   })])
   installation=JSON.parse(ready).path
-  if(process.env.STUDIO_DESIGN_FONT_DIR){
-    const dir=process.env.STUDIO_DESIGN_FONT_DIR
-    const faces=(await fs.readdir(dir)).filter(name=>/^Pricedown-.+\.ttf$/u.test(name)).sort()
-    assert.equal(faces.length,9)
-    evidence.fonts=Object.fromEntries(await Promise.all(faces.map(async name=>[name,digest(await fs.readFile(path.join(dir,name)))])))
-  }
+  const dir="resources/fonts/pricedown"
+  const faces=(await fs.readdir(dir)).filter(name=>/^Pricedown-.+\.ttf$/u.test(name)).sort()
+  assert.equal(faces.length,9)
+  evidence.fonts=Object.fromEntries(await Promise.all(faces.map(async name=>[name,digest(await fs.readFile(path.join(dir,name)))])))
   await open(true)
   await select(menu+"/entry/2")
   const peer=await bounds(menu+"/entry/2")

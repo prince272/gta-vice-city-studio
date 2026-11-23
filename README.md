@@ -18,9 +18,13 @@ npm.cmd start
 
 The first engine build downloads pinned source checkouts, submodules and a local Emscripten toolchain. Select your installation in **Connect Game**. Design opens without starting the game. Select **Vice City Logo** in Main Menu to change its location. Studio stores edits in the selected installation's `.vice-city-studio` directory. **Play Game** uses a read-only runtime copy of the game resources.
 
-To preview a local Pricedown family in Main Menu and Options, set `STUDIO_DESIGN_FONT_DIR` to the absolute path of the folder containing the nine `Pricedown-*.ttf` files before running `npm.cmd start`. Studio reads the faces at runtime when Design opens. The default development build uses Bowlby One.
+Studio automatically lists compatible fonts from `resources/fonts` in **Assets** and **Font Family**, including the bundled Pricedown defaults. New assignments use only those Studio fonts. Older assignments can load exact font copies already saved in the project. Studio reports unavailable faces and unsupported glyphs.
+
+HUD Design includes source-backed zone and vehicle caption samples. Their Bank default uses the bundled Kaushan Script Regular face and SIL Open Font License notice. Select either caption to inspect its active language sample or edit its font and size.
 
 ## Verification
+
+Repeat `--editor-area` to check related changes in one stopped-editor report. For example, `python tools/studio.py verify --editor-only --editor-area game-language --editor-area main-menu-font-size`. Run `python tools/studio.py verify --editor-only` without area flags for full editor acceptance.
 
 `python tools/studio.py verify --gate final` checks for full editor-only acceptance on the current candidate before running the whole-product Windows tests. It returns a nonzero status while required evidence is missing. The tests use the repository's `game-data` installation for the baseline and a separate authoring fixture under `out/qa-installation`. Local runtime observations and captures are in `out/test-runs`. The whole-product report records whether it executed the embedded Windows suite or reused a matching receipt. Add `--fresh` to run that suite again after editor acceptance. Reuse checks the nested engine source, build and test identities, retained captures, resource data and authored records.
 

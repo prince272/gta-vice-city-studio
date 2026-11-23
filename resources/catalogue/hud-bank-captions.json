@@ -1,0 +1,30 @@
+{
+  "screen": {"id": "HUD", "name": "HUD", "screenNumber": -1, "titleKey": "", "titleCaption": null, "entries": []},
+  "fontSize": {"original": 35, "min": 1, "max": 1024},
+  "owners": {
+    "HUD/zone-name": {
+      "name": "Zone Name",
+      "source": "CHud::Draw · DrawZoneName",
+      "key": "A_PORT",
+      "right": 32,
+      "bottom": 128,
+      "scaleX": 1.7,
+      "scaleY": 1.8,
+      "narrower": {"spanish": 0.8},
+      "colour": "#2d9b5a"
+    },
+    "HUD/vehicle-name": {
+      "name": "Vehicle Name",
+      "source": "CHud::Draw · DrawVehicleName",
+      "key": "INFERNS",
+      "right": 32,
+      "bottom": 105,
+      "scaleX": 1.7,
+      "scaleY": 1.8,
+      "narrower": {"italian": 0.85, "spanish": 0.85},
+      "colour": "#61c2f7"
+    }
+  },
+  "slant": 0.15,
+  "bankFit": {"width": 0.7294639799521575, "height": 1.2187742588747885}
+}
