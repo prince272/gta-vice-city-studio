@@ -514,21 +514,29 @@ function PropertyChoice<T extends number|string>({field,label,value,options,disa
   </Field>
 }
 
-export function ElementActions({owner,screens,binding,originalBinding,disabled,edit,navigate}:{
-  owner:BrowserRow;screens:MenuDocument[];binding?:NavigationBinding;originalBinding?:NavigationBinding;
+type ActionOwner={owner:BrowserRow;binding?:NavigationBinding;originalBinding?:NavigationBinding}
+
+export function ElementActions({selection,revision,screens,disabled,edit,navigate}:{
+  selection:ActionOwner[];revision:number;screens:MenuDocument[];
   disabled:boolean;edit:(command:EditCommand)=>Promise<boolean>;navigate?:()=>void;
 }) {
   const [choosingTarget,setChoosingTarget]=useState(false)
   const [saving,setSaving]=useState(false)
-  const editable=canAssignMenuNavigation(owner.instance)
-  const source=owner.entry
-  const action=binding?.["behavior.action"]??source?.action
-  const resolution=resolveDesignNavigationTarget(screens,owner,binding)
-  const target=resolution.status==="ready"?resolution.screen:undefined
-  const options=editable && owner.screen?supportedMenuTargets(screens,owner.screen):[]
-  const pending=choosingTarget && !binding
+  const editable=selection.every(({owner})=>canAssignMenuNavigation(owner.instance))
+  const actions=selection.map(({owner,binding})=>owner.entry?.action??binding?.["behavior.action"])
+  const action=actions[0],mixedAction=actions.some(value=>value!==action)
+  const kinds=actions.map(value=>value===changeMenuAction?"Navigation":value?"Source Action":"Unassigned")
+  const resolutions=selection.map(({owner,binding})=>resolveDesignNavigationTarget(screens,owner,binding))
+  const resolution=resolutions[0]
+  const targets=resolutions.map(result=>result.status==="ready"?result.screen:undefined)
+  const mixedTarget=targets.some(screen=>screen?.id!==targets[0]?.id)
+  const target=mixedTarget?undefined:targets[0]
+  const {owner}=selection[0]
+  const options=editable && owner.screen && selection.every(item=>item.owner.screen?.id===owner.screen?.id)?supportedMenuTargets(screens,owner.screen):[]
+  const pending=choosingTarget && (mixedAction || action!==changeMenuAction)
   const locked=disabled||saving
-  const modified=binding?.["behavior.target"]!==originalBinding?.["behavior.target"]
+  const modified=selection.some(({binding,originalBinding})=>binding?.["behavior.target"]!==originalBinding?.["behavior.target"])
+  const address=selection.length===1?{element:owner.id}:{elements:selection.map(({owner})=>owner.id),expectedRevision:revision}
 
   async function save(request:EditCommand) {
     setSaving(true)
@@ -536,37 +544,37 @@ export function ElementActions({owner,screens,binding,originalBinding,disabled,e
     finally {setSaving(false)}
   }
   function assign(target:string|null) {
-    if(target===null && !binding){setChoosingTarget(false);return}
-    void save({command:"behavior",element:owner.id,target})
+    if(target===null && !selection.some(item=>item.binding)){setChoosingTarget(false);return}
+    void save({command:"behavior",...address,target})
   }
 
   return <section className="property-fields" aria-label="Selected actions">
     <FieldGroup className="gap-2">
       <dl className="property-row" data-property-id="behavior.kind"><dt>Binding Kind</dt>
-        <dd>{action===changeMenuAction||pending?"Navigation":action?"Source Action":"Unassigned"}</dd></dl>
+        <dd>{pending?"Navigation":kinds.every(kind=>kind===kinds[0])?kinds[0]:"Mixed"}</dd></dl>
       {editable?<PropertyChoice field="behavior.action" label="Action"
-        value={pending?changeMenuAction:action??"unassigned"} disabled={locked}
+        value={pending?changeMenuAction:mixedAction?null:action??"unassigned"} mixed={mixedAction && !pending} disabled={locked}
         options={[{value:"unassigned",label:"Unassigned"},
           {value:changeMenuAction,label:"Change Menu",disabled:!options.length}]}
         commit={value=>{if(value===changeMenuAction)setChoosingTarget(true);else assign(null)}}
         reset={modified?<PropertyReset label="Reset Action to Creation Defaults" disabled={locked}
-          reset={()=>void save({command:"reset",element:owner.id,field:"behavior.action"})}/>:null}/>:
-        <dl className="property-row" data-property-id="behavior.action" data-action-id={action}>
-          <dt>Action</dt><dd>{action===changeMenuAction?"Change Menu":action??"Unassigned"}</dd>
+          reset={()=>void save({command:"reset",...address,field:"behavior.action"})}/>:null}/>:
+        <dl className="property-row" data-property-id="behavior.action" data-action-id={mixedAction?undefined:action}>
+          <dt>Action</dt><dd>{mixedAction?"Mixed":action===changeMenuAction?"Change Menu":action??"Unassigned"}</dd>
         </dl>}
-      {(pending || action===changeMenuAction) && <>
+      {(pending || !mixedAction && action===changeMenuAction) && <>
         <dl className="property-row" data-property-id="behavior.trigger"><dt>Trigger</dt><dd>Activate</dd></dl>
         {editable?<PropertyChoice field="behavior.target" label="Target Screen"
-          value={target?.id??""} disabled={locked}
+          value={mixedTarget?null:target?.id??""} mixed={mixedTarget} disabled={locked}
           options={[{value:"",label:"Choose a screen",disabled:true},
             ...options.map(screen=>({value:screen.id,label:screen.name}))]}
           commit={assign} reset={null}/>:
-          <dl className="property-row" data-property-id="behavior.target"><dt>Target Screen</dt><dd>{target?.name??"Unavailable"}</dd></dl>}
+          <dl className="property-row" data-property-id="behavior.target"><dt>Target Screen</dt><dd>{mixedTarget?"Mixed":target?.name??"Unavailable"}</dd></dl>}
         {pending && <FieldDescription>Choose a target to assign this Action.</FieldDescription>}
         {!pending && <Button size="sm" variant="outline" disabled={!target||!navigate||saving}
           onClick={navigate}><AppWindow data-icon="inline-start"/>Open Assigned Screen</Button>}
       </>}
-      {resolution.status==="unavailable" && <FieldDescription>{resolution.reason}</FieldDescription>}
+      {!mixedAction && !mixedTarget && resolution.status==="unavailable" && <FieldDescription>{resolution.reason}</FieldDescription>}
     </FieldGroup>
   </section>
 }

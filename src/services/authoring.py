@@ -2182,7 +2182,7 @@ def state_for_ui(state):
         if TEXT_LANGUAGE_MODES in changed:
             changed = sorted({*changed, TEXT_MODE} - {TEXT_LANGUAGE_MODES})
         owners = event.get("owners", [event["element"]])
-        if len(owners) > 1 and event.get("scope") == "runtime" and event.get("field") in SELECTION_LAYOUT_FIELDS:
+        if len(owners) > 1 and event.get("scope") == "runtime" and event.get("field") in SELECTION_LAYOUT_FIELDS | {ACTION}:
             changed = [event["field"]]
         entries.append(dict(element=owners[0], owners=owners, command=event.get("command","set"),
             fields=changed, resetTarget=event.get("resetTarget"),
@@ -2246,11 +2246,14 @@ def verify_record(state, identity):
         imported_catalogue.reset(token)
 
 
-def verify_geometry_change(before, after, allowed, field):
+def verify_changed_fields(before, after, allowed, field):
     if not isinstance(before, dict) or not isinstance(after, dict):
-        raise ValueError("Invalid geometry history.")
-    if any(before.get(k) != after.get(k) for k in (before.keys() | after.keys()) - allowed):
-        raise ValueError("The geometry edit changed an unrelated property.")
+        raise ValueError("Invalid property history.")
+    keys = before.keys() | after.keys()
+    if any(k not in before or k not in after or before[k] != after[k] for k in keys - allowed):
+        raise ValueError("The edit changed an unrelated property.")
+    if allowed == BEHAVIOR_FIELDS and not can_assign_menu_navigation(before.get(INSTANCE, {}).get("preset")):
+        raise ValueError("The selected owner cannot have an assigned Action.")
     if SHARED_BASELINE in allowed:
         changed = set(before.get(SHARED_BASELINE, ())) ^ set(after.get(SHARED_BASELINE, ()))
         if changed - {field}:
@@ -2589,7 +2592,7 @@ def verify_catalogued_record(state, identity):
             raise ValueError("Incomplete authoring journal entry")
         element,before,after=event["element"],event["before"],event["after"]
         scope=event.get("scope","runtime")
-        if scope == "hierarchy" or event.get("placements") or event.get("editorChanges"):
+        if scope == "hierarchy" or any(key in event for key in ("placements","editorChanges","bindingChanges")):
             owners = event.get("owners")
             if (not isinstance(owners, list) or not owners or any(not isinstance(key, str) or
                     not (key in (BACKDROP_OWNER, HEADING, LOGO, *ROW_IDS) or authored_instance(key)
@@ -2608,7 +2611,13 @@ def verify_catalogued_record(state, identity):
                 at_cursor[track] = following
         related = event.get("placements", {})
         relation_scope = "runtime"
-        if "editorChanges" in event:
+        if "bindingChanges" in event:
+            related = event["bindingChanges"]
+            if (scope != "runtime" or "placements" in event or "editorChanges" in event or not isinstance(related, dict)
+                    or not related or element in related or owners != [element, *related] or
+                    event.get("command") not in ("behavior", "reset") or event.get("field") != ACTION):
+                raise ValueError("Invalid Action selection history.")
+        elif "editorChanges" in event:
             related = event["editorChanges"]
             relation_scope = "editor"
             if (scope != "editor" or "placements" in event or not isinstance(related, dict) or not related
@@ -2623,9 +2632,11 @@ def verify_catalogued_record(state, identity):
             raise ValueError("Invalid placement history.")
         geometry_fields = {X, Y, PLACEMENT}
         geometry_field = event.get("field")
+        if "bindingChanges" in event:
+            geometry_fields = BEHAVIOR_FIELDS
         if relation_scope == "editor":
             geometry_fields = {event["field"]}
-            verify_geometry_change(before, after, geometry_fields, event["field"])
+            verify_changed_fields(before, after, geometry_fields, event["field"])
         if event.get("command") == "rotate-selection":
             geometry_field = "transform.rotation"
             geometry_fields.update((geometry_field, SHARED_BASELINE))
@@ -2639,14 +2650,14 @@ def verify_catalogued_record(state, identity):
             elif event["field"] in IMAGE_GEOMETRY["transform"]:
                 geometry_fields = {event["field"], SHARED_BASELINE}
         if related and scope == "runtime":
-            verify_geometry_change(before, after, geometry_fields, geometry_field)
+            verify_changed_fields(before, after, geometry_fields, geometry_field)
         for placed, pair in related.items():
             if not isinstance(pair, dict) or pair.keys() != {"before", "after"} or placed not in owners:
                 raise ValueError("Invalid reparented element history.")
             prior, following = pair["before"], pair["after"]
             saved_fields(placed, prior, relation_scope, historical_designs)
             saved_fields(placed, following, relation_scope, historical_designs)
-            verify_geometry_change(prior, following, geometry_fields, geometry_field)
+            verify_changed_fields(prior, following, geometry_fields, geometry_field)
             placement_key = (relation_scope, placed)
             if placement_key in end and end[placement_key] != prior:
                 raise ValueError("Inconsistent placement history.")
@@ -2890,9 +2901,11 @@ def edit_selection(request, state, root, dictionaries):
     if request["command"] in ("rotate-selection", "resize-selection"):
         return transform_selection(request, state, root, dictionaries, view, roots)
     if request["command"] != "move":
-        field = request.get("field")
+        field = ACTION if request["command"] == "behavior" else request.get("field")
+        if field == ACTION and not (request["command"] == "reset" or request["command"] == "behavior" and "target" in request):
+            raise ValueError("Choose an Action and Target Screen.")
         measurements = request.get("measurements", {})
-        if (field not in SELECTION_LAYOUT_FIELDS or BACKDROP_OWNER in selected or
+        if (field not in SELECTION_LAYOUT_FIELDS | {ACTION} or BACKDROP_OWNER in selected or
                 not isinstance(measurements, dict) or measurements.keys() - set(selected)):
             raise ValueError("Choose a common position or transform property.")
         changes = {}
@@ -3058,7 +3071,7 @@ def apply(root, request):
                 raise ValueError("History command is unavailable")
             replay = history[cursor if command=="undo" else cursor-1]
             scope = replay.get("scope","runtime")
-            placements = replay.get("placements", replay.get("editorChanges", {}))
+            placements = replay.get("placements", replay.get("editorChanges", replay.get("bindingChanges", {})))
             subtree = replay.get("subtree")
         elif command == "lock" or command in ("set", "reset") and field == EDITOR_VISIBLE:
             scope = "editor"
@@ -3070,7 +3083,9 @@ def apply(root, request):
             primary = placements.pop(element)
             before, values = primary["before"], primary["after"]
         elif (command in ("rotate-selection", "resize-selection") or command == "move" and "moves" in request
-              or command in ("set", "reset") and "elements" in request):
+              or command in ("set", "reset", "behavior") and "elements" in request):
+            if command == "behavior":
+                field = ACTION
             placements = edit_selection(request, state, root, dictionaries)
             if not placements:
                 return state_for_ui(state)
@@ -3176,7 +3191,8 @@ def apply(root, request):
                 event["owners"] = [request["element"]] if command == "reset" else request["elements"]
                 event["field"] = field or VISUAL_ORDER
             if placements:
-                event["editorChanges" if scope == "editor" else "placements"] = placements
+                related_key = "editorChanges" if scope == "editor" else "bindingChanges" if field == ACTION else "placements"
+                event[related_key] = placements
                 if scope in ("runtime", "editor"):
                     event["owners"] = [element, *placements]
                     if command != "move":

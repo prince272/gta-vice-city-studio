@@ -19,6 +19,44 @@ from upgrade_saved_project import upgrade_records
 
 
 class AuthoredDictionary(unittest.TestCase):
+    def test_selected_actions_restore_each_creation_binding(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            (root / "TEXT").mkdir()
+            (root / "TEXT/american.gxt").write_bytes(authored_main({"FEP_STG": "Start Game"}))
+            revision = 0
+            def edit(command, **fields):
+                nonlocal revision
+                ui = apply(root, dict(command=command, identity="actions", revision=revision, **fields))
+                revision = ui["revision"]
+                return ui
+            first, second = [edit("duplicate", element=row)["history"][-1]["element"] for row in ROW_IDS[:2]]
+            owners = [first, second]
+            baseline = open_record(folder, "actions")
+            self.assertNotEqual(*(baseline["overrides"][key]["behavior.target"] for key in owners))
+            for fields in (dict(elements=[first, ROW_IDS[0]], target=None),
+                           dict(elements=owners, target="unregistered"), dict(elements=owners)):
+                with self.assertRaises(ValueError):
+                    edit("behavior", expectedRevision=revision, **fields)
+                self.assertEqual(open_record(folder, "actions"), baseline)
+            cleared = edit("behavior", elements=owners, expectedRevision=revision, target=None)
+            self.assertEqual(cleared["history"][-1]["owners"], owners)
+            self.assertFalse(any(key in cleared["bindings"] for key in owners))
+            self.assertEqual(edit("behavior", elements=owners, expectedRevision=revision, target=None)["revision"],
+                             baseline["revision"] + 1)
+            target = baseline["overrides"][second]["behavior.target"]
+            assigned = edit("behavior", elements=owners, expectedRevision=revision, target=target)
+            self.assertEqual([assigned["bindings"][key]["behavior.target"] for key in owners], [target, target])
+            self.assertEqual(edit("undo")["bindings"], cleared["bindings"])
+            self.assertEqual(edit("redo")["bindings"], assigned["bindings"])
+            edit("reset", elements=owners, expectedRevision=revision, field="behavior.action")
+            self.assertEqual(open_record(folder, "actions")["overrides"], baseline["overrides"])
+            edit("behavior", elements=owners, expectedRevision=revision, target=None)
+            edit("reset", elements=owners, expectedRevision=revision, field="behavior.action")
+            self.assertEqual(open_record(folder, "actions")["overrides"], baseline["overrides"])
+
     def test_duplicate_group_recovers_nested_translations_and_source_image(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()

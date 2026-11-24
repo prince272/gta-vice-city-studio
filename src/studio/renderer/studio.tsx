@@ -967,7 +967,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           if("measurement" in measured && measured.measurement)moves[element]={position,measurement:measured.measurement}
         }
         command={...command,moves}
-      }else if((command.command==="set" || command.command==="reset") && command.field!==editorVisibility && "elements" in command && command.elements){
+      }else if((command.command==="set" || command.command==="reset") && command.field!==editorVisibility && command.field!=="behavior.action" && "elements" in command && command.elements){
         const measurements:NonNullable<typeof command.measurements>={}
         const proposal=selectionLayoutEdit(command.elements,command.field!,command.command==="set"?command.value:undefined,
           designNumbers(current.state),current.state.originals,current.state.hierarchy)
@@ -1572,9 +1572,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               previous?.field===field && previous.element===docs.selected && previous.identity===identity?null:previous:
               {identity,element:docs.selected,field,value:next,language:isTranslationField(field)?captionLanguage:undefined})}/> || (name && <div className="property-fields">
                 <GameLanguageProperty game={game} readOnly={playing||busy} edit={edit}/></div>),
-          Actions: !activeShared && sharedOwner && <ElementActions key={identity+"/"+docs.selected}
-            owner={sharedOwner} screens={docs.screens} binding={authored?.bindings[docs.selected]}
-            originalBinding={authored?.bindingOriginals[docs.selected]} disabled={playing||busy||locked(docs.selected)}
+          Actions: !activeShared && sharedOwner && authored && selectionIds.every(id=>docs.owners.has(id)) &&
+            <ElementActions key={identity+"/"+selectionKey} revision={authored.revision} screens={docs.screens}
+            selection={selectionIds.map(id=>({owner:docs.owners.get(id)!,binding:authored.bindings[id],originalBinding:authored.bindingOriginals[id]}))}
+            disabled={playing||busy||selectionIds.some(locked)}
             edit={edit} navigate={playing||busy?undefined:()=>void docs.navigate(docs.active,docs.selected)}/>,
         }}/></ResizablePanel>
       </ResizablePanelGroup></ResizablePanel><ResizableHandle aria-label="Resize bottom dock"/>

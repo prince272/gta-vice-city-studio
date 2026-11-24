@@ -598,6 +598,7 @@ export type EditCommand = TransformCommand | {command:"image-import"} | {command
   {command:"set";element:string;field:typeof runtimeCondition;value:typeof settledMenuCondition|null;measurement?:SizeMeasurement} |
   {command:"set";element:string;field:FocusReference;value:string|null;measurement?:SizeMeasurement} |
   {command:"behavior";element:string;target:string|null} |
+  {command:"behavior";elements:string[];expectedRevision:number;target:string|null} |
   {command:"insert";parent:string;preset:ElementPresetId;language:string;sharedDesign?:string} |
   {command:"duplicate";element:string} |
   {command:"hierarchy";elements:string[];parent:string;index:number;expectedRevision:number} |
