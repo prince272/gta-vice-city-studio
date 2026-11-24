@@ -126,6 +126,19 @@ async function nudgeSelected(outer){
   }
   await act("Undo the keyboard selection move",()=>button(page,"Undo").click())
   assert.deepEqual((await lease.store()).overrides,beforeNudge.overrides)
+  await row(outer).click()
+  await row(options).click({modifiers:["Control"]})
+  await panel().getByLabel("Search Properties").fill("Location")
+  const choose=panel().getByRole("combobox",{name:"Placement",exact:true})
+  assert.ok((await choose.innerText()).includes("Mixed"))
+  assert.ok(await panel().getByLabel("Y",{exact:true}).isDisabled())
+  await act("Set common Explicit placement",async()=>{
+    await choose.click()
+    await page.getByRole("option",{name:"Explicit",exact:true}).click()
+  })
+  assert.ok(await panel().getByLabel("Y",{exact:true}).isEnabled())
+  await act("Reset placement to each owner's baseline",()=>button(panel(),"Reset Placement to Each Baseline").click())
+  assert.ok(await panel().getByLabel("Y",{exact:true}).isDisabled())
 }
 
 async function run(){
