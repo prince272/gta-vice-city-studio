@@ -19,6 +19,58 @@ from upgrade_saved_project import upgrade_records
 
 
 class AuthoringTransactions(unittest.TestCase):
+    def test_selection_transform_edits_preserve_linked_scopes(self):
+        with tempfile.TemporaryDirectory() as temp, patch("authoring.discover", return_value={"languages": []}):
+            root = Path(temp)
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            revision = 0
+            identity = "selection-transform-properties"
+
+            def edit(command, **fields):
+                nonlocal revision
+                saved = apply(root, dict(identity=identity, revision=revision, command=command, **fields))
+                revision = saved["revision"]
+                return saved
+
+            group = edit("insert", parent=MAIN, preset="group")["history"][-1]["element"]
+            image = edit("insert", parent=MAIN, preset="image")["history"][-1]["element"]
+            logo = MAIN+"/image/vc_logo"
+            design, = edit("shared-create", element=logo, value="Orientation")["sharedDesigns"]
+            angle = "transform.rotation"
+            for owner in (logo, image):
+                edit("shared-apply", element=owner, design=design)
+            edit("shared-set", design=design, field=angle, value=12.5)
+            selected = [group, logo, image]
+
+            def batch(command, field, **fields):
+                return edit(command, elements=selected, expectedRevision=revision, field=field, **fields)
+
+            before = open_record(folder, identity)
+            after = batch("set", angle, value=-17.255)
+            for owner in selected:
+                self.assertEqual(after["overrides"][owner][angle], -17.26)
+            with self.assertRaisesRegex(ValueError, "Shared Design"):
+                batch("reset", angle, resetTarget="shared")
+            self.assertEqual(open_record(folder, identity)["revision"], after["revision"])
+            edit("undo")
+            self.assertEqual(open_record(folder, identity)["overrides"], before["overrides"])
+            edit("redo")
+            selected.remove(group)
+            reset = batch("reset", angle, resetTarget="shared")
+            for owner in selected:
+                self.assertEqual(reset["sharedInherited"][owner][angle], 12.5)
+            batch("set", "transform.flipX", value=1)
+            reset = batch("reset", angle, resetTarget="baseline")
+            for owner in selected:
+                self.assertEqual(reset["overrides"][owner][angle], reset["originals"][owner][angle])
+                self.assertEqual(reset["overrides"][owner]["transform.flipX"], 1)
+            self.assertEqual(reset["sharedDesigns"][design]["fields"][angle], 12.5)
+            selected.append(ROW_IDS[0])
+            with self.assertRaisesRegex(ValueError, "without that transform"):
+                batch("set", "transform.flipY", value=1)
+            self.assertEqual(open_record(folder, identity)["revision"], reset["revision"])
+
     def test_selection_properties_preserve_baselines_and_recover_together(self):
         with tempfile.TemporaryDirectory() as temp, patch("authoring.discover", return_value={"languages": []}):
             root = Path(temp)

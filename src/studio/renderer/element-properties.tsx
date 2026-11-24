@@ -706,13 +706,17 @@ export interface SelectedLayout {
   specs:Record<string,NumberSpec>
   overrides:Record<string,number>
   original:Record<string,number>
+  effective:Record<string,number>
+  sharedImage:boolean
+  inherited:SharedValues
+  pinned:readonly string[]
   created:boolean
 }
 
 export function SelectionProperties({count,layouts,locked,readOnly,drafts,remember,preview,validate,change}:{
   count:number;layouts:SelectedLayout[];locked:boolean;readOnly:boolean;drafts:Record<string,string>;
   remember:(field:string,text?:string)=>void;preview:(field:string,value:number|null)=>void;
-  validate:(field:string,value:number)=>string|null;change:(field:string,value?:number)=>Promise<boolean>
+  validate:(field:string,value:number)=>string|null;change:(field:string,value?:number,target?:"baseline"|"shared")=>Promise<boolean>
 }){
   const [query,setQuery]=useState("")
   const disabled=locked||readOnly
@@ -720,11 +724,25 @@ export function SelectionProperties({count,layouts,locked,readOnly,drafts,rememb
   const baseline=layouts.every(item=>item.created)?"Creation":layouts.every(item=>!item.created)?"Original":"Each Baseline"
   const matches=(...labels:string[])=>labels.some(label=>label.toLowerCase().includes(query.trim().toLowerCase()))
   const position=matches("Position","Placement","Location","X","Y")
+  const transforms=([
+    [imageRotation,"Rotation"],[imageFlipX,"Flip Horizontally"],[imageFlipY,"Flip Vertically"],
+  ] as const).filter(([field,label])=>common && matches("Position",label) && layouts.every(item=>!!item.specs[field]))
   function reset(field:string,label:string,eligible=true){
-    const changed=layouts.some(item=>field==="layout.placement"?item.geometry.placement!==item.original[field]:Object.hasOwn(item.overrides,field))
-    return changed && <PropertyReset label={`Reset ${label} to ${baseline}`} disabled={disabled||!eligible} reset={async()=>{
-      if(await change(field)){remember(field);preview(field,null)}
-    }}/>
+    const local=layouts.some(item=>Object.hasOwn(item.overrides,field) || item.pinned.includes(field))
+    const inherited=layouts.some(item=>Object.hasOwn(item.inherited,field))
+    const changed=field==="layout.placement"?layouts.some(item=>item.geometry.placement!==item.original[field]):local || inherited
+    async function restore(target:"baseline"|"shared"){
+      if(await change(field,undefined,target)){remember(field);preview(field,null)}
+    }
+    if(!changed)return null
+    if(isSharedImageField(field) && layouts.every(item=>item.sharedImage))return <DropdownMenu>
+      <DropdownMenuTrigger render={<Button type="button" size="icon-xs" variant="ghost" aria-label={`Reset ${label}`}
+        disabled={disabled||!eligible} onMouseDown={event=>event.preventDefault()}/>}><RotateCcw/></DropdownMenuTrigger>
+      <DropdownMenuContent align="end"><DropdownMenuGroup>
+        <DropdownMenuItem onClick={()=>void restore("baseline")}>Reset to {baseline}</DropdownMenuItem>
+        <DropdownMenuItem disabled={!local} onClick={()=>void restore("shared")}>Reset to Shared</DropdownMenuItem>
+      </DropdownMenuGroup></DropdownMenuContent></DropdownMenu>
+    return <PropertyReset label={`Reset ${label} to ${baseline}`} disabled={disabled||!eligible} reset={()=>void restore("baseline")}/>
   }
   function axis(name:"x"|"y"){
     const field="layout."+name,label=name.toUpperCase()
@@ -749,11 +767,26 @@ export function SelectionProperties({count,layouts,locked,readOnly,drafts,rememb
       <div className="property-owner"><h2>{count} Elements Selected</h2></div></div>
     <ScrollArea className="min-h-0 flex-1"><div className="property-fields">
       {locked && <p role="status">Unlock the selected elements and their protected hierarchy to edit.</p>}
-      {common && position?<FieldGroup><PropertyChoice field="layout.placement" label="Placement" mixed={mixedMode}
+      {common && (position || transforms.length>0)?<FieldGroup>{position && <><PropertyChoice field="layout.placement" label="Placement" mixed={mixedMode}
         value={mixedMode?null:mode} disabled={disabled} commit={value=>void change("layout.placement",value)}
         options={choices.map(value=>{const reason=validate("layout.placement",value)??undefined
           return {value,label:placementLabels[value],disabled:!!reason,reason}})} reset={reset("layout.placement","Placement")}/>
-        <FieldSet><FieldLegend variant="label">Location</FieldLegend><div className="property-axes">{axis("x")}{axis("y")}</div></FieldSet>
+        <FieldSet><FieldLegend variant="label">Location</FieldLegend><div className="property-axes">{axis("x")}{axis("y")}</div></FieldSet></>}
+        {transforms.map(([field,label])=>{
+          const first=layouts[0].effective[field],mixed=layouts.some(item=>item.effective[field]!==first)
+          const origins=new Set(layouts.map(item=>Object.hasOwn(item.inherited,field)?"Shared Design":
+            Object.hasOwn(item.overrides,field) || item.pinned.includes(field)?"Instance Override":item.created?"Creation":"Original"))
+          const origin=[...origins].join(" · ")
+          const control=reset(field,label)
+          if(field===imageRotation)return <PropertyNumberField key={field} field={field} label={label} mixed={mixed} value={mixed?null:first}
+            spec={layouts[0].specs[field]} presentation={degrees} disabled={disabled} origin={origin} resetControl={control}
+            partial={drafts[field]} remember={text=>remember(field,text)} preview={value=>preview(field,value)}
+            commit={async value=>{if(!await change(field,value))remember(field,String(value))}}/>
+          if(mixed)return <PropertyChoice key={field} field={field} label={label} value={null} mixed options={[{value:1,label:"On"},{value:0,label:"Off"}]}
+            disabled={disabled} origin={origin} commit={value=>void change(field,value)} reset={control}/>
+          return <NumericSwitch key={field} field={field} label={label} value={first===1} disabled={disabled} origin={origin}
+            commit={value=>void change(field,value)} reset={control}/>
+        })}
         </FieldGroup>:<p role="status">No matching properties</p>}
     </div></ScrollArea>
   </section>

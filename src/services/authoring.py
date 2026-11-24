@@ -185,6 +185,7 @@ CAPTION_FORMAT = json.loads((CATALOGUE / "menu-caption-format.json").read_text()
 CAPTION_TOKENS = {*CAPTION_FORMAT["colours"], CAPTION_FORMAT["lineBreak"], CAPTION_FORMAT["resetColour"]}
 PLACEMENT, X, Y = "layout.placement", "layout.x", "layout.y"
 AUTOMATIC, EXPLICIT, AUTOMATIC_Y = 0, 1, 2
+SELECTION_LAYOUT_FIELDS = {X, Y, PLACEMENT, *IMAGE_GEOMETRY["transform"]}
 SIZING, WIDTH, HEIGHT = "layout.sizing", "layout.width", "layout.height"
 CONTENT, FIXED = 0, 1
 HIT_AREA = "input.hitBounds"
@@ -2225,6 +2226,17 @@ def verify_record(state, identity):
         imported_catalogue.reset(token)
 
 
+def verify_geometry_change(before, after, allowed, field):
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        raise ValueError("Invalid geometry history.")
+    if any(before.get(k) != after.get(k) for k in (before.keys() | after.keys()) - allowed):
+        raise ValueError("The geometry edit changed an unrelated property.")
+    if SHARED_BASELINE in allowed:
+        changed = set(before.get(SHARED_BASELINE, ())) ^ set(after.get(SHARED_BASELINE, ()))
+        if changed - {field}:
+            raise ValueError("The geometry edit changed an unrelated shared baseline.")
+
+
 def verify_catalogued_record(state, identity):
     if not isinstance(state,dict) or state.get("schema")!=1 or state.get("base")!=identity:
         raise ValueError("Installed resources or Studio schema changed. Existing edits are preserved.")
@@ -2568,8 +2580,8 @@ def verify_catalogued_record(state, identity):
                 at_cursor[track] = following
         related = event.get("placements", {})
         if not isinstance(related, dict) or related and scope != "hierarchy" and not (
-                scope == "runtime" and (event.get("command") in ("move", "rotate-selection", "resize-selection") or
-                    event.get("command") in ("set", "reset") and event.get("field") in (X, Y, PLACEMENT)) and element not in related
+                scope == "runtime" and (event.get("command") in ("move","rotate-selection","resize-selection") or
+                    event.get("command") in ("set", "reset") and event.get("field") in SELECTION_LAYOUT_FIELDS) and element not in related
                 and owners == [element, *related]):
             raise ValueError("Invalid placement history.")
         geometry_fields = {X, Y, PLACEMENT}
@@ -2580,16 +2592,16 @@ def verify_catalogued_record(state, identity):
         if related and scope == "runtime" and event.get("command") in ("set", "reset"):
             if event["field"] in (X, Y):
                 geometry_fields = {event["field"], PLACEMENT}
-            if any(before.get(k) != after.get(k) for k in (before.keys() | after.keys()) - geometry_fields):
-                raise ValueError("A selection edit changed an unrelated property.")
+            elif event["field"] in IMAGE_GEOMETRY["transform"]:
+                geometry_fields = {event["field"], SHARED_BASELINE}
+            verify_geometry_change(before, after, geometry_fields, event["field"])
         for placed, pair in related.items():
             if not isinstance(pair, dict) or pair.keys() != {"before", "after"} or placed not in owners:
                 raise ValueError("Invalid reparented element history.")
             prior, following = pair["before"], pair["after"]
             saved_fields(placed, prior, "runtime", historical_designs)
             saved_fields(placed, following, "runtime", historical_designs)
-            if any(prior.get(k) != following.get(k) for k in (prior.keys() | following.keys()) - geometry_fields):
-                raise ValueError("Reparenting changed an unrelated property.")
+            verify_geometry_change(prior, following, geometry_fields, event.get("field"))
             placement_key = ("runtime", placed)
             if placement_key in end and end[placement_key] != prior:
                 raise ValueError("Inconsistent placement history.")
@@ -2821,11 +2833,15 @@ def edit_selection(request, state, root, dictionaries):
     if request["command"] != "move":
         field = request.get("field")
         measurements = request.get("measurements", {})
-        if (field not in (X, Y, PLACEMENT) or BACKDROP_OWNER in selected or
+        if (field not in SELECTION_LAYOUT_FIELDS or BACKDROP_OWNER in selected or
                 not isinstance(measurements, dict) or measurements.keys() - set(selected)):
-            raise ValueError("Choose a common Location or Placement property.")
+            raise ValueError("Choose a common position or transform property.")
         changes = {}
         for key in selected:
+            if field in IMAGE_GEOMETRY["transform"]:
+                preset = state["overrides"].get(key, {}).get(INSTANCE, {}).get("preset")
+                if field not in numeric_fields(key, preset):
+                    raise ValueError("This selection contains an element without that transform.")
             if field == PLACEMENT and placement_choices(key) == (EXPLICIT,):
                 if request.get("resetTarget") == "shared" or request["command"] == "set" and (
                         type(request.get("value")) is not int or request["value"] != EXPLICIT):

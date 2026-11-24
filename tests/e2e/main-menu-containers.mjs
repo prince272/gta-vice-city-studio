@@ -163,6 +163,33 @@ async function nudgeSelected(outer){
   await act("Undo both X changes",()=>button(page,"Undo").click())
   await act("Undo both Automatic Y changes",()=>button(page,"Undo").click())
   assert.deepEqual((await lease.store()).overrides,sourceRows.overrides)
+  await opened(outer)
+  const innerGroups=(sourceRows.hierarchy?.[main]?.children?.[outer]??[]).filter(id=>sourceRows.overrides[id]?.["core.instance"]?.preset==="group")
+  for(const id of innerGroups)await opened(id)
+  await inspect(outer,"Flip Horizontally")
+  const originalTransforms=await lease.store()
+  await act("Flip the Group horizontally",()=>panel().getByRole("switch",{name:"Flip Horizontally"}).click())
+  await row(logo).click({modifiers:["Control"]})
+  await panel().getByLabel("Search Properties").fill("Flip Horizontally")
+  const flip=panel().getByRole("combobox",{name:"Flip Horizontally"})
+  assert.equal((await flip.innerText()).trim(),"Mixed")
+  await act("Choose Off for mixed horizontal flips",async()=>{
+    await flip.click();await page.getByRole("option",{name:"Off",exact:true}).click()
+  })
+  await panel().getByLabel("Search Properties").fill("Rotation")
+  const angle=panel().getByLabel("Rotation",{exact:true})
+  const turned=await act("Set both selected local rotations",async()=>{
+    await angle.fill("23.755")
+    await angle.press("Enter")
+  })
+  for(const id of [outer,logo])assert.equal(turned.overrides[id]["transform.rotation"],23.76)
+  await act("Reset selected local rotations",()=>button(panel(),"Reset Rotation to Each Baseline").click())
+  await act("Undo both local rotation resets",()=>button(page,"Undo").click())
+  assert.deepEqual((await lease.store()).overrides,turned.overrides)
+  await act("Undo both local rotations",()=>button(page,"Undo").click())
+  await act("Undo common flip choice",()=>button(page,"Undo").click())
+  await act("Undo initial Group flip",()=>button(page,"Undo").click())
+  assert.deepEqual((await lease.store()).overrides,originalTransforms.overrides)
 }
 
 async function run(){

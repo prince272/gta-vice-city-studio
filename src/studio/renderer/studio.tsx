@@ -1167,8 +1167,11 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const selectedLayouts=selectionIds.flatMap(id=>{
     if(!authored || !originals?.[id] || !movable(id))return []
     const specs=elementNumbers(id,authored.instances[id]?.preset)
-    return specs["layout.x"] && specs["layout.y"]?[{geometry:{...mainMenuGeometry(id,gestureFields?design:committed,originals,authored.hierarchy),...motionPositions?.[id]},
-      specs,original:originals[id],overrides:authored.overrides[id]??{},created:!!authored.instances[id]}]:[]
+    const inspected=gestureFields?design:committed
+    return specs["layout.x"] && specs["layout.y"]?[{geometry:{...mainMenuGeometry(id,inspected,originals,authored.hierarchy),...motionPositions?.[id]},
+      specs,original:originals[id],overrides:authored.overrides[id]??{},effective:{...originals[id],...inspected[id]},
+      sharedImage:authored.sharedDesigns[authored.sharedLinks[id]]?.kind==="image",inherited:authored.sharedInherited[id]??{},
+      pinned:authored.sharedBaseline[id]??[],created:!!authored.instances[id]}]:[]
   })
   const selectionDraftKey=(field:string)=>`${field}@${selectionKey}`
   const sharedKind=sharedImageOwner(docs.selected,sharedOwner?.instance?.preset)?"image":buttonSelection?"button-caption":
@@ -1479,11 +1482,11 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               <p>The Shared Design is unavailable in this revision.</p><Button size="sm" onClick={leaveShared}>This Screen</Button>
             </div> : sharedManagement || (multiple && authored && <SelectionProperties key={identity+selectionKey} count={selectionIds.length}
               layouts={selectedLayouts} locked={selectionIds.some(id=>!authored.hierarchy.available.includes(id))} readOnly={playing||busy}
-              drafts={Object.fromEntries(["layout.x","layout.y"].map(field=>[field,docs.numericDrafts[sortedSelection[0]]?.[selectionDraftKey(field)]]))}
+              drafts={Object.fromEntries(["layout.x","layout.y","transform.rotation"].map(field=>[field,docs.numericDrafts[sortedSelection[0]]?.[selectionDraftKey(field)]]))}
               remember={(field,text)=>docs.setFieldDraft(selectionDraftKey(field),text,sortedSelection[0])}
               preview={(field,value)=>setSelectionPreview(value===null?null:{identity,selection:selectionKey,field,value,revision:authored.revision})}
               validate={(field,value)=>selectionLayoutEdit(selectionIds,field,value,committed,authored.originals,authored.hierarchy).error}
-              change={(field,value)=>edit({command:value===undefined?"reset":"set",elements:selectionIds,expectedRevision:authored.revision,field,value})}/>) || sharedOwner && <ElementProperties key={identity+"/"+docs.selected} installation={identity} owner={sharedOwner} hierarchy={authored?.hierarchy} hierarchyRows={docs.owners} hierarchyEditor={authored?.editor} revision={authored?.revision??0} previewOrder={index=>setOrderDraft(index===null?undefined:{element:docs.selected,index,revision:authored!.revision,identity})}
+              change={(field,value,resetTarget)=>edit({command:value===undefined?"reset":"set",elements:selectionIds,expectedRevision:authored.revision,field,value,resetTarget})}/>) || sharedOwner && <ElementProperties key={identity+"/"+docs.selected} installation={identity} owner={sharedOwner} hierarchy={authored?.hierarchy} hierarchyRows={docs.owners} hierarchyEditor={authored?.editor} revision={authored?.revision??0} previewOrder={index=>setOrderDraft(index===null?undefined:{element:docs.selected,index,revision:authored!.revision,identity})}
             game={game}
             hudSample={hudSelection}
             fonts={fontCatalogue?.session===identity?fontCatalogue:undefined}
