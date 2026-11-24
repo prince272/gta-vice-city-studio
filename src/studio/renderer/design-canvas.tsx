@@ -1075,6 +1075,8 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
     }
     return guides
   }
+  const displayedSize=drag?.kind==="selection-transform" && drag.handle!=="rotate" && groupBounds?
+    {width:groupBounds.width/scaleX,height:groupBounds.height/scaleY}:resized
   const hitFor=(row:DesignTextRow)=>{
     const settings=hitSettings(row.id)
     const top=settings.mode===HitArea.Source?0:row.button?.top??row.presentation?.top??0
@@ -1651,16 +1653,17 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
             clickHit.current=null
             firstClick.current=null
             const bounds=canvas.getBoundingClientRect()
+            const saved=basePosition(selected)
             setDrag({kind:"image-resize",element:selected,pointer:event.pointerId,handle,startX:event.clientX,startY:event.clientY,dx:0,dy:0,
-              box:{...basePosition(selected),width:resizeSize.width,height:resizeSize.height},viewport:viewportKey,
+              box:{x:saved.x,y:saved.y,width:resizeSize.width,height:resizeSize.height},viewport:viewportKey,
               scaleX:scaleX*bounds.width/preview.width,scaleY:scaleY*bounds.height/preview.height,
               anchorScale:{x:scaleX/resizeProjection.x.scale,y:scaleY/resizeProjection.y.scale},
               transform:selectionTransform,aspectLocked:selectedImage?.image.aspectLocked??logoAspectLocked,
               minimumSize:selectedImage?.image.minimumSize??logoMinimumSize,limits:selectedImage?.image.bounds??logoSizeBounds})
           }}/>
       })}</div>}
-      {resized && <output className="design-resize-size">
-        {formatStudioNumber(resized.width)} × {formatStudioNumber(resized.height)} px
+      {displayedSize && <output className="design-resize-size" aria-label="Selection size">
+        {formatStudioNumber(displayedSize.width)} × {formatStudioNumber(displayedSize.height)} px
       </output>}
       {!interactionPreview && insetRegion && <div className="design-hit-region" aria-hidden="true" style={overlay(selected,
         preview.width/2+(insetRegion.left-320)*scaleX,insetRegion.top*scaleY,

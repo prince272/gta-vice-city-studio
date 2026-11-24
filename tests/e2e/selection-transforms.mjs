@@ -31,7 +31,7 @@ try {
   page = await editor.launch(path.join(path.dirname(output), "selection-profile"))
   await lease.connect(page)
   await expand(main)
-  const initial = await lease.store()
+  let initial = await lease.store()
   const group = Object.keys(initial.overrides).find(id => initial.overrides[id]["core.instance"]?.preset === "group")
   await expand(group)
   evidence.displayScale = await editor.displayScale()
@@ -97,6 +97,16 @@ try {
     await surface.press("Escape")
     await page.mouse.up()
     assert.deepEqual(await lease.store(),initial)
+    await dragHandle(page.locator('[data-resize-handle="1,1"]:visible'),16,10)
+    await page.mouse.up()
+    const savedNested=await persisted(initial)
+    const reopenedBox=await outlines().boundingBox()
+    check("Nested resize commits the previewed geometry",matches(nested,reopenedBox),reopenedBox,nested)
+    for(const axis of ["layout.x","layout.y"])assert.deepEqual(savedNested.overrides[logo]?.[axis],initial.overrides[logo]?.[axis])
+    await button(page,"Undo").click()
+    const resetNested=await persisted(savedNested)
+    assert.deepEqual(resetNested.overrides,initial.overrides)
+    initial=resetNested
     const originalAngle=Number(await rotation.inputValue())
     const originalRaster=await designRaster(page)
     await dragHandle(rotate,27,5)
@@ -145,18 +155,45 @@ try {
     const copied=await persisted(groupRotated)
     const copy=copied.history[copied.cursor-1].element
     await expand(group)
-    await row(logo).click()
-    await row(copy).click({modifiers:["Control"]})
+    const originalBoxes={[logo]:await single(logo),[copy]:await single(copy)}
+    async function selectPair(){
+      await row(logo).click()
+      await row(copy).click({modifiers:["Control"]})
+    }
+    await selectPair()
     const pair=await outlines().boundingBox()
     await dragHandle(rotate,20,5)
     await page.mouse.up()
     const bothRotated=await persisted(copied)
     for(const id of [logo,copy])assert.notEqual(bothRotated.overrides[id]["transform.rotation"],copied.overrides[id]["transform.rotation"])
+    // Project both centres independently through the common logical pivot.
+    const angle=(bothRotated.overrides[logo]["transform.rotation"]-copied.overrides[logo]["transform.rotation"])*Math.PI/180
+    const pivot={x:pair.x+pair.width/2,y:pair.y+pair.height/2},axialRatio=480/448
+    const rotatedBoxes={}
+    for(const id of [logo,copy]){
+      const box=originalBoxes[id],after=rotatedBoxes[id]=await single(id)
+      const dx=box.x+box.width/2-pivot.x,dy=(box.y+box.height/2-pivot.y)/axialRatio
+      const target={x:pivot.x+dx*Math.cos(angle)-dy*Math.sin(angle),y:pivot.y+(dx*Math.sin(angle)+dy*Math.cos(angle))*axialRatio}
+      const actual={x:after.x+after.width/2,y:after.y+after.height/2}
+      check("Selected image centre rotates about the common pivot "+id,
+        Math.hypot(actual.x-target.x,actual.y-target.y)<0.25,actual,target)
+    }
+    await selectPair()
+    const beforePairResize=await outlines().boundingBox()
     const corner=page.locator('[data-resize-handle="1,1"]:visible')
     await dragHandle(corner,12,8)
     await page.mouse.up()
     const bothSized=await persisted(bothRotated)
     for(const id of [logo,copy])assert.notEqual(bothSized.overrides[id]["layout.width"],bothRotated.overrides[id]["layout.width"])
+    const newPair=await outlines().boundingBox()
+    for(const id of [logo,copy]){
+      const box=rotatedBoxes[id],after=await single(id)
+      const expected={x:beforePairResize.x+(box.x+box.width/2-beforePairResize.x)*newPair.width/beforePairResize.width,
+        y:beforePairResize.y+(box.y+box.height/2-beforePairResize.y)*newPair.height/beforePairResize.height}
+      const actual={x:after.x+after.width/2,y:after.y+after.height/2}
+      check("Selected image centre scales about the opposite corner "+id,
+        Math.hypot(actual.x-expected.x,actual.y-expected.y)<0.25,actual,expected)
+    }
     await button(page,"Undo").click()
     const pairUndo=await persisted(bothSized)
     assert.deepEqual(pairUndo.overrides,bothRotated.overrides)
