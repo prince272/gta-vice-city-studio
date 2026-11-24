@@ -1,7 +1,7 @@
 {
   "scope": "final",
-  "candidate": "9cc57983b5d537145c78f737ec55141ec7267c64259d3277c2eabad2529c57e2",
-  "specification": "d0539f9448a7c31ce41a5795ddda44c0d06838236d644d50ef01bf95126f2464",
+  "candidate": "453bd5b0ea0b65ff0c33a1fb9b719543b67bbf0964749577062faf08311e119b",
+  "specification": "b391b08fb882c00a59f4e3009059c6eb8f5ffefa74a164957593caf39576300d",
   "gateA": "Incomplete",
   "gateB": "Deferred",
   "embeddedSuite": "Not Run",
@@ -11,7 +11,9 @@
     "authored-caption-typography",
     "authored-row-typography",
     "canvas-wheel-controls",
+    "caption-translations",
     "design-text-density",
+    "element-search",
     "game-language",
     "hud-bank-font",
     "main-menu-appearance",
@@ -29,7 +31,6 @@
     "main-menu-hierarchy",
     "main-menu-highlight",
     "main-menu-hit-area",
-    "main-menu-image-geometry",
     "main-menu-image-layout",
     "main-menu-image-resources",
     "main-menu-image-tint",
@@ -38,16 +39,15 @@
     "main-menu-layout",
     "main-menu-logo-appearance",
     "main-menu-padding",
-    "main-menu-placement",
     "main-menu-preview-state",
     "main-menu-resource-typography",
+    "main-menu-selection-transforms",
     "main-menu-sizing",
     "main-menu-source",
     "main-menu-state-typography",
     "main-menu-text",
     "number-format",
     "shared-caption-typography",
-    "shared-image-design",
     "standard-menu-preview",
     "studio-feedback",
     "studio-font-recovery",
@@ -1101,14 +1101,16 @@
   ],
   "requirements": 1626,
   "developmentAreas": [
-    "caption-translations",
-    "element-search",
-    "main-menu-containers"
+    "main-menu-containers",
+    "main-menu-image-geometry",
+    "main-menu-placement",
+    "shared-image-design"
   ],
   "formalAreas": [
-    "caption-translations",
-    "element-search",
-    "main-menu-containers"
+    "main-menu-containers",
+    "main-menu-image-geometry",
+    "main-menu-placement",
+    "shared-image-design"
   ],
   "resultCounts": {
     "Not Run": 1626

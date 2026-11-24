@@ -286,12 +286,13 @@ async function run(){
   await row(start).click({modifiers:["Control"]})
   assert.equal(await row(outer).getAttribute("aria-selected"),"true")
   assert.equal(await row(start).getAttribute("aria-selected"),"true")
+  const selectedBefore=await bounds(outer)
   const grab={x:parentBefore.x+parentBefore.width/2,y:parentBefore.y+parentBefore.height/2}
   async function dragSelected(){
     await page.mouse.move(grab.x,grab.y)
     await page.mouse.down()
     await page.mouse.move(grab.x+17,grab.y-9,{steps:5})
-    await until(async()=>Math.abs((await bounds(outer)).x-parentBefore.x-17)<0.25,"selected roots move during drag")
+    await until(async()=>Math.abs((await bounds(outer)).x-selectedBefore.x-17)<0.25,"selected roots move during drag")
   }
   const beforeMotion=await lease.store()
   await dragSelected()

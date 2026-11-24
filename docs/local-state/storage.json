@@ -9,16 +9,16 @@
     },
     ".git": {
       "policy": "protected version history",
-      "files": 4069,
-      "logical": 73523471,
-      "uniqueAllocated": 78997024,
+      "files": 4235,
+      "logical": 75428973,
+      "uniqueAllocated": 81154344,
       "skipped": []
     },
     ".vs": {
       "policy": "existing IDE metadata, ownership deferred",
       "files": 26,
-      "logical": 328707075,
-      "uniqueAllocated": 328783080,
+      "logical": 328719004,
+      "uniqueAllocated": 328795368,
       "skipped": []
     },
     "engine/revc": {
@@ -58,23 +58,23 @@
     },
     "node_modules": {
       "policy": "local Studio build and runtime dependencies",
-      "files": 17920,
-      "logical": 612290986,
-      "uniqueAllocated": 643450544,
+      "files": 17921,
+      "logical": 612293466,
+      "uniqueAllocated": 643454640,
       "skipped": []
     },
     "out/test-runs": {
       "policy": "isolated test profile and evidence",
-      "files": 60977,
-      "logical": 7175440803,
-      "uniqueAllocated": 7210122312,
+      "files": 61494,
+      "logical": 7227820271,
+      "uniqueAllocated": 7262781640,
       "skipped": []
     },
     "out/studio-build": {
       "policy": "Studio dependencies and build",
       "files": 9,
-      "logical": 1564051,
-      "uniqueAllocated": 1578224,
+      "logical": 1572374,
+      "uniqueAllocated": 1586416,
       "skipped": []
     }
   },
@@ -200,8 +200,8 @@
       "skipped": []
     }
   },
-  "freeBytes": 782048419840,
-  "tempFreeBytes": 782048419840,
+  "freeBytes": 781297930240,
+  "tempFreeBytes": 781297930240,
   "capacityEstimateBytes": 17179869184,
   "reserveBytes": 8589934592,
   "estimateBasis": "Conservative initial aggregate ceiling for one SDK, dependency set and Release build; refine from measured peaks.",
