@@ -309,6 +309,10 @@ try{
   await select("text.wrapRule","Wrapping","No Wrap",wrapOptions,{field:"text.wrapRule"})
 
   await numeric("text.charSpace","Character Spacing",{draft:4.126,value:4.13,invalid:257})
+  const proportionalWidth=(await selected().boundingBox()).width
+  await switchEffect("text.proportional","Proportional Spacing",0)
+  assert.ok(Math.abs((await selected().boundingBox()).width-proportionalWidth)>1,
+    "Fixed advances update the measured Heading width")
   await numeric("text.lineSpace","Line Spacing",{draft:9.456,value:9.46,invalid:-43})
   const beforeLineHeight=await selected().boundingBox()
   await numeric("text.lineHeight","Line Height",{draft:52.456,value:52.46,invalid:-1})
@@ -366,6 +370,8 @@ try{
     evidence.checks.push({id:"resource-caption",owner,key:"ZRIDGE",scopedReset:true,reopen:true})
   }
   const journalAfterReopen=await record()
+  await search().fill("Proportional Spacing")
+  assert.equal(await row("text.proportional").getByRole("switch").getAttribute("aria-checked"),"false")
   await search().fill("Typography")
   const overrides=(await saved()).overrides[owner]
   for(const [field,label] of [["text.charSpace","Character Spacing"],["text.lineHeight","Line Height"],["text.lineSpace","Line Spacing"],["text.slant","Slant"],

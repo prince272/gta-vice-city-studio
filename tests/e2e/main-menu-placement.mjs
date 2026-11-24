@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {numericJourney,selectorJourney} from "./geometry-field-journeys.mjs"
-import {button, chooseZoom, connect, designRaster, editorFailure, expectedNumber, journal, stoppedEditor, store, trackedEdits, until} from "./stopped-editor.mjs"
+import {button, chooseZoom, designRaster, editorFailure, expectedNumber, stoppedEditor, trackedEdits, until, privateAuthoringLease} from "./stopped-editor.mjs"
 
 const output = process.argv[2]
 const profile = path.join(path.dirname(output), "placement-profile")
@@ -16,7 +16,8 @@ const owners = [
   {id:main+"/entry/2", x:320, y:228, mode:"Automatic", options:["Automatic","Explicit","Automatic Y"]},
 ]
 const optionsId = owners[2].id
-const edits=trackedEdits(evidence)
+const lease=privateAuthoringLease(output,"main-menu-placement"), {journal,store}=lease
+const edits=trackedEdits(evidence,store)
 let page, baseline, selected
 const treeRow = id => page.locator('[data-instance-id="'+id+'"]')
 const canvas = () => page.locator("canvas.design-surface")
@@ -27,7 +28,7 @@ const resetButton = name => button(panel(), "Reset "+name+" to Original")
 
 async function openSession(reopen=false) {
   page = await editor.launch(profile)
-  await connect(page,!reopen)
+  await lease.connect(page)
   if (await treeRow(main).getAttribute("aria-expanded")==="false") await treeRow(main).locator(".disclosure").click()
 }
 
@@ -266,7 +267,7 @@ async function exercise(owner) {
     verified:[...geometry,...(id===optionsId ? ["design","reopen"] : [])],
   })
   if (mode==="Automatic") await choose("Explicit")
-  const journey={page:()=>page,owner:id,act:action,reopen:reopenOwner,evidence}
+  const journey={page:()=>page,owner:id,act:action,reopen:reopenOwner,evidence,lease}
   for (const [name,original,sibling] of [["X",x,"Y"],["Y",y,"X"]]) {
     await numericJourney({...journey,name,sibling,original,property:"layout."+name.toLowerCase(),
       resetLabel:"Location "+name,invalid:"17001"})
@@ -358,9 +359,10 @@ try {
   try {
     await editor.close()
   } finally {
-    const final=await store()
-    evidence.finalRevision=final.revision
-    evidence.finalOverrides=final.overrides
+    const final=await store().catch(()=>undefined)
+    evidence.finalRevision=final?.revision
+    evidence.finalOverrides=final?.overrides
+    await lease.close().catch(error=>{evidence.leaseError=String(error);process.exitCode=1})
     await fs.writeFile(output,JSON.stringify(evidence,null,2))
   }
 }

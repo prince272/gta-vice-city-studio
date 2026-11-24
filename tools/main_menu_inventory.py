@@ -14,6 +14,36 @@ GEOMETRY_FIELDS = {"layout.placement", "layout.x", "layout.y", "layout.sizing", 
 HIT_FIELDS = {"input.hitBounds", "input.insetLeft", "input.insetTop", "input.insetRight", "input.insetBottom"}
 PADDING_FIELDS = {"layout.paddingLeft", "layout.paddingTop", "layout.paddingRight", "layout.paddingBottom"}
 CAPTION_FIELDS = {"text.mode", "text.key", "text.literal", "text.formatted", "text.fallback"}
+INTERACTION_FIELDS = {
+    "editor.visible": ("Switch", True, "Mask the row for Design drawing, picking and preview focus."),
+    "runtime.visible": ("Switch", True, "Omit hidden drawings and exclude the row from preview input."),
+    "runtime.enabled": ("Switch", True, "Paint a disabled row and exclude it from preview focus and activation."),
+    "runtime.condition": ("Select", "Source", "Apply the registered Menu Settled restriction in Design."),
+    "focus.eligible": ("Switch", True, "Remove the row from traversal and available focus targets."),
+    "focus.order": ("PropertyNumberField", "Source slot or insertion order", "Move the row in the unique traversal order."),
+    "focus.initial": ("Select", "Source Selected", "Choose an eligible entry on preview entry or fall back to source selection."),
+    **{f"focus.{direction}": ("Select", "Automatic", f"Resolve an eligible {direction} neighbor or follow the default traversal.")
+       for direction in ("up", "down", "left", "right")},
+}
+SOURCE_ACTION_FIELDS = {"behavior.action", "behavior.trigger", "behavior.target"}
+
+
+def interaction_contract(field, row, scope):
+    if field in SOURCE_ACTION_FIELDS:
+        default = {"behavior.action": row["action"], "behavior.target": row["target"], "behavior.trigger": "activate"}[field]
+        return dict(control="Readout", scope=scope, default=default, reset=None,
+                    designEffect="Resolve the registered source binding to a Design document.")
+    control, default, effect = INTERACTION_FIELDS[field]
+    contract = dict(control=control, scope=scope, default=default, designEffect=effect,
+                    reset="Reset to Original at this owner and field", editableWhen="Writable owner in stopped Design")
+    if field == "focus.order":
+        contract.update(unit="index", limits=[0, "eligible peers minus one"], integer=True,
+                        editableWhen="Visible, enabled and focusable row with a compatible Action.")
+    if field == "runtime.condition":
+        contract["options"] = ["Source", "Menu Settled"]
+    if field.startswith("focus.") and field not in {"focus.eligible", "focus.order"}:
+        contract["options"] = [default, "Eligible Main Menu element ID"]
+    return contract
 
 
 def colour_contract(state, source):
@@ -22,6 +52,60 @@ def colour_contract(state, source):
                 reset="Reset to Original at this instance, state and field", limits=[0,255], scope="instance",
                 editableWhen="Selected, writable caption owner in Design; state variants belong to menu rows",
                 designEffect="Paint the owner’s caption using the effective colour and alpha")
+
+
+def button_contract(field, state, scope, catalogue, original, guarded=False):
+    options = catalogue["options"].get(field, {
+        "surface.fill": ["Transparent", "Solid", "Image"],
+        "surface.borderStyle": ["Solid", "Dashed", "Dotted"],
+        "surface.corner": ["Square", "Rounded"],
+        "surface.border": ["Off", "On"],
+    }.get(field, []))
+    number = catalogue["numbers"].get(field, {})
+    resource = field in catalogue["resources"]
+    colour = field in catalogue["colours"] or field.endswith("Color") or field == "text.color"
+    read = field == "state.pressScale" or guarded
+    control = ("Readout" if read else "Combobox" if resource else "PropertyColour" if colour else
+               "Switch" if field == "surface.border" else "Select" if options else "PropertyNumberField")
+    default = original.get(field, number.get("original", catalogue["colours"].get(field)))
+    if field == "state.pressScale":
+        default = catalogue["pressedScale"]
+    elif field in {"surface.fill", "surface.border"}:
+        default = "Derived from Button Style unless set explicitly"
+    if state != "normal":
+        default = "Inherit the effective value from lower-priority states"
+    if options and isinstance(default, int):
+        default = options[default]
+    reset = None if read else "Reset to Original or Reset to Shared when applicable"
+    dependencies = {
+        "button.art": "Compatible authored Button with an artwork part",
+        "button.arrange": "An image and caption share the content box",
+        "button.gap": "An image and caption use a separated layout",
+        "state.time": "A timed Transition is selected",
+        "state.easing": "A timed Transition is selected",
+        "state.pressScale": "Small Scale Change is selected",
+        "surface.fill": "Flat or Filled; Image requires a Background Image",
+        "surface.color": "A visible Button fill is resolved",
+        "surface.backImage": "Flat or Filled",
+        "surface.corner": "Flat or Filled",
+        "surface.radius": "Rounded corners and sufficient layout dimensions",
+        "surface.border": "Flat or Filled",
+        "surface.borderColor": "A visible Button border is resolved",
+        "surface.borderWidth": "A visible Button border is resolved",
+        "surface.borderStyle": "A visible Button border is resolved",
+        "image.tint": "An artwork image is resolved",
+    }
+    effect = ("Resolve the supplemental Button surface while preserving its caption and Action." if field == "button.treatment" else
+              "Resolve a sparse property before drawing the current Button state." if state != "normal" else
+              "Interpolate the evaluated Button paint while keeping focus, hit bounds and Actions fixed." if field.startswith("state.") else
+              "Resolve the Button's surface or artwork through the shared Design painter.")
+    return dict(control=control, scope=scope, default=default, reset=reset, options=[] if read else options,
+                limits=[number["min"], number["max"]] if number else [0, 255] if colour else None,
+                unit="ms" if field == "state.time" else "sRGB RGBA8" if colour else
+                     "factor" if field in {"surface.opacity", "state.pressScale"} else "design pixels" if number and not options else None,
+                integer=number.get("integer", False), immediate=control=="Switch", calculatedIn=[],
+                editableWhen="Unavailable on the text-only source row" if guarded else dependencies.get(field, "Writable Button in stopped Design"),
+                designEffect="Retain the source caption and show the guarded artwork channel." if guarded else effect)
 
 
 def editor_evidence(coverage, requirement, area, candidate):
@@ -139,6 +223,45 @@ def image_resource_contract(field, owner, resources):
                               else "Apply optional coverage once, preserving embedded alpha when cleared"))
 
 
+def image_geometry_contract(field, spec, original, scope, part):
+    base = dict(scope=scope, reset="Reset to Original at this owner and field", calculatedIn=[],
+                recordedOriginal=original.get(field, spec["original"]),
+                editableWhen="Writable source owner in stopped Design")
+    if field == "transform.rotation":
+        return dict(base, control="PropertyNumberField", unit="degrees clockwise", default=0,
+                    limits=[spec["min"], spec["max"]],
+                    designEffect=("Rotate the frame around the mean of its current corners." if "/frame/" in part
+                                  else "Rotate the painted rectangle around its destination center."))
+    if field == "layout.overflow":
+        return dict(base, control="Select", options=["Visible", "Clip"], default="Clip",
+                    designEffect="Clip natural-size Center artwork to the destination. Fill/Crop and Tile fill the destination.")
+    if field == "layout.aspectLock":
+        return dict(base, control="Switch", immediate=True, options=["Off", "On"], default="Off",
+                    editableWhen="Fixed, positive dimensions on the writable logo or cursor owner",
+                    designEffect="Resize both axes together. Persist the sizing constraint in the editor journal.")
+    if field in {"editor.visible", "runtime.visible"}:
+        return dict(base, control="Switch", immediate=True, options=["On", "Off"], default="On",
+                    designEffect=("Suppress Design paint and canvas selection. Persist in the editor journal."
+                                  if scope == "editor" else "Suppress the selected part's paint without changing its lifecycle."))
+    if field.startswith(("layout.min", "layout.max")):
+        return dict(base, control="PropertyNumberField", unit="design pixels", default="Unset",
+                    limits=[spec["min"], spec["max"]], editableWhen="Fixed sizing on the logo or writable cursor dimensions",
+                    designEffect="Constrain future size edits and canvas resizing on this axis.",
+                    validation="Minimum cannot exceed maximum. Validate both dimensions when aspect lock changes them together.")
+    if field.startswith("uv."):
+        return dict(base, control="PropertyNumberField", unit="normalized texture coordinate", default=spec["original"],
+                    limits={"Clamp": [0, 1], "Wrap": [spec["min"], spec["max"]]},
+                    editableWhen="A compatible image is assigned. Only repeatable unmasked images support Wrap.",
+                    designEffect="Remap this corner of the cropped source through the rectangle's two triangles.")
+    if field in ("layout.anchorX", "layout.anchorY"):
+        return dict(base, control="ToggleGroup", immediate=True, default="Source projection",
+                    options=["Left", "Center", "Right"] if field.endswith("X") else ["Top", "Middle", "Bottom"],
+                    designEffect="Place the same parent-local location in the selected viewport band.")
+    axis = "horizontally" if field == "transform.flipX" else "vertically"
+    return dict(base, control="Switch", immediate=True, options=["Off", "On"], default="Off",
+                designEffect=f"Reflect the owner {axis} about the same center used by Rotation.")
+
+
 def property_journey(contract, observation):
     required = {"control", "effective-value"}
     if contract["control"] == "Select":
@@ -146,7 +269,7 @@ def property_journey(contract, observation):
             required.update(("setter", "single-commit", "design", "scoped-reset", "undo-redo", "reopen", "sibling-preserved", "cancel"))
             if contract.get("dependentFields", True):
                 required.add("dependent-fields")
-    elif contract["control"] == "Switch" and contract.get("immediate"):
+    elif contract["control"] in ("Switch", "ToggleGroup") and contract.get("immediate"):
         required.update(("setter", "design", "single-commit", "scoped-reset", "sibling-preserved", "undo-redo", "reopen"))
     else:
         required.update(("setter", "design", "invalid-recovery", "preview", "cancel", "single-commit", "scoped-reset",
@@ -175,7 +298,7 @@ HEADING_TYPOGRAPHY_NUMBERS = {
     "text.wrapLeftPath", "text.wrapCenter", "text.wrapRightPath", "text.charSpace", "text.lineHeight", "text.lineSpace",
     "text.slant", "text.slantRefX", "text.slantRefY", "text.shadowOffset", "text.outlineWidth",
 }
-HEADING_TYPOGRAPHY_SWITCHES = {"text.background", "text.backgroundOnly"}
+HEADING_TYPOGRAPHY_SWITCHES = {"text.proportional", "text.background", "text.backgroundOnly"}
 HEADING_FONT_VARIANTS = {"text.style", "text.weight"}
 HEADING_TYPOGRAPHY_COLOURS = {"text.backgroundColor", "text.shadowColor", "text.outlineColor"}
 
@@ -202,7 +325,8 @@ def caption_typography_contract(field, specs, original, original_colours, label)
                     designEffect="Update glyph layout and the corresponding measured foreground bounds.")
     if field in HEADING_TYPOGRAPHY_SWITCHES:
         return dict(**contract, control="Switch", immediate=True, default=bool(default),
-                    designEffect="Set the background paint and its extent.")
+                    designEffect="Switch between proportional and fixed character advances in measured Design layout."
+                    if field == "text.proportional" else "Set the background paint and its extent.")
     contract["editableWhen"] += {
         "text.wrapLeftPath": " with Left alignment and Wrapping set to Wrap or Ellipsis.",
         "text.wrapCenter": " with Center alignment and Wrapping set to Wrap or Ellipsis.",
@@ -266,6 +390,26 @@ def frame_contract(field, spec, original):
                 limits=[spec["min"], spec["max"]] if spec else [0, 255] if colour else None,
                 reset="Reset to Original at this instance and field", calculatedIn=[],
                 editableWhen=condition, designEffect=effect)
+
+
+def rectangle_surface_contract(field, spec, baseline):
+    contract = frame_contract(field, spec, baseline)
+    contract.update(editableWhen=contract["editableWhen"].replace("writable frame", "writable image"),
+                    designEffect="Render this image's fill and border with the foreground on the same draw.")
+    if field == "surface.corner":
+        contract.update(control="Select", options=["Square", "Rounded"], default="Square",
+                        designEffect="Select the rectangular contour used by the image and its stroke.")
+    elif field == "surface.radius":
+        contract.update(control="PropertyNumberField", unit="design px",
+                        editableWhen="Corner Shape is Rounded.",
+                        validation="At most half the shorter side. Revalidate when dimensions change.",
+                        designEffect="Round the painted corners without moving the layout box.")
+    elif field == "surface.border":
+        contract.update(control="Switch", immediate=True)
+    elif field == "surface.backImage":
+        contract.update(control="Combobox",
+                        validation="Image Fill must retain a compatible background with Tile and Wrap.")
+    return contract
 
 
 def highlight_contract(field, spec, original, catalogue, styles):
@@ -378,7 +522,7 @@ def inventory():
     stroke = {f for f in surface if f.startswith("surface.border")} | {stroke_position}
     polygon = prefix("polygon") | prefix("uv") | prefix("color") | (surface - {"surface.corner","surface.radius"})
     text = prefix("text") | {resolved_caption}
-    behavior = set("behavior.action behavior.trigger behavior.target".split())
+    behavior = SOURCE_ACTION_FIELDS
     button = placement | padding | prefix("focus") - {"focus.initial"} | prefix("input") | behavior
     button |= text | surface | prefix("button") | prefix("state") | {"runtime.enabled"}
     image_art = (image - {"image.source"}) | {"button.art"}
@@ -395,11 +539,22 @@ def inventory():
     candidate = verification_identity() if actual_build else None
     source_area, source_checks = editor_evidence(coverage, "A/case/PROP-UX-01", "main-menu-source", candidate)
     placement_area, placement_checks = editor_evidence(coverage, "A/field/layout.placement", "main-menu-placement", candidate)
+    layout_area, layout_checks = editor_evidence(coverage, "A/field/menu.lineHeight", "main-menu-layout", candidate)
     sizing_area, sizing_checks = editor_evidence(coverage, "A/field/layout.sizing", "main-menu-sizing", candidate)
     hit_area, hit_checks = editor_evidence(coverage, "A/field/input.hitBounds", "main-menu-hit-area", candidate)
     padding_area, padding_checks = editor_evidence(coverage, "A/field/layout.paddingLeft", "main-menu-padding", candidate)
     caption_area, caption_checks = editor_evidence(coverage, "A/field/text.mode", "main-menu-text", candidate)
     appearance_area, appearance_checks = editor_evidence(coverage, "A/field/text.color", "main-menu-appearance", candidate)
+    button_area, button_checks = editor_evidence(coverage, "A/field/button.treatment", "main-menu-button", candidate)
+    button_observations = {}
+    for check in button_checks:
+        if check.get("id") != "property-observations":
+            continue
+        key = (check["owner"], check["field"], check.get("state", "normal"), check.get("scope", "instance"))
+        observed = button_observations.setdefault(key, {name: check[name] for name in ("owner", "field")})
+        observed.update(state=key[2], scope=key[3])
+        for facet in ("verified", "options", "listedOptions"):
+            observed[facet] = sorted(set(observed.get(facet, [])) | set(check.get(facet, [])))
     logo_appearance_area, logo_appearance_checks = editor_evidence(
         coverage, "A/field/surface.opacity", "main-menu-logo-appearance", candidate)
     backdrop_opacity_area, backdrop_opacity_checks = editor_evidence(
@@ -424,6 +579,14 @@ def inventory():
         coverage, "A/field/text.align", "main-menu-resource-typography", candidate)
     image_layout_area, image_layout_checks = editor_evidence(
         coverage, "A/field/image.fit", "main-menu-image-layout", candidate)
+    image_geometry_area, image_geometry_checks = editor_evidence(
+        coverage, "A/field/layout.aspectLock", "main-menu-image-geometry", candidate)
+    interaction_area, interaction_checks = editor_evidence(
+        coverage, "A/field/focus.order", "main-menu-interaction", candidate)
+    interaction_observations = {}
+    for check in interaction_checks:
+        for field in check.get("fields", []) or [check.get("field")]:
+            interaction_observations.setdefault((check.get("owner"), field), []).append(check["action"])
     image_resource_area, image_resource_checks = editor_evidence(
         coverage, "A/field/image.mask", "main-menu-image-resources", candidate)
     image_tint_area, image_tint_checks = editor_evidence(
@@ -431,16 +594,38 @@ def inventory():
     font_size_area, font_size_checks = editor_evidence(coverage, "A/field/text.size", "main-menu-font-size", candidate)
     font_family_area, font_family_checks = editor_evidence(coverage, "A/field/text.face", "main-menu-font-family", candidate)
     state_font_area, state_font_checks = editor_evidence(coverage, "A/field/text.face", "main-menu-state-typography", candidate)
+    shared_typography_area, shared_typography_checks = editor_evidence(
+        coverage, "A/case/SHARED-02", "shared-caption-typography", candidate)
     typography_checks = {(check["owner"], check["field"], check["state"], check["scope"]): check["verified"]
                          for check in font_size_checks + font_family_checks + state_font_checks if check.get("id") == "property-observations"}
+    shared_checks = {(check["owner"], check["field"], check["state"], check["scope"]): check["verified"]
+                     for check in shared_typography_checks if check.get("id") == "property-observations"}
     image_resources = load(CATALOGUE / "frontend-image-resources.json")
     appearance = load(CATALOGUE / "main-menu-appearance.json")
+    button_catalogue = appearance["button"]
+    button_fields = (button_catalogue["numbers"].keys() | set(button_catalogue["resources"]) |
+                     set(button_catalogue["stateFields"]) | {"state.pressScale"})
+    button_shared_fields = button_fields - {"state.pressScale", "button.art", "button.arrange", "button.gap", "image.tint"}
     colour_source = appearance["sourceColour"]
     image_tint = appearance["imageTint"]
     backdrop_appearance = appearance["backdrop"]
     frame_catalogue = appearance["frames"]
     highlight_catalogue = appearance["highlight"]
     cursor_catalogue = appearance["cursor"]
+    image_geometry = appearance["imageGeometry"]
+    uv_bias = image_geometry["spriteUvBias"]
+    sprite_uvs = {f"uv.{corner['id']}{axis}":dict(original=coordinate + uv_bias, min=-frame_catalogue["uvLimit"],
+                                                max=frame_catalogue["uvLimit"])
+                  for index,corner in enumerate(frame_catalogue["corners"])
+                  for axis,coordinate in (("U", index % 2), ("V", index // 2))}
+    shared_image_area, _ = editor_evidence(coverage, "A/field/image.source", "shared-image-design", candidate)
+    rectangle_numbers = {
+        **image_geometry["rectangleAppearance"],
+        **{field: frame_catalogue["numbers"][field] for field in
+           ("surface.border", "surface.strokePosition", "surface.borderStyle", "surface.borderWidth")},
+    }
+    rectangle_defaults = {"surface.color": [255, 255, 255, 255], "surface.borderColor": [0, 0, 0, 255],
+                          "surface.backImage": None, **{field: spec["original"] for field, spec in rectangle_numbers.items()}}
     cursor_specs = {cursor_catalogue["owner"]: cursor_catalogue["numbers"],
                     cursor_catalogue["sprite"]: cursor_catalogue["spriteNumbers"],
                     cursor_catalogue["shadow"]: cursor_catalogue["shadowNumbers"]}
@@ -460,8 +645,8 @@ def inventory():
                     if check.get("id") == "original-source-value"}
     checked_source_owners = {owner["id"] for check in source_checks if check["id"]=="main-menu-owners" for owner in check["owners"]}
     tested_fields = {}
-    for check in (placement_checks + sizing_checks + hit_checks + padding_checks + logo_appearance_checks +
-                  backdrop_opacity_checks + backdrop_tints_checks + image_layout_checks + image_resource_checks + image_tint_checks +
+    for check in (placement_checks + layout_checks + sizing_checks + hit_checks + padding_checks + logo_appearance_checks +
+                  backdrop_opacity_checks + backdrop_tints_checks + image_layout_checks + image_geometry_checks + image_resource_checks + image_tint_checks +
                   frame_checks + backdrop_motion_checks + highlight_checks + cursor_checks + heading_checks +
                   heading_typography_checks + row_typography_checks + heading_resource_checks + resource_typography_checks):
         if check.get("id") != "property-observations":
@@ -556,7 +741,7 @@ def inventory():
         if family == "Polygon":
             applicable |= polygon | {source_bounds}
         if frame_part:
-            applicable |= {frame_phase, "image.address", "image.filter"}
+            applicable |= {frame_phase, "image.address", "image.filter"} | transforms
         if family == "Text":
             applicable |= placement | padding | text | prefix("header") | {"surface.opacity", "source.placement", source_bounds}
         if family == "Button":
@@ -567,19 +752,23 @@ def inventory():
             applicable |= highlight_shadow_fields
         if family == "Cursor":
             applicable |= (prefix("sp.cursor") - {"sp.cursor.image.texture","sp.cursor.tint","sp.cursor.shadowX","sp.cursor.shadowY","sp.cursor.shadow"})
-            applicable |= {pointer_position,pointer_owner}
+            applicable |= {pointer_position,pointer_owner,"layout.aspectLock",*image_geometry["sizeLimits"]}
         if part in ("backdrop/image","image/vc_logo","cursor/sprite"):
             resource = {"backdrop/image":"sp.backdrop.image.texture","image/vc_logo":"sp.menu.logo.texture","cursor/sprite":"sp.cursor.image.texture"}[part]
             applicable |= (image - {"image.source"}) | {resource,"surface.opacity"}
             if part == "cursor/sprite":
                 applicable.discard("image.tint")
-                applicable.add("sp.cursor.tint")
+                applicable |= {"sp.cursor.tint","layout.overflow",blend} | transforms | rectangle_defaults.keys()
             else:
                 applicable |= placement | surface
             if part == "image/vc_logo":
                 applicable.add("source.placement")
         if part == "cursor/shadow":
-            applicable |= {"sp.cursor.shadow","sp.cursor.shadowX","sp.cursor.shadowY","surface.opacity",source_size}
+            applicable |= {"sp.cursor.shadow","sp.cursor.shadowX","sp.cursor.shadowY","surface.opacity",source_size,blend} | transforms
+        measured_image_size = part in {"backdrop/image", "cursor/sprite", "cursor/shadow"}
+        if measured_image_size:
+            applicable |= {"layout.width", "layout.height"}
+            applicable -= set(image_geometry["sizeLimits"])
 
         for field in sorted(applicable):
             if field not in fields:
@@ -587,19 +776,27 @@ def inventory():
             used.add(field)
             protected = field in {"core.parent","core.order"} and (part.startswith(("cursor/","backdrop/","highlight/")) or family in {"Cursor","Highlight"})
             fixed_logo_placement = part == "image/vc_logo" and field == "layout.placement"
-            protected = protected or fixed_logo_placement
-            mode = "read" if field in readonly or protected else "editor" if field in editor or field=="core.name" else "edit"
+            derived_image_size = measured_image_size and field in {"layout.width", "layout.height"}
+            blend_readout = field == blend and (frame_part or part in {"image/vc_logo","backdrop/image","cursor/sprite","cursor/shadow"})
+            protected = protected or fixed_logo_placement or blend_readout or derived_image_size
+            source_action = id_ in entries and field in SOURCE_ACTION_FIELDS
+            button_guard = family == "Button" and field in {"button.art", "button.arrange", "button.gap", "image.tint"}
+            mode = "read" if field in readonly or protected or source_action or button_guard else "editor" if field in editor or field=="core.name" else "edit"
             scopes = ["source"] if mode=="read" else ["editor"] if mode=="editor" else ["instance"]
+            if family=="Screen" and field.startswith("menu."):
+                scopes = ["screen"]
             # Source registration, screen membership and hierarchy belong to the
             # instance. Shareable visual fields resolve both shared and local edits.
             if mode=="edit" and family not in {"Screen","Cursor","Highlight","Backdrop","Shadow"} and not field.startswith(("core.","behavior.","focus.","runtime.","input.")):
                 scopes.append("shared-definition")
             style_states = ["normal"]
-            if family=="Button" and field in state_style:
+            if family=="Button" and field in state_style and not button_guard:
                 style_states.extend(states)
             for state in style_states:
                 for scope in scopes:
-                    supported = state=="normal" and scope=="instance" and field in baseline_fields.get(id_,{})
+                    supported = state=="normal" and scope in {"instance", "screen"} and field in baseline_fields.get(id_,{})
+                    registered_interaction = (id_ in entries and field in (INTERACTION_FIELDS.keys() | SOURCE_ACTION_FIELDS)
+                                              or id_ == SCREEN and field == "focus.initial")
                     registered_geometry = (state == "normal" and (scope == "instance" or fixed_logo_placement)
                                            and "layout.x" in baseline_fields.get(id_, {}) and (field in GEOMETRY_FIELDS or
                                                part == "heading" and field in PADDING_FIELDS or
@@ -608,6 +805,11 @@ def inventory():
                                           and (id_ in entries or part == "heading"))
                     registered_colour = (scope == "instance" and field == "text.color"
                                          and (id_ in entries or part == "heading" and state == "normal"))
+                    registered_button = family == "Button" and (
+                        field == "button.art" and scope == "source" or
+                        field == "state.pressScale" and scope == "source" or
+                        field in button_fields and not button_guard and scope == "instance" or
+                        field in button_shared_fields and scope == "shared-definition")
                     resource_owner = image_resources["owners"].get(id_, {})
                     registered_resource = (scope == "instance" and state == "normal" and resource_owner.get("field")
                                            and field in (resource_owner["field"], "image.mask"))
@@ -619,11 +821,35 @@ def inventory():
                                        and (field == "motion.style" or field in backdrop_appearance["motionNumbers"]))
                     backdrop_phase = id_ == backdrop_appearance["owner"] and scope == "source" and field == "sp.backdrop.phase"
                     typography_owner = "text.size" in baseline_fields.get(id_, {})
+                    shared_image_owner = part in {"image/vc_logo", "backdrop/image"}
+                    shared_association = (typography_owner or shared_image_owner) and field == "core.shared" and scope == "instance"
+                    shared_image = shared_image_owner and scope == "shared-definition" and field in image_geometry["sharedFields"]
+                    shared_font = (typography_owner and field in {"text.size", "text.face"}
+                                   and scope == "shared-definition" and (state == "normal" or id_ in entries))
                     registered_face = typography_owner and field == "text.face" and state == "normal" and scope == "instance"
                     registered_state_font = id_ in entries and state != "normal" and scope == "instance" and field in {"text.face", "text.size"}
                     cursor_spec = cursor_specs.get(id_, {}).get(field)
                     cursor_default = cursor_defaults.get(id_, {}).get(field)
                     registered_cursor = scope == "instance" and (cursor_spec is not None or cursor_default is not None)
+                    registered_rectangle = (scope == "instance" and state == "normal"
+                                            and part in {"image/vc_logo","backdrop/image","cursor/sprite"} and field in rectangle_defaults)
+                    geometry_spec = None
+                    image_part = frame_part or part in {"image/vc_logo","backdrop/image","cursor/sprite","cursor/shadow"}
+                    if scope == "instance" and state == "normal":
+                        if image_part:
+                            geometry_spec = image_geometry["transform"].get(field)
+                            if field == "runtime.visible":
+                                geometry_spec = image_geometry["visibility"][field]
+                        if part in {"image/vc_logo","backdrop/image","cursor/sprite"}:
+                            geometry_spec = geometry_spec or image_geometry["overflow"].get(field) or sprite_uvs.get(field)
+                        if part == "image/vc_logo":
+                            geometry_spec = geometry_spec or image_geometry["logoAnchors"].get(field)
+                        if part in {"image/vc_logo", "cursor"}:
+                            geometry_spec = geometry_spec or image_geometry["sizeLimits"].get(field)
+                    if scope == "editor" and part in {"image/vc_logo","cursor"}:
+                        geometry_spec = image_geometry["aspectLock"].get(field)
+                    if scope == "editor" and image_part and field == "editor.visible":
+                        geometry_spec = image_geometry["visibility"][field]
                     cursor_readout = id_ == cursor_catalogue["owner"] and field in {"sp.cursor.visible", pointer_position, pointer_owner}
                     registered_numeric = (supported and field not in HEADING_TYPOGRAPHY_OPTIONS
                                           and not (field in HEADING_TYPOGRAPHY_SWITCHES)
@@ -644,6 +870,35 @@ def inventory():
                         caption_number_fields | HEADING_FONT_VARIANTS | HEADING_TYPOGRAPHY_COLOURS |
                         ({"text.scaleY"} if id_ in entries else set()))
                     journey = {}
+                    if supported and scope == "screen":
+                        spec = baseline_fields[id_][field]
+                        effect = {
+                            "menu.startX": "Set the first automatic X. Automatic followers inherit the preceding X.",
+                            "menu.startY": "Set the first automatic Y and recalculate following automatic rows.",
+                            "menu.lineHeight": "Use the same row step for placement and strict Source hit bands.",
+                            "menu.xMargin": "Constrain wrapping captions to the screen edge. A stored zero uses 10 design pixels.",
+                            "menu.borderPolicy": "Clear the central Design area while retaining the four owned frame settings.",
+                        }[field]
+                        toggle = field == "menu.borderPolicy"
+                        default = recorded_originals.get(id_, {}).get(field, spec["original"])
+                        contract = dict(control="Switch" if toggle else "PropertyNumberField", scope=scope,
+                            default=("On" if default else "Off") if toggle else default,
+                            reset="Reset this field to the recorded Original", designEffect=effect,
+                            editableWhen="Main Menu is selected in stopped Design", immediate=toggle,
+                            calculatedIn=["Automatic row placement"] if field in {"menu.startX", "menu.startY", "menu.lineHeight"} else [])
+                        if toggle:
+                            contract["options"] = ["Off", "On"]
+                        else:
+                            contract.update(unit="design pixels", integer=True, limits=[spec["min"], spec["max"]])
+                        if field in {"menu.startY", "menu.lineHeight"}:
+                            contract["validation"] = "Reject values that raise automatic row Y above 65535."
+                        journey = dict(contract=contract, editorJourney=property_journey(contract, tested_fields.get((id_, field), {})))
+                    if registered_interaction:
+                        observations_for_field = interaction_observations.get((id_, field), [])
+                        journey = dict(contract=interaction_contract(field, entries.get(id_), scope),
+                                       editorJourney=dict(outcome="Passed" if observations_for_field else "Pending",
+                                                          verified=list(dict.fromkeys(observations_for_field)),
+                                                          pending=[] if observations_for_field else ["Verify in stopped Windows Studio."]))
                     if registered_geometry:
                         contract = geometry_contract(field, entries.get(id_), baseline_fields[id_], recorded_originals.get(id_, {}), part)
                         observation = tested_fields.get((id_, field), {})
@@ -669,8 +924,27 @@ def inventory():
                             designEffect="Read the measured focus sample from isolated Design without persisting it."))
                     if registered_cursor:
                         default = cursor_spec["original"] if cursor_spec else cursor_default
-                        contract = cursor_contract(field, cursor_spec, recorded_originals.get(id_, {}).get(field, default))
+                        contract = (image_appearance_contract(part, field, cursor_specs[id_], recorded_originals.get(id_, {}))
+                                    if cursor_spec and field.startswith("image.") else
+                                    cursor_contract(field, cursor_spec, recorded_originals.get(id_, {}).get(field, default)))
                         journey = dict(contract=contract, editorJourney=property_journey(contract, tested_fields.get((id_, field), {})))
+                    if registered_rectangle:
+                        baseline = recorded_originals.get(id_, {}).get(field, rectangle_defaults[field])
+                        contract = rectangle_surface_contract(field, rectangle_numbers.get(field), baseline)
+                        journey = dict(contract=contract, editorJourney=property_journey(contract, tested_fields.get((id_, field), {})))
+                    if geometry_spec:
+                        contract = image_geometry_contract(field, geometry_spec, recorded_originals.get(id_, {}), scope, part)
+                        journey = dict(contract=contract, editorJourney=property_journey(contract, tested_fields.get((id_, field), {})))
+                    if shared_image:
+                        journey = dict(contract=dict(scope=scope, reset="Reset to the recorded definition baseline",
+                            designEffect="Apply the treatment to inheriting images while preserving instance overrides and source slots."))
+                    if blend_readout:
+                        journey = dict(contract=dict(control="Readout", scope=scope, reset=None, default="Normal",
+                            designEffect="Source-over blending with per-draw alpha."))
+                    if derived_image_size:
+                        journey = dict(contract=dict(control="Readout", scope=scope, reset=None, unit="design pixels",
+                            designEffect=("Follow the logical backdrop viewport." if part == "backdrop/image"
+                                          else "Follow the effective dimensions of the Game Cursor owner.")))
                     if cursor_readout:
                         journey = dict(contract=dict(control="Readout", scope=scope, reset=None,
                             designEffect="Read the private frontend pointer sample without persisting it."))
@@ -758,6 +1032,16 @@ def inventory():
                         journey = dict(contract=colour_contract(state, colour_source),
                                        editorJourney=dict(outcome="Partial" if verified else "Pending",
                                                           verified=verified, pending=pending))
+                    if registered_button and not registered_colour:
+                        contract = button_contract(field, state, scope, button_catalogue, recorded_originals.get(id_, {}), button_guard)
+                        observed = button_observations.get((id_, field, state, "instance" if button_guard else scope), {})
+                        verified = observed.get("verified", [])
+                        if contract["control"] == "Readout":
+                            missing = [] if verified else ["Exercise the readout in the selected context."]
+                            checked = dict(outcome="Passed" if verified else "Pending", verified=verified, pending=missing)
+                        else:
+                            checked = property_journey(contract, observed)
+                        journey = dict(contract=contract, editorJourney=checked)
                     if heading_readout:
                         journey = dict(contract=dict(control="Readout", scope=scope, reset=None,
                             designEffect="Read the original anchor or the selected face's measured foreground in isolated Design."))
@@ -791,6 +1075,14 @@ def inventory():
                             checked["outcome"] = "Partial"
                             checked["pending"].append("Remaining combinations of caption modes and edit scopes.")
                         journey = dict(contract=contract, editorJourney=checked)
+                    if shared_association or shared_font:
+                        verified = shared_checks.get((id_, field, state, scope), [])
+                        contract = dict(scope=scope, editableWhen="Compatible caption Shared Design in stopped Design",
+                                        control="Combobox" if field in {"core.shared", "text.face"} else "NumberField",
+                                        reset="Reset to Shared, Original or Creation Defaults as applicable" if shared_font else None,
+                                        designEffect="Resolve the compatible definition and retain explicit instance values.")
+                        journey = dict(contract=contract, editorJourney=dict(outcome="Partial" if verified else "Pending",
+                                       verified=verified, pending=["Finish applicable controls, states and scopes for the owner."]))
                     witness = None
                     if supported and observations.get("outcome")=="Passed":
                         if part=="entry/1":
@@ -799,12 +1091,12 @@ def inventory():
                             witness = "embedded-logo"
                     identity_readout = mode=="read" and (field in provenance or field=="core.parent")
                     identity_proven = identity_readout and (id_ in checked_owners or source_is_current and id_ in checked_source_owners)
-                    source_readout = (registered_role or frame_readout or highlight_readout or cursor_readout or heading_readout or backdrop_phase or field==resolved_caption and family in {"Button","Text"}
+                    source_readout = (registered_role or frame_readout or highlight_readout or cursor_readout or heading_readout or backdrop_phase or blend_readout or field==resolved_caption and family in {"Button","Text"}
                                       or field==source_size and family=="Image" or field in placement_readouts)
-                    source_verified = ((id_,field) in source_pairs or (frame_readout or highlight_readout or cursor_readout or heading_readout or backdrop_phase or field==source_size) and
+                    source_verified = ((id_,field) in source_pairs or (frame_readout or highlight_readout or cursor_readout or heading_readout or backdrop_phase or blend_readout or field==source_size) and
                                        bool(tested_fields.get((id_,field), {}).get("verified")) or registered_role and
                                        bool(typography_checks.get((id_,field,state,scope))))
-                    runtime_applicable = mode=="edit" or (mode=="read" and not identity_readout
+                    runtime_applicable = mode=="edit" or (mode=="read" and not identity_readout and not button_guard
                         and field!=source_size and field not in placement_readouts and not fixed_logo_placement and not heading_readout)
                     # The pre-inventory inspector displayed the descriptor on
                     # four selectable elements and the screen. Its Source ID
@@ -820,7 +1112,8 @@ def inventory():
                             fixed_logo_placement and journey["editorJourney"]["outcome"]=="Passed"),
                         nameConsumer=field=="core.name",lockConsumer=field=="editor.lock",
                         editorImplementation="Implemented" if supported or registered_geometry or registered_caption or registered_colour or registered_resource or registered_tint or registered_backdrop_colour or backdrop_motion or registered_face or registered_state_font or registered_frame or registered_highlight or registered_cursor or heading_property or caption_typography or identity_readout or source_readout
-                            or field in {"core.name","editor.lock"} else "Open",
+                            or shared_association or shared_font or shared_image or geometry_spec or registered_rectangle
+                            or registered_interaction or registered_button or derived_image_size or field in {"core.name","editor.lock"} else "Open",
                         editorVerification="Passed" if identity_proven or source_verified else journey.get("editorJourney",{}).get("outcome","Pending"),
                         runtimeIntegration=("Partial" if supported and part.startswith("entry/") and field in {"layout.x","layout.y"}
                             else "Implemented" if supported and part != "heading" and field in {"layout.x","layout.y","text.scaleX"}
@@ -855,7 +1148,8 @@ def inventory():
         numericEvidence=dict(run=observations["run"],build=observations["studio"],engine=observations["engine"],
             path="out/test-runs/embedded-engine/observations.json",currentStudioBuild=observations["studio"]==actual_build),
         readoutEvidence=dict(path=str(owner_proof.relative_to(ROOT)),build=proof.get("build"),current=bool(checked_owners)),
-        sourceEvidence=source_area, placementEvidence=placement_area, sizingEvidence=sizing_area, hitAreaEvidence=hit_area,
+        sourceEvidence=source_area, placementEvidence=placement_area, screenLayoutEvidence=layout_area,
+        sizingEvidence=sizing_area, hitAreaEvidence=hit_area,
         paddingEvidence=padding_area, captionEvidence=caption_area, appearanceEvidence=appearance_area,
         logoAppearanceEvidence=logo_appearance_area,
         backdropOpacityEvidence=backdrop_opacity_area,
@@ -869,9 +1163,25 @@ def inventory():
         headingResourceTypographyEvidence=heading_resource_area,
         resourceTypographyEvidence=resource_typography_area,
         imageLayoutEvidence=image_layout_area,
+        imageGeometryEvidence=image_geometry_area,
+        interactionEvidence=interaction_area,
+        buttonAppearanceEvidence=button_area,
+        authoredButtonAppearance=dict(
+            presets=["button", "menu-text-button"], artworkPreset="button",
+            fields=sorted(button_fields), stateFields=button_catalogue["stateFields"],
+            evidence=[check for check in button_observations.values() if "/instance/" in check["owner"]],
+            runtimeVerification="Pending"),
+        authoredButtonInteraction=dict(
+            preset="menu-text-button", scope="instance", reset="Reset to Creation Defaults",
+            fields=sorted((INTERACTION_FIELDS.keys() - {"focus.initial"}) | SOURCE_ACTION_FIELDS),
+            evidenceOwners=sorted({owner for owner, field in interaction_observations
+                                   if owner and "/instance/" in owner and field in INTERACTION_FIELDS}),
+            runtimeVerification="Pending"),
+        sharedImageEvidence=shared_image_area,
         imageResourceEvidence=image_resource_area,
         imageTintEvidence=image_tint_area,
         fontSizeEvidence=font_size_area, fontFamilyEvidence=font_family_area, stateTypographyEvidence=state_font_area,
+        sharedTypographyEvidence=shared_typography_area,
         rowEvidence=dict(path=str(row_proof.relative_to(ROOT)),build=row_run.get("studio"),engine=row_run.get("engine"),current=row_current),
         nameEvidence=dict(path=str(name_proof.relative_to(ROOT)),build=name_run.get("studio"),current=name_current),
         lockEvidence=dict(path=str(lock_proof.relative_to(ROOT)),build=lock_run.get("studio"),current=lock_current),

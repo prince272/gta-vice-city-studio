@@ -2,29 +2,29 @@
   "roots": {
     "game-data": {
       "policy": "protected connected retail inputs",
-      "files": 1433,
-      "logical": 1723729950,
-      "uniqueAllocated": 1726610752,
+      "files": 1434,
+      "logical": 1723768741,
+      "uniqueAllocated": 1726651712,
       "skipped": []
     },
     ".git": {
       "policy": "protected version history",
-      "files": 3142,
-      "logical": 56569993,
-      "uniqueAllocated": 60544224,
+      "files": 3466,
+      "logical": 62528385,
+      "uniqueAllocated": 66990488,
       "skipped": []
     },
     ".vs": {
       "policy": "existing IDE metadata, ownership deferred",
-      "files": 25,
-      "logical": 328536388,
-      "uniqueAllocated": 328570192,
+      "files": 22,
+      "logical": 328465147,
+      "uniqueAllocated": 328500512,
       "skipped": []
     },
     "engine/revc": {
       "policy": "protected upstream source and adaptations",
       "files": 3261,
-      "logical": 145555679,
+      "logical": 145557402,
       "uniqueAllocated": 151668408,
       "skipped": []
     },
@@ -37,9 +37,9 @@
     },
     "out/game-builds": {
       "policy": "incremental reVC build, retained for next compile",
-      "files": 573,
-      "logical": 76110368,
-      "uniqueAllocated": 77204224,
+      "files": 580,
+      "logical": 88672356,
+      "uniqueAllocated": 89783040,
       "skipped": []
     },
     "out/asset-bases": {
@@ -65,16 +65,16 @@
     },
     "out/test-runs": {
       "policy": "isolated test profile and evidence",
-      "files": 39311,
-      "logical": 6217003647,
-      "uniqueAllocated": 4514124208,
+      "files": 49430,
+      "logical": 5848986808,
+      "uniqueAllocated": 5876801512,
       "skipped": []
     },
     "out/studio-build": {
       "policy": "Studio dependencies and build",
       "files": 9,
-      "logical": 1444971,
-      "uniqueAllocated": 1455344,
+      "logical": 1519142,
+      "uniqueAllocated": 1533168,
       "skipped": []
     }
   },
@@ -127,10 +127,46 @@
       "uniqueAllocated": 8358040,
       "skipped": []
     },
+    "vice-city-studio-focus-build.log": {
+      "files": 1,
+      "logical": 249679,
+      "uniqueAllocated": 249856,
+      "skipped": []
+    },
     "vice-city-studio-font-rollback-build.log": {
       "files": 1,
       "logical": 3709,
       "uniqueAllocated": 4096,
+      "skipped": []
+    },
+    "vice-city-studio-image-build-2131.log": {
+      "files": 1,
+      "logical": 249680,
+      "uniqueAllocated": 249856,
+      "skipped": []
+    },
+    "vice-city-studio-image-build-2147.log": {
+      "files": 1,
+      "logical": 249679,
+      "uniqueAllocated": 249856,
+      "skipped": []
+    },
+    "vice-city-studio-image-build-2156.log": {
+      "files": 1,
+      "logical": 249680,
+      "uniqueAllocated": 249856,
+      "skipped": []
+    },
+    "vice-city-studio-image-build-2230.log": {
+      "files": 1,
+      "logical": 249679,
+      "uniqueAllocated": 249856,
+      "skipped": []
+    },
+    "vice-city-studio-image-build.log": {
+      "files": 1,
+      "logical": 249679,
+      "uniqueAllocated": 249856,
       "skipped": []
     },
     "vice-city-studio-padding-d86f922637ff47c0930e51e4c50b291b": {
@@ -158,8 +194,8 @@
       "skipped": []
     }
   },
-  "freeBytes": 796689694720,
-  "tempFreeBytes": 796689694720,
+  "freeBytes": 794864295936,
+  "tempFreeBytes": 794864295936,
   "capacityEstimateBytes": 17179869184,
   "reserveBytes": 8589934592,
   "estimateBasis": "Conservative initial aggregate ceiling for one SDK, dependency set and Release build; refine from measured peaks.",

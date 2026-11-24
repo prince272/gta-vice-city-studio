@@ -147,6 +147,8 @@ try {
     assert.deepEqual(after.overrides,overrides)
     assert.deepEqual(after.editor??{},before.editor??{})
     assert.deepEqual(after.project??{},before.project??{})
+    await until(async()=>await canvas().getAttribute("data-design-revision")===String(after.revision),
+      `painted frame revision ${after.revision}`)
     evidence.checks.push({id:"journal-transaction",owner,field,value,revision:after.revision,
       cursor:after.cursor,runtimeRevision:after.runtimeRevision})
   }

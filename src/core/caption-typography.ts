@@ -3,6 +3,7 @@ import {headingNumberFields, type CaptionValues} from "./menu-caption"
 export const textAlign = "text.align"
 export const wrapRule = "text.wrapRule"
 export const charSpace = "text.charSpace"
+export const proportionalSpacing = "text.proportional"
 export const lineHeight = "text.lineHeight"
 export const lineSpace = "text.lineSpace"
 export const slant = "text.slant"
@@ -41,10 +42,10 @@ export const slantReferences = [
   {field:slantRefY,label:"Slant Reference Y",step:0.01},
 ] as const
 type NumericField = (typeof wrapBounds | typeof spacingFields | typeof slantReferences)[number]["field"]
-export type TypographyField = NumericField | typeof textAlign | typeof wrapRule | typeof textBackground |
+export type TypographyField = NumericField | typeof textAlign | typeof wrapRule | typeof proportionalSpacing | typeof textBackground |
   typeof textBackgroundOnly | typeof textShadowOffset | typeof textOutlineWidth
 export const captionTypographyFields = [
-  textAlign,wrapRule,...wrapBounds.map(({field})=>field),...spacingFields.map(({field})=>field),
+  textAlign,wrapRule,proportionalSpacing,...wrapBounds.map(({field})=>field),...spacingFields.map(({field})=>field),
   ...slantReferences.map(({field})=>field),textBackground,textBackgroundOnly,textShadowOffset,textOutlineWidth,"text.scaleY",
 ] as const
 export const captionTypographyNumbers = Object.fromEntries(captionTypographyFields.map(field=>[field,headingNumberFields[field]]))
@@ -65,6 +66,7 @@ export type CaptionTypography = {
   wrapping:TextWrap
   bound:number
   characterSpacing:number
+  proportional:boolean
   lineHeight:number
   lineSpacing:number
   slant:number
@@ -76,7 +78,8 @@ export function captionTypography(values:Record<string,number>|undefined, origin
   const get=(field:TypographyField)=>typographyValue(field,values,originals)
   const align=get(textAlign) as TextAlign
   return {align,wrapping:get(wrapRule),bound:get(wrapBounds[align].field),
-    characterSpacing:get(charSpace),lineHeight:get(lineHeight),lineSpacing:get(lineSpace),
+    characterSpacing:get(charSpace),proportional:get(proportionalSpacing)===1,
+    lineHeight:get(lineHeight),lineSpacing:get(lineSpace),
     slant:get(slant),referenceX:get(slantRefX),referenceY:get(slantRefY)}
 }
 

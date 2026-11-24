@@ -107,7 +107,7 @@ try {
   async function open(first,selectDefault=true){
     page=await editor.launch(profile)
     if(first)await page.getByLabel("Installation Folder").fill(installation)
-    await connect(page,false)
+    await connect(page,false,{keyboard:true})
     if(await tree(menu).getAttribute("aria-expanded")==="false")await tree(menu).locator(".disclosure").click()
     if(selectDefault)await selectCaption(owner)
   }

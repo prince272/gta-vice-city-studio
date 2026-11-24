@@ -2,12 +2,13 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {numericJourney,selectorJourney} from "./geometry-field-journeys.mjs"
-import {button, chooseZoom, connect, designRaster, editorFailure, expectedNumber, journal, stoppedEditor, store, trackedEdits, until} from "./stopped-editor.mjs"
+import {button, chooseZoom, designRaster, editorFailure, expectedNumber, stoppedEditor, trackedEdits, until, privateAuthoringLease} from "./stopped-editor.mjs"
 
 const output=process.argv[2]
 const profile=path.join(path.dirname(output),"sizing-profile")
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
-const editor=stoppedEditor(evidence), edits=trackedEdits(evidence)
+const lease=privateAuthoringLease(output,"main-menu-sizing"), {journal,store}=lease
+const editor=stoppedEditor(evidence), edits=trackedEdits(evidence,store)
 const main="MENUPAGE_START_MENU", logo=main+"/image/vc_logo", optionsId=main+"/entry/1"
 const owners=[logo,...[0,1,2].map(slot=>main+"/entry/"+slot)]
 let page, selected, baseline
@@ -20,7 +21,7 @@ const act=(name,perform,step)=>edits.action(selected,name,perform,step)
 
 async function openSession(reopen=false) {
   page=await editor.launch(profile)
-  await connect(page,!reopen)
+  await lease.connect(page)
   if (await treeRow(main).getAttribute("aria-expanded")==="false") await treeRow(main).locator(".disclosure").click()
 }
 async function select(id) {
@@ -239,9 +240,16 @@ async function verifySizeResets(id) {
   await select(id)
   const original=id===logo ? "Fixed" : "Content"
   const stock=await size(original)
-  if (original==="Content") await choose("Fixed")
-  const fixed=await size("Fixed",original==="Content" ? authoredSize(stock) : stock)
-  const journey={page:()=>page,owner:id,act,reopen:reopenOwner,evidence}
+  if (original==="Content") {
+    await choose("Fixed")
+    await size("Fixed",authoredSize(stock))
+    // Fixed initially seeds rounded authored dimensions. The scoped-reset
+    // pixel journey starts at the exact captured dimensions it must restore.
+    await reset("Size Width")
+    await reset("Size Height")
+  }
+  const fixed=await size("Fixed",stock)
+  const journey={page:()=>page,owner:id,act,reopen:reopenOwner,evidence,lease}
   for (const [name,sibling] of [["Width","Height"],["Height","Width"]]) {
     await numericJourney({...journey,name,sibling,original:fixed[name.toLowerCase()],property:"layout."+name.toLowerCase(),
       resetLabel:"Size "+name,invalid:"-1"})
@@ -291,9 +299,10 @@ try {
 } finally {
   try { await editor.close() }
   finally {
-    const final=await store()
-    evidence.finalRevision=final.revision
-    evidence.finalOverrides=final.overrides
+    const final=await store().catch(()=>undefined)
+    evidence.finalRevision=final?.revision
+    evidence.finalOverrides=final?.overrides
+    await lease.close().catch(error=>{evidence.leaseError=String(error);process.exitCode=1})
     await fs.writeFile(output,JSON.stringify(evidence,null,2))
   }
 }

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button, connect, designRaster, journal, stoppedEditor, store, trackedEdits, until} from "./stopped-editor.mjs"
+import {button, designRaster, stoppedEditor, trackedEdits, until, privateAuthoringLease} from "./stopped-editor.mjs"
 
 const output=process.argv[2], profile=path.join(path.dirname(output),"hit-area-profile")
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
-const editor=stoppedEditor(evidence), edits=trackedEdits(evidence)
+const lease=privateAuthoringLease(output,"main-menu-hit-area"), {journal,store}=lease
+const editor=stoppedEditor(evidence), edits=trackedEdits(evidence,store)
 const main="MENUPAGE_START_MENU"
 const sides=["Left","Top","Right","Bottom"]
 let page, owner, baseline
@@ -21,7 +22,7 @@ const redo=()=>act("Redo",()=>button(page,"Redo").click())
 
 async function launch(first) {
   page=await editor.launch(profile)
-  await connect(page,first)
+  await lease.connect(page)
   if(await row(main).getAttribute("aria-expanded")==="false")await row(main).locator(".disclosure").click()
 }
 async function inspect() {
@@ -199,9 +200,10 @@ try {
 } finally {
   try {await editor.close()}
   finally {
-    const final=await store()
-    evidence.finalRevision=final.revision
-    evidence.finalOverrides=final.overrides
+    const final=await store().catch(()=>undefined)
+    evidence.finalRevision=final?.revision
+    evidence.finalOverrides=final?.overrides
+    await lease.close().catch(error=>{evidence.leaseError=String(error);process.exitCode=1})
     await fs.writeFile(output,JSON.stringify(evidence,null,2))
   }
 }

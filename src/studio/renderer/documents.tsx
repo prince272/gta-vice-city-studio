@@ -1,17 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { changeMenuAction, documentRows, mainHeading, mainLogo, type AuthoredInstances, type BrowserRow, type DocumentWorkspace, type MenuDocument, type EditorProperties, type NavigationBindings } from "../../core/menu-document"
+import { documentRows, mainHeading, mainLogo, resolveDesignNavigationTarget, type AuthoredInstances, type BrowserRow, type DocumentWorkspace, type MenuDocument, type EditorProperties, type NavigationBindings } from "../../core/menu-document"
 import { AppWindow, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuGroup, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-
-function resolveDesignNavigationTarget(screens:MenuDocument[], row:BrowserRow, bindings?:NavigationBindings) {
-  const target=row.entry?.action===changeMenuAction?row.entry.target:bindings?.[row.id]?.["behavior.target"]
-  if(target===undefined)return
-  return screens.find(screen=>screen.id===target) ?? null
-}
 
 export function useDocuments(identity:string, report:(message:string)=>void, pendingEdit:()=>Promise<boolean>|null,
                              editor?:EditorProperties, dictionary?:Readonly<Record<string,string>>, instances?:AuthoredInstances,
@@ -60,9 +54,10 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
   async function navigate(owner:string, instance:string) {
     const row=owners.get(instance)
     if(!row || row.screen?.id!==owner)return
-    const target=resolveDesignNavigationTarget(screens,row,bindings)
-    if(target===undefined) return
-    if(target===null){report("The assigned screen is unavailable in this installation.");return}
+    const resolved=resolveDesignNavigationTarget(screens,row,bindings?.[instance])
+    if(resolved.status==="none")return
+    if(resolved.status==="unavailable"){report(resolved.reason);return}
+    const target=resolved.screen
     const editableOwners=[selected,instance,...row.screen.entries.map(entry=>entry.id),
       ...Object.entries(instances??{}).filter(([,item])=>item.parent===owner).map(([id])=>id)]
     if(owner==="MENUPAGE_START_MENU") editableOwners.push(mainLogo,mainHeading)
@@ -117,7 +112,7 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
       target?.focus()
     })
   }
-  return {screens,tabs,screen,active,selected,selectedOwner,editor,open,close,connect,disconnect,select,selectInstance,navigate,blocked,elementsExpanded,setElementsExpanded,
+  return {screens,tabs,screen,active,selected,selectedOwner,owners,editor,open,close,connect,disconnect,select,selectInstance,navigate,blocked,elementsExpanded,setElementsExpanded,
     fieldDrafts:numericDrafts[selected]??{},setFieldDraft,revealInstance,previewSize,setPreviewSize}
 }
 export function DocumentsBar({docs}:{docs:ReturnType<typeof useDocuments>}) {

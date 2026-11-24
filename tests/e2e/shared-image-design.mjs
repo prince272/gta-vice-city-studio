@@ -1,0 +1,257 @@
+import assert from "node:assert/strict"
+import fs from "node:fs/promises"
+import path from "node:path"
+import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+
+const output=process.argv[2]
+const lease=privateAuthoringLease(output,"shared-image-design")
+const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
+const editor=stoppedEditor(evidence)
+const logo="MENUPAGE_START_MENU/image/vc_logo"
+const backdrop="MENUPAGE_START_MENU/backdrop", backdropImage=backdrop+"/image"
+const rotation="transform.rotation", source="image.source"
+const stockImage="FRONTEN1/background"
+let page
+
+const tree=id=>page.locator(`[data-instance-id="${id}"]`)
+const properties=()=>page.getByRole("region",{name:"Selected properties"})
+const search=()=>properties().getByLabel("Search Properties")
+const field=label=>page.getByLabel(label,{exact:true})
+const raster=()=>designRaster(page)
+const same=(hash,label)=>until(async()=>await raster()===hash,label)
+const changed=(hash,label)=>until(async()=>{const next=await raster();return next!==hash && next},label)
+
+async function launch(){
+  page=await editor.launch(path.join(path.dirname(output),"shared-image-profile"))
+  await lease.connect(page)
+  await page.locator('canvas[aria-label="Main Menu Design canvas"][data-drawn="true"]').waitFor()
+}
+
+async function select(id){
+  await tree(id).click()
+  await until(async()=>await tree(id).getAttribute("aria-selected")==="true",`Select ${id}`)
+  await search().fill("")
+}
+
+async function transaction(action,command,perform,step=1){
+  evidence.step=action
+  const before=await lease.store()
+  await perform()
+  const after=await until(async()=>{
+    const state=await lease.store()
+    assert.ok(state.revision<=before.revision+1,`One transaction for ${action}`)
+    return state.revision===before.revision+1 && state
+  },action)
+  assert.equal(after.cursor,before.cursor+step)
+  const event=after.history[Math.min(before.cursor,after.cursor)]
+  assert.equal(event.command,command)
+  assert.deepEqual(after.project??{},before.project??{})
+  assert.deepEqual(after.originals,before.originals)
+  evidence.checks.push({action,command,revision:after.revision,owner:event.element})
+  return after
+}
+
+async function manage(owner){
+  await tree(owner).click({button:"right"})
+  await page.getByRole("menuitem",{name:"Manage Shared Designs",exact:true}).click()
+}
+
+async function choose(label,value){
+  await page.getByRole("combobox",{name:label,exact:true}).fill(value)
+  await page.getByRole("option",{name:value,exact:true}).click()
+}
+
+async function selectChoice(label,value){
+  const control=page.getByRole("combobox",{name:label,exact:true})
+  await control.press("Enter")
+  const id=await until(async()=>await control.getAttribute("aria-expanded")==="true" &&
+    await control.getAttribute("aria-controls"),`Open ${label}`)
+  await page.locator(`[id="${id}"]`).getByRole("option",{name:value,exact:true}).click()
+}
+
+async function leave(){
+  await button(page,"Editing Scope").click()
+  await page.getByRole("menuitemradio",{name:"This Screen",exact:true}).click()
+}
+
+async function insert(name){
+  await button(page,"Add Element").click()
+  const state=await transaction(`Insert ${name}`,"insert",()=>button(page,name).click())
+  const id=state.history.at(-1).element
+  await until(async()=>await tree(id).getAttribute("aria-selected")==="true","Select inserted Image")
+  return id
+}
+
+async function resetRotation(label){
+  await button(page,"Reset Rotation").click()
+  await page.getByRole("menuitem",{name:label,exact:true}).click()
+}
+
+async function sharedEffects(design,linked){
+  await select(linked)
+  await search().fill("Image Fit")
+  const fitted=await raster()
+  await transaction("Set Center fit for the overflow check","set",()=>selectChoice("Image Fit","Center"))
+  await search().fill("")
+  const source=await changed(fitted,"Center fit changes the linked Image")
+  await button(page,"Edit Shared").click()
+  async function treatment(label,field,value,apply){
+    const changedStyle=await transaction(`Edit shared ${label}`,"shared-set",apply)
+    assert.deepEqual(changedStyle.sharedDesigns[design].fields[field],value)
+    const next=await changed(source,`Shared ${label} changes Design`)
+    await transaction(`Restore shared ${label}`,"shared-reset",()=>button(page,`Reset ${label} to Creation Defaults`).click())
+    await same(source,`Shared ${label} returns to its definition baseline`)
+    await transaction(`Undo shared ${label} reset`,"shared-reset",()=>button(page,"Undo").click(),-1)
+    await same(next,`Undo restores the shared ${label}`)
+    await transaction(`Redo shared ${label} reset`,"shared-reset",()=>button(page,"Redo").click())
+    await same(source,`Redo restores the shared ${label} baseline`)
+  }
+  await treatment("Opacity","surface.opacity",0.64,async()=>{
+    await field("Opacity").fill("64")
+    await field("Opacity").press("Enter")
+  })
+  for(const [label,key] of [["Flip Horizontally","transform.flipX"],["Flip Vertically","transform.flipY"]]){
+    await treatment(label,key,1,()=>page.getByRole("switch",{name:label,exact:true}).press("Space"))
+  }
+  await treatment("Texture Filter","image.filter",0,()=>selectChoice("Texture Filter","Nearest"))
+  await treatment("Overflow","layout.overflow",0,()=>selectChoice("Overflow","Visible"))
+  await treatment("Image Tint","image.tint",[154,231,188,153],async()=>{
+    await button(page,"Image Tint").click()
+    const hex=page.locator('[data-slot="color-picker-panel"]:visible').getByRole("textbox",{name:"Hex",exact:true})
+    await hex.fill("9AE7BC99")
+    await hex.press("Enter")
+    if(await hex.isVisible())await hex.press("Escape")
+  })
+  await leave()
+  await search().fill("Image Fit")
+  await transaction("Restore the linked Image's creation fit","reset",()=>button(page,"Reset Image Fit to Creation Defaults").click())
+}
+
+try {
+  await launch()
+  await select(logo)
+  const baseline=await lease.store()
+  const baselinePixels=await raster()
+  await manage(logo)
+  await field("New Design Name").fill("Artwork Style")
+  const defined=await transaction("Create an unused artwork style","shared-create",()=>button(page,"Create Shared Design").click())
+  const design=defined.history.at(-1).element
+  assert.equal(defined.sharedDesigns[design].kind,"image")
+  await button(page,"Edit Shared").click()
+  await button(page,"Find Uses").click()
+  assert.ok(await page.getByText("No images use this design.",{exact:true}).isVisible())
+  await leave()
+  await button(page,"Return to Properties").click()
+  await choose("Shared Design","Artwork Style")
+  await transaction("Link the source logo","shared-apply",()=>button(page,"Apply Shared Design").click())
+  const linked=await insert("Add linked Artwork Style")
+  let state=await lease.store()
+  assert.equal(state.overrides[linked]["core.shared"],design)
+  assert.equal(state.overrides[linked]["core.instance"].creation[source],null)
+  assert.equal(state.overrides[linked]["core.instance"].caption,null)
+  await same(baselinePixels,"Blank Image leaves the canvas unchanged")
+  await search().fill("Image")
+  const assigned=await transaction("Assign connected artwork to the linked Image","set",()=>choose("Image","Background"))
+  assert.equal(assigned.overrides[linked][source],stockImage)
+  assert.equal(assigned.overrides[logo][source],undefined)
+  const art=await changed(baselinePixels,"Linked Image renders the chosen raster")
+  await search().fill("")
+  await button(page,"Edit Shared").click()
+  await button(page,"Find Uses").click()
+  assert.equal(await page.getByRole("list",{name:"Shared Design Uses"}).getByRole("listitem").count(),2)
+  const journal=await lease.journal()
+  await field("Rotation").fill("361")
+  assert.equal(await field("Rotation").getAttribute("aria-invalid"),"true")
+  await same(art,"Invalid shared rotation keeps both inheritors unchanged")
+  await field("Rotation").press("Escape")
+  await field("Rotation").fill("123.456")
+  const preview=await changed(art,"Both inheritors preview shared rotation")
+  assert.deepEqual(await lease.journal(),journal)
+  await field("Rotation").press("Escape")
+  await same(art,"Escape cancels the shared draft")
+  await field("Rotation").fill("123.456")
+  state=await transaction("Save one shared rotation","shared-set",()=>field("Rotation").press("Enter"))
+  assert.equal(state.sharedDesigns[design].fields[rotation],123.46)
+  assert.deepEqual(state.overrides,JSON.parse(journal).overrides)
+  await same(preview,"Saved shared rotation matches the preview")
+  await leave()
+
+  for(const [owner,baselineTarget] of [[logo,"Reset to Original"],[linked,"Reset to Creation Defaults"]]){
+    await select(owner)
+    await search().fill("Rotation")
+    assert.equal(await field("Rotation").inputValue(),"123.46")
+    assert.match(await properties().locator('[data-property-id="transform.rotation"]').innerText(),/Shared Design/u)
+    await field("Rotation").fill("37")
+    const local=await transaction(`Override rotation on ${owner}`,"set",()=>field("Rotation").press("Enter"))
+    assert.equal(local.overrides[owner][rotation],37)
+    assert.equal(local.overrides[owner===logo?linked:logo][rotation],undefined)
+    const localPixels=await changed(preview,"The instance override affects its paint")
+    await transaction(`Reset to the instance baseline on ${owner}`,"reset",()=>resetRotation(baselineTarget))
+    await until(async()=>await field("Rotation").inputValue()==="0","Captured instance rotation")
+    await transaction("Undo the instance baseline reset","reset",()=>button(page,"Undo").click(),-1)
+    await same(localPixels,"Undo restores the instance paint")
+    await transaction("Redo the instance baseline reset","reset",()=>button(page,"Redo").click())
+    await transaction("Reveal the shared rotation","reset",()=>resetRotation("Reset to Shared"))
+    await same(preview,"Reset to Shared restores both inherited results")
+  }
+
+  await sharedEffects(design,linked)
+  await same(preview,"Definition and local fit resets restore the original linked treatment")
+  if(await tree(backdrop).getAttribute("aria-expanded")==="false")await tree(backdrop).locator(".disclosure").click()
+  await select(backdropImage)
+  await choose("Shared Design","Artwork Style")
+  const backgroundLink=await transaction("Apply the image treatment to Background Image","shared-apply",
+    ()=>button(page,"Apply Shared Design").click())
+  assert.equal(backgroundLink.overrides[backdropImage]["core.shared"],design)
+  const backgroundPreview=await changed(preview,"The backdrop resolves the same treatment on its own raster")
+  await transaction("Undo the backdrop treatment link","shared-apply",()=>button(page,"Undo").click(),-1)
+  await same(preview,"Undo preserves both earlier image links")
+  await transaction("Redo the backdrop treatment link","shared-apply",()=>button(page,"Redo").click())
+  await same(backgroundPreview,"Redo restores the backdrop render")
+  await transaction("Return the backdrop to its captured treatment","shared-apply",()=>button(page,"Undo").click(),-1)
+  await same(preview,"Backdrop restored before reopen")
+
+  const bytes=await lease.journal()
+  await editor.close()
+  await launch()
+  assert.deepEqual(await lease.journal(),bytes)
+  await same(preview,"The two image bindings reopen with the saved treatment")
+  await select(linked)
+  await search().fill("Image")
+  await transaction("Restore the blank creation resource","reset",()=>button(page,"Reset Image to Creation Defaults").click())
+  const imagePicker=properties().getByRole("combobox",{name:"Image",exact:true})
+  await until(async()=>await imagePicker.inputValue()==="No Image","Creation resource is unassigned")
+  await transaction("Undo the image resource reset","reset",()=>button(page,"Undo").click(),-1)
+  await same(preview,"Undo restores the assigned image and mapping")
+  await search().fill("")
+  const detached=await transaction("Detach and materialize the current treatment","shared-detach",()=>button(page,"Detach Shared Design").click())
+  assert.equal(detached.overrides[linked][rotation],123.46)
+  assert.equal(detached.overrides[linked][source],stockImage)
+  assert.equal(detached.overrides[linked]["core.shared"],undefined)
+  await same(preview,"Detaching keeps the same pixels")
+  await manage(logo)
+  const manager=page.getByRole("combobox",{name:"Manage Shared Designs",exact:true})
+  await until(async()=>await manager.inputValue()==="Artwork Style","Management opens with the logo's linked definition")
+  assert.equal(await button(page,"Delete Shared Design").isDisabled(),true)
+  await field("New Design Name").fill("Artwork Style Copy")
+  const copied=await transaction("Duplicate the style independently","shared-duplicate",()=>button(page,"Duplicate Shared Design").click())
+  const copy=copied.history.at(-1).element
+  assert.deepEqual(copied.sharedDesigns[copy].fields,copied.sharedDesigns[design].fields)
+  assert.deepEqual(copied.sharedDesigns[copy].baseline,copied.sharedDesigns[copy].fields)
+  await until(async()=>await manager.inputValue()==="Artwork Style Copy","Management selects the new copy")
+  await transaction("Delete the unused copy","shared-delete",()=>button(page,"Delete Shared Design").click())
+  assert.deepEqual((await lease.store()).overrides["MENUPAGE_START_MENU/entry/1"],baseline.overrides["MENUPAGE_START_MENU/entry/1"])
+  await editor.close()
+  assert.equal(evidence.gameplaySessionsStarted,0)
+  evidence.outcome="Passed"
+  delete evidence.step
+}catch(error){
+  evidence.failure=String(error.stack??error)
+  evidence.diagnostic=await editorFailure(page).catch(problem=>({error:String(problem)}))
+  console.error(evidence.step,error)
+  process.exitCode=1
+}finally{
+  try{await editor.close()}catch(error){evidence.closeError=String(error);process.exitCode=1}
+  try{await lease.close()}catch(error){evidence.leaseError=String(error);process.exitCode=1}
+  await fs.writeFile(output,JSON.stringify(evidence,null,2)+"\n")
+}

@@ -9,10 +9,10 @@ export interface TextPresenter {
   HEAPU8:Uint8Array
   _malloc(size:number):number
   _free(address:number):void
-  stringToUTF8(value:string,address:number,capacity:number):void
   _studioDesignFace(address:number,length:number,index:number):number
   _studioDesignCoverage(face:number,characters:number,count:number):number
-  _studioText(width:number,height:number,caption:number,x:number,y:number,scale:number,size:number,face:number):number
+  _studioText(width:number,height:number,caption:number,x:number,y:number,scale:number,size:number,face:number,
+              length:number,fixed:boolean,tracking:number):number
   _studioGlyphs():number
   _studioAtlas(id:number):number
 }
@@ -33,13 +33,20 @@ export function registerDesignFace(presenter:TextPresenter,bytes:Uint8Array,inde
   } finally { presenter._free(address) }
 }
 
-function shape(presenter:TextPresenter,raster:Raster,caption:string,x:number,y:number,scale:number,size:number,face:number){
-  const capacity=new TextEncoder().encode(caption).length+1
-  const address=presenter._malloc(capacity)
+const encoder=new TextEncoder()
+const graphemes=new Intl.Segmenter(undefined,{granularity:"grapheme"})
+
+function shape(presenter:TextPresenter,raster:Raster,caption:string,x:number,y:number,scale:number,size:number,face:number,
+               typography?:TextLayout){
+  const fixed=typography?.proportional===false
+  const text=fixed?Array.from(graphemes.segment(caption),({segment})=>segment+"\0").join(""):caption
+  const bytes=encoder.encode(text)
+  const address=presenter._malloc(bytes.length+1)
   if(!address) throw new Error("The presenter could not allocate the caption")
   try{
-    presenter.stringToUTF8(caption,address,capacity)
-    const count=presenter._studioText(raster.width,raster.height,address,x,y,scale,size,face)
+    presenter.HEAPU8.set(bytes,address)
+    const count=presenter._studioText(raster.width,raster.height,address,x,y,scale,size,face,
+      bytes.length,fixed,fixed?typography.characterSpacing:0)
     return {count,start:presenter._studioGlyphs()/4}
   }finally{presenter._free(address)}
 }
@@ -93,7 +100,8 @@ export interface MenuTextPaint {
 
 export type TextLayout = CaptionTypography & {anchorX:number;paddingX:number;menuCoordinates?:boolean;boxWidth?:number}
 
-function glyphSpacing(presenter:TextPresenter,count:number,start:number,distance:number) {
+function glyphSpacing(presenter:TextPresenter,raster:Raster,count:number,start:number,typography?:TextLayout) {
+  const distance=typography?.proportional?(typography.characterSpacing*raster.height/480):0
   if(distance===0 || count<2)return undefined
   const positions=Array.from({length:count},(_,index)=>({
     index,left:presenter.HEAPF32[start+index*9],
@@ -122,7 +130,6 @@ function lineInk(presenter:TextPresenter,count:number,start:number,spacing:Float
   return bounds
 }
 
-const graphemes = new Intl.Segmenter(undefined,{granularity:"grapheme"})
 const whitespace = /^[\u0020\u1680\u2000-\u2006\u2008-\u200a\u205f\u3000]+$/u
 
 function fittedCaption(caption:CaptionLines,layout:TextLayout|undefined,raster:Raster,measure:(text:string)=>number) {
@@ -200,10 +207,9 @@ function fittedCaption(caption:CaptionLines,layout:TextLayout|undefined,raster:R
 }
 
 function textLines(presenter:TextPresenter,raster:Raster,caption:CaptionLines,scale:number,size:number,face:number,layout?:TextLayout) {
-  const distance=(layout?.characterSpacing??0)*raster.height/480
   return fittedCaption(caption,layout,raster,text=>{
-    const {count,start}=shape(presenter,raster,text,0,0,scale,size,face)
-    const ink=lineInk(presenter,count,start,glyphSpacing(presenter,count,start,distance))
+    const {count,start}=shape(presenter,raster,text,0,0,scale,size,face,layout)
+    const ink=lineInk(presenter,count,start,glyphSpacing(presenter,raster,count,start,layout))
     return count?ink.right-ink.left:0
   })
 }
@@ -295,9 +301,9 @@ export function measureMenuText(presenter:TextPresenter,raster:Raster,caption:Ca
   textLines(presenter,raster,caption,scale,size,face,typography).forEach((line,index)=>{
     if (!line.length) return
     const y=typography?index*lineAdvance(raster,size,verticalScale,typography):index*size*raster.height/448*verticalScale
-    const {count,start}=shape(presenter,raster,line.map(run=>run.text).join(""),0,y,scale,size,face)
+    const {count,start}=shape(presenter,raster,line.map(run=>run.text).join(""),0,y,scale,size,face,typography)
     if (!count) return
-    const spacing=glyphSpacing(presenter,count,start,(typography?.characterSpacing??0)*raster.height/480)
+    const spacing=glyphSpacing(presenter,raster,count,start,typography)
     const bounds=lineInk(presenter,count,start,spacing)
     width=Math.max(width,(bounds.right-bounds.left)*480/raster.height)
     const offset=typography?alignedOffset(bounds,0,typography.align):0
@@ -399,15 +405,15 @@ export function textSurface(presenter:TextPresenter,roleFace:RoleFace) {
         let prefix=""
         const ends=line.slice(0,-1).map(run=>{
           prefix+=run.text
-          return shape(presenter,target,prefix,x*ratio,topOfLine*ratio,scale,size,exact).count
+          return shape(presenter,target,prefix,x*ratio,topOfLine*ratio,scale,size,exact,typography).count
         })
-        return {...shape(presenter,target,text,x*ratio,topOfLine*ratio,scale,size,exact),ends}
+        return {...shape(presenter,target,text,x*ratio,topOfLine*ratio,scale,size,exact,typography),ends}
       }
       const logical=shapeLine(raster,1)
       if (!logical.count) return
       if(layer.some(pass=>pass.type==="foreground"))glyphs+=logical.count
       const rawInk=inkBounds(presenter,logical.count,logical.start)
-      const spacing=glyphSpacing(presenter,logical.count,logical.start,(typography?.characterSpacing??0)*height/480)
+      const spacing=glyphSpacing(presenter,raster,logical.count,logical.start,typography)
       const ink=lineInk(presenter,logical.count,logical.start,spacing)
       const offset=typography?alignedOffset(ink,x,typography.align):
         style.align==="right"?x-ink.right:style.align==="left"?x-ink.left:0

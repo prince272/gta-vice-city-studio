@@ -253,12 +253,14 @@ function restoreDocuments(saved, screens, instances = {}) {
     Object.fromEntries(Object.entries(propertyCatalogue["MENUPAGE_START_MENU/entry/0"]).filter(([field])=>
       Object.hasOwn(elementPresets[item.preset].defaults,field)))]))
   const hudCatalogue=Object.fromEntries(Object.keys(hudBank.owners).map(id=>[id,{"text.size":hudBank.fontSize}]))
-  for(const [element,specs] of Object.entries({...propertyCatalogue,...authoredCatalogue,...hudCatalogue})){
-    for(const field of Object.keys(specs)){
+  function restoreNumberDrafts(element,fields){
+    for(const field of fields){
       const text=saved?.numericDrafts?.[element]?.[field]
       if(typeof text==="string" && text.length<=128) (numericDrafts[element]??={})[field]=text
     }
   }
+  for(const [element,specs] of Object.entries({...propertyCatalogue,...authoredCatalogue,...hudCatalogue}))
+    restoreNumberDrafts(element,Object.keys(specs))
   function restoreColourDrafts(element,fields){
     for(const field of fields){
       for(const channel of ["hex","red","green","blue","alpha"]){
@@ -268,25 +270,43 @@ function restoreDocuments(saved, screens, instances = {}) {
       }
     }
   }
+  const transformFields=Object.keys(menuAppearance.imageGeometry.transform)
+  const spriteUvFields=menuAppearance.frames.corners.flatMap(({id})=>["U","V"].map(axis=>`uv.${id}${axis}`))
+  const rectangleNumbers=[...Object.keys(menuAppearance.imageGeometry.rectangleAppearance),"surface.borderWidth",...spriteUvFields]
+  const imageLimits=Object.keys(menuAppearance.imageGeometry.sizeLimits)
+  const cursor=menuAppearance.cursor
   for(const [element,resource] of Object.entries(frontendImageOwners)){
-    if(resource.field) restoreColourDrafts(element,[menuAppearance.imageTint.field])
+    restoreNumberDrafts(element,transformFields)
+    if(resource.field){
+      restoreNumberDrafts(element,rectangleNumbers)
+      restoreColourDrafts(element,[menuAppearance.imageTint.field,"surface.color","surface.borderColor"])
+    }
   }
+  const logo="MENUPAGE_START_MENU/image/vc_logo"
+  restoreNumberDrafts(logo,imageLimits)
+  restoreNumberDrafts(cursor.owner,imageLimits)
+  for(const [element,item] of Object.entries(instances)){
+    if(item.preset!=="image")continue
+    restoreNumberDrafts(element,[...Object.keys(propertyCatalogue[logo]),...transformFields,...rectangleNumbers,...imageLimits])
+    restoreColourDrafts(element,[menuAppearance.imageTint.field,"surface.color","surface.borderColor"])
+  }
+  restoreNumberDrafts(cursor.owner,Object.keys(cursor.numbers))
+  restoreNumberDrafts(cursor.sprite,Object.keys(cursor.spriteNumbers))
+  restoreNumberDrafts(cursor.shadow,Object.keys(cursor.shadowNumbers))
   restoreColourDrafts(menuAppearance.backdrop.owner,Object.keys(menuAppearance.backdrop.colours))
-  const frameNumericFields=[...Object.keys(menuAppearance.frames.numbers),
+  const frameNumericFields=[...transformFields,...Object.keys(menuAppearance.frames.numbers),
     ...menuAppearance.frames.corners.flatMap(({id})=>[
       ...["X","Y"].map(axis=>`polygon.${id}${axis}`),...["U","V"].map(axis=>`uv.${id}${axis}`),
     ])]
   for(const side of Object.keys(menuAppearance.frames.sample)){
     const element=menuAppearance.backdrop.owner+"/frame/"+side
     restoreColourDrafts(element,Object.keys(menuAppearance.frames.colours))
-    for(const field of frameNumericFields){
-      const text=saved?.numericDrafts?.[element]?.[field]
-      if(typeof text==="string" && text.length<=128) (numericDrafts[element]??={})[field]=text
-    }
+    restoreNumberDrafts(element,frameNumericFields)
   }
   const captions=screens.find(screen=>screen.id==="MENUPAGE_START_MENU")
   if(captions){
-    const elements=[captions.id+"/heading",...captions.entries.map(entry=>entry.id),...Object.keys(instances)]
+    const elements=[captions.id+"/heading",...captions.entries.map(entry=>entry.id),
+      ...Object.keys(instances).filter(id=>instances[id].preset!=="image")]
     for(const element of elements){
       for(const field of ["text.literal","text.formatted","text.fallback"]){
         const text=saved?.numericDrafts?.[element]?.[field]
@@ -435,7 +455,7 @@ expose("edit", async request => {
     if (request.command === "language" && request.value !== null &&
         !connection.gameText.languages.some(language=>language.id === request.value))
       throw new Error("This language is unavailable. Choose a validated dictionary.")
-    if (request.command === "set" && fontFaceFields.has(request.field))
+    if ((request.command === "set" || request.command === "shared-set") && fontFaceFields.has(request.field))
       await fonts.requireStudioFace(request.value)
     const authored = await python("src/services/authoring.py", [connection.root],
       {...request,identity:connection.manifest.projectIdentity,imageDictionary:frontendResource(connection.manifest).sha256})

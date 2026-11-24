@@ -261,10 +261,16 @@ try {
     assert.deepEqual(next.editor??{},before.editor??{})
     assert.deepEqual(next.project??{},before.project??{})
   }
+  async function activeOptions(property) {
+    const trigger=combo(property)
+    const popup=await until(async()=>await trigger.getAttribute("aria-expanded")==="true" &&
+      await trigger.getAttribute("aria-controls"),property.label+" open listbox")
+    return page.locator(`[id="${popup}"]`)
+  }
   async function choose(owner,property,label,choice) {
     await edit(owner,property.field,async()=>{
       await combo(property).click()
-      await page.getByRole("option",{name:label,exact:true}).click()
+      await (await activeOptions(property)).getByRole("option",{name:label,exact:true}).click()
     },label===property.original?undefined:choice)
     await value(property,label)
   }
@@ -280,7 +286,7 @@ try {
   async function listAndCancel(property,current) {
     const before=await record()
     await combo(property).click()
-    const options=page.getByRole("option")
+    const options=(await activeOptions(property)).getByRole("option")
     await options.first().waitFor()
     assert.deepEqual(await options.allTextContents(),property.choices.map(([label])=>label))
     await page.keyboard.press("Escape")

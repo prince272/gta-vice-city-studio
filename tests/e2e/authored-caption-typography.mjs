@@ -139,8 +139,8 @@ async function caption(id,field,label,wording){
   await changed(before,label+" paints original wording")
 }
 
-async function resourceCaption(id,key,wording){
-  await transact("Assign "+key,()=>assignResourceCaption(page,key),{id,field:"text.key",value:key})
+async function resourceCaption(id,key,wording,options){
+  await transact("Assign "+key,()=>assignResourceCaption(page,key,options),{id,field:"text.key",value:key})
   await resolvedResourceCaption(page,wording)
 }
 
@@ -155,7 +155,19 @@ async function effectSwitch(id,field,label,value){
   const before=await raster()
   await transact(label,()=>control.press("Space"),{id,field,value})
   await until(async()=>await control.getAttribute("aria-checked")===String(value===1),label+" effective value")
-  await changed(before,label+" changes the canvas")
+  const after=await changed(before,label+" changes the canvas")
+  return {before,after}
+}
+
+async function verifyFixedSpacing(id){
+  const label="Proportional Spacing",field="text.proportional"
+  const width=(await selected(id).boundingBox()).width
+  const {before,after}=await effectSwitch(id,field,label,0)
+  assert.ok(Math.abs((await selected(id).boundingBox()).width-width)>1,
+    "Fixed advances update the measured caption width")
+  await resetLifecycle(id,field,label,0,before,after)
+  evidence.checks.push({id:"property-observations",owner:id,field,
+    verified:["control","effective-value","setter","single-commit","design","scoped-reset","undo-redo","sibling-preserved"]})
 }
 
 async function effectColour(id,field,label,value){
@@ -190,6 +202,7 @@ async function verifyPresets(){
   const wording="CEDAR STUDIO PRESENTS\nLanterns at dusk"
   if(resourceMode)await presetResource(text,"ZSTAGE",wording)
   else await caption(text,"text.literal","Text",wording)
+  await verifyFixedSpacing(text)
   await anchored(text,0.5)
   const centered=await raster()
   await choice(text,"text.align","Text Alignment","Right",2)
@@ -230,6 +243,7 @@ async function verifyPresets(){
   const buttonWording="FOLLOW THE LANTERN TRAIL\nA campus walk"
   if(resourceMode)await presetResource(menuButton,"ZVISIT",buttonWording)
   else await caption(menuButton,"text.literal","Text",buttonWording)
+  await verifyFixedSpacing(menuButton)
   await number(menuButton,"text.lineSpace","Line Spacing",-15.126,-15.13,-25)
   await appearanceState("Focused")
   const focused=row("state.focused.text.size").getByLabel("Focused Font Size",{exact:true})
@@ -271,18 +285,21 @@ async function verifyPresets(){
   assert.equal(duplicate.after["core.instance"].creation["text.wrapLeftPath"],410.46)
   assert.equal(duplicate.after["core.instance"].creation["text.charSpace"],2.46)
   assert.equal(duplicate.after["core.instance"].creation["text.lineHeight"],35.13)
+  assert.equal(duplicate.after["core.instance"].creation["text.proportional"],0)
   await tree(duplicate.element).click()
   if(resourceMode){
     assert.equal(duplicate.after["core.instance"].creation["text.key"],"ZVISIT")
     await resolvedResourceCaption(page,buttonWording)
     const originalResource=await raster()
-    await resourceCaption(duplicate.element,"ZCEDAR","CEDAR STUDIO AFTER DARK")
+    await resourceCaption(duplicate.element,"ZCEDAR","CEDAR STUDIO AFTER DARK",{keyboard:false})
     const changedResource=await changed(originalResource,"Alternate resource for duplicate")
     await resetLifecycle(duplicate.element,"text.key","Game Text Resource","ZCEDAR",originalResource,changedResource)
     await resolvedResourceCaption(page,"CEDAR STUDIO AFTER DARK")
   }
   const copySpacing=await number(duplicate.element,"text.charSpace","Character Spacing",4.126,4.13,257)
   await resetLifecycle(duplicate.element,"text.charSpace","Character Spacing",4.13,copySpacing.before,copySpacing.preview)
+  const duplicateSpacing=await effectSwitch(duplicate.element,"text.proportional","Proportional Spacing",1)
+  await resetLifecycle(duplicate.element,"text.proportional","Proportional Spacing",1,duplicateSpacing.before,duplicateSpacing.after)
   const savedRaster=await raster(), savedJournal=await record()
   await editor.close()
   await open(false)
@@ -294,6 +311,8 @@ async function verifyPresets(){
   assert.equal(await row("text.charSpace").getByLabel("Character Spacing",{exact:true}).inputValue(),"4.13")
   await search("Line Height")
   assert.equal(await row("text.lineHeight").getByLabel("Line Height",{exact:true}).inputValue(),"35.13")
+  await search("Proportional Spacing")
+  assert.equal(await row("text.proportional").getByRole("switch").getAttribute("aria-checked"),"true")
   evidence.checks.push({id:"authored-caption-layout",text,menuButton,copy:duplicate.element,
     exercised:[resourceMode?"synthetic game text resources":"literal and formatted wording","alignment","wrapping","vertical scale","line height","slanted bounds","outline","background",
       "glyph shadow","exact font weight","available font style","guarded state font size","aligned hit","fixed width","scoped creation reset","duplicate","reopen"]})
@@ -321,6 +340,7 @@ async function verifyRows(){
       await choice(id,"text.mode","Text Mode",modeLabel,example.mode)
       await caption(id,literal?"text.literal":"text.formatted",literal?"Text":"Formatted Text",example.wording)
     }
+    await verifyFixedSpacing(id)
     const centered=await raster()
     if(example.align!==1){
       await choice(id,"text.align","Text Alignment",example.alignment,example.align)

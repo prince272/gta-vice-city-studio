@@ -5,18 +5,20 @@ import {defaultRole,headingPosition,inspectMenuGlyphs,measureMenuText,registerDe
 import {TextWrap,alignmentFraction} from "../../core/caption-typography"
 import {defaultFontLabels,matchesRoleFace,type FontFaceId,type FontRole} from "../../core/font-resources"
 import {hudBankFit,hudBankSlant} from "../../core/hud-bank-captions"
-import {drawMenuImage,type PaintContext} from "../../designer/menu-image"
-import {rowContentBox,stockImageLayout,type ImageLayout,type BoxEdges} from "../../core/menu-document"
+import {drawMenuImage,imageRectMatrix,imageTransformMatrix,resizeImageBox,transformImageQuad,type PaintContext,type ResizeAxis} from "../../designer/menu-image"
+import {rowContentBox,stockImageLayout,logoViewProjection,LayoutAnchor,ImageOverflow,type ImageSurface,type ImageLayout,type ImageTransform,type LayoutBox,type BoxEdges,type ImageSizeBounds} from "../../core/menu-document"
+import {arrangeButtonContent,buttonAppearance,buttonTransitionPhase,ButtonTransition,type ButtonArrangement,type ButtonEasing} from "../../core/menu-button"
 import {hasStandardMenuPreview,standardMenuLineHeight,standardMenuRows} from "../../core/standard-menu-preview"
-import {normalizeAuthoredNumber} from "../../core/number-format"
+import {formatStudioNumber,normalizeAuthoredNumber} from "../../core/number-format"
 import {observeDesignViewport,paintDesignForeground,prepareDesignDetail} from "./design-zoom"
 import { defaultMenuFontSize, resolveCaption, type CaptionLines } from "../../core/menu-caption"
 import { colourHex, type Rgba8 } from "../../core/menu-appearance"
-import { frameCorners, framePerimeter, type FramePoint } from "../../core/menu-frame"
+import { clearBorderFrame, frameCorners, framePerimeter, type FramePoint } from "../../core/menu-frame"
 import type {HighlightReadout} from "../../core/menu-highlight"
 import {cursorRectangles,type CursorAppearance} from "../../core/menu-cursor"
 import { paintFrameFill, type FrameTexture } from "../../designer/frame-fill"
-import {authoredInstance,mainBackground,mainHeading,mainLogo,mainOptions,movable,offsetPosition,containsRowPoint,mainMenuHitRegion,HitArea,SizingMode,type mainMenuHitSettings,type CanvasView,type MenuDocument,type MenuTextRow,type MovableElement,type Point} from "../../core/menu-document"
+import {authoredInstance,mainBackground,mainHeading,mainLogo,mainOptions,movable,offsetPosition,containsRowPoint,mainMenuHitRegion,HitArea,SizingMode,
+  focusDirections,nextMenuFocus,type FocusKey,type InteractionReferences,type mainMenuHitSettings,type CanvasView,type MenuDocument,type MenuTextRow,type MovableElement,type Point} from "../../core/menu-document"
 
 interface FramePresenter extends TextPresenter {
   _studioFrame(width:number,height:number):number
@@ -102,20 +104,25 @@ function designResources(identity:string){
 }
 
 export type BackdropSample={quads:Float32Array;alpha:number;previous:number;startup:boolean;tickAt:number|null}
-export function useDesignBackdrop(identity:string,active:boolean,previous:number,seed:number,span:number,style:number,alpha:number,tickAt:number|null){
-  const [sample,setSample]=useState<{identity:string;value:BackdropSample}>()
+export function useDesignBackdrop(identity:string,active:boolean,previous:number,seed:number,span:number,style:number,alpha:number,tickAt:number|null,clearBorders=false){
+  const [sample,setSample]=useState<{identity:string;value:BackdropSample;clear:BackdropSample}>()
   useEffect(()=>{
     if(!active || !identity) return
     let current=true
     designResources(identity).then(({presenter})=>{
       if(!current) return
       const start=presenter._studioBackdrop(previous,seed,span,style,alpha)/4
-      setSample({identity,value:{quads:presenter.HEAPF32.slice(start,start+32),alpha,previous,tickAt,startup:previous===3 && alpha<255}})
+      const value={quads:presenter.HEAPF32.slice(start,start+32),alpha,previous,tickAt,startup:previous===3 && alpha<255}
+      const t=alpha/255
+      const phase=style===1?t*t*(3-2*t):style===2 && alpha>0?1:t
+      const from=phase===1?start:presenter._studioBackdrop(previous,seed,span,style,0)/4
+      const clear={...value,quads:clearBorderFrame(presenter.HEAPF32.subarray(from,from+32),phase)}
+      setSample({identity,value,clear})
     },()=>{})
     return ()=>{current=false}
   },[identity,active,previous,seed,span,style,alpha,tickAt])
   // Hold the last painted phase until the next isolated pose is available.
-  return active && sample?.identity===identity?sample.value:undefined
+  return active && sample?.identity===identity?(clearBorders?sample.clear:sample.value):undefined
 }
 
 export async function designImageRaster(identity:string, selection:ImageSelection) {
@@ -285,6 +292,7 @@ interface FrameAppearance {
   colours?:Rgba8[]
   texture?:Omit<FrameTexture,"image"> & {selection:ImageSelection}
   stroke?:{colour:Rgba8;width:number;style:number;position:number}
+  transform?:ImageTransform
 }
 
 type HighlightAppearance=FrameAppearance & {
@@ -307,13 +315,15 @@ const frameLayers=new WeakMap<PaintContext,OffscreenCanvasRenderingContext2D>()
 
 function paintFrame(ctx:PaintContext,quad:Float32Array,opacity:number,tint:Rgba8|undefined,style?:FrameAppearance,
                     raster?:(selection:ImageSelection)=>ImageBitmap){
+  if(opacity===0)return
   const {width,height}=ctx.canvas
   const sx=width/640, sy=height/448
   const points=frameCorners.map(({slot},index):FramePoint=>{
     const [dx,dy]=style?.offsets[index]??[0,0]
     return [quad[slot*2]+dx*sx,quad[slot*2+1]+dy*sy]
   })
-  paintMenuPolygon(ctx,points,opacity,style?style.fill:tint??[0,0,0,255],sx,sy,style,raster)
+  const painted=transformImageQuad(points,{width:sx,height:sy},style?.transform)
+  paintMenuPolygon(ctx,painted,opacity,style?style.fill:tint??[0,0,0,255],sx,sy,style,raster)
 }
 
 function paintMenuPolygon(ctx:PaintContext,points:FramePoint[],opacity:number,fill:Rgba8|null,
@@ -420,7 +430,7 @@ function paintMenuBackdrop(ctx:PaintContext,presenter:FramePresenter,background:
   if(!sample?.startup || sample.alpha>0){
     const fade=sample?.alpha || 255 // Phase zero inspects the previous settled screen.
     ctx.globalAlpha=appearance.imageOpacity*fade/255
-    drawMenuImage(ctx,background,{x:0,y:0},{width,height},{width:640,height:448},imageLayout,appearance.backgroundTint)
+    drawMenuImage(ctx,background,{x:0,y:0},{width,height},{width:640,height:448},imageLayout,appearance.backgroundTint,raster)
     const offset=sample?0:presenter._studioFrame(width,height)/4
     const quads=sample?sample.quads.map((point,index)=>index%2===0?point*width/640:point*height/448):
       presenter.HEAPF32.subarray(offset,offset+32)
@@ -517,7 +527,15 @@ export function StandardMenuDesignCanvas({identity,screen,dictionary,english,pre
   </>
 }
 
-type Gesture={kind:"pan"|MovableElement;startX:number;startY:number;dx:number;dy:number}
+type PointerDelta={startX:number;startY:number;dx:number;dy:number}
+type ResizeGesture=PointerDelta & {kind:"image-resize";element:MovableElement;pointer:number;handle:readonly [ResizeAxis,ResizeAxis];
+  box:LayoutBox;scaleX:number;scaleY:number;anchorScale:Point;viewport:string;
+  transform?:ImageTransform;aspectLocked:boolean;minimumSize:number;limits:ImageSizeBounds}
+type Gesture=(PointerDelta & {kind:"pan"|MovableElement}) | ResizeGesture
+const resizeHandles=[
+  [-1,-1], [0,-1], [1,-1], [1,0], [1,1], [0,1], [-1,1], [-1,0],
+] as const
+const resizeCursors=["ew-resize","nwse-resize","ns-resize","nesw-resize"]
 const directions:Record<string,Point>={ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0},ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1}}
 type KeyGesture={element:MovableElement;delta:Point;keys:Set<string>}
 type HeadingDraw={
@@ -526,8 +544,40 @@ type HeadingDraw={
   measureAt:(anchorX:number)=>{extent?:CaptionExtent;box?:Extent & {sizing:SizingMode}};
 }
 export type DesignTextRow=MenuTextRow & {
+  opacity:number
   presentation?:{box:Extent & {sizing:SizingMode};top:number;paint:MenuTextPaint & {typography:TextLayout}}
+  button?:{
+    layout:Extent & {sizing:SizingMode};top:number;focusWidth:number;active:string;pressed:boolean;disabled:boolean;
+    transition:ButtonTransition;duration:number;easing:ButtonEasing;
+    artwork?:ImageSelection;artSize:Extent;arrangement:ButtonArrangement;gap:number;
+    tint?:Rgba8;surface?:ImageSurface;
+  }
 }
+
+type ButtonFrame={scale:number;colours:(string|undefined)[]}
+type ButtonMotion={started:number;previous:ButtonFrame;target:ButtonFrame;transition:ButtonTransition;duration:number;easing:ButtonEasing}
+const hexadecimal=(rgba:Rgba8|undefined)=>rgba && colourHex(rgba)
+
+function interpolateColour(from:string|undefined,to:string|undefined,t:number) {
+  if(!from || !to || from===to || t===1)return to
+  const rgba=(hex:string)=>[1,3,5,7].map(offset=>parseInt(hex.slice(offset,offset+2),16))
+  const start=rgba(from)
+  return "#"+rgba(to).map((value,index)=>Math.round(start[index]+(value-start[index])*t).toString(16).padStart(2,"0")).join("")
+}
+
+function evaluateButton(motion:ButtonMotion,now:number) {
+  const t=buttonTransitionPhase(motion.started,now,motion.duration,motion.easing)
+  const {previous,target}=motion
+  const frame:ButtonFrame={
+    scale:previous.scale+(target.scale-previous.scale)*t,
+    colours:target.colours.map((to,index)=>motion.transition===ButtonTransition.Fade
+      ?interpolateColour(previous.colours[index],to,t):to),
+  }
+  return {frame,animating:t<1}
+}
+export type DesignImageDraw={id:MovableElement;position:Point;size:Extent & {sizing:SizingMode};
+  opacity:number;layout:ImageLayout;selection?:ImageSelection;aspectLocked:boolean;minimumSize:number;
+  bounds:ImageSizeBounds;horizontal:LayoutAnchor;vertical:LayoutAnchor}
 
 function textAlignment(row?:DesignTextRow) {
   return row?.presentation?alignmentFraction(row.presentation.paint.typography.align):0.5
@@ -544,8 +594,9 @@ function drawInCaptionBox(targets:CanvasRenderingContext2D[],box:{left:number;to
   try{draw()}finally{for(const target of targets)target.restore()}
 }
 
-export function DesignCanvas({identity,x:sourceX,y:sourceY,logoOpacity,images,imageLayouts,backdrop,highlight,measureHighlight,inspectHighlight,
-  cursor,samplePointer,heading,previousScreen,dictionary,english,resolveRows,extent,paddingFor,hitSettings,lineHeight,select,navigate,view,zoom,preview,selected,nudge,changeView,move,locked}:{identity:string;x:number;y:number;logoOpacity:number;
+export function DesignCanvas({identity,revision,x:sourceX,y:sourceY,logoOpacity,logoAnchorX,logoAnchorY,images,imageLayouts,backdrop,highlight,measureHighlight,inspectHighlight,
+  authoredImages,cursor,samplePointer,heading,previousScreen,dictionary,english,resolveRows,extent,paddingFor,hitSettings,lineHeight,select,navigate,view,zoom,preview,selected,nudge,changeView,move,resizeImage,previewImageResize,logoAspectLocked,logoMinimumSize,logoSizeBounds,locked,
+  interactionPreview,eligibleFocus,preferredFocus,initialFocus,neighbors,canActivate,focusLabel}:{identity:string;revision:number;x:number;y:number;logoOpacity:number;
   backdrop:BackdropAppearance;
   highlight?:HighlightAppearance;
   measureHighlight:(row:MenuTextRow)=>number|undefined;
@@ -554,12 +605,13 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,logoOpacity,images,im
   samplePointer?:(point:Point|null)=>void;
   images:{logo:ImageSelection;background:ImageSelection};
   imageLayouts:{logo:ImageLayout;background:ImageLayout};
+  authoredImages:DesignImageDraw[];
   heading?:HeadingDraw;
   previousScreen?:MenuDocument;
   dictionary:Readonly<Record<string,string>>;
   english:Readonly<Record<string,string>>;
-  resolveRows:(positions?:ReadonlyMap<MovableElement,Point>)=>DesignTextRow[];
-  extent:(element:MovableElement)=>Extent|undefined;
+  resolveRows:(positions?:ReadonlyMap<MovableElement,Point>,focused?:string,hovered?:string,pressed?:string)=>DesignTextRow[];
+  extent:(element:MovableElement)=>(Extent & {sizing:SizingMode})|undefined;
   paddingFor:(element:MenuTextRow["id"])=>BoxEdges;
   hitSettings:(element:MenuTextRow["id"])=>ReturnType<typeof mainMenuHitSettings>;
   lineHeight:number;
@@ -567,7 +619,21 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,logoOpacity,images,im
   preview:{width:number;height:number};
   selected:string;nudge:(element:MovableElement,delta:Point)=>Promise<void>;
   navigate:(id:MovableElement)=>void;
+  interactionPreview:boolean;
+  eligibleFocus:readonly string[];
+  preferredFocus?:string|null;
+  initialFocus?:string;
+  neighbors:(id:string)=>InteractionReferences;
+  canActivate:(id:string)=>boolean;
+  focusLabel:(id:string)=>string|undefined;
   select:(id:string)=>void;view:CanvasView;zoom:number;changeView:(view:CanvasView)=>void;
+  resizeImage:(element:MovableElement,box:LayoutBox)=>Promise<void>;
+  previewImageResize:(element?:MovableElement,box?:LayoutBox)=>void;
+  logoAspectLocked:boolean;
+  logoMinimumSize:number;
+  logoSizeBounds:ImageSizeBounds;
+  logoAnchorX:LayoutAnchor;
+  logoAnchorY:LayoutAnchor;
   move:(element:MovableElement,position:Point)=>Promise<void>}) {
   const surface = useRef<HTMLCanvasElement>(null)
   const detailSurface = useRef<HTMLCanvasElement>(null)
@@ -575,43 +641,109 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,logoOpacity,images,im
   const backdropGroup=useMemo(()=>hasGroupOpacity?new OffscreenCanvas(preview.width,preview.height):null,
     [hasGroupOpacity,preview.width,preview.height])
   const logoRect = useRef<number[]>([])
+  const logoInverse = useRef<DOMMatrix|undefined>(undefined)
   const [error,setError] = useState("")
   const [drag,setDrag]=useState<Gesture|null>(null)
+  function clearDrag(){
+    if(drag?.kind==="image-resize")previewImageResize()
+    setDrag(null)
+  }
+  useEffect(()=>()=>previewImageResize(),[previewImageResize])
   const held=useRef<KeyGesture|null>(null)
   const [keyPreview,setKeyPreview]=useState<KeyGesture|null>(null)
   const [pendingKeys,setPendingKeys]=useState<KeyGesture[]>([])
   function clearKeys(){held.current=null;setKeyPreview(null)}
   const committing=useRef(false)
-  const rows=resolveRows()
+  const [previewFocus,setPreviewFocus]=useState<{id:string;preferred?:string|null}>()
+  const [hovered,setHovered]=useState<string>()
+  const [pressed,setPressed]=useState<string>()
+  const press=useRef<{row:MovableElement;pointer:number}|{row:MovableElement;key:string}|null>(null)
+  const buttonMotion=useRef(new Map<string,ButtonMotion>())
+  const buttonLayer=useRef<HTMLCanvasElement|undefined>(undefined)
+  function clearPress(){
+    press.current=null
+    setPressed(undefined)
+  }
+  const focusOutdated=!!previewFocus && previewFocus.preferred!==preferredFocus
+  const current=focusOutdated?undefined:previewFocus?.id
+  const focused=interactionPreview?(current && eligibleFocus.includes(current)?current:initialFocus):undefined
+  const focusUnavailable=!!current && !eligibleFocus.includes(current)
+  useEffect(()=>{
+    if(!interactionPreview || focusUnavailable || focusOutdated)setPreviewFocus(undefined)
+  },[interactionPreview,focusUnavailable,focusOutdated])
+  const invalidPress=!!press.current && (!interactionPreview || !canActivate(press.current.row))
+  const invalidHover=!!hovered && (!interactionPreview || !canActivate(hovered))
+  useEffect(()=>{
+    if(invalidPress){clearPress();clickHit.current=null;firstClick.current=null}
+    if(invalidHover)setHovered(undefined)
+  },[invalidPress,invalidHover])
+  function focusRow(id:string){
+    setPreviewFocus({id,preferred:preferredFocus})
+  }
+  const rows=resolveRows(undefined,focused,invalidHover?undefined:hovered,invalidPress?undefined:pressed)
+  const logoProjection=logoViewProjection(preview,logoAnchorX,logoAnchorY)
+  const authoredById=new Map(authoredImages.map(image=>[image.id,image]))
+  const projectionFor=(image:DesignImageDraw)=>logoViewProjection(preview,image.horizontal,image.vertical)
   const position=(id:MovableElement,gesture:Gesture|null)=>{
     const delta=gesture?.kind===id ? gesture : {dx:0,dy:0}
     const changed=Math.max(Math.abs(delta.dx),Math.abs(delta.dy))>=3
     const limit=(n:number)=>normalizeAuthoredNumber(Math.max(-16384,Math.min(16384,n)))
-    const stretched=id===mainLogo || id===mainHeading
-    const {x,y}=id===mainLogo?{x:sourceX,y:sourceY}:id===mainHeading?heading!.position:rows.find(row=>row.id===id)!
+    const image=authoredById.get(id)
+    const {x,y}=image?.position??(id===mainLogo?{x:sourceX,y:sourceY}:id===mainHeading?heading!.position:rows.find(row=>row.id===id)!)
     if(keyPreview?.element===id || pendingKeys.some(burst=>burst.element===id)){
       let at={x,y}
       for(const burst of pendingKeys) if(burst.element===id) at=offsetPosition(id,at,burst.delta)
       return keyPreview?.element===id?offsetPosition(id,at,keyPreview.delta):at
     }
-    return {x:changed&&delta.dx?limit(x+delta.dx/zoom*640/(stretched?preview.width:preview.height*4/3)):x,
-      y:changed&&delta.dy?limit(y+delta.dy/zoom*448/preview.height):y}
+    const projection=image?projectionFor(image):id===mainLogo?logoProjection:undefined
+    const xScale=projection?.x.scale??(id===mainHeading?preview.width/640:preview.height/480)
+    const yScale=projection?.y.scale??preview.height/448
+    return {x:changed&&delta.dx?limit(x+delta.dx/zoom/xScale):x,
+      y:changed&&delta.dy?limit(y+delta.dy/zoom/yScale):y}
   }
-  const {x,y}=position(mainLogo,drag)
+  const scaleX=preview.height/480,scaleY=preview.height/448
+  const viewportKey=`${preview.width}/${preview.height}/${zoom}/${view.panX}/${view.panY}/${logoAnchorX}/${logoAnchorY}`
+  function resizeBox(gesture:ResizeGesture){
+    if(gesture.viewport!==viewportKey || Math.max(Math.abs(gesture.dx),Math.abs(gesture.dy))<3) return gesture.box
+    return resizeImageBox(gesture.box,{x:gesture.dx/gesture.scaleX,y:gesture.dy/gesture.scaleY},
+      gesture.handle,gesture.transform,gesture.aspectLocked,gesture.anchorScale,gesture.minimumSize,gesture.limits)
+  }
+  const resizeOwner=drag?.kind==="image-resize"?drag.element:undefined
+  const resized=drag?.kind==="image-resize"?resizeBox(drag):undefined
+  const logoResize=resizeOwner===mainLogo?resized:undefined
+  const {x,y}=logoResize??position(mainLogo,drag)
+  const logoOrigin={x:x*logoProjection.x.scale+logoProjection.x.offset,y:y*logoProjection.y.scale+logoProjection.y.offset}
+  const projectedImages=authoredImages.map(image=>{
+    const adjusted=resizeOwner===image.id?resized:undefined
+    const local=adjusted??position(image.id,drag),size=adjusted??image.size,projection=projectionFor(image)
+    const origin={x:local.x*projection.x.scale+projection.x.offset,y:local.y*projection.y.scale+projection.y.offset}
+    return {image,local,size,projection,origin,destination:{width:size.width*scaleX,height:size.height*scaleY}}
+  })
   const gesturePositions=new Map<MovableElement,Point>()
   for(const row of rows){
     const point=position(row.id,drag)
     if(point.x!==row.x || point.y!==row.y) gesturePositions.set(row.id,point)
   }
-  const drawnRows=gesturePositions.size?resolveRows(gesturePositions):rows
+  const drawnRows=gesturePositions.size?resolveRows(gesturePositions,focused,hovered,pressed):rows
   const selectedRow=drawnRows.find(row=>row.id===selected)
-  const selection=selected===mainLogo?{x,y}:selectedRow
-  const layout=selectedRow?.presentation?.box??(movable(selected) && selected!==mainHeading?extent(selected):undefined)
-  const logoSize=extent(mainLogo)
-  const scaleX=preview.height/480,scaleY=preview.height/448
+  const selectedImage=projectedImages.find(({image})=>image.id===selected)
+  const logoVisible=imageLayouts.logo.visible!==false
+  const selection=interactionPreview?undefined:selected===mainLogo?(logoVisible?{x,y}:undefined):selectedImage?
+    (selectedImage.image.layout.visible===false?undefined:selectedImage.local):selectedRow
+  const savedLogoSize=extent(mainLogo)
+  const logoSize=logoResize??savedLogoSize
+  const layout=selected===mainLogo?logoSize:selectedImage?.size??selectedRow?.button?.layout??selectedRow?.presentation?.box??
+    (movable(selected) && selected!==mainHeading?extent(selected):undefined)
+  const selectionTransform=selected===mainLogo?imageLayouts.logo.transform:selectedImage?.image.layout.transform
+  const selectionMatrix=imageTransformMatrix({x:0,y:0},{width:scaleX,height:scaleY},selectionTransform)
+  const resizeSize=selected===mainLogo?savedLogoSize:selectedImage?.image.size
+  const resizeProjection=selectedImage?.projection??logoProjection
+  const showResize=movable(selected) && resizeSize?.sizing===SizingMode.Fixed &&
+    resizeSize.width>0 && resizeSize.height>0 && !locked(selected)
   const panX=view.panX+(drag?.kind==="pan"?drag.dx:0),panY=view.panY+(drag?.kind==="pan"?drag.dy:0)
-  const selectionLeft=selection && layout ? (selected===mainLogo?selection.x*preview.width/640:
-    preview.width/2+(selection.x-320-layout.width*textAlignment(selectedRow))*scaleX):0
+  const selectionOrigin=selected===mainLogo?logoOrigin:selectedImage?.origin
+  const selectionLeft=selectionOrigin?.x??(selection && layout?
+    preview.width/2+(selection.x-320-layout.width*textAlignment(selectedRow))*scaleX:0)
   const anchor=headingPosition(preview)
   const headingPoint=heading?position(mainHeading,drag):undefined
   const headingOrigin=headingPoint?{x:headingPoint.x*preview.width/640,y:headingPoint.y*scaleY}:anchor
@@ -627,8 +759,8 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,logoOpacity,images,im
   }:undefined
   const hitFor=(row:DesignTextRow)=>{
     const settings=hitSettings(row.id)
-    const top=settings.mode===HitArea.Source?0:row.presentation?.top??0
-    return mainMenuHitRegion({x:row.x,y:row.y+top},row.presentation?.box??extent(row.id),settings,lineHeight,textAlignment(row))
+    const top=settings.mode===HitArea.Source?0:row.button?.top??row.presentation?.top??0
+    return mainMenuHitRegion({x:row.x,y:row.y+top},row.button?.layout??row.presentation?.box??extent(row.id),settings,lineHeight,textAlignment(row))
   }
   const insetRegion=selectedRow && hitSettings(selectedRow.id).mode===HitArea.Insets?hitFor(selectedRow):null
   const space=useRef(false)
@@ -640,23 +772,33 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,logoOpacity,images,im
     const bounds=canvas.getBoundingClientRect()
     const px=(clientX-bounds.x)*preview.width/bounds.width
     const py=(clientY-bounds.y)*preview.height/bounds.height
+    for(let index=interactionPreview?-1:projectedImages.length-1;index>=0;index--){
+      const {image,origin,destination,size}=projectedImages[index]
+      if(image.layout.visible===false || destination.width<=0 || destination.height<=0)continue
+      const matrix=imageRectMatrix(origin,destination,size,image.layout.transform)
+      const point=matrix?.inverse().transformPoint({x:px,y:py})??{x:px,y:py}
+      if(point.x>=origin.x && point.x<=origin.x+destination.width && point.y>=origin.y && point.y<=origin.y+destination.height)
+        return image.id
+    }
     const [l,t,r,b]=logoRect.current
-    if(r>l && b>t && px>=l && px<=r && py>=t && py<=b) return mainLogo
+    const local=logoInverse.current?.transformPoint({x:px,y:py})??{x:px,y:py}
+    if(!interactionPreview && logoVisible && r>l && b>t && local.x>=l && local.x<=r && local.y>=t && local.y<=b) return mainLogo
     if(px<0 || px>=preview.width || py<0 || py>=preview.height) return null
     const point={x:320+(px-preview.width/2)/scaleX,y:py/scaleY}
     const authored=drawnRows.filter(row=>authoredInstance(row.id)).reverse()
     const source=drawnRows.filter(row=>!authoredInstance(row.id))
     const rowHit=[...authored,...source].find(row=>{
       const region=hitFor(row)
-      return region && containsRowPoint(region,point)
+      return (!interactionPreview || canActivate(row.id)) && region && containsRowPoint(region,point)
     })
     if(rowHit) return rowHit.id
-    if((backdrop.sample?.alpha??255)>0 && headingBounds && px>=headingBounds.left && py>=headingBounds.top &&
+    if(!interactionPreview && (backdrop.sample?.alpha??255)>0 && headingBounds && px>=headingBounds.left && py>=headingBounds.top &&
       px<headingBounds.left+headingBounds.width && py<headingBounds.top+headingBounds.height) return mainHeading
     return null
   }
   useEffect(()=>{
     let active=true
+    let animationFrame=0
     async function paint() {
       const {presenter,raster,drawText,generation}=await designResources(identity)
       if (!active || !surface.current || !detailSurface.current) return
@@ -681,13 +823,14 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,logoOpacity,images,im
       function focusGeometry(row:DesignTextRow|undefined){
         if(!row)return
         const box=row.presentation
-        const width=box?.box.width??measureHighlight(row)
+        const width=box?(row.button?.layout.width??box.box.width):
+          (interactionPreview?row.button?.focusWidth:undefined)??measureHighlight(row)
         if(width===undefined)return
-        return {id:row.id,x:row.x+(box?width*(0.5-textAlignment(row)):0),y:row.y+(box?.top??0),width}
+        return {id:row.id,x:row.x+(box?width*(0.5-textAlignment(row)):0),y:row.y+(row.button?.top??box?.top??0),width}
       }
-      const focus=highlight && focusGeometry(drawnRows.find(row=>row.id===highlight.row))
+      const focus=highlight && focusGeometry(drawnRows.find(row=>row.id===(interactionPreview?focused:highlight.row)))
       if(highlight && focus){
-        const previous=focusGeometry(drawnRows.find(row=>row.id===highlight.previous))??focus
+        const previous=interactionPreview?focus:focusGeometry(drawnRows.find(row=>row.id===highlight.previous))??focus
         const start=presenter._studioHighlight(focus.x,focus.y,focus.width,previous.x,previous.y,previous.width,
           highlight.seed,highlight.jitterX,highlight.jitterY,highlight.style,highlight.phase)/4
         const bounds=Array.from(presenter.HEAPF32.subarray(start,start+4))
@@ -729,6 +872,7 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,logoOpacity,images,im
         }
       }
       const captionTargets=detail?[ctx,detail.context]:[ctx]
+      for(const key of ["glyphs","optionsY","optionsX","optionsScale"] as const)delete canvas.dataset[key]
       if(heading && (headingBox?.sizing!==SizingMode.Fixed || headingBounds)){
         const {left,top,right,bottom}=heading.padding
         const backgroundBox=headingBounds && {
@@ -745,10 +889,40 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,logoOpacity,images,im
               background:background && {...background,box:backgroundBox}})
         })
       }
+      const now=performance.now()
+      let animating=false
+      const buttonFrames:Record<string,{state:string;scale:number;colour:string;hit:unknown;bounds:unknown}>={}
       for(const row of drawnRows){
         const presentation=row.presentation
-        const outer=presentation?.box??extent(row.id)
-        const box=outer && rowContentBox(row,outer,paddingFor(row.id),textAlignment(row))
+        const button=row.button
+        const outer=button?.layout??presentation?.box??extent(row.id)
+        const align=textAlignment(row)
+        const content=outer && rowContentBox(row,outer,paddingFor(row.id),align)
+        const arranged=button?.artwork && content && arrangeButtonContent(content,button.artSize,button.arrangement,button.gap,align)
+        const box=arranged?arranged.text:content
+        const bounds=button && {
+          x:width/2+(row.x-button.layout.width*align-320)*scaleX,
+          y:(row.y+button.top)*scaleY,
+          width:button.layout.width*scaleX,height:button.layout.height*scaleY,
+        }
+        const target:ButtonFrame={scale:button?.transition===ButtonTransition.Scale && button.pressed?
+          buttonAppearance.pressedScale:1,colours:[row.colour,hexadecimal(button?.surface?.fill),hexadecimal(button?.surface?.stroke?.colour),
+          hexadecimal(button?.tint),presentation?.paint.background?.colour,presentation?.paint.glyphShadow?.colour,presentation?.paint.outline?.colour]}
+        let evaluated=target
+        if(button){
+          const prior=buttonMotion.current.get(row.id)
+          const duration=button.disabled || button.transition===ButtonTransition.Immediate?0:button.duration
+          const previous=prior?evaluateButton(prior,now).frame:target
+          const changed=!prior || prior.target.scale!==target.scale || target.colours.some((value,index)=>value!==prior.target.colours[index]) ||
+            prior.transition!==button.transition || prior.duration!==duration || prior.easing!==button.easing
+          const motion=changed?{started:now,previous,target,duration,transition:button.transition,easing:button.easing}:prior
+          buttonMotion.current.set(row.id,motion)
+          const result=evaluateButton(motion,now)
+          evaluated=result.frame
+          animating ||= result.animating && (motion.previous.scale!==target.scale || button.transition===ButtonTransition.Fade &&
+            target.colours.some((colour,index)=>colour!==motion.previous.colours[index]))
+          buttonFrames[row.id]={state:button.active,scale:evaluated.scale,colour:evaluated.colours[0]!,hit:hitFor(row),bounds}
+        }
         const anchorX=width/2+((box?.anchorX??row.x)-320)*scaleX
         const inkTop=((box?.top??row.y)+(presentation?.top??0))*scaleY
         const backgroundBox=box && {
@@ -756,13 +930,68 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,logoOpacity,images,im
           right:width/2+(box.left+box.width-320)*scaleX,bottom:inkTop+box.height*scaleY,
         }
         let glyphs=0
+        const [foreground,fill,stroke,tint,backgroundColour,shadowColour,outlineColour]=evaluated.colours
+        const rgba=(colour:string|undefined):Rgba8|undefined=>colour?
+          [1,3,5,7].map(offset=>parseInt(colour.slice(offset,offset+2),16)) as unknown as Rgba8:undefined
+        const layered=!!button && (row.opacity<1 || fade<255) && (!!button.surface || !!button.artwork)
+        let base=ctx, rowDetail=detail
+        if(layered){
+          const layer=buttonLayer.current??=document.createElement("canvas")
+          if(layer.width!==width || layer.height!==height){layer.width=width;layer.height=height}
+          base=layer.getContext("2d")!
+          base.clearRect(0,0,width,height)
+          rowDetail=undefined
+        }
+        const targets=rowDetail?[base,rowDetail.context]:[base]
+        for(const context of targets){
+          context.save()
+          if(bounds && evaluated.scale!==1){
+            const x=bounds.x+bounds.width/2,y=bounds.y+bounds.height/2
+            context.translate(x,y)
+            context.scale(evaluated.scale,evaluated.scale)
+            context.translate(-x,-y)
+          }
+          if(bounds && button?.surface && bounds.width>0 && bounds.height>0){
+            const {x,y,width,height}=bounds
+            const surface={...button.surface,fill:rgba(fill),stroke:button.surface.stroke && {...button.surface.stroke,colour:rgba(stroke)!}}
+            context.save()
+            context.globalAlpha=layered?1:fade/255
+            drawMenuImage(context,undefined,{x,y},{width,height},button.layout,
+              {...stockImageLayout,surface},undefined,raster)
+            context.restore()
+          }
+          if(arranged && button?.artwork && content){
+            const {image}=arranged
+            context.save()
+            context.globalAlpha=layered?1:fade/255
+            context.beginPath()
+            context.rect(width/2+(content.left-320)*scaleX,(content.top+(presentation?.top??0))*scaleY,
+              content.width*scaleX,content.height*scaleY)
+            context.clip()
+            drawMenuImage(context,raster(button.artwork),
+              {x:width/2+(image.left-320)*scaleX,y:(image.top+(presentation?.top??0))*scaleY},
+              {width:image.width*scaleX,height:image.height*scaleY},image,
+              {...stockImageLayout,tint:rgba(tint),overflow:ImageOverflow.Clip},undefined,raster)
+            context.restore()
+          }
+        }
         if(!box || box.width>0 && box.height>0){
-          const background=presentation?.paint.background
-          drawInCaptionBox(captionTargets,presentation?.box.sizing===SizingMode.Fixed?backgroundBox:undefined,()=>{
-            glyphs=drawText(ctx,row.caption,anchorX,(box?.top??row.y)*scaleY,row.scale,row.colour,
-              authoredInstance(row.id)?"newCaption":"row",row.size,detail,row.face,undefined,
-              {...presentation?.paint,fade,background:background && {...background,box:backgroundBox}})
+          const background=presentation?.paint.background,glyphShadow=presentation?.paint.glyphShadow,outline=presentation?.paint.outline
+          drawInCaptionBox(targets,presentation?.box.sizing===SizingMode.Fixed?backgroundBox:undefined,()=>{
+            glyphs=drawText(base,row.caption,anchorX,(box?.top??row.y)*scaleY,row.scale,foreground!,
+              authoredInstance(row.id)?"newCaption":"row",row.size,rowDetail,row.face,undefined,
+              {...presentation?.paint,fade:layered?255:Math.round(fade*row.opacity),
+                background:background && {...background,colour:backgroundColour!,box:backgroundBox},
+                glyphShadow:glyphShadow && {...glyphShadow,colour:shadowColour!},
+                outline:outline && {...outline,colour:outlineColour!}})
           })
+        }
+        for(const context of targets)context.restore()
+        if(layered)for(const context of captionTargets){
+          context.save()
+          context.globalAlpha=row.opacity*fade/255
+          context.drawImage(base.canvas,0,0)
+          context.restore()
         }
         if(row.id===mainOptions){
           canvas.dataset.glyphs=String(glyphs)
@@ -771,18 +1000,47 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,logoOpacity,images,im
           canvas.dataset.optionsScale=String(row.scale)
         }
       }
-      const start=presenter._studioLogo(width,height,x,y)/4
+      canvas.dataset.buttonFrames=JSON.stringify(buttonFrames)
+      for(const id of buttonMotion.current.keys())if(!Object.hasOwn(buttonFrames,id))buttonMotion.current.delete(id)
+      canvas.dataset.visibleRows=JSON.stringify(drawnRows.map(row=>row.id))
+      canvas.dataset.focusOrder=JSON.stringify(eligibleFocus)
+      canvas.dataset.focusedRow=focused??""
+      const drawX=logoAnchorX===LayoutAnchor.Source?x:logoOrigin.x*640/width
+      const drawY=logoAnchorY===LayoutAnchor.Source?y:logoOrigin.y*448/height
+      const start=presenter._studioLogo(width,height,drawX,drawY)/4
       const stock=presenter.HEAPF32.subarray(start,start+4)
-      const rect=!logoSize || (logoSize.width===130 && logoSize.height===130)?Array.from(stock):
-        [width*x/640,y*scaleY,width*x/640+logoSize.width*scaleX,(y+logoSize.height)*scaleY]
+      // RmlUi snaps its submitted rectangle to pixels. Keep the captured
+      // source draw on untouched axes and retain the authored anchor offset.
+      const anchorDeltaX=logoAnchorX===LayoutAnchor.Source?0:logoOrigin.x-stock[0]
+      const anchorDeltaY=logoAnchorY===LayoutAnchor.Source?0:logoOrigin.y-stock[1]
+      const useStockSize=!logoSize || (logoSize.width===130 && logoSize.height===130)
+      const rect=useStockSize?Array.from(stock):
+        [logoOrigin.x,logoOrigin.y,logoOrigin.x+logoSize.width*scaleX,logoOrigin.y+logoSize.height*scaleY]
+      if(useStockSize){
+        rect[0]+=anchorDeltaX
+        rect[2]+=anchorDeltaX
+        rect[1]+=anchorDeltaY
+        rect[3]+=anchorDeltaY
+      }
       const [left,top,right,bottom]=rect
       logoRect.current=rect
+      const origin={x:left,y:top}
+      const destination={width:right-left,height:bottom-top}
+      const logical=logoSize??{width:130,height:130}
+      const matrix=imageRectMatrix(origin,destination,logical,imageLayouts.logo.transform)
+      logoInverse.current=matrix?.inverse()
       paintDesignForeground(ctx,detail,target=>{
         target.save()
         target.globalAlpha=logoOpacity*(backdrop.sample?.startup?backdrop.sample.alpha/255:1)
-        drawMenuImage(target,logo,{x:left,y:top},{width:right-left,height:bottom-top},
-          logoSize??{width:130,height:130},imageLayouts.logo)
+        drawMenuImage(target,logo,origin,destination,logical,imageLayouts.logo,undefined,raster)
         target.restore()
+        for(const {image,origin,destination,size} of projectedImages){
+          target.save()
+          target.globalAlpha=image.opacity
+          drawMenuImage(target,image.selection?raster(image.selection):undefined,
+            origin,destination,size,image.layout,undefined,raster)
+          target.restore()
+        }
       })
       canvas.dataset.pointerShown=String(cursor?.shown??false)
       if(cursor?.pointer) canvas.dataset.pointerPosition=JSON.stringify(cursor.pointer)
@@ -792,10 +1050,10 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,logoOpacity,images,im
         const bitmap=raster(cursor.resource)
         paintDesignForeground(ctx,detail,target=>{
           for(const part of ["shadow","sprite"] as const){
-            const {opacity,tint}=cursor[part]
+            const {opacity,tint,layout}=cursor[part]
             target.save()
             target.globalAlpha=opacity
-            drawMenuImage(target,bitmap,rects[part],rects.size,cursor.size,{...stockImageLayout,filter:cursor.filter,tint})
+            drawMenuImage(target,bitmap,rects[part],rects.size,cursor.size,layout,tint,raster)
             target.restore()
           }
         })
@@ -803,6 +1061,8 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,logoOpacity,images,im
       } else delete canvas.dataset.cursorRectangles
       canvas.dataset.logoX=String(x)
       canvas.dataset.logoY=String(y)
+      canvas.dataset.logoBounds=JSON.stringify({x,y,width:logical.width,height:logical.height})
+      canvas.dataset.logoOrigin=JSON.stringify(origin)
       canvas.dataset.resourceGeneration=String(generation)
       canvas.dataset.raster=width+"x"+height
       canvas.dataset.logoSubmissions=String(presenter._studioLogoSubmissions())
@@ -810,25 +1070,50 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,logoOpacity,images,im
       const backdropTick=backdrop.sample?.tickAt
       if(backdropTick==null) delete canvas.dataset.backdropTickMs
       else canvas.dataset.backdropTickMs=String(backdropTick)
+      canvas.dataset.designRevision=String(revision)
       canvas.dataset.drawn="true"
+      if(animating && !animationFrame)animationFrame=requestAnimationFrame(()=>{animationFrame=0;repaint()})
     }
     setError("")
     const repaint=()=>void paint().catch(e=>{if(active)setError(String(e))})
     repaint()
     const stop=surface.current && observeDesignViewport(surface.current,repaint)
-    return ()=>{active=false;stop?.()}
-  },[identity,x,y,logoOpacity,images,imageLayouts,backdrop,backdropGroup,highlight,measureHighlight,inspectHighlight,cursor,heading,previousScreen,dictionary,english,rows,drag,keyPreview,pendingKeys,preview,zoom,panX,panY,logoSize?.width,logoSize?.height])
+    return ()=>{active=false;cancelAnimationFrame(animationFrame);stop?.()}
+  },[identity,revision,x,y,logoOrigin.x,logoOrigin.y,logoAnchorX,logoAnchorY,logoOpacity,images,imageLayouts,authoredImages,backdrop,backdropGroup,highlight,measureHighlight,inspectHighlight,cursor,heading,previousScreen,dictionary,english,rows,drag,keyPreview,pendingKeys,preview,zoom,panX,panY,logoSize?.width,logoSize?.height,interactionPreview,focused,eligibleFocus])
   return error ? <p role="alert">{error}</p> :
     <><canvas ref={surface} width={preview.width} height={preview.height} tabIndex={0} aria-label="Main Menu Design canvas" className="design-surface"
+      aria-description={interactionPreview?`${focused?focusLabel(focused)??"Menu selection":"No selection"}. Use the arrow keys to move focus and Enter to open the assigned Design screen.`:undefined}
       data-zoom={zoom} data-pan-x={view.panX} data-pan-y={view.panY}
       style={{transform:`translate(-50%, -50%) translate(${panX}px,${panY}px) scale(${zoom})`}}
       onKeyDown={e=>{
-        if(e.key==="Escape"){setDrag(null);clearKeys();clickHit.current=null;firstClick.current=null;return}
+        if(e.key==="Escape"){clearDrag();clearKeys();clearPress();clickHit.current=null;firstClick.current=null;return}
+        if(interactionPreview && !e.ctrlKey && !e.altKey && !e.metaKey && !e.nativeEvent.isComposing){
+          if(Object.hasOwn(focusDirections,e.key)){
+            e.preventDefault()
+            samplePointer?.(null)
+            clearPress()
+            setHovered(undefined)
+            const key=e.key as FocusKey
+            const next=nextMenuFocus(eligibleFocus,focused,key,focused?neighbors(focused)[focusDirections[key]]:undefined)
+            if(next && next!==focused)focusRow(next)
+            return
+          }
+          if(e.key==="Enter" || e.code==="Space"){
+            e.preventDefault()
+            if(!e.repeat && !press.current && focused && movable(focused) && canActivate(focused)){
+              press.current={row:focused,key:e.code}
+              setHovered(undefined)
+              setPressed(focused)
+            }
+            return
+          }
+        }
         if(e.code==="Space"){e.preventDefault();space.current=true;return}
         const dir=directions[e.key]
         if(dir || e.key==="Tab" || e.key==="Enter") samplePointer?.(null)
-        if(!dir || e.nativeEvent.isComposing || e.ctrlKey || e.altKey || e.metaKey || drag || committing.current ||
-          !movable(selected) || locked(selected)) return
+        if(interactionPreview || !dir || e.nativeEvent.isComposing || e.ctrlKey || e.altKey || e.metaKey || drag || committing.current ||
+          !movable(selected) || locked(selected) || selected===mainLogo && !logoVisible ||
+          selectedImage?.image.layout.visible===false || !selection && selected!==mainHeading) return
         e.preventDefault()
         if(e.repeat && !held.current) return
         const burst=held.current??{element:selected,keys:new Set<string>(),delta:{x:0,y:0}}
@@ -839,6 +1124,13 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,logoOpacity,images,im
         setKeyPreview(held.current)
       }}
       onKeyUp={e=>{
+        const pending=press.current
+        if(pending && "key" in pending && pending.key===e.code){
+          e.preventDefault()
+          clearPress()
+          if(interactionPreview && pending.row===focused && canActivate(pending.row))navigate(pending.row)
+          return
+        }
         if(e.code==="Space")space.current=false
         const burst=held.current
         if(!burst?.keys.delete(e.key))return
@@ -850,49 +1142,81 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,logoOpacity,images,im
           void nudge(burst.element,burst.delta).finally(()=>setPendingKeys(all=>all.filter(item=>item!==burst)))
         }
       }}
-      onBlur={()=>{space.current=false;setDrag(null);clearKeys();clickHit.current=null;firstClick.current=null}}
-      onPointerCancel={()=>{samplePointer?.(null);setDrag(null);clickHit.current=null;firstClick.current=null}}
-      onPointerLeave={()=>samplePointer?.(null)}
+      onBlur={()=>{space.current=false;clearDrag();clearKeys();clearPress();setHovered(undefined);clickHit.current=null;firstClick.current=null}}
+      onPointerCancel={()=>{samplePointer?.(null);clearDrag();clearPress();setHovered(undefined);clickHit.current=null;firstClick.current=null}}
+      onPointerLeave={()=>{samplePointer?.(null);setHovered(undefined);if(press.current && "pointer" in press.current)setPressed(undefined)}}
       onPointerMove={e=>{
+        if(drag?.kind==="image-resize" && e.pointerId!==drag.pointer) return
         if(samplePointer && e.pointerType==="mouse"){
           const rect=e.currentTarget.getBoundingClientRect()
           const x=(e.clientX-rect.left)*preview.width/rect.width
           const y=(e.clientY-rect.top)*preview.height/rect.height
           samplePointer(x>=0 && x<preview.width && y>=0 && y<preview.height?{x:Math.floor(x),y:Math.floor(y)}:null)
         }
+        if(interactionPreview && !drag){
+          const hit=hitTest(e.clientX,e.clientY)??undefined
+          setHovered(hit)
+          const pending=press.current
+          if(pending && "pointer" in pending && e.pointerId===pending.pointer)
+            setPressed(hit===pending.row?hit:undefined)
+        }
         if(drag && !committing.current){
           const dx=e.clientX-drag.startX,dy=e.clientY-drag.startY
           if(Math.max(Math.abs(dx),Math.abs(dy))>=3) clickHit.current=null
-          setDrag({...drag,dx,dy})
+          const next={...drag,dx,dy}
+          if(next.kind==="image-resize")previewImageResize(next.element,resizeBox(next))
+          setDrag(next)
         }
       }}
-      onPointerUp={async e=>{if(drag && !committing.current){
+      onPointerUp={async e=>{
+        const pending=press.current
+        if(interactionPreview && e.button===0){
+          const inside=hitTest(e.clientX,e.clientY)
+          clickHit.current=pending && "pointer" in pending && pending.pointer===e.pointerId &&
+            pending.row===inside && canActivate(inside)?inside:null
+          if(!clickHit.current)firstClick.current=null
+          clearPress()
+          setHovered(inside??undefined)
+        }
+        if(drag && !committing.current){
+        if(drag.kind==="image-resize" && e.pointerId!==drag.pointer) return
         const released={...drag,dx:e.clientX-drag.startX,dy:e.clientY-drag.startY}
-        if(drag.kind==="pan"){
+        if(released.kind==="pan"){
           changeView({...view,panX:Math.max(-100000,Math.min(100000,view.panX+released.dx)),
             panY:Math.max(-100000,Math.min(100000,view.panY+released.dy))})
         }else if(Math.max(Math.abs(released.dx),Math.abs(released.dy))>=3){
           clickHit.current=null
           committing.current=true
-          try{await move(drag.kind,position(drag.kind,released))}finally{committing.current=false}
+          try{
+            if(released.kind==="image-resize"){
+              if(released.viewport===viewportKey) await resizeImage(released.element,resizeBox(released))
+            }else{
+              await move(released.kind,position(released.kind,released))
+            }
+          }finally{committing.current=false}
         }
-        setDrag(null)
+        clearDrag()
       }}}
-      onLostPointerCapture={()=>{if(!committing.current)setDrag(null)}}
+      onLostPointerCapture={e=>{
+        if(!committing.current)clearDrag()
+        if(press.current && "pointer" in press.current && press.current.pointer===e.pointerId){
+          clearPress();clickHit.current=null;firstClick.current=null
+        }
+      }}
       onAuxClick={e=>{if(e.button===1)e.preventDefault()}}
       onClick={event=>{
         const hit=clickHit.current
         if(event.detail===1) firstClick.current=hit
         else if(event.detail===2 && hit && firstClick.current===hit && hitTest(event.clientX,event.clientY)===hit){
           firstClick.current=null
-          navigate(hit)
+          if(canActivate(hit))navigate(hit)
         }
       }}
       onPointerDown={event=>{
         clickHit.current=null
         if(committing.current || held.current || pendingKeys.length) return
         event.currentTarget.focus()
-        const begin=(kind:Gesture["kind"])=>{
+        const begin=(kind:"pan"|MovableElement)=>{
           event.currentTarget.setPointerCapture(event.pointerId)
           setDrag({kind,startX:event.clientX,startY:event.clientY,dx:0,dy:0})
         }
@@ -903,21 +1227,54 @@ export function DesignCanvas({identity,x:sourceX,y:sourceY,logoOpacity,images,im
         }
         if(event.button!==0) return
         const id=hitTest(event.clientX,event.clientY)
-        clickHit.current=id
-        if(id){select(id);if(!locked(id))begin(id)}
+        if(interactionPreview){
+          if(id && !press.current){
+            event.currentTarget.setPointerCapture(event.pointerId)
+            press.current={row:id,pointer:event.pointerId}
+            setHovered(id)
+            setPressed(id)
+          }
+          if(id && eligibleFocus.includes(id))focusRow(id)
+        }else if(id){clickHit.current=id;select(id);if(!locked(id))begin(id)}
       }}/>
       <canvas ref={detailSurface} className="design-detail" aria-hidden="true" hidden/>
       {selection && layout && <div className="design-selection" data-owner={selected} aria-hidden="true" style={{
         left:`calc(50% + ${panX+(selectionLeft-preview.width/2)*zoom}px)`,
-        top:`calc(50% + ${panY+((selection.y+(selectedRow?.presentation?.top??0))*scaleY-preview.height/2)*zoom}px)`,
+        top:`calc(50% + ${panY+((selectionOrigin?.y??(selection.y+(selectedRow?.presentation?.top??0))*scaleY)-preview.height/2)*zoom}px)`,
         width:layout.width*scaleX*zoom,height:layout.height*scaleY*zoom,
-      }}/>}
-      {selected===mainHeading && headingBounds && <div className="design-selection" data-owner={selected} aria-hidden="true" style={{
+        transform:selectionMatrix?.toString(),
+      }}>{showResize && resizeHandles.map(handle=>{
+        const [hx,hy]=handle
+        const direction=selectionMatrix?.transformPoint({x:hx,y:hy})??{x:hx,y:hy}
+        const cursor=resizeCursors[(Math.round(Math.atan2(direction.y,direction.x)*4/Math.PI)+8)%4]
+        return <span className="design-resize-handle" key={handle.join(",")} data-resize-handle={handle.join(",")}
+          style={{left:`${50*(hx+1)}%`,top:`${50*(hy+1)}%`,cursor}}
+          onPointerDown={event=>{
+            const canvas=surface.current
+            if(event.button!==0 || !canvas || !movable(selected) || drag || committing.current || held.current || pendingKeys.length) return
+            event.preventDefault()
+            canvas.focus()
+            canvas.setPointerCapture(event.pointerId)
+            clickHit.current=null
+            firstClick.current=null
+            const bounds=canvas.getBoundingClientRect()
+            setDrag({kind:"image-resize",element:selected,pointer:event.pointerId,handle,startX:event.clientX,startY:event.clientY,dx:0,dy:0,
+              box:{x:selection.x,y:selection.y,width:resizeSize.width,height:resizeSize.height},viewport:viewportKey,
+              scaleX:scaleX*bounds.width/preview.width,scaleY:scaleY*bounds.height/preview.height,
+              anchorScale:{x:scaleX/resizeProjection.x.scale,y:scaleY/resizeProjection.y.scale},
+              transform:selectionTransform,aspectLocked:selectedImage?.image.aspectLocked??logoAspectLocked,
+              minimumSize:selectedImage?.image.minimumSize??logoMinimumSize,limits:selectedImage?.image.bounds??logoSizeBounds})
+          }}/>
+      })}</div>}
+      {resized && <output className="design-resize-size">
+        {formatStudioNumber(resized.width)} × {formatStudioNumber(resized.height)} px
+      </output>}
+      {!interactionPreview && selected===mainHeading && headingBounds && <div className="design-selection" data-owner={selected} aria-hidden="true" style={{
         left:`calc(50% + ${panX+(headingBounds.left-preview.width/2)*zoom}px)`,
         top:`calc(50% + ${panY+(headingBounds.top-preview.height/2)*zoom}px)`,
         width:headingBounds.width*zoom,height:headingBounds.height*zoom,
       }}/>}
-      {insetRegion && <div className="design-hit-region" aria-hidden="true" style={{
+      {!interactionPreview && insetRegion && <div className="design-hit-region" aria-hidden="true" style={{
         left:`calc(50% + ${panX+(insetRegion.left-320)*scaleX*zoom}px)`,
         top:`calc(50% + ${panY+(insetRegion.top*scaleY-preview.height/2)*zoom}px)`,
         width:(insetRegion.right-insetRegion.left)*scaleX*zoom,height:(insetRegion.bottom-insetRegion.top)*scaleY*zoom,

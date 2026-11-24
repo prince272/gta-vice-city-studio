@@ -18,8 +18,17 @@ export type AppearanceState = "selected" | "hovered" | "focused" | "pressed" | "
 export type AppearanceSample = "normal" | AppearanceState
 export type StateField<Field extends string> = `state.${AppearanceState}.${Field}`
 type StateTextColour = StateField<typeof textColour>
+export type ButtonColourField = typeof textColour | typeof textBackgroundColour | typeof textShadowColour |
+  typeof textOutlineColour | typeof imageTint | "surface.color" | "surface.borderColor"
+export const buttonColourFields: readonly ButtonColourField[]=[
+  textColour,textBackgroundColour,textShadowColour,textOutlineColour,imageTint,"surface.color","surface.borderColor",
+]
+export type SharedButtonColour = ButtonColourField | StateField<ButtonColourField>
+export function isSharedButtonColour(field:string):field is SharedButtonColour {
+  return buttonColourFields.some(base=>field===base || fieldState(field,base)!==undefined)
+}
 export type AppearanceField = typeof textColour | typeof imageTint | typeof headingShadowColour | BackdropColourField | FrameColourField |
-  keyof typeof headingCaptionColours | keyof typeof highlightColours | keyof typeof cursorColours | StateTextColour
+  keyof typeof headingCaptionColours | keyof typeof highlightColours | keyof typeof cursorColours | StateField<ButtonColourField>
 export type Rgba8 = readonly [number, number, number, number]
 export type AppearanceValues = Partial<Record<AppearanceField, Rgba8>>
 export const appearanceStates = appearance.states as readonly {id: AppearanceState; label: string}[]
@@ -43,19 +52,31 @@ export function isAppearanceField(field: string | undefined): field is Appearanc
     (field !== undefined && Object.hasOwn(backdropColours, field)) ||
     (field !== undefined && (Object.hasOwn(frameColours, field) || Object.hasOwn(highlightColours,field) ||
       Object.hasOwn(cursorColours,field) || Object.hasOwn(headingCaptionColours,field))) ||
-    appearanceStates.some(state => stateTextColour(state.id) === field)
+    buttonColourFields.some(base=>fieldState(field,base)!==undefined)
+}
+
+export function sampleLayers(sample:AppearanceSample):readonly AppearanceState[] {
+  return appearance.previewLayers[sample] as AppearanceState[]
+}
+
+export function resolveStateField<Value>(base: Value, field: string, overrides: Record<string, Value | undefined> | undefined,
+                                         active:readonly AppearanceState[], originals?: Record<string, Value | undefined>) {
+  let value=base
+  function apply(key:string) {
+    const local=overrides?.[key],original=originals?.[key]
+    if(local!==undefined)value=local
+    else if(original!==undefined)value=original
+  }
+  apply(field)
+  for (const {id} of appearanceStates) {
+    if (active.includes(id)) apply(stateField(id,field))
+  }
+  return value
 }
 
 export function resolveSampleField<Value>(base: Value, field: string, overrides: Record<string, Value | undefined> | undefined,
                                           sample: AppearanceSample, originals?: Record<string, Value | undefined>) {
-  const active:readonly string[]=appearance.previewLayers[sample]
-  let value = overrides?.[field] ?? originals?.[field] ?? base
-  for (const {id} of appearanceStates) {
-    if (!active.includes(id)) continue
-    const key=stateField(id,field)
-    value = overrides?.[key] ?? originals?.[key] ?? value
-  }
-  return value
+  return resolveStateField(base,field,overrides,sampleLayers(sample),originals)
 }
 
 export function sampleTextColour(base: Rgba8, overrides: AppearanceValues | undefined, sample: AppearanceSample) {

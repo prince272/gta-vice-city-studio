@@ -1,13 +1,14 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button, connect, editorFailure, journal, stoppedEditor, store, trackedEdits, until} from "./stopped-editor.mjs"
+import {button, editorFailure, stoppedEditor, trackedEdits, until, privateAuthoringLease} from "./stopped-editor.mjs"
 
 const output = process.argv[2]
 const profile = path.join(path.dirname(output), "appearance-profile")
 const evidence = {outcome:"Failed", gameplaySessionsStarted:null, checks:[]}
 const editor = stoppedEditor(evidence)
-const edits = trackedEdits(evidence)
+const lease=privateAuthoringLease(output,"main-menu-appearance"), {journal,store}=lease
+const edits = trackedEdits(evidence,store)
 const screen = "MENUPAGE_START_MENU"
 const owners = [screen+"/heading", ...[0,1,2].map(slot=>screen+"/entry/"+slot)]
 const states = ["Selected", "Hovered", "Focused", "Pressed", "Disabled"]
@@ -39,7 +40,7 @@ async function open(first) {
     page = await editor.launch(profile)
     await ready()
   }
-  await connect(page,first)
+  await lease.connect(page)
   if (await tree(screen).getAttribute("aria-expanded")==="false") await tree(screen).locator(".disclosure").click()
 }
 
@@ -484,9 +485,9 @@ async function checkColourLifecycle(slot, id) {
 }
 
 try {
+  await open(true)
   initial = await edits.start()
   assert.deepEqual(initial.overrides,{})
-  await open(true)
   for(const [slot,id] of owners.entries()) {
     await select(id)
     const base = await sampleInk()
@@ -600,5 +601,6 @@ try {
   process.exitCode=1
 } finally {
   try {await editor.close()} catch(error) {evidence.closeError=String(error);process.exitCode=1}
+  await lease.close().catch(error=>{evidence.leaseError=String(error);process.exitCode=1})
   await fs.writeFile(output,JSON.stringify(evidence,null,2)+"\n")
 }

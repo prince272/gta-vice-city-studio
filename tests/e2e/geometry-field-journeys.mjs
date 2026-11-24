@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import {button, designRaster, expectedNumber, journal, store, until} from "./stopped-editor.mjs"
+import {button, designRaster, expectedNumber, until} from "./stopped-editor.mjs"
 
 const closeTo = (a,b,tolerance=.08) => Math.abs(a-b)<=tolerance
 const geometryKey = {X:"left",Y:"top",Width:"width",Height:"height"}
@@ -21,10 +21,15 @@ async function surface(page,owner) {
   return {box,pixels:await designRaster(page)}
 }
 async function sameSurface(page,owner,expected) {
-  return until(async()=>{
-    const next=await surface(page,owner)
-    return next.pixels===expected.pixels && Object.keys(next.box).every(k=>closeTo(next.box[k],expected.box[k])) && next
-  },"restored painted surface for "+owner)
+  let actual
+  try{
+    return await until(async()=>{
+      actual=await surface(page,owner)
+      return actual.pixels===expected.pixels && Object.keys(actual.box).every(k=>closeTo(actual.box[k],expected.box[k])) && actual
+    },"restored painted surface for "+owner)
+  }catch(error){
+    throw new Error(`${error.message}. Expected ${JSON.stringify(expected)}. Received ${JSON.stringify(actual)}.`,{cause:error})
+  }
 }
 function field(page,name) {
   return page.getByRole("region",{name:"Selected properties"}).getByLabel(name,{exact:true})
@@ -33,7 +38,8 @@ function without(record,field) {
   return Object.fromEntries(Object.entries(record??{}).filter(([key])=>key!==field))
 }
 
-export async function numericJourney({page,owner,name,property,original,sibling,resetLabel,invalid,act,reopen,evidence}) {
+export async function numericJourney({page,owner,name,property,original,sibling,resetLabel,invalid,act,reopen,evidence,lease}) {
+  const {journal,store}=lease
   const key=geometryKey[name]
   const coordinate=key==="left" || key==="width"
   const peer=geometryKey[sibling]
@@ -107,7 +113,8 @@ export async function numericJourney({page,owner,name,property,original,sibling,
   })
 }
 
-export async function selectorJourney({page,owner,name,property,original,changed,choose,act,inspect,reopen,evidence}) {
+export async function selectorJourney({page,owner,name,property,original,changed,choose,act,inspect,reopen,evidence,lease}) {
+  const {journal,store}=lease
   const start=await inspect(original)
   const source=await surface(page(),owner)
   await choose(changed)

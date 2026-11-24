@@ -874,10 +874,10 @@ index 3c50192..a42f5d1 100644
  #ifdef GTA_PS2
 diff --git a/studio-design/LogoDocument.cpp b/studio-design/LogoDocument.cpp
 new file mode 100644
-index 0000000..09fc1a0
+index 0000000..b18d465
 --- /dev/null
 +++ b/studio-design/LogoDocument.cpp
-@@ -0,0 +1,276 @@
+@@ -0,0 +1,309 @@
 +#include "../src/studio/MenuFrame.h"
 +#include "../src/studio/MenuText.h"
 +#include "FontEngineInterfaceHarfBuzz.h"
@@ -1064,21 +1064,25 @@ index 0000000..09fc1a0
 +// Matched to the measured ink bounds of the unedited reVC Options label.
 +// These factors describe this provisional face and ordinary menu role only.
 +constexpr float headingX=80.f/111.f, headingY=15.f/24.f;
-+static float faceAdvance(Rml::FontFaceHandle handle,const char* caption) {
-+    return float(fonts.GetStringWidth(handle,{caption,caption+std::strlen(caption)},
++static float faceAdvance(Rml::FontFaceHandle handle,Rml::StringView caption) {
++    return float(fonts.GetStringWidth(handle,caption,
 +        {english,Rml::Style::Direction::Ltr},Rml::Character(0)));
 +}
-+static unsigned shapeText(int width,int height,const char* caption,float centreX,float top,float scale,
-+                          float designSize,const Rml::String& family) {
++static unsigned shapeText(int width,int height,Rml::StringView caption,float centreX,float top,float scale,
++                          float designSize,const Rml::String& family,bool fixed=false,float tracking=0) {
 +    if(!context) initialise(width,height);
 +    if(!std::isfinite(designSize) || designSize<1.f || designSize>1024.f) designSize=defaultDesignSize;
 +    static Rml::String savedCaption,savedFamily;
 +    static int savedWidth=0,savedHeight=0;
 +    static float savedX=0,savedY=0,savedScale=0,savedDesignSize=0;
++    static bool savedFixed=false;
++    static float savedTracking=0;
 +    static unsigned savedGeneration=0;
 +    if(width==savedWidth && height==savedHeight && centreX==savedX && top==savedY &&
 +       scale==savedScale && designSize==savedDesignSize && family==savedFamily &&
-+       savedGeneration==renderer.textureGeneration && savedCaption==caption)
++       fixed==savedFixed && tracking==savedTracking &&
++       savedGeneration==renderer.textureGeneration &&
++       std::equal(caption.begin(),caption.end(),savedCaption.begin(),savedCaption.end()))
 +        return unsigned(renderer.glyphs.size());
 +    // Editing size and changing display density can create many raster sizes.
 +    // Leave atlas headroom before shaping with a new handle.
@@ -1088,32 +1092,59 @@ index 0000000..09fc1a0
 +    const auto handle=faceForHeight(family,sizing);
 +    if (!handle) return 0;
 +    const auto& metrics=fonts.GetFontMetrics(handle);
-+    Rml::TexturedMeshList meshes;
++    const float scaleX=(scale/0.6f)*headingX*sizing.glyphScale;
 +    auto& manager=context->GetRenderManager();
-+    fonts.GenerateString(manager,handle,0,{caption,caption+std::strlen(caption)},{centreX-faceAdvance(handle,caption)*0.5f,top+metrics.ascent},
-+        Rml::ColourbPremultiplied(255,255,255,255),1.f,{english,Rml::Style::Direction::Ltr},meshes);
-+    for(auto& part:meshes) {
-+        auto geometry=manager.MakeGeometry(std::move(part.mesh));
-+        geometry.Render({0,0},part.texture);
-+    }
-+    for(auto& quad:renderer.glyphs) {
-+        quad.left=centreX+(quad.left-centreX)*(scale/0.6f)*headingX*sizing.glyphScale;
-+        quad.right=centreX+(quad.right-centreX)*(scale/0.6f)*headingX*sizing.glyphScale;
-+        quad.top=top+(quad.top-top)*headingY*sizing.glyphScale-height*(1.47f/720.f);
-+        quad.bottom=top+(quad.bottom-top)*headingY*sizing.glyphScale-height*(1.47f/720.f);
++    const auto emit=[&](Rml::StringView text,float advance,float shift) {
++        const auto first=renderer.glyphs.size();
++        Rml::TexturedMeshList meshes;
++        fonts.GenerateString(manager,handle,0,text,{centreX-advance*0.5f,top+metrics.ascent},
++            Rml::ColourbPremultiplied(255,255,255,255),1.f,{english,Rml::Style::Direction::Ltr},meshes);
++        for(auto& part:meshes) {
++            auto geometry=manager.MakeGeometry(std::move(part.mesh));
++            geometry.Render({0,0},part.texture);
++        }
++        for(auto i=first;i<renderer.glyphs.size();++i) {
++            auto& quad=renderer.glyphs[i];
++            quad.left=centreX+(quad.left-centreX)*(scale/0.6f)*headingX*sizing.glyphScale+shift;
++            quad.right=centreX+(quad.right-centreX)*(scale/0.6f)*headingX*sizing.glyphScale+shift;
++            quad.top=top+(quad.top-top)*headingY*sizing.glyphScale-height*(1.47f/720.f);
++            quad.bottom=top+(quad.bottom-top)*headingY*sizing.glyphScale-height*(1.47f/720.f);
++        }
++    };
++    if(fixed) {
++        // A cell keeps a grapheme together and advances even when it has no ink.
++        // Measure every cell first so new glyphs cannot invalidate submitted atlas pages.
++        std::vector<std::pair<Rml::StringView,float>> cells;
++        for(auto start=caption.begin();start!=caption.end();) {
++            const auto end=std::find(start,caption.end(),'\0');
++            const Rml::StringView cell{start,end};
++            cells.emplace_back(cell,cell.empty()?0.f:faceAdvance(handle,cell));
++            if(end==caption.end()) break;
++            start=end+1;
++        }
++        const float em=faceAdvance(handle,"M");
++        const float step=std::max(0.01f,(em>0?em:float(sizing.rasterSize))*scaleX+tracking*height/480.f);
++        for(size_t i=0;i<cells.size();++i) {
++            const auto [cell,advance]=cells[i];
++            if(!cell.empty()) emit(cell,advance,(float(i)-float(cells.size()-1)*0.5f)*step);
++        }
++    } else {
++        emit(caption,faceAdvance(handle,caption),0.f);
 +    }
 +    savedWidth=width; savedHeight=height; savedX=centreX; savedY=top;
 +    savedScale=scale; savedDesignSize=designSize; savedFamily=family;
-+    savedCaption=caption; savedGeneration=renderer.textureGeneration;
++    savedFixed=fixed; savedTracking=tracking;
++    savedCaption.assign(caption.begin(),caption.end()); savedGeneration=renderer.textureGeneration;
 +    return unsigned(renderer.glyphs.size());
 +}
 +
-+extern "C" unsigned studioText(int width,int height,const char* caption,float centreX,float top,float scale,float designSize,unsigned exact) {
++extern "C" unsigned studioText(int width,int height,const char* caption,float centreX,float top,float scale,
++                               float designSize,unsigned exact,unsigned length,bool fixed,float tracking) {
 +    const auto selected=exactFaces.find(exact);
 +    if (selected==exactFaces.end()) return 0;
 +    // The HarfBuzz sample can manufacture a replacement quad for glyph index
 +    // zero even with no fallback faces registered. Submit only exact-face text.
-+    const Rml::StringView text{caption,caption+std::strlen(caption)};
++    const Rml::StringView text{caption,caption+length};
 +    Rml::String supported;
 +    supported.reserve(text.size());
 +    for (Rml::StringIteratorU8 it(text);it;) {
@@ -1123,10 +1154,10 @@ index 0000000..09fc1a0
 +        const auto codepoint=static_cast<unsigned>(character);
 +        const bool shapingControl=codepoint==0x200c || codepoint==0x200d ||
 +            (codepoint>=0xfe00 && codepoint<=0xfe0f) || (codepoint>=0xe0100 && codepoint<=0xe01ef);
-+        if (shapingControl || FreeType::GetGlyphIndexFromCharacter(selected->second.cmap,character))
++        if ((fixed && codepoint==0) || shapingControl || FreeType::GetGlyphIndexFromCharacter(selected->second.cmap,character))
 +            supported.append(begin,it.get());
 +    }
-+    return shapeText(width,height,supported.c_str(),centreX,top,scale,designSize,exactFamily(exact));
++    return shapeText(width,height,supported,centreX,top,scale,designSize,exactFamily(exact),fixed,tracking);
 +}
 +
 +// Phase 11 replaces this Play Game face. Design never calls this entry point.
@@ -1143,10 +1174,12 @@ index 0000000..09fc1a0
 +}
 +float textWidth(const char* caption,int rasterHeight) {
 +    const auto& family=playMenuFamily(640,rasterHeight);
-+    return faceAdvance(faceForHeight(family,fontSizing(rasterHeight,defaultDesignSize)),caption)*headingX;
++    return faceAdvance(faceForHeight(family,fontSizing(rasterHeight,defaultDesignSize)),
++        {caption,caption+std::strlen(caption)})*headingX;
 +}
 +unsigned playMenuText(int width,int height,const char* caption,float centreX,float top,float scale) {
-+    return shapeText(width,height,caption,centreX,top,scale,defaultDesignSize,playMenuFamily(width,height));
++    return shapeText(width,height,{caption,caption+std::strlen(caption)},centreX,top,scale,
++        defaultDesignSize,playMenuFamily(width,height));
 +}
 +extern "C" const Glyph* studioGlyphs(){return renderer.glyphs.data();}
 +extern "C" const Atlas* studioAtlas(unsigned id){

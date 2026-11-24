@@ -1,4 +1,51 @@
 {
+  "button": {
+    "options": {
+      "button.treatment": ["Transparent", "Flat", "Filled"],
+      "button.arrange": ["Image Before Text", "Image After Text", "Image Above Text", "Image Below Text", "Overlay"],
+      "state.transition": ["Immediate", "Colour Fade", "Small Scale Change"],
+      "state.easing": ["Linear", "Ease In-Out"]
+    },
+    "numbers": {
+      "button.treatment": {"original": 0, "min": 0, "max": 2, "integer": true},
+      "button.arrange": {"original": 0, "min": 0, "max": 4, "integer": true},
+      "button.gap": {"original": 0, "min": 0, "max": 16384},
+      "state.transition": {"original": 0, "min": 0, "max": 2, "integer": true},
+      "state.time": {"original": 120, "min": 0, "max": 1000, "integer": true},
+      "state.easing": {"original": 1, "min": 0, "max": 1, "integer": true},
+      "surface.fill": {"original": 0, "min": 0, "max": 2, "integer": true},
+      "surface.opacity": {"original": 1, "min": 0, "max": 1},
+      "surface.border": {"original": 0, "min": 0, "max": 1, "integer": true},
+      "surface.borderWidth": {"original": 1, "min": 0, "max": 256},
+      "surface.borderStyle": {"original": 0, "min": 0, "max": 2, "integer": true},
+      "surface.corner": {"original": 0, "min": 0, "max": 1, "integer": true},
+      "surface.radius": {"original": 0, "min": 0, "max": 8192}
+    },
+    "colours": {
+      "surface.color": [65, 34, 83, 255],
+      "surface.borderColor": [255, 150, 225, 255],
+      "image.tint": [255, 255, 255, 255]
+    },
+    "resources": ["button.art", "surface.backImage"],
+    "stateFields": ["text.color", "text.backgroundColor", "text.shadowColor", "text.outlineColor",
+      "surface.fill", "surface.color", "surface.opacity", "surface.borderColor", "surface.backImage", "button.art", "image.tint"],
+    "pressedScale": 0.97
+  },
+  "interaction": {
+    "numbers": {
+      "editor.visible": {"original": 1, "min": 0, "max": 1, "integer": true},
+      "runtime.visible": {"original": 1, "min": 0, "max": 1, "integer": true},
+      "runtime.enabled": {"original": 1, "min": 0, "max": 1, "integer": true},
+      "focus.eligible": {"original": 1, "min": 0, "max": 1, "integer": true}
+    },
+    "condition": "menu.settled",
+    "directions": {
+      "ArrowUp": "focus.up",
+      "ArrowDown": "focus.down",
+      "ArrowLeft": "focus.left",
+      "ArrowRight": "focus.right"
+    }
+  },
   "baseField": "text.color",
   "sourceColour": [255, 150, 225, 255],
   "heading": {
@@ -55,6 +102,44 @@
     },
     "shadowColours": {"surface.shadowColor": [0, 0, 0, 128]}
   },
+  "imageGeometry": {
+    "spriteUvBias": 0.0009765625,
+    "sharedFields": {
+      "surface.opacity": "Opacity",
+      "image.filter": "Texture Filter",
+      "image.tint": "Image Tint",
+      "transform.rotation": "Rotation",
+      "transform.flipX": "Flip Horizontally",
+      "transform.flipY": "Flip Vertically",
+      "layout.overflow": "Overflow"
+    },
+    "visibility": {
+      "editor.visible": {"original": 1, "min": 0, "max": 1, "choices": [0, 1]},
+      "runtime.visible": {"original": 1, "min": 0, "max": 1, "choices": [0, 1]}
+    },
+    "transform": {
+      "transform.rotation": {"original": 0, "min": -360, "max": 360},
+      "transform.flipX": {"original": 0, "min": 0, "max": 1, "choices": [0, 1]},
+      "transform.flipY": {"original": 0, "min": 0, "max": 1, "choices": [0, 1]}
+    },
+    "overflow": {"layout.overflow": {"original": 1, "min": 0, "max": 1, "choices": [0, 1]}},
+    "aspectLock": {"layout.aspectLock": {"original": 0, "min": 0, "max": 1, "choices": [0, 1]}},
+    "sizeLimits": {
+      "layout.minWidth": {"original": 0, "min": 0, "max": 16384},
+      "layout.maxWidth": {"original": 16384, "min": 0.01, "max": 16384},
+      "layout.minHeight": {"original": 0, "min": 0, "max": 16384},
+      "layout.maxHeight": {"original": 16384, "min": 0.01, "max": 16384}
+    },
+    "logoAnchors": {
+      "layout.anchorX": {"original": 3, "min": 0, "max": 3, "choices": [0, 1, 2, 3]},
+      "layout.anchorY": {"original": 3, "min": 0, "max": 3, "choices": [0, 1, 2, 3]}
+    },
+    "rectangleAppearance": {
+      "surface.fill": {"original": 0, "min": 0, "max": 2, "choices": [0, 1, 2]},
+      "surface.corner": {"original": 0, "min": 0, "max": 1, "choices": [0, 1]},
+      "surface.radius": {"original": 0, "min": 0, "max": 8192}
+    }
+  },
   "frames": {
     "coordinateLimit": 16384,
     "corners": [
@@ -103,7 +188,15 @@
     },
     "spriteNumbers": {
       "surface.opacity": {"original": 1, "min": 0, "max": 1},
-      "image.filter": {"original": 1, "min": 0, "max": 1, "integer": true}
+      "image.filter": {"original": 1, "min": 0, "max": 1, "integer": true},
+      "image.address": {"original": 4, "min": 1, "max": 4, "choices": [1, 3, 4]},
+      "image.fit": {"original": 0, "min": 0, "max": 4, "choices": [0, 1, 2, 3, 4]},
+      "image.alignX": {"original": 1, "min": 0, "max": 2, "choices": [0, 1, 2]},
+      "image.alignY": {"original": 1, "min": 0, "max": 2, "choices": [0, 1, 2]},
+      "image.cropX": {"original": 0, "min": 0, "max": 511, "integer": true},
+      "image.cropY": {"original": 0, "min": 0, "max": 511, "integer": true},
+      "image.cropWidth": {"original": 32, "min": 1, "max": 512, "integer": true},
+      "image.cropHeight": {"original": 32, "min": 1, "max": 512, "integer": true}
     },
     "shadowNumbers": {
       "surface.opacity": {"original": 1, "min": 0, "max": 1},

@@ -19,6 +19,251 @@ from upgrade_saved_project import upgrade_records
 
 
 class AuthoringTransactions(unittest.TestCase):
+    def test_button_treatment_artwork_and_state_round_trip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            revision = 0
+
+            def edit(command, element=ROW_IDS[0], **options):
+                nonlocal revision
+                state = apply(root, dict(identity="button-fixture", revision=revision, command=command,
+                                         element=element, **options))
+                revision = state["revision"]
+                return state
+
+            with self.assertRaisesRegex(ValueError, "text-only Button"):
+                edit("set", field="button.art", value="FRONTEN1/mouse")
+            with self.assertRaisesRegex(ValueError, "timed Transition"):
+                edit("set", field="state.time", value=0)
+            edit("set", field="button.treatment", value=2)
+            edit("set", field="state.transition", value=1)
+            edit("set", field="state.time", value=0)
+            with self.assertRaisesRegex(ValueError, "whole number"):
+                edit("set", field="state.time", value=450.25)
+            edit("set", field="state.pressed.surface.fill", value=0)
+            edit("set", field="state.pressed.surface.opacity", value=0.223)
+            stored = open_record(folder, "button-fixture")["overrides"][ROW_IDS[0]]
+            self.assertEqual(stored["state.time"], 0)
+            self.assertEqual(stored["state.pressed.surface.fill"], 0)
+            self.assertEqual(stored["state.pressed.surface.opacity"], 0.22)
+            with (patch("authoring.discover", return_value={"languages": []}),
+                  patch("authoring.active_caption_language", return_value="american")):
+                inserted = edit("insert", parent=MAIN, preset="button", language="american")
+            button, = inserted["instances"]
+            image = "FRONTEN1/mouse"
+            measurement = dict(width=96, height=24, originalWidth=80, originalHeight=24)
+            edit("set", button, field="state.pressed.button.art", value=image, measurement=measurement)
+            edit("set", button, field="button.arrange", value=1, measurement=measurement)
+            changed = edit("set", button, field="button.gap", value=123.456, measurement=measurement)
+            self.assertEqual(changed["imageOverrides"][button]["state.pressed.button.art"], image)
+            self.assertEqual(changed["overrides"][button]["button.gap"], 123.46)
+            reset = edit("reset", button, field="state.pressed.button.art", measurement=measurement)
+            self.assertNotIn(button, reset["imageOverrides"])
+            self.assertEqual(reset["overrides"][button]["button.gap"], 123.46)
+            self.assertEqual(edit("undo")["imageOverrides"][button]["state.pressed.button.art"], image)
+            self.assertNotIn(button, edit("redo")["imageOverrides"])
+            design, = edit("shared-create", value="Source Button Style")["sharedDesigns"]
+            edit("shared-set", design=design, field="button.treatment", value=1)
+            edit("shared-set", design=design, field="button.art", value=image)
+            linked = edit("shared-apply", design=design)
+            self.assertNotIn("button.art", linked["sharedInherited"][ROW_IDS[0]])
+            self.assertEqual(linked["overrides"][ROW_IDS[0]]["button.treatment"], 2)
+            shared = edit("reset", field="button.treatment", resetTarget="shared")
+            self.assertEqual(shared["sharedInherited"][ROW_IDS[0]]["button.treatment"], 1)
+            original = edit("reset", field="button.treatment", resetTarget="baseline")
+            self.assertEqual(original["overrides"][ROW_IDS[0]]["button.treatment"], 0)
+            artwork = edit("shared-apply", button, design=design)
+            self.assertEqual(artwork["sharedInherited"][button]["button.art"], image)
+
+    def test_screen_layout_guards_derived_positions_and_preserves_captured_defaults(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            originals = source_originals()
+            # Older projects captured only the origin and row spacing.
+            for field in ("menu.xMargin", "menu.borderPolicy"):
+                originals[MAIN].pop(field)
+            journal = folder / "installation.json"
+            journal.write_text(json.dumps(dict(schema=1, base="screen-layout", revision=0, overrides={}, originals=originals)))
+            revision = 0
+
+            def edit(command, element=MAIN, field=None, **kwargs):
+                nonlocal revision
+                state = apply(root, dict(identity="screen-layout", revision=revision, command=command,
+                                         element=element, field=field, **kwargs))
+                revision = state["revision"]
+                return state
+
+            first, second, last = ROW_IDS
+            state = edit("set", field="menu.lineHeight", value=35)
+            self.assertEqual(state["originals"][MAIN]["menu.xMargin"], 10)
+            self.assertEqual(geometry(first, state["overrides"], state["originals"]), (EXPLICIT, 320, 170))
+            self.assertEqual(geometry(second, state["overrides"], state["originals"]), (AUTOMATIC, 320, 205))
+            edit("set", first, PLACEMENT, value=AUTOMATIC)
+            edit("set", field="menu.startX", value=0)
+            edit("set", field="menu.startY", value=65465)
+            before = journal.read_bytes()
+            for field, value in (("menu.startY", 65466), ("menu.lineHeight", 36), ("menu.leftRightHelp", 1)):
+                with self.assertRaises(ValueError):
+                    edit("set", field=field, value=value)
+                self.assertEqual(journal.read_bytes(), before)
+            state = open_record(folder, "screen-layout")
+            self.assertEqual(geometry(last, state["overrides"], state["originals"]), (AUTOMATIC, 0, 65535))
+            state = edit("reset", field="menu.startX")
+            self.assertEqual(state["history"][-1]["fields"], ["menu.startX"])
+            self.assertEqual(state["overrides"][MAIN], {"menu.lineHeight":35, "menu.startY":65465})
+            self.assertEqual(edit("undo")["overrides"][MAIN]["menu.startX"], 0)
+            self.assertNotIn("menu.startX", edit("redo")["overrides"][MAIN])
+
+    def test_main_menu_focus_resolves_unique_ranks_and_preserves_restricted_targets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            identity = "menu-focus-fixture"
+            initial = source_originals()
+            for row in ROW_IDS:
+                for field in ("runtime.visible", "runtime.enabled", "editor.visible", "focus.eligible"):
+                    initial[row].pop(field)
+            journal = folder / "installation.json"
+            journal.write_text(json.dumps(dict(schema=1, base=identity, revision=0, overrides={}, originals=initial)))
+            revision = 0
+
+            def edit(command, **kwargs):
+                nonlocal revision
+                result = apply(root, dict(identity=identity, revision=revision, command=command, **kwargs))
+                self.assertEqual(result["revision"], revision + 1)
+                revision = result["revision"]
+                return result
+
+            def rejected(element, field, value):
+                before = journal.read_bytes()
+                with self.assertRaises(ValueError):
+                    apply(root, dict(identity=identity, revision=revision, command="set",
+                                     element=element, field=field, value=value))
+                self.assertEqual(journal.read_bytes(), before)
+
+            first, second, last = ROW_IDS
+            rejected(first, "focus.order", 1.5)
+            rejected(first, "focus.order", 3)
+            rejected(first, "focus.right", first)
+            rejected(MAIN, "focus.initial", "MENUPAGE_OPTIONS/entry/0")
+            rejected(first, "runtime.condition", "unregistered")
+            self.assertEqual(edit("set", element=first, field="focus.order", value=2)["focusOrder"], [second, last, first])
+            self.assertEqual(edit("set", element=last, field="focus.order", value=0)["focusOrder"], [last, second, first])
+            self.assertEqual(edit("reset", element=first, field="focus.order")["focusOrder"], [first, last, second])
+            self.assertEqual(edit("undo")["focusOrder"], [last, second, first])
+            self.assertEqual(edit("redo")["focusOrder"], [first, last, second])
+            edit("set", element=MAIN, field="focus.initial", value=last)
+            edit("set", element=first, field="focus.right", value=last)
+            result = edit("set", element=last, field="runtime.enabled", value=0)
+            self.assertEqual(result["interactionOverrides"][MAIN], {"focus.initial": last})
+            self.assertEqual(result["interactionOverrides"][first], {"focus.right": last})
+            rejected(second, "focus.right", last)
+            rejected(last, "focus.order", 0)
+            result = edit("reset", element=last, field="runtime.enabled")
+            self.assertEqual(result["focusOrderOverrides"], [last])
+            self.assertEqual(edit("set", element=first, field="focus.order", value=2)["focusOrder"], [last, second, first])
+            self.assertEqual(edit("set", element=last, field="focus.order", value=2)["focusOrder"], [second, first, last])
+            self.assertEqual(edit("set", element=first, field="focus.order", value=2)["focusOrder"], [second, last, first])
+            self.assertEqual(open_record(folder, identity)["revision"], revision)
+
+    def test_image_aspect_lock_and_resize_use_distinct_journal_scopes(self):
+        logo = MAIN + "/image/vc_logo"
+        aspect_lock = "layout.aspectLock"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            identity = "image-sizing-fixture"
+            with transaction(folder):
+                open_record(folder, identity)
+
+            locked = apply(root, dict(identity=identity, revision=0, command="set",
+                                      element=logo, field=aspect_lock, value=1))
+            self.assertEqual(locked["editor"], {logo: {aspect_lock: 1}})
+            self.assertEqual(locked["runtimeRevision"], 0)
+            self.assertEqual(locked["overrides"], {})
+
+            linked = apply(root, dict(identity=identity, revision=1, command="set",
+                                      element=logo, field=WIDTH, value=173.456))
+            self.assertEqual(linked["overrides"][logo], {WIDTH: 173.46, HEIGHT: 173.46})
+            self.assertEqual(linked["runtimeRevision"], 2)
+
+            box = dict(x=27, y=8, width=180.12, height=180.12)
+            resized = apply(root, dict(identity=identity, revision=2, command="resize", element=logo, box=box))
+            self.assertEqual(resized["overrides"][logo], {WIDTH: 180.12, HEIGHT: 180.12})
+            self.assertEqual(resized["revision"], 3)
+            self.assertEqual(resized["history"][-1]["fields"], [HEIGHT, WIDTH])
+
+            reset = apply(root, dict(identity=identity, revision=3, command="reset", element=logo, field=aspect_lock))
+            self.assertEqual(reset["editor"], {})
+            self.assertEqual(reset["runtimeRevision"], 3)
+            self.assertEqual(reset["overrides"], resized["overrides"])
+            undone = apply(root, dict(identity=identity, revision=4, command="undo"))
+            self.assertEqual(undone["editor"], locked["editor"])
+            self.assertEqual(undone["runtimeRevision"], 3)
+
+    def test_shared_caption_font_overrides_preserve_baselines_and_dependents(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            identity = "shared-fixture"
+            with transaction(folder):
+                open_record(folder, identity)
+            revision = 0
+
+            def edit(command, **fields):
+                nonlocal revision
+                ui = apply(root, dict(identity=identity, revision=revision, command=command, **fields))
+                self.assertEqual(ui["revision"], revision + 1)
+                revision = ui["revision"]
+                return ui
+
+            first, second, unrelated = ROW_IDS
+            size, face = "text.size", "text.face"
+            selected = "state.selected.text.size"
+            font = "font:" + "e" * 64 + ":0"
+            ui = edit("shared-create", element=first, value="Reusable lettering")
+            design, = ui["sharedDesigns"]
+            self.assertEqual(ui["sharedLinks"], {})
+            for element in (first, second):
+                edit("shared-apply", element=element, design=design)
+            edit("shared-set", design=design, field=size, value=29.456)
+            edit("shared-set", design=design, field=face, value=font)
+            ui = edit("shared-set", design=design, field=selected, value=33)
+            for element in (first, second):
+                self.assertEqual(ui["sharedInherited"][element], {size: 29.46, selected: 33, face: font})
+                self.assertFalse(ui["overrides"].get(element))
+            self.assertNotIn(unrelated, ui["sharedInherited"])
+            ui = edit("set", element=first, field=size, value=26)
+            self.assertEqual(ui["overrides"][first][size], 26)
+            self.assertNotIn(size, ui["sharedInherited"][first])
+            ui = edit("reset", element=first, field=size, resetTarget="shared")
+            self.assertEqual(ui["sharedInherited"][first][size], 29.46)
+            self.assertEqual(edit("undo")["overrides"][first][size], 26)
+            self.assertEqual(edit("redo")["sharedInherited"][first][size], 29.46)
+            ui = edit("reset", element=first, field=face)
+            self.assertEqual(ui["sharedBaseline"][first], [face])
+            self.assertNotIn(face, ui["sharedInherited"][first])
+            ui = edit("reset", element=first, field=face, resetTarget="shared")
+            self.assertEqual(ui["sharedInherited"][first][face], font)
+            with self.assertRaisesRegex(ValueError, "Detach"):
+                apply(root, dict(identity=identity, revision=revision, command="shared-delete", design=design))
+            ui = edit("shared-detach", element=first)
+            self.assertNotIn(first, ui["sharedLinks"])
+            self.assertEqual(ui["overrides"][first], {size: 29.46, selected: 33})
+            self.assertEqual(ui["fontOverrides"][first], font)
+            self.assertEqual(edit("undo")["sharedLinks"][first], design)
+            self.assertNotIn(first, edit("redo")["sharedLinks"])
+            with transaction(folder):
+                stored = open_record(folder, identity)
+            self.assertEqual(stored["sharedDesigns"][design]["fields"][size], 29.46)
+
     def test_polygon_baselines_keep_frame_coordinates_on_their_own_owner(self):
         originals = source_originals()
         for owner, points in FRAME_OWNERS.items():
@@ -28,6 +273,66 @@ class AuthoringTransactions(unittest.TestCase):
                 self.assertTrue(set(FRAME_UVS) <= originals[owner].keys())
         self.assertFalse(set(FRAME_AXES) & originals[HIGHLIGHT_OWNER].keys())
         self.assertTrue(set(FRAME_UVS) <= originals[HIGHLIGHT_OWNER].keys())
+
+    def test_image_instances_share_style_and_preserve_creation_resources(self):
+        logo = MAIN + "/image/vc_logo"
+        resource = "FRONTEN1/background"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            identity = "image-creation-fixture"
+            with transaction(folder):
+                open_record(folder, identity)
+            revision = 0
+
+            def edit(command, **fields):
+                nonlocal revision
+                ui = apply(root, dict(identity=identity, revision=revision, command=command, **fields))
+                self.assertEqual(ui["revision"], revision + 1)
+                revision = ui["revision"]
+                return ui
+
+            design, = edit("shared-create", element=logo, value="Image Treatment")["sharedDesigns"]
+            edit("shared-apply", element=logo, design=design)
+            with patch("authoring.discover", return_value={"languages": []}):
+                created = edit("insert", parent=MAIN, preset="image", sharedDesign=design)
+            original, = created["instances"]
+            self.assertEqual(created["imageOriginals"][original]["image.source"], None)
+            self.assertNotIn(original, created["localizedCaptions"])
+            edit("shared-set", design=design, field="image.tint", value=[140, 200, 255, 210])
+            ui = edit("shared-set", design=design, field="transform.rotation", value=123.456)
+            for element in (logo, original):
+                self.assertEqual(ui["sharedInherited"][element]["image.tint"], [140, 200, 255, 210])
+                self.assertEqual(ui["sharedInherited"][element]["transform.rotation"], 123.46)
+            edit("set", element=original, field="transform.rotation", value=45)
+            ui = edit("reset", element=original, field="transform.rotation", resetTarget="baseline")
+            self.assertEqual(ui["overrides"][original]["transform.rotation"], 0)
+            ui = edit("reset", element=original, field="transform.rotation", resetTarget="shared")
+            self.assertEqual(ui["sharedInherited"][original]["transform.rotation"], 123.46)
+            with patch("authoring.verify_dictionary") as checked:
+                edit("set", element=original, field="image.source", value=resource)
+                checked.assert_called_once()
+            edit("set", element=original, field="layout.maxWidth", value=123.456)
+            with self.assertRaisesRegex(ValueError, "size limits"):
+                apply(root, dict(identity=identity, revision=revision, command="set",
+                                 element=original, field=WIDTH, value=125))
+            edit("set", element=original, field=WIDTH, value=100)
+            edit("set", element=original, field="uv.topRightU", value=0.85)
+            ui = edit("set", element=original, field="editor.visible", value=0)
+            self.assertEqual(ui["runtimeRevision"], revision - 1)
+            with patch("authoring.discover", return_value={"languages": []}):
+                copy = edit("duplicate", element=original)["history"][-1]["element"]
+            with patch("authoring.verify_dictionary"):
+                edit("set", element=copy, field="image.source", value=None)
+                ui = edit("reset", element=copy, field="image.source")
+            self.assertEqual(ui["imageOriginals"][copy]["image.source"], resource)
+            self.assertEqual(ui["originals"][copy]["image.cropWidth"], 512)
+            self.assertEqual(ui["originals"][copy]["uv.topRightU"], 0.85)
+            self.assertNotIn(copy, ui["sharedLinks"])
+            with transaction(folder):
+                stored = open_record(folder, identity)
+            self.assertEqual(stored["revision"], revision)
 
     def test_windows_sharing_error_retries_only_the_atomic_journal_replace(self):
         with tempfile.TemporaryDirectory() as tmp:

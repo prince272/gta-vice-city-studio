@@ -10,6 +10,17 @@ export const frameAxes=["X","Y"] as const
 export const frameUvAxes=["U","V"] as const
 export const frameTexture=texture as "surface.backImage"
 export const frameUvFields=corners.flatMap(({id})=>frameUvAxes.map(axis=>`uv.${id}${axis}`))
+export const spriteUvBias=appearance.imageGeometry.spriteUvBias
+export const spriteUvNumbers=Object.fromEntries(corners.flatMap(({id},corner)=>[
+  [`uv.${id}U`,{original:corner%2+spriteUvBias,min:-uvLimit,max:uvLimit}],
+  [`uv.${id}V`,{original:Math.floor(corner/2)+spriteUvBias,min:-uvLimit,max:uvLimit}],
+]))
+
+export function spriteUvValues(originals:FrameNumbers,values:FrameNumbers,bias:number):FrameNumbers {
+  return Object.fromEntries(frameUvFields.map(field=>[
+    field,values[field]??((originals[field]??spriteUvNumbers[field].original)-bias),
+  ]))
+}
 
 export const frameFields=Object.fromEntries(frameSides.map((side,index)=>[
   frameOwners[index],
@@ -24,6 +35,15 @@ export const frameFields=Object.fromEntries(frameSides.map((side,index)=>[
 export type FrameNumbers=Record<string, number | undefined>
 export type FramePoint=[number, number]
 export const framePerimeter=[1,0,2,3] // C, D, B, A in the source fan
+
+export function clearBorderFrame(previous:Float32Array, phase:number) {
+  // A straight, narrow surround preserves the central Design area. Use the
+  // same quad topology so each owned frame retains its offsets and material.
+  const a=[0,0], b=[640,0], c=[0,448], d=[640,448]
+  const tl=[30,36], tr=[610,36], bl=[30,412], br=[610,412]
+  const target=[bl,c,tl,a,tr,tl,b,a,d,c,br,bl,d,br,b,tr].flat()
+  return Float32Array.from(target,(coordinate,index)=>previous[index]+(coordinate-previous[index])*phase)
+}
 
 export function framePoints(values:FrameNumbers):FramePoint[] {
   return corners.map(({id})=>[values[`polygon.${id}X`]!,values[`polygon.${id}Y`]!])

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
+import {spawn} from "node:child_process"
 import fs from "node:fs/promises"
 import {createHash} from "node:crypto"
+import {once} from "node:events"
 import path from "node:path"
 import {createInterface} from "node:readline"
 import {isDeepStrictEqual} from "node:util"
@@ -11,6 +13,38 @@ export const root = fileURLToPath(new URL("../../", import.meta.url))
 export const qa = path.join(root, "out/qa-installation")
 export const journal = () => fs.readFile(path.join(qa, ".vice-city-studio/installation.json"))
 export const button = (page, name) => page.getByRole("button", {name, exact:true})
+
+export function privateAuthoringLease(output, scenario) {
+  let fixture, closed, installation, parent
+  let errors=""
+  const read=()=>fs.readFile(path.join(installation,".vice-city-studio/installation.json"))
+  return {
+    journal:read,
+    store:async()=>JSON.parse(await read()),
+    async connect(page) {
+      if(!fixture){
+        parent=await journal()
+        const helper=fileURLToPath(new URL("./caption-fallback-fixture.py",import.meta.url))
+        fixture=spawn("python",[helper,path.dirname(output),scenario],{windowsHide:true})
+        fixture.stderr.setEncoding("utf8").on("data",chunk=>{errors+=chunk})
+        closed=once(fixture,"close").then(([code])=>code)
+        const lines=createInterface({input:fixture.stdout})
+        const [message]=await Promise.race([once(lines,"line"),closed.then(code=>{
+          throw Error(`QA fixture exited ${code}: ${errors}`)
+        })])
+        installation=JSON.parse(message).path
+      }
+      await page.getByLabel("Installation Folder").fill(installation)
+      await connect(page,false,{keyboard:true})
+    },
+    async close() {
+      if(!fixture) return
+      fixture.stdin.end()
+      assert.equal(await closed,0,errors)
+      assert.deepEqual(await journal(),parent,"The parent QA journal changed.")
+    },
+  }
+}
 // Independent presentation oracle for the Windows checks. Raw journal and
 // Design assertions continue to compare their unformatted numeric values.
 const plainNumber=new Intl.NumberFormat("en",{useGrouping:false,maximumFractionDigits:2})

@@ -1,21 +1,11 @@
 import type { FramePoint } from "../core/menu-frame"
 import type { Rgba8 } from "../core/menu-appearance"
 import type { PaintContext } from "./menu-image"
+import {sampleTexture,texturePixels} from "./texture-sampling"
 
 export type FrameTexture={image:ImageBitmap;uvs:FramePoint[];wrap:boolean;linear:boolean}
-const textures=new WeakMap<ImageBitmap,ImageData>()
 const layers=new WeakMap<PaintContext,OffscreenCanvasRenderingContext2D>()
 const clamp=(value:number,low:number,high:number)=>Math.min(high,Math.max(low,value))
-
-function texels(image:ImageBitmap){
-  const cached=textures.get(image)
-  if(cached)return cached
-  const context=new OffscreenCanvas(image.width,image.height).getContext("2d",{willReadFrequently:true})!
-  context.drawImage(image,0,0)
-  const pixels=context.getImageData(0,0,image.width,image.height)
-  textures.set(image,pixels)
-  return pixels
-}
 
 function triangle(a:FramePoint,b:FramePoint,c:FramePoint){
   const bx=b[0]-a[0], by=b[1]-a[1], cx=c[0]-a[0], cy=c[1]-a[1]
@@ -25,27 +15,6 @@ function triangle(a:FramePoint,b:FramePoint,c:FramePoint){
     out[1]=(px*cy-py*cx)/area
     out[2]=(bx*py-by*px)/area
     out[0]=1-out[1]-out[2]
-  }
-}
-
-function sample(source:ImageData,wrap:boolean,linear:boolean,u:number,v:number,out:Float64Array){
-  const {data,width,height}=source
-  const address=(value:number,size:number)=>wrap?((value%size)+size)%size:clamp(value,0,size-1)
-  const x=u*width, y=v*height
-  if(!linear){
-    const i=4*(address(Math.floor(y),height)*width+address(Math.floor(x),width))
-    for(let channel=0;channel<4;channel++)out[channel]=data[i+channel]/255
-    return
-  }
-  const startX=Math.floor(x-0.5), startY=Math.floor(y-0.5)
-  const left=address(startX,width), right=address(startX+1,width)
-  const top=address(startY,height)*width, bottom=address(startY+1,height)*width
-  const dx=x-0.5-startX, dy=y-0.5-startY
-  const a=4*(top+left), b=4*(top+right), c=4*(bottom+left), d=4*(bottom+right)
-  for(let channel=0;channel<4;channel++){
-    const upper=data[a+channel]*(1-dx)+data[b+channel]*dx
-    const lower=data[c+channel]*(1-dx)+data[d+channel]*dx
-    out[channel]=(upper*(1-dy)+lower*dy)/255
   }
 }
 
@@ -59,7 +28,7 @@ export function paintFrameFill(ctx:PaintContext,path:Path2D,points:FramePoint[],
   const first=[1,0,2], second=[1,2,3]
   const abc=triangle(points[1],points[0],points[2]), acd=triangle(points[1],points[2],points[3])
   const weights=new Float64Array(3), texel=new Float64Array(4).fill(1)
-  const source=texture && texels(texture.image)
+  const source=texture && texturePixels(texture.image)
   let layer=layers.get(ctx)
   if(!layer){
     layer=new OffscreenCanvas(width,height).getContext("2d")!
@@ -87,7 +56,7 @@ export function paintFrameFill(ctx:PaintContext,path:Path2D,points:FramePoint[],
       const [a,b,c]=indices,w0=weights[0],w1=weights[1],w2=weights[2]
       if(texture && source){
         const [ua,va]=texture.uvs[a], [ub,vb]=texture.uvs[b], [uc,vc]=texture.uvs[c]
-        sample(source,texture.wrap,texture.linear,ua*w0+ub*w1+uc*w2,va*w0+vb*w1+vc*w2,texel)
+        sampleTexture(source,texture.wrap,texture.linear,ua*w0+ub*w1+uc*w2,va*w0+vb*w1+vc*w2,texel)
       }
       const offset=4*(y*width+x)
       for(let i=0;i<4;i++)pixels.data[offset+i]=(colours[a][i]*w0+colours[b][i]*w1+colours[c][i]*w2)*texel[i]

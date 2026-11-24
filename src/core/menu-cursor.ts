@@ -1,7 +1,7 @@
 import appearance from "../../resources/catalogue/main-menu-appearance.json"
 import type { ImageSelection } from "./image-resources"
 import type { Rgba8 } from "./menu-appearance"
-import type { Point, LayoutSize } from "./menu-document"
+import type { Point, LayoutSize, ImageLayout } from "./menu-document"
 
 const catalogue = appearance.cursor
 export const mainCursor = catalogue.owner
@@ -37,9 +37,8 @@ export type CursorAppearance = {
   hotspot: Point
   offset: Point
   resource: ImageSelection
-  sprite: {tint: Rgba8; opacity: number}
-  shadow: {tint: Rgba8; opacity: number}
-  filter: number
+  sprite: {tint: Rgba8; opacity: number; layout:ImageLayout}
+  shadow: {tint: Rgba8; opacity: number; layout:ImageLayout}
 }
 
 export function cursorRectangles(pointer: Point, {size, hotspot, offset}: CursorAppearance, scaleX: number, scaleY: number) {

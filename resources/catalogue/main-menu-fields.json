@@ -1,4 +1,11 @@
 {
+  "MENUPAGE_START_MENU": {
+    "menu.startX": {"original": 320, "min": 0, "max": 65535, "integer": true},
+    "menu.startY": {"original": 100, "min": 0, "max": 65535, "integer": true},
+    "menu.lineHeight": {"original": 29, "min": 1, "max": 16384, "integer": true},
+    "menu.xMargin": {"original": 10, "min": 0, "max": 16384, "integer": true},
+    "menu.borderPolicy": {"original": 0, "min": 0, "max": 1, "choices": [0, 1]}
+  },
   "MENUPAGE_START_MENU/backdrop": {
     "surface.opacity": {"original": 1, "min": 0, "max": 1}
   },
@@ -60,6 +67,7 @@
     "text.wrapCenter": {"original": 320, "min": 0.01, "max": 16384},
     "text.wrapRightPath": {"original": 0, "min": -16384, "max": 16384},
     "text.charSpace": {"original": 0, "min": -64, "max": 256},
+    "text.proportional": {"original": 1, "min": 0, "max": 1, "choices": [0, 1]},
     "text.lineHeight": {"original": 0, "min": 0, "max": 16384},
     "text.lineSpace": {"original": 0, "min": -64, "max": 256},
     "text.slant": {"original": 0, "min": -4, "max": 4},

@@ -166,9 +166,12 @@ async function checkDesignWorkspaceScrollbar(page) {
   await button(page,"Play Game").hover()
   await until(async ()=>(await opacity())==="0", "Design workspace scrollbar hidden after leaving")
   await viewport.evaluate(el=>{el.scrollLeft=0})
-  await page.locator('[data-instance-id="MENUPAGE_NEW_GAME"]').press("Enter")
+  // Use a document without canvas tools to observe the scroll area shrink.
+  // Start Game now displays the standard menu canvas and its tools.
+  await page.locator('[data-instance-id="MENUPAGE_STATS"]').press("Enter")
+  await page.getByRole("tab",{name:"Stats",exact:true,selected:true}).waitFor()
   await bar.waitFor({state:"detached"})
-  await button(page,"Close Start Game").click()
+  await button(page,"Close Stats").click()
   await bar.waitFor()
   return {shadcn:true,hover:true,horizontalWheel:true,previewSizeReachable:true,idleHidden:true,overflowRemeasured:true}
 }

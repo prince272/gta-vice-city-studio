@@ -13,7 +13,8 @@ IMAGES = CATALOGUE["images"]
 MASKS = CATALOGUE["masks"]
 OWNERS = {owner: entry for owner, entry in CATALOGUE["owners"].items() if entry["field"] is not None}
 MASK_FIELD = "image.mask"
-RESOURCE_FIELDS = {MASK_FIELD, *(entry["field"] for entry in OWNERS.values())}
+IMAGE_SOURCE = "image.source"
+RESOURCE_FIELDS = {IMAGE_SOURCE, MASK_FIELD, *(entry["field"] for entry in OWNERS.values())}
 
 
 def resource_baseline(owner):
@@ -21,22 +22,24 @@ def resource_baseline(owner):
     return {stock["field"]: stock["image"], MASK_FIELD: IMAGES[stock["image"]]["embeddedMask"]}
 
 
-def validate_reference(owner, field, value):
+def validate_reference(owner, field, value, *, authored=False):
     stock = OWNERS.get(owner)
+    if authored and field == IMAGE_SOURCE and (value is None or isinstance(value, str) and value in IMAGES):
+        return
     if stock and field == stock["field"] and isinstance(value, str) and value in IMAGES:
         return
-    if stock and field == MASK_FIELD and (value is None or isinstance(value, str) and value in MASKS):
+    if (stock or authored) and field == MASK_FIELD and (value is None or isinstance(value, str) and value in MASKS):
         return
     raise ValueError("Choose a compatible image or mask from the connected installation.")
 
 
 def resolve_image(owner, values, original):
-    field = OWNERS[owner]["field"]
-    image = IMAGES[values.get(field, original[field])]
+    field = IMAGE_SOURCE if IMAGE_SOURCE in original else OWNERS[owner]["field"]
+    image = IMAGES.get(values.get(field, original[field]))
     mask_id = values.get(MASK_FIELD, original[MASK_FIELD])
     if mask_id is not None:
         carrier = IMAGES[MASKS[mask_id]["carrier"]]
-        if (carrier["width"], carrier["height"]) != (image["width"], image["height"]):
+        if image is None or (carrier["width"], carrier["height"]) != (image["width"], image["height"]):
             raise ValueError("The mask must match the source raster dimensions.")
     return image
 

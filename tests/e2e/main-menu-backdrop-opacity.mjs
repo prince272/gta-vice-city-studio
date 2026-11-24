@@ -136,7 +136,8 @@ try {
     assert.equal(state.cursor,before.cursor+cursorDelta)
     assert.equal(state.runtimeRevision,before.runtimeRevision+1)
     assert.equal(state.originals[owner][field],1)
-    assert.ok(Object.keys(state.originals[owner]).every(key=>!key.startsWith("layout.")))
+    assert.ok(Object.keys(state.originals[owner]).every(key=>!key.startsWith("layout.") ||
+      owner===backdropImage && key==="layout.overflow"))
     assert.deepEqual(state.overrides,expected)
     assert.deepEqual(state.editor??{},before.editor??{})
     assert.deepEqual(state.project??{},before.project??{})

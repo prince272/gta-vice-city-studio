@@ -28,6 +28,19 @@ Close Studio, then run `python tools/upgrade_saved_project.py "C:\path\to\Vice C
 
 ## Verification
 
+Large implementation batches are the project default across all twelve phases. Follow the [project-wide batching instructions](AGENTS.md#implementation-batches-across-all-twelve-phases) when starting or resuming work. The commands below cover editor acceptance and the subsequent product gates.
+
+Finish the related implementation for the screen or shared feature, using quick checks for feedback as needed. Then pass every affected registered area to the batch command. For example, a change confined to Button and Sizing can be checked with the following commands.
+
+```powershell
+python scripts/verify_editor_batch.py --plan main-menu-button main-menu-sizing
+python scripts/verify_editor_batch.py main-menu-button main-menu-sizing
+```
+
+The plan reads the current build and receipts. Execution sends all outstanding areas to the editor verifier in one invocation on the same build. The verifier records each area's outcome, and the batch command returns a failure if any area fails. On success it rechecks every requested pass. The verification runner validates the candidate, specification, script, evidence hash, zero gameplay starts and protected player fingerprints. The integration owner runs one verifier at a time on the Windows desktop. Use the direct command below for an intentional rerun, including when investigating an intermittent failure.
+
+Use `python scripts/profile_editor_run.py out/test-runs/editor-only/<run-id>` on the original completed Windows run directory to estimate time per area. For Frames it also shows elapsed time between the stock, texture and pre-reopen captures. These intervals include all work between captures. Copying files can change their timestamps.
+
 Run `python tools/studio.py verify --editor-only --editor-area game-language` for a focused Windows editor check. Repeat `--editor-area` to run related checks together. The runner combines matching focused passes across invocations. A failed rerun invalidates the earlier pass for that area. Run `python tools/studio.py verify --editor-only` without area flags to execute all registered editor checks in one invocation.
 
 Gate A requires passing focused editor evidence for all registered areas and applicable editor requirements on the current candidate before Play Game verification. Run `python tools/studio.py verify --gate A` after that editor milestone and `python tools/studio.py verify --gate final` for the complete product. Both return a nonzero status while required evidence is missing. The tests use the repository's `game-data` installation for the baseline and a separate authoring fixture under `out/qa-installation`. Local runtime observations and captures are in `out/test-runs`. The whole-product report records whether it executed the embedded Windows suite or reused a matching receipt. Add `--fresh` to run that suite again after editor acceptance. Reuse checks the nested engine source, build and test identities, retained captures, resource data and authored records.
