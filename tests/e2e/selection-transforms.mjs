@@ -76,6 +76,8 @@ try {
       const b=await locator.boundingBox()
       assert.ok(b)
       const x=b.x+b.width/2,y=b.y+b.height/2
+      const hit=await locator.evaluate((node,{x,y})=>node.contains(document.elementFromPoint(x,y)),{x,y})
+      assert.ok(hit,"the intended Design handle must receive the pointer at "+x+", "+y)
       await page.mouse.move(x,y)
       await page.mouse.down()
       await page.mouse.move(x+dx,y+dy,{steps:5})
@@ -129,6 +131,7 @@ try {
     const afterBox=await outlines().boundingBox()
     check("Group resize changes child size and derives its box",matches(afterBox,await single(logo)),afterBox,await outlines().boundingBox())
     await single(group)
+    await chooseZoom(page,75)
     const groupPixels=await designRaster(page)
     await dragHandle(rotate,23,4)
     await until(async()=> (await designRaster(page))!==groupPixels,"Group rotation draft")
