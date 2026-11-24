@@ -30,12 +30,12 @@ import { FontAssets } from "./font-assets"
 import {History} from "./history"
 import { formatStudioNumber,normalizeAuthoredNumber } from "../../core/number-format"
 import { authoredInstance, mainMenuInteractionOwner, hasButtonArtwork, mainHeading, mainBackdrop, mainBackground, mainFrames, mainMenuPadding,
-  hitAreaError, hitInsetFields, paddingFields, surfaceOpacity, textureAddress, textureFilter, imageFit, imageAlignX, imageAlignY, imageCrop, imageCropError, ImageFit,
+  hitAreaError, hitInsetFields, paddingFields, surfaceOpacity, textureAddress, textureFilter, imageFit, imageAlignX, imageAlignY, imageCrop, imageCropError, imageCropLimit, imageCropFields, ImageFit,
   stockImageLayout, supportsCaptionTypography, imageTransformFor, imageOverflow, aspectLock, lockedDimensionEdit, imageSizeBounds, imageSizeLimits,
   surfaceCorner, surfaceRadius, layoutAnchorX, layoutAnchorY, LayoutAnchor, editorVisibility, runtimeVisibility, sharedImageOwner,
   mainMenu, mainMenuRowPermission, interactionReferences, previewFocusOrder, initialMenuFocus, focusOrder, focusInitial, runtimeCondition,
   focusDirections, settledMenuCondition, mainMenuLayout, mainMenuLayoutError, defaultMenuTextMargin,
-  type CaptionTypographyOwner, type ImageLayout, type ImageOverflow, type LayoutBox } from "../../core/menu-document"
+  type CaptionTypographyOwner, type ImageCrop, type ImageLayout, type ImageOverflow, type LayoutBox } from "../../core/menu-document"
 import { captionContent, captionError, defaultMenuFontSize, headingNumberFields, headingShadowX, headingShadowY,
   isCaptionField, isTranslationField, localizeCaption, resolveCaption, textSize, translationFields,
   type CaptionField, type CaptionValues } from "../../core/menu-caption"
@@ -1200,10 +1200,13 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       {...mainMenuGeometry(id,inspected,originals,authored.hierarchy),...motionPositions?.[id]}:undefined
     const resolvedUvs=(fields:FieldValues)=>specs[imageFit]?spriteUvValues(originals[id],fields[id]??{},
       (fields[id]?.[imageFit]??originals[id][imageFit])===ImageFit.Tile && !isAuthoredImage(id)?spriteUvBias:0):undefined
+    const selected=specs[imageFit]?selectedImage(id,committedImages):undefined
+    const crop=selected?cropFor(id,inspected,committedImages):undefined
     return [{geometry,
       id,specs,original:originals[id],overrides:authored.overrides[id]??{},effective:{...originals[id],...inspected[id]},
       previewValues:{...originals[id],...design[id]},previewSize,
       uvs:resolvedUvs(inspected),previewUvs:resolvedUvs(design),
+      crop:crop && selected?{source:frontendImages[selected.image],values:crop,preview:cropFor(id,design,designImages)??crop}:undefined,
       size,contentSize:movable(id) && size?.sizing===SizingMode.Fixed?extent(id,{...inspected,[id]:{...inspected[id],"layout.sizing":SizingMode.Content}},
         committedCaptions,sampleFor(id)):size,
       minimumSize:cornerRadius(id)*2,imageAxes:imageSizeFields(id,authored.instances[id]?.preset),
@@ -1236,6 +1239,26 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const sharedUses=activeShared?Object.entries(authored?.sharedLinks??{}).filter(([,id])=>id===activeShared).map(([element])=>element):[]
   function inherits(element:string,field:string) {
     return !Object.hasOwn(authored?.overrides[element]??{},field) && !authored?.sharedBaseline[element]?.includes(field)
+  }
+  function definitionCrop(fields:NonNullable<typeof sharedDefinition>["fields"]){
+    if(!("image.source" in fields) || !fields["image.source"])return
+    const source=frontendImages[fields["image.source"]]
+    return {source,values:{x:fields["image.cropX"]??0,y:fields["image.cropY"]??0,
+      width:fields["image.cropWidth"]??source.width,height:fields["image.cropHeight"]??source.height}}
+  }
+  function sharedCropLimit(axis:keyof ImageCrop) {
+    const field=imageCropFields[axis]
+    let limit=elementNumbers(mainLogo)[field].max
+    if(sharedDefinition?.kind!=="image")return limit
+    const own=definitionCrop(sharedDefinition.fields)
+    if(own)limit=Math.min(limit,imageCropLimit(axis,own.values,own.source))
+    for(const element of sharedUses){
+      if(!inherits(element,field))continue
+      const source=selectedImage(element,committedImages)
+      const crop=cropFor(element,committed,committedImages)
+      if(source && crop)limit=Math.min(limit,imageCropLimit(axis,crop,frontendImages[source.image]))
+    }
+    return limit
   }
   function sharedUvWrap(field:string) {
     return sharedDefinition?.kind==="image" && sharedDefinition.fields[textureAddress]===TextureAddress.Wrap &&
@@ -1280,6 +1303,11 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   function sharedResourceError(field:"image.source"|"image.mask",value:ImageId|MaskId|null) {
     if(!authored || sharedDefinition?.kind!=="image")return null
     const definition={...sharedDefinition.fields,[field]:value}
+    const crop=definitionCrop(definition)
+    if(crop){
+      const error=imageCropError(crop.values,crop.source)
+      if(error)return error
+    }
     if(definition["image.mask"] || definition["image.source"] && !frontendImages[definition["image.source"]].repeatable){
       if(definition[imageFit]===ImageFit.Tile)return imageTileError
       if(definition[textureAddress]===TextureAddress.Wrap)return imageWrapError
@@ -1553,7 +1581,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         <ResizableHandle aria-label="Resize Properties pane"/><ResizablePanel id="inspector" defaultSize="24%" minSize="16%"><Pane label="Inspector" names={["Properties","Actions"]}
           selection={{value:inspector,change:setInspector,disabled:activeShared?"Actions":undefined}} content={{
           Properties: activeShared && sharedDefinition?<SharedDesignProperties sample={sharedSample} setSample={setSharedSample} resourceError={sharedResourceError} samplingError={sharedSamplingError} uvWrap={sharedUvWrap} key={identity+"/"+activeShared}
-            design={activeShared} definition={sharedDefinition} installation={identity}
+            design={activeShared} definition={sharedDefinition} installation={identity} cropLimit={sharedCropLimit}
             numericPreview={sharedDraft?.design===activeShared && typeof sharedDraft.value==="number"?{field:sharedDraft.field,value:sharedDraft.value}:undefined}
             fonts={fontCatalogue?.session===identity?fontCatalogue.faces:undefined} disabled={sharedScopeDisabled} edit={edit}
             leave={hasCanvas?undefined:leaveShared}
@@ -1569,7 +1597,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               layouts={selectedLayouts} editorFlags={editorFlags} changeLock={value=>void edit({command:"lock",elements:selectionIds,value,expectedRevision:authored.revision})}
               locked={selectionIds.some(id=>locked(id) || authored.hierarchy.movable.includes(id) && !authored.hierarchy.available.includes(id))} readOnly={playing||busy}
               drafts={Object.fromEntries(["layout.x","layout.y","layout.width","layout.height","transform.rotation",...Object.values(paddingFields),
-                ...Object.values(hitInsetFields),...Object.keys(imageSizeLimits),...frameUvFields].map(field=>[field,docs.numericDrafts[sortedSelection[0]]?.[selectionDraftKey(field)]]))}
+                ...Object.values(hitInsetFields),...Object.keys(imageSizeLimits),...frameUvFields,...Object.values(imageCropFields)].map(field=>[field,docs.numericDrafts[sortedSelection[0]]?.[selectionDraftKey(field)]]))}
               remember={(field,text)=>docs.setFieldDraft(selectionDraftKey(field),text,sortedSelection[0])}
               preview={(field,value)=>setSelectionPreview(value===null?null:{identity,selection:selectionKey,field,value,revision:authored.revision})}
               validate={(field,value)=>{

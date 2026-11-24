@@ -198,7 +198,7 @@ PAD_LEFT, PAD_TOP, PAD_RIGHT, PAD_BOTTOM = (
 PADDING = (PAD_LEFT, PAD_TOP, PAD_RIGHT, PAD_BOTTOM)
 IMAGE_SELECTION_FIELDS = {*IMAGE_SIZE_LIMITS, *IMAGE_GEOMETRY["transform"], *IMAGE_GEOMETRY["overflow"],
                           *IMAGE_GEOMETRY["logoAnchors"], IMAGE_FIT, *IMAGE_ALIGNMENT_FIELDS, TEXTURE_FILTER,
-                          TEXTURE_ADDRESS, *SPRITE_UVS, RUNTIME_VISIBLE}
+                          TEXTURE_ADDRESS, *SPRITE_UVS, *IMAGE_CROP_FIELDS, RUNTIME_VISIBLE}
 SELECTION_LAYOUT_FIELDS = {X, Y, PLACEMENT, SIZING, WIDTH, HEIGHT, HIT_AREA, *INSETS, *PADDING, *IMAGE_SELECTION_FIELDS,
                            RUNTIME_ENABLED, FOCUSABLE}
 FONT_SIZE = "text.size"
@@ -483,6 +483,9 @@ def validate_shared_definition(element, definition):
             shared_value(definition["kind"], field, value)
         if definition["kind"] == "image":
             resource = resolve_image("", values, {IMAGE_SOURCE: None, MASK_FIELD: None}) if values.get(IMAGE_SOURCE) else None
+            if resource:
+                validate_crop(resource, values, {IMAGE_CROP_X:0, IMAGE_CROP_Y:0,
+                              IMAGE_CROP_WIDTH:resource["width"], IMAGE_CROP_HEIGHT:resource["height"]})
             if values.get(MASK_FIELD) or resource and not resource["repeatable"]:
                 if values.get(IMAGE_FIT) == IMAGE_TILE:
                     raise ValueError("Tile requires a repeatable image without a mask.")
@@ -548,7 +551,7 @@ def shared_edit(request, state):
         if kind == "image":
             selected = image_source_field(owner)
             # Unedited coordinates and address modes resolve at each source draw.
-            for field in (TEXTURE_ADDRESS, *SPRITE_UVS):
+            for field in (TEXTURE_ADDRESS, *SPRITE_UVS, *IMAGE_CROP_FIELDS):
                 if field not in overrides or field == TEXTURE_ADDRESS and overrides[field] == 4:
                     fields.pop(field, None)
                 elif field in SPRITE_UVS and overrides[field] == original[field] and not 0 <= overrides[field] <= 1 and effective[TEXTURE_ADDRESS] != ADDRESS_WRAP:
@@ -615,7 +618,8 @@ def reset_shared_field(request, before, original):
     if reset_target == "shared":
         values.pop(field, None)
         pinned.discard(field)
-    elif field in original and field not in SPRITE_UVS:
+    elif field in original and field not in SPRITE_UVS and not (
+            field in IMAGE_CROP_FIELDS and IMAGE_SOURCE in original and original[IMAGE_SOURCE] is None):
         values[field] = original[field]
         pinned.discard(field)
     else:
@@ -1603,13 +1607,18 @@ def crop_baseline(element, values, original):
     return source, crop
 
 
+def validate_crop(source, values, baseline):
+    x, y, width, height = (values.get(field, baseline[field]) for field in IMAGE_CROP_FIELDS)
+    if x + width > source["width"]:
+        raise ValueError("Crop X and Crop Width must fit within the source width.")
+    if y + height > source["height"]:
+        raise ValueError("Crop Y and Crop Height must fit within the source height.")
+
+
 def validate_image_layout(element, values, original):
     source, baseline = crop_baseline(element, values, original)
-    x, y, width, height = (values.get(field, baseline[field]) for field in IMAGE_CROP_FIELDS)
-    if source is not None and x + width > source["width"]:
-        raise ValueError("Crop X and Crop Width must fit within the source width.")
-    if source is not None and y + height > source["height"]:
-        raise ValueError("Crop Y and Crop Height must fit within the source height.")
+    if source:
+        validate_crop(source, values, baseline)
     address = values.get(TEXTURE_ADDRESS, original[TEXTURE_ADDRESS])
     if address != ADDRESS_WRAP and any(field in values and values[field] != original[field] and
                                       not 0 <= values[field] <= 1 for field in SPRITE_UVS):
@@ -2981,14 +2990,15 @@ def edit_selection(request, state, root, dictionaries):
             raise ValueError("Choose a common position or transform property.")
         changes = {}
         for key in selected:
-            if field in (IMAGE_FIT, *IMAGE_ALIGNMENT_FIELDS, TEXTURE_FILTER, TEXTURE_ADDRESS, *SPRITE_UVS):
+            if field in (IMAGE_FIT, *IMAGE_ALIGNMENT_FIELDS, TEXTURE_FILTER, TEXTURE_ADDRESS, *SPRITE_UVS, *IMAGE_CROP_FIELDS):
                 local = state["overrides"].get(key, {})
                 preset = local.get(INSTANCE, {}).get("preset")
                 if key not in IMAGE_OWNERS and preset != "image":
                     raise ValueError("Select images with compatible sampling properties.")
                 original = creation_defaults(local[INSTANCE]) if preset else state["originals"][key]
                 effective = {**inherited_fields(state.get("sharedDesigns", {}), local, key), **local}
-                if not resolve_image(key, effective, original) and effective.get("surface.fill", original["surface.fill"]) != 2:
+                if not resolve_image(key, effective, original) and (field in IMAGE_CROP_FIELDS or
+                        effective.get("surface.fill", original["surface.fill"]) != 2):
                     raise ValueError("Assign a source or Background Image to each selected image.")
             if field in (HIT_AREA, *INSETS, *PADDING, RUNTIME_VISIBLE, RUNTIME_ENABLED, FOCUSABLE) or field in IMAGE_SIZE_LIMITS or field in IMAGE_GEOMETRY["logoAnchors"]:
                 item = state["overrides"].get(key, {}).get(INSTANCE)
@@ -3014,6 +3024,9 @@ def edit_selection(request, state, root, dictionaries):
                 inherited = inherited_fields(state["sharedDesigns"], before, key)
                 original = creation_defaults(before[INSTANCE]) if INSTANCE in before else state["originals"][key]
                 prior = before.get(field, inherited.get(field, original[field]))
+                if field in IMAGE_CROP_FIELDS and field not in inherited and field not in before:
+                    _, crop = crop_baseline(key, {**inherited, **before}, original)
+                    prior = crop[field]
                 if (field in SPRITE_UVS and INSTANCE not in before and field not in before and field not in inherited and
                         before.get(IMAGE_FIT, inherited.get(IMAGE_FIT, original[IMAGE_FIT])) == IMAGE_TILE):
                     prior -= SPRITE_UV_BIAS

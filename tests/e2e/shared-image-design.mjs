@@ -134,6 +134,29 @@ async function sharedMapping(design,linked,baseline){
   }
   await transaction("Restore per-image source addressing","shared-reset",()=>button(page,"Reset Texture Addressing to Creation Defaults").click())
   await same(baseline,"Reset preserves the original sampler on each image")
+  await button(page,"Crop Size").click()
+  async function crop(label,key,value){
+    const input=field(label),pixels=await raster(),bytes=await lease.journal()
+    await input.fill(String(value))
+    const preview=await changed(pixels,"Preview shared "+label)
+    assert.deepEqual(await lease.journal(),bytes)
+    const next=await transaction("Commit shared "+label,"shared-set",()=>input.press("Enter"))
+    assert.equal(next.sharedDesigns[design].fields[key],value)
+    await same(preview,"Saved "+label+" matches its preview")
+    recordInherited(next,design,[logo,linked],key,["Committed an integer texel value","Saved raster matched the isolated preview"])
+  }
+  await field("Crop Width").fill("257")
+  assert.equal(await field("Crop Width").getAttribute("aria-invalid"),"true")
+  await field("Crop Width").press("Escape")
+  await crop("Crop Width","image.cropWidth",128)
+  await crop("Crop Height","image.cropHeight",96)
+  await button(page,"Crop Origin").click()
+  await crop("Crop X","image.cropX",32)
+  await crop("Crop Y","image.cropY",24)
+  for(const label of ["Crop X","Crop Y","Crop Width","Crop Height"]){
+    await transaction("Restore inherited "+label,"shared-reset",()=>button(page,"Reset "+label+" to Creation Defaults").click())
+  }
+  await same(baseline,"Clearing all crop fields restores both original raster regions")
 }
 
 async function sharedEffects(design,linked){
@@ -245,6 +268,15 @@ async function sharedEffects(design,linked){
   await same(uvPreview,"Undo restores both selected mappings")
   await transaction("Reveal shared coordinate inheritance","reset",()=>resetScope("Top Left U","Reset to Shared"))
   await same(fitted,"Both linked images return to their own sampling coordinates")
+  await search().fill("Crop Width")
+  const crop=field("Crop Width")
+  assert.equal(await crop.getAttribute("placeholder"),"Mixed")
+  await crop.fill("128")
+  const cropped=await changed(fitted,"Selected crop previews both source regions")
+  await transaction("Set both crop widths to 128 texels","set",()=>crop.press("Enter"))
+  await same(cropped,"The selected crop matches the saved revision")
+  await transaction("Restore each inherited crop width","reset",()=>resetScope("Crop Width","Reset to Shared"))
+  await same(fitted,"Selected crop Reset restores both full raster widths")
   await select(linked)
 }
 

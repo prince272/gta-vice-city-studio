@@ -35,16 +35,17 @@ async function launch(){
   await chooseZoom(page,50)
   await page.locator('canvas.design-surface[data-drawn="true"]').waitFor()
 }
-async function image(colour,size=256){
-  const png=await page.evaluate(({colour,size})=>{
+async function image(colour,size=256,height=size){
+  const png=await page.evaluate(({colour,size,height})=>{
     const canvas=document.createElement("canvas")
-    canvas.width=canvas.height=size
+    canvas.width=size
+    canvas.height=height
     const ctx=canvas.getContext("2d")
     ctx.fillStyle=colour
     ctx.fillRect(0,0,256,256)
     ctx.clearRect(16,16,24,24)
     return canvas.toDataURL("image/png").split(",")[1]
-  },{colour,size})
+  },{colour,size,height})
   const bytes=Buffer.from(png,"base64")
   await fs.writeFile(file,bytes)
   return bytes
@@ -85,8 +86,43 @@ async function reset(label){
   await click("Reset Image")
   await page.getByRole("menuitem",{name:label,exact:true}).click()
 }
-try {
+async function wideCrop(){
+  await select(background)
+  await image("#21f2b1",1024,4)
+  await tab("Assets")
+  const added=await transaction("Import the 1024 by 4 crop fixture","image-import",()=>native("Import Image","Import Image"))
+  const id=added.history[added.cursor-1].element
+  assert.equal(added.imageAssets[id].width,1024)
+  await assets().getByLabel("Search image assets").fill(id)
+  await button(assets(),label).press("Enter")
+  await transaction("Assign the wide raster to Background Image","set",()=>click("Use Image"))
+  await select(background)
+  await page.getByLabel("Search Properties").fill("Crop Width")
+  const input=page.getByLabel("Crop Width",{exact:true})
+  assert.equal(await input.inputValue(),"1024")
+  const baseline=await designRaster(page)
+  const before=await lease.journal()
+  await input.fill("1025")
+  assert.equal(await input.getAttribute("aria-invalid"),"true")
+  await input.press("Escape")
+  assert.deepEqual(await lease.journal(),before)
+  await input.fill("768")
+  const preview=await until(async()=>{const pixels=await designRaster(page);return pixels!==baseline && pixels},"Wide crop preview")
+  const cropped=await transaction("Commit the 768-texel crop","set",()=>input.press("Enter"))
+  assert.equal(cropped.overrides[background]["image.cropWidth"],768)
+  assert.equal(await designRaster(page),preview)
+  await transaction("Undo the wide crop","set",()=>click("Undo"),-1)
+  assert.equal(await designRaster(page),baseline)
+  await transaction("Redo the wide crop","set",()=>click("Redo"))
+  const saved=await lease.journal()
+  await editor.close()
   await launch()
+  assert.deepEqual(await lease.journal(),saved)
+  await until(async()=>await designRaster(page)===preview,"Reopened 768-texel crop")
+  evidence.checks.push({id:"property-observations",owner:background,field:"image.cropWidth",value:768,
+    verified:["control","setter","single-commit","design","reopen"],source:id})
+}
+async function journey(){
   const seeded=await lease.store()
   const resetFixture=Object.keys(seeded.editor).find(owner=>seeded.editor[owner]["core.name"]==="Reset fixture")
   assert.equal(seeded.overrides[resetFixture]["image.source"],"FRONTEN1/background")
@@ -298,6 +334,11 @@ try {
     listedOptions:["Imported Image"],verified:["control","setter","single-commit","design","scoped-reset","sibling-preserved"]},
     {id:"property-observations",owner:background,field:"sp.backdrop.image.texture",options:["Imported Image"],
       verified:["setter","single-commit","design","reopen","sibling-preserved"]})
+}
+try {
+  await launch()
+  if(!process.argv.includes("--wide-crop"))await journey()
+  await wideCrop()
   delete evidence.step
   evidence.outcome="Passed"
 }catch(error){

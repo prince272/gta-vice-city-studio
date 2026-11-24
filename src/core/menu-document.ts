@@ -134,6 +134,11 @@ export function imageCropError(crop:ImageCrop,source:LayoutSize) {
   if(crop.y+crop.height>source.height) return "Crop Y and Crop Height must fit within the source height."
   return null
 }
+export function imageCropLimit(axis:keyof ImageCrop,crop:ImageCrop,source:LayoutSize) {
+  if(axis==="x")return source.width-crop.width
+  if(axis==="y")return source.height-crop.height
+  return source[axis]-crop[axis==="width"?"x":"y"]
+}
 
 export function imageSizeFields(owner:string,preset?:ElementPresetId) {
   if(owner===mainLogo || preset==="image") return ["layout.width","layout.height"] as const
@@ -364,7 +369,7 @@ export function selectionLayoutEdit(owners:readonly string[],field:string,value:
     if(!originals[owner])return {fields,error:"Select elements with editable properties."}
     if(!movable(owner) && (!(field in imageSizeLimits || field in imageGeometry.transform || field===imageOverflow || field===runtimeVisibility ||
         field===imageFit || field===imageAlignX || field===imageAlignY || field===textureFilter || field===textureAddress ||
-        Object.hasOwn(spriteUvNumbers,field)) ||
+        Object.hasOwn(spriteUvNumbers,field) || Object.values<string>(imageCropFields).includes(field)) ||
         !Object.hasOwn(elementNumbers(owner)??{},field)))return {fields,error:"This property is unavailable for part of the selection."}
     const next={...overrides[owner]}
     fields[owner]=next

@@ -22,7 +22,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { mainBackdrop, mainHeading, elementNumbers, surfaceOpacity, textureAddress, TextureAddress, textureFilter, TextureFilter, PlacementMode, SizingMode, HitArea, hitAreaError, hitInsetFields,
-  imageFit, imageAlignX, imageAlignY, imageCrop, imageCropFields, imageCropError, ImageFit, ImageAlignment,
+  imageFit, imageAlignX, imageAlignY, imageCrop, imageCropFields, imageCropError, imageCropLimit, ImageFit, ImageAlignment,
   imageRotation, imageFlipX, imageFlipY, imageTransformFor, imageOverflow, ImageOverflow, aspectLock, imageSizeFields, lockedDimensionEdit,
   surfaceRadius, surfaceCorner, mainBackground, layoutAnchorX, layoutAnchorY, LayoutAnchor,
   editorVisibility, runtimeVisibility, imageLimitFields, imageSizeBounds, imageSizeLimits, mainLogo,
@@ -204,13 +204,14 @@ export function SharedDesignPicker({items,value,select,disabled,label="Shared De
   </Field>
 }
 
-export function SharedDesignProperties({design,definition,installation,fonts,disabled,edit,preview,uses,leave,resourceError,samplingError,uvWrap,numericPreview,sample,setSample}:{
+export function SharedDesignProperties({design,definition,installation,fonts,disabled,edit,preview,uses,leave,resourceError,samplingError,uvWrap,cropLimit,numericPreview,sample,setSample}:{
   design:string;definition:SharedDesign;installation:string;fonts?:readonly StudioFontFace[];
   disabled:boolean;edit:(command:EditCommand)=>Promise<boolean>;
   sample:AppearanceSample;setSample:(sample:AppearanceSample)=>void;
   resourceError:(field:"image.source"|"image.mask",value:ResourceValue)=>string|null;
   samplingError:(mode:"tileError"|"wrapError"|"clampError")=>string|null;uvWrap:(field:string)=>boolean;
   numericPreview?:{field:string;value:number};
+  cropLimit:(axis:keyof ImageCrop)=>number;
   preview:(field:string,value:number|Rgba8|ImageId|MaskId|null|undefined)=>void;uses:ReactNode;leave?:()=>void;
 }){
   const nameId=useId()
@@ -346,6 +347,21 @@ export function SharedDesignProperties({design,definition,installation,fonts,dis
                   option.value===ImageFit.Tile?samplingError("tileError"):null
                 return reason?{...option,disabled:true,reason}:option
               })} commit={commit} reset={resetControl}/>
+          }
+          if(field.startsWith("image.crop")){
+            const group=imageCropGroups.find(group=>imageCropFields[group.axes[0]]===field)
+            if(!group)return null
+            return <CropPair key={field} group={group} summary={axis=>{
+              const key=imageCropFields[axis],value=numericPreview?.field===key?numericPreview.value:definition.fields[key]
+              return value===undefined?"Instance Value":formatStudioNumber(value)
+            }} render={axis=>{
+              const key=imageCropFields[axis],label=cropFieldLabels[axis]
+              return <PropertyNumberField key={key} field={key} label={label} caption={label}
+                value={definition.fields[key]??null} placeholder="Instance Value" disabled={disabled}
+                spec={{...elementNumbers(mainLogo)[key],max:cropLimit(axis)}} presentation={cropPresentation}
+                partial={drafts[key]} remember={value=>remember(key,value)} preview={value=>preview(key,value??undefined)}
+                commit={value=>void edit({command:"shared-set",design,field:key,value})} resetControl={reset(key,label)}/>
+            }}/>
           }
           if(field.startsWith("uv.")){
             const corner=frameCorners.find(corner=>field==="uv."+corner.id+"U")
@@ -768,6 +784,7 @@ export interface SelectedLayout {
   sampling?:{tileError:string|null;wrapError:string|null;clampError:string|null}
   uvs?:Record<string,number|undefined>
   previewUvs?:Record<string,number|undefined>
+  crop?:{source:LayoutSize;values:ImageCrop;preview:ImageCrop}
   interaction?:{bound:boolean;enabled:boolean;focusable:boolean}
   minimumSize:number
   imageAxes?:ReturnType<typeof imageSizeFields>
@@ -933,6 +950,12 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
   }
   const sampled=common && layouts.every(item=>item.sampling)
   const uvCorners=sampled?frameCorners.filter(({label})=>matches("Texture Mapping",label,label+" U",label+" V")):[]
+  const cropGroups=common && layouts.every(item=>item.crop)?imageCropGroups.filter(({label,axes})=>
+    matches("Image Layout",label,...axes.map(axis=>cropFieldLabels[axis]))):[]
+  function selectedCrop(axis:keyof ImageCrop,preview=false){
+    const values=layouts.map(item=>item.crop![preview?"preview":"values"][axis])
+    return values.every(value=>value===values[0])?values[0]:null
+  }
   function selectedUv(field:string,preview=false){
     const values=layouts.map(item=>(preview?item.previewUvs:item.uvs)?.[field])
     return values.every(value=>value===values[0])?values[0]??null:null
@@ -1015,7 +1038,7 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
       <div className="property-owner"><h2>{count} Elements Selected</h2></div></div>
     <ScrollArea className="min-h-0 flex-1"><div className="property-fields">
       {locked && common && position && <p role="status">Unlock the selected elements and their protected hierarchy to edit position.</p>}
-      {position || sizing || padding || hit || overflow || lockAspect || permissions.length>0 || anchors.length>0 || limits.length>0 || transforms.length>0 || sampleChoices.length>0 || uvCorners.length>0 || showEye || showLock?<FieldGroup>
+      {position || sizing || padding || hit || overflow || lockAspect || permissions.length>0 || anchors.length>0 || limits.length>0 || transforms.length>0 || sampleChoices.length>0 || uvCorners.length>0 || cropGroups.length>0 || showEye || showLock?<FieldGroup>
         {anchors.map(field=>{
           const label=field===layoutAnchorX?"Horizontal Anchor":"Vertical Anchor"
           return <AnchorStrip key={field} field={field} label={label} value={commonValue(field)} disabled={disabled}
@@ -1053,6 +1076,16 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
           options={[{value:ImageOverflow.Visible,label:"Visible"},{value:ImageOverflow.Clip,label:"Clip"}]}
           disabled={disabled} commit={value=>void change(imageOverflow,value)} reset={reset(imageOverflow,"Overflow")}/>}
         {limits.map(limitGroup)}
+        {cropGroups.map(group=><CropPair key={group.label} group={group} search={query.trim()}
+          summary={axis=>{const value=selectedCrop(axis,true);return value===null?"Mixed":formatStudioNumber(value)}}
+          render={axis=>{
+            const field=imageCropFields[axis],label=cropFieldLabels[axis],value=selectedCrop(axis)
+            const max=Math.min(...layouts.map(item=>imageCropLimit(axis,item.crop!.values,item.crop!.source)))
+            return <PropertyNumberField key={field} field={field} label={label} caption={label}
+              value={value} mixed={value===null} disabled={disabled} spec={{...layouts[0].specs[field],max}} presentation={cropPresentation}
+              origin={selectionOrigin(field)} partial={drafts[field]} remember={text=>remember(field,text)} preview={value=>preview(field,value)}
+              commit={async value=>{if(!await change(field,value))remember(field,String(value))}} resetControl={reset(field,label)}/>
+          }}/>)}
         {uvCorners.map(corner=><TextureCoordinatePair key={corner.id} corner={corner} search={query.trim()}
           summary={field=>{const value=selectedUv(field,true);return value===null?"Mixed":formatStudioNumber(value)}}
           render={(field,axis)=><PropertyNumberField key={field} field={field} label={sharedImageProperties[field]} marker={axis}
@@ -1116,6 +1149,12 @@ function PropertyPair({label,cells,missing,renderInput}:{label:string;cells:Pair
 }
 
 type SharedUvField=Extract<SharedImageField,`uv.${string}`>
+function CropPair({group,summary,render,search=""}:{group:typeof imageCropGroups[number];search?:string;
+  summary:(axis:keyof ImageCrop)=>string;render:(axis:keyof ImageCrop)=>ReactNode}){
+  const [open,setOpen]=useState(false)
+  return <CompoundProperty label={group.label} summary={group.axes.map(axis=>cropAxes[axis]+" "+summary(axis)).join(" · ")+" texels"}
+    search={search} open={open} setOpen={setOpen}>{group.axes.map(render)}</CompoundProperty>
+}
 function TextureCoordinatePair({corner,summary,render,search=""}:{corner:typeof frameCorners[number];search?:string;
   summary:(field:SharedUvField)=>string;render:(field:SharedUvField,axis:"U"|"V")=>ReactNode}){
   const [open,setOpen]=useState(false)
@@ -2226,6 +2265,7 @@ export function ElementProperties({installation,owner,hierarchy,hierarchyRows,hi
                     return <PropertyNumberField key={field} field={field} label={name} caption={name}
                       spec={{...original[field],max:axis==="x"?source.width-1:axis==="y"?source.height-1:source[axis]}}
                       value={crop[axis]} presentation={cropPresentation}
+                      origin={imageValueOrigin(field)}
                       validate={next=>imageCropError({...crop,[axis]:next},source)}
                       commit={set(field)} resetControl={resetField(field,name)} {...draftProps(field)}/>
                   })}

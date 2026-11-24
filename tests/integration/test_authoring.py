@@ -1179,6 +1179,83 @@ class AuthoringTransactions(unittest.TestCase):
             self.assertEqual(recovered["overrides"][logo]["core.shared"], design)
             self.assertEqual(recovered["overrides"][placed]["image.fit"], 0)
 
+    def test_imported_crop_uses_the_resolved_raster_dimensions(self):
+        import struct
+        import zlib
+        from imported_images import PNG
+
+        def chunk(kind, body):
+            return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+        identity = "large-crop"
+        with tempfile.TemporaryDirectory() as tmp, patch("authoring.discover", return_value={"languages": []}):
+            root = Path(tmp).resolve()
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            png = root / "wide.png"
+            png.write_bytes(PNG + chunk(b"IHDR", struct.pack(">2I5B", 1024, 4, 8, 2, 0, 0, 0)) +
+                            chunk(b"IDAT", zlib.compress((b'\0' + bytes(range(256)) * 12) * 4)) + chunk(b"IEND", b""))
+            revision = 0
+            def edit(command, **fields):
+                nonlocal revision
+                ui = apply(root, dict(identity=identity, revision=revision, command=command, **fields))
+                revision = ui["revision"]
+                return ui
+
+            asset, = edit("image-import", selected=str(png))["imageAssets"]
+            logo = MAIN + "/image/vc_logo"
+            design, = edit("shared-create", element=logo, value="Wide artwork")["sharedDesigns"]
+            edit("shared-set", design=design, field="image.source", value=asset)
+            edit("shared-set", design=design, field="image.mask", value=None)
+            edit("shared-apply", element=logo, design=design)
+            created, = edit("insert", parent=MAIN, preset="image", sharedDesign=design)["instances"]
+            for owner in (logo, created):
+                ui = edit("set", element=owner, field="image.cropWidth", value=768)
+                self.assertEqual(ui["overrides"][owner]["image.cropWidth"], 768)
+                edit("set", element=owner, field="image.cropWidth", value=200)
+                edit("set", element=owner, field="image.cropX", value=824)
+                before = (folder / "installation.json").read_bytes()
+                with self.assertRaisesRegex(ValueError, "source width"):
+                    edit("set", element=owner, field="image.cropX", value=825)
+                self.assertEqual((folder / "installation.json").read_bytes(), before)
+            owners = [logo, created]
+            def selected(command, field, **fields):
+                return edit(command, field=field, elements=owners, expectedRevision=revision, **fields)
+
+            selected("set", "image.cropX", value=0)
+            edit("shared-set", design=design, field="image.cropWidth", value=700)
+            edit("shared-set", design=design, field="image.cropX", value=300)
+            selected("reset", "image.cropWidth", resetTarget="shared")
+            ui = selected("reset", "image.cropX", resetTarget="shared")
+            self.assertTrue(all(ui["sharedInherited"][owner]["image.cropX"] == 300 for owner in owners))
+            before = (folder / "installation.json").read_bytes()
+            for field, value in [("image.cropWidth", 725), ("image.cropHeight", 5), ("image.cropY", 1)]:
+                with self.assertRaisesRegex(ValueError, "source width|source height"):
+                    selected("set", field, value=value)
+                self.assertEqual((folder / "installation.json").read_bytes(), before)
+            with self.assertRaisesRegex(ValueError, "whole number"):
+                selected("set", "image.cropHeight", value=3.5)
+            selected("set", "image.cropWidth", value=724)
+            selected("set", "image.cropHeight", value=3)
+            selected("set", "image.cropY", value=1)
+            with self.assertRaisesRegex(ValueError, "source width"):
+                selected("reset", "image.cropWidth", resetTarget="baseline")
+            selected("reset", "image.cropX", resetTarget="baseline")
+            restored = selected("reset", "image.cropWidth", resetTarget="baseline")
+            self.assertEqual(restored["overrides"][logo]["image.cropWidth"], 256)
+            self.assertIn("image.cropWidth", restored["sharedBaseline"][created])
+            self.assertEqual(edit("undo")["overrides"][logo]["image.cropWidth"], 724)
+            self.assertEqual(edit("redo")["sharedBaseline"][created], restored["sharedBaseline"][created])
+            before = (folder / "installation.json").read_bytes()
+            assets = {p.name for p in (folder/"assets").iterdir()}
+            png.write_bytes(PNG + chunk(b"IHDR", struct.pack(">2I5B", 512, 4, 8, 2, 0, 0, 0)) +
+                            chunk(b"IDAT", zlib.compress((b'\0' + bytes(range(256)) * 6) * 4)) + chunk(b"IEND", b""))
+            with self.assertRaisesRegex(ValueError, "source width"):
+                edit("image-replace", asset=asset, selected=str(png))
+            self.assertEqual((folder/"installation.json").read_bytes(), before)
+            self.assertEqual({p.name for p in (folder/"assets").iterdir()}, assets)
+            self.assertEqual(open_record(folder, identity)["revision"], revision)
+
     def test_windows_sharing_error_retries_only_the_atomic_journal_replace(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve()

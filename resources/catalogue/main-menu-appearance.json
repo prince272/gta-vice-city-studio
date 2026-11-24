@@ -110,6 +110,10 @@
       "image.fit": "Image Fit",
       "image.alignX": "Horizontal Alignment",
       "image.alignY": "Vertical Alignment",
+      "image.cropX": "Crop X",
+      "image.cropY": "Crop Y",
+      "image.cropWidth": "Crop Width",
+      "image.cropHeight": "Crop Height",
       "image.address": "Texture Addressing",
       "uv.topLeftU": "Top Left U",
       "uv.topLeftV": "Top Left V",
@@ -207,10 +211,10 @@
       "image.fit": {"original": 0, "min": 0, "max": 4, "choices": [0, 1, 2, 3, 4]},
       "image.alignX": {"original": 1, "min": 0, "max": 2, "choices": [0, 1, 2]},
       "image.alignY": {"original": 1, "min": 0, "max": 2, "choices": [0, 1, 2]},
-      "image.cropX": {"original": 0, "min": 0, "max": 511, "integer": true},
-      "image.cropY": {"original": 0, "min": 0, "max": 511, "integer": true},
-      "image.cropWidth": {"original": 32, "min": 1, "max": 512, "integer": true},
-      "image.cropHeight": {"original": 32, "min": 1, "max": 512, "integer": true}
+      "image.cropX": {"original": 0, "min": 0, "max": 4095, "integer": true},
+      "image.cropY": {"original": 0, "min": 0, "max": 4095, "integer": true},
+      "image.cropWidth": {"original": 32, "min": 1, "max": 4096, "integer": true},
+      "image.cropHeight": {"original": 32, "min": 1, "max": 4096, "integer": true}
     },
     "shadowNumbers": {
       "surface.opacity": {"original": 1, "min": 0, "max": 1},

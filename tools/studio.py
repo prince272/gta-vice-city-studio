@@ -401,6 +401,7 @@ if __name__ == "__main__":
         "selection-visibility": ("main-menu-containers", "--selection-visibility"),
         "parent-reset": ("main-menu-containers", "--parent-reset"),
         "shared-image-layout": ("shared-image-design", "--shared-image-layout"),
+        "wide-crop": ("main-menu-imported-images", "--wide-crop"),
         "logo-flip": ("main-menu-image-geometry", "--logo-flip"),
         "heading-duplicate": ("main-menu-heading", "--heading-duplicate"),
     }
