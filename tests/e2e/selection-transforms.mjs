@@ -84,6 +84,17 @@ try {
     await panel.getByLabel("Search Properties").fill("Rotation")
     const rotation=panel.getByLabel("Rotation",{exact:true})
     const rotate=page.getByRole("button",{name:"Rotate selection"})
+    // After reparenting the saved X is parent-local. The opposite screen corner
+    // must stay anchored even when the saved reparent frame has a translation.
+    const beforeNested=await outlines().boundingBox()
+    await dragHandle(page.locator('[data-resize-handle="1,1"]:visible'),16,10)
+    await until(async()=> (await outlines().boundingBox()).width>beforeNested.width+2,"nested resize draft")
+    const nested=await outlines().boundingBox()
+    check("Nested child resize keeps its opposite corner",Math.abs(nested.x-beforeNested.x)<0.25 && Math.abs(nested.y-beforeNested.y)<0.25,
+      {x:nested.x,y:nested.y},{x:beforeNested.x,y:beforeNested.y})
+    await surface.press("Escape")
+    await page.mouse.up()
+    assert.deepEqual(await lease.store(),initial)
     const originalAngle=Number(await rotation.inputValue())
     const originalRaster=await designRaster(page)
     await dragHandle(rotate,27,5)
