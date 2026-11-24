@@ -5,7 +5,7 @@ import {defaultRole,headingPosition,inspectMenuGlyphs,measureMenuText,registerDe
 import {TextWrap,alignmentFraction} from "../../core/caption-typography"
 import {defaultFontLabels,matchesRoleFace,type FontFaceId,type FontRole} from "../../core/font-resources"
 import {hudBankFit,hudBankSlant} from "../../core/hud-bank-captions"
-import {drawMenuImage,imageRectMatrix,imageTransformMatrix,resizeImageBox,transformImageQuad,type PaintContext,type ResizeAxis} from "../../designer/menu-image"
+import {drawMenuImage,imageRectMatrix,resizeImageBox,transformImageQuad,type PaintContext,type ResizeAxis} from "../../designer/menu-image"
 import {elementNumbers,PlacementMode,rowContentBox,stockImageLayout,logoViewProjection,LayoutAnchor,ImageOverflow,type ImageSurface,type FieldValues,type TransformCommand,type SelectionTransform,type ImageLayout,type ImageTransform,type LayoutBox,type BoxEdges,type ImageSizeBounds} from "../../core/menu-document"
 import {arrangeButtonContent,buttonAppearance,buttonTransitionPhase,ButtonTransition,type ButtonArrangement,type ButtonEasing} from "../../core/menu-button"
 import {hasStandardMenuPreview,standardMenuLineHeight,standardMenuRows} from "../../core/standard-menu-preview"
@@ -896,23 +896,14 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
   const selectedRow=rowsByOwner.get(selected)
   const selectedImage=imagesByOwner.get(selected)
   const logoVisible=imageLayouts.logo.visible!==false
-  const selection=interactionPreview?undefined:selected===mainLogo?(logoVisible?{x,y}:undefined):selectedImage?
-    (selectedImage.image.layout.visible===false?undefined:selectedImage.local):selectedRow
   const savedLogoSize=extent(mainLogo)
   const logoSize=logoResize??savedLogoSize
-  const layout=selected===mainLogo?logoSize:selectedImage?.size??selectedRow?.button?.layout??selectedRow?.presentation?.box??
-    (movable(selected) && selected!==mainHeading?extent(selected):undefined)
   const selectionTransform=selected===mainLogo?imageLayouts.logo.transform:selectedImage?.image.layout.transform
-  const selectionMatrix=imageTransformMatrix({x:0,y:0},{width:scaleX,height:scaleY},selectionTransform)
-  const selectionAxes=linear(layerFrames.get(selected)??new DOMMatrix()).multiply(selectionMatrix??new DOMMatrix())
   const resizeSize=selected===mainLogo?savedLogoSize:selectedImage?.image.size
   const resizeProjection=selectedImage?.projection??logoProjection
   const showResize=movable(selected) && resizeSize?.sizing===SizingMode.Fixed &&
     resizeSize.width>0 && resizeSize.height>0 && !locked(selected)
   const panX=view.panX+(drag?.kind==="pan"?drag.dx:0),panY=view.panY+(drag?.kind==="pan"?drag.dy:0)
-  const selectionOrigin=selected===mainLogo?logoOrigin:selectedImage?.origin
-  const selectionLeft=selectionOrigin?.x??(selection && layout?
-    preview.width/2+(selection.x-320-layout.width*textAlignment(selectedRow))*scaleX:0)
   const anchor=headingPosition(preview)
   const headingPoint=heading?nativePoint(mainHeading,position(mainHeading,drag)):undefined
   const headingOrigin=headingPoint?{x:headingPoint.x*preview.width/640,y:headingPoint.y*scaleY}:anchor
@@ -936,6 +927,24 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
       top:`calc(50% + ${panY+(placed.y-height/2-preview.height/2)*zoom}px)`,width:width*zoom,height:height*zoom,
       transform:combined?.toString()}
   }
+  type VisualBox=LayoutBox & {matrix?:DOMMatrix}
+  const visualBoxes=new Map<string,VisualBox>()
+  function imageBox(id:string,origin:Point,size:Extent,layout:ImageLayout){
+    if(layout.visible===false)return
+    const destination={width:size.width*scaleX,height:size.height*scaleY}
+    visualBoxes.set(id,{...origin,...destination,matrix:imageRectMatrix(origin,destination,size,layout.transform)})
+  }
+  if(logoSize)imageBox(mainLogo,logoOrigin,logoSize,imageLayouts.logo)
+  for(const {image,origin,size} of projectedImages)imageBox(image.id,origin,size,image.layout)
+  if(headingBounds)visualBoxes.set(mainHeading,{x:headingBounds.left,y:headingBounds.top,width:headingBounds.width,height:headingBounds.height})
+  for(const row of drawnRows){
+    const size=row.button?.layout??row.presentation?.box??extent(row.id)
+    if(size)visualBoxes.set(row.id,{x:preview.width/2+(row.x-320-size.width*textAlignment(row))*scaleX,
+      y:(row.y+(row.button?.top??row.presentation?.top??0))*scaleY,width:size.width*scaleX,height:size.height*scaleY})
+  }
+  const selectedBox=interactionPreview?undefined:visualBoxes.get(selected)
+  const selectionMatrix=selectedBox?.matrix && linear(selectedBox.matrix)
+  const selectionAxes=linear(layerFrames.get(selected)??new DOMMatrix()).multiply(selectionMatrix??new DOMMatrix())
   // Groups have no surface. Their selection bounds enclose descendant
   // geometry; an empty Group exposes only its editor origin handle.
   function boundsForSelection(ids:readonly string[]){
@@ -956,21 +965,8 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
       if(seen.has(child))continue
       seen.add(child)
       if(groupPositions.has(child)){children.push(...hierarchy.children[child]);continue}
-      const image=imagesByOwner.get(child)
-      if(image && image.image.layout.visible!==false){
-        include(child,image.origin,image.destination,imageRectMatrix(image.origin,image.destination,image.size,image.image.layout.transform))
-      }else if(child===mainLogo && logoVisible && logoSize){
-        const size={width:logoSize.width*scaleX,height:logoSize.height*scaleY}
-        include(child,logoOrigin,size,imageRectMatrix(logoOrigin,size,logoSize,imageLayouts.logo.transform))
-      }else if(child===mainHeading && headingBounds){
-        include(child,{x:headingBounds.left,y:headingBounds.top},headingBounds)
-      }else{
-        const row=rowsByOwner.get(child)
-        if(!row)continue
-        const size=row.button?.layout??row.presentation?.box??extent(row.id)
-        if(size)include(child,{x:preview.width/2+(row.x-320-size.width*textAlignment(row))*scaleX,
-          y:(row.y+(row.button?.top??row.presentation?.top??0))*scaleY},{width:size.width*scaleX,height:size.height*scaleY})
-      }
+      const box=visualBoxes.get(child)
+      if(box)include(child,box,box,box.matrix)
     }
     if(left===Infinity){
       if(ids.length!==1 || !groupWorld.has(ids[0]) || hierarchy.children[ids[0]]?.length)return
@@ -1462,7 +1458,7 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
         if(dir || e.key==="Tab" || e.key==="Enter") samplePointer?.(null)
         if(interactionPreview || !dir || e.nativeEvent.isComposing || e.ctrlKey || e.altKey || e.metaKey || drag || committing.current ||
           !movable(selected) || locked(selected) || selected===mainLogo && !logoVisible ||
-          selectedImage?.image.layout.visible===false || !selection && !groupBounds && selected!==mainHeading) return
+          selectedImage?.image.layout.visible===false || !selectedBox && !groupBounds) return
         e.preventDefault()
         if(e.repeat && !held.current) return
         const batch=movementSelection(selected)
@@ -1638,8 +1634,8 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
       {handleBounds && rotationTargets.length>0 && <button type="button" aria-label="Rotate selection" className="design-rotation-handle"
         style={overlay("",handleBounds.x+handleBounds.width/2-5/zoom,handleBounds.y-22/zoom,10/zoom,10/zoom)}
         onPointerDown={event=>beginTransform(event,"rotate",rotationTargets)}/>}
-      {!aggregate && selection && layout && <div className="design-selection" data-owner={selected} aria-hidden="true" style={overlay(selected,selectionLeft,
-        selectionOrigin?.y??(selection.y+(selectedRow?.button?.top??selectedRow?.presentation?.top??0))*scaleY,layout.width*scaleX,layout.height*scaleY,selectionMatrix)}>{showResize && resizeHandles.map(handle=>{
+      {!aggregate && selectedBox && <div className="design-selection" data-owner={selected} aria-hidden="true" style={overlay(selected,
+        selectedBox.x,selectedBox.y,selectedBox.width,selectedBox.height,selectionMatrix)}>{showResize && resizeHandles.map(handle=>{
         const [hx,hy]=handle
         const direction=selectionAxes.transformPoint({x:hx,y:hy})
         const cursor=resizeCursors[(Math.round(Math.atan2(direction.y,direction.x)*4/Math.PI)+8)%4]
@@ -1655,7 +1651,7 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
             firstClick.current=null
             const bounds=canvas.getBoundingClientRect()
             setDrag({kind:"image-resize",element:selected,pointer:event.pointerId,handle,startX:event.clientX,startY:event.clientY,dx:0,dy:0,
-              box:{x:selection.x,y:selection.y,width:resizeSize.width,height:resizeSize.height},viewport:viewportKey,
+              box:{...(selectedImage?.local??{x,y}),width:resizeSize.width,height:resizeSize.height},viewport:viewportKey,
               scaleX:scaleX*bounds.width/preview.width,scaleY:scaleY*bounds.height/preview.height,
               anchorScale:{x:scaleX/resizeProjection.x.scale,y:scaleY/resizeProjection.y.scale},
               transform:selectionTransform,aspectLocked:selectedImage?.image.aspectLocked??logoAspectLocked,
@@ -1665,8 +1661,6 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
       {resized && <output className="design-resize-size">
         {formatStudioNumber(resized.width)} × {formatStudioNumber(resized.height)} px
       </output>}
-      {!interactionPreview && !aggregate && selected===mainHeading && headingBounds && <div className="design-selection" data-owner={selected} aria-hidden="true" style={overlay(selected,
-        headingBounds.left,headingBounds.top,headingBounds.width,headingBounds.height)}/>}
       {!interactionPreview && insetRegion && <div className="design-hit-region" aria-hidden="true" style={overlay(selected,
         preview.width/2+(insetRegion.left-320)*scaleX,insetRegion.top*scaleY,
         (insetRegion.right-insetRegion.left)*scaleX,(insetRegion.bottom-insetRegion.top)*scaleY)}/>}</>
