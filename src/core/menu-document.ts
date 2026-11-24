@@ -556,7 +556,9 @@ export function lockingOwner(id:string, editor?:EditorProperties,hierarchy?:Menu
 export function validInstanceName(name:string) {
   return !!name.trim() && Array.from(name).length<=128 && !/[\p{Cc}\p{Cs}]/u.test(name)
 }
-export type EditCommand = {command:"image-import"} | {command:"image-delete"|"image-replace"|"image-restore";asset:string} | {command:"language";value:string|null} |
+export type SelectionTransform = LayoutBox | (Point & {rotation:number})
+export type TransformCommand = {command:"rotate-selection"|"resize-selection";elements:string[];expectedRevision:number;transforms:Record<string,SelectionTransform>}
+export type EditCommand = TransformCommand | {command:"image-import"} | {command:"image-delete"|"image-replace"|"image-restore";asset:string} | {command:"language";value:string|null} |
   {command:"resize";element:MovableElement;box:LayoutBox} |
   {command:"shared-create";element:string;value:string} |
   {command:"shared-apply";element:string;design:string} |

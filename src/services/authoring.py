@@ -2568,7 +2568,7 @@ def verify_catalogued_record(state, identity):
                 at_cursor[track] = following
         related = event.get("placements", {})
         if not isinstance(related, dict) or related and scope != "hierarchy" and not (
-                scope == "runtime" and (event.get("command") == "move" or
+                scope == "runtime" and (event.get("command") in ("move", "rotate-selection", "resize-selection") or
                     event.get("command") in ("set", "reset") and event.get("field") in (X, Y, PLACEMENT)) and element not in related
                 and owners == [element, *related]):
             raise ValueError("Invalid placement history.")
@@ -2578,7 +2578,12 @@ def verify_catalogued_record(state, identity):
             prior, following = pair["before"], pair["after"]
             saved_fields(placed, prior, "runtime", historical_designs)
             saved_fields(placed, following, "runtime", historical_designs)
-            if any(prior.get(k) != following.get(k) for k in (prior.keys() | following.keys()) - {X, Y, PLACEMENT}):
+            allowed = {X, Y, PLACEMENT}
+            if event.get("command") == "rotate-selection":
+                allowed.add("transform.rotation")
+            elif event.get("command") == "resize-selection":
+                allowed.update((WIDTH, HEIGHT))
+            if any(prior.get(k) != following.get(k) for k in (prior.keys() | following.keys()) - allowed):
                 raise ValueError("Reparenting changed an unrelated property.")
             placement_key = ("runtime", placed)
             if placement_key in end and end[placement_key] != prior:
@@ -2785,13 +2790,29 @@ def edit_element(request, state, root, dictionaries):
     return before, values
 
 
-def edit_selection(request, state, root, dictionaries):
+def selection_roots(request, state):
     view = hierarchy_projection(state)
     selected = request.get("elements")
     if (request.get("expectedRevision") != state["revision"] or not isinstance(selected, list)
             or not selected or any(not isinstance(key, str) or key not in view["available"] for key in selected)
             or len(set(selected)) != len(selected)):
         raise ValueError("The selection changed or contains a locked element.")
+    roots = set(selected)
+    for key in selected:
+        parent = view["parents"][key]
+        while parent != MAIN:
+            if parent in selected:
+                roots.discard(key)
+                break
+            parent = view["parents"][parent]
+    return view, roots
+
+
+def edit_selection(request, state, root, dictionaries):
+    view, roots = selection_roots(request, state)
+    selected = request["elements"]
+    if request["command"] in ("rotate-selection", "resize-selection"):
+        return transform_selection(request, state, root, dictionaries, view, roots)
     if request["command"] != "move":
         field = request.get("field")
         measurements = request.get("measurements", {})
@@ -2811,17 +2832,7 @@ def edit_selection(request, state, root, dictionaries):
                 changes[key] = dict(before=before, after=after)
         return changes
     moves = request.get("moves")
-    if not isinstance(moves, dict):
-        raise ValueError("Supply a destination for every selected root.")
-    roots = set(selected)
-    for key in selected:
-        parent = view["parents"][key]
-        while parent != MAIN:
-            if parent in selected:
-                roots.discard(key)
-                break
-            parent = view["parents"][parent]
-    if roots != moves.keys() or BACKDROP_OWNER in roots:
+    if not isinstance(moves, dict) or roots != moves.keys() or BACKDROP_OWNER in roots:
         raise ValueError("Choose movable selection roots and supply each destination once.")
     changes = {}
     for key, move in moves.items():
@@ -2829,6 +2840,41 @@ def edit_selection(request, state, root, dictionaries):
                 or not isinstance(move.get("position"), dict) or move["position"].keys() != {"x", "y"}):
             raise ValueError("Supply a destination for every selected root.")
         before, after = edit_element({**move, "element": key, "command": "move"}, state, root, dictionaries)
+        if before != after:
+            changes[key] = dict(before=before, after=after)
+    return changes
+
+
+def transform_selection(request, state, root, dictionaries, view, roots):
+    resizing = request["command"] == "resize-selection"
+    targets = set()
+    pending = list(roots)
+    while pending:
+        key = pending.pop()
+        preset = state["overrides"].get(key, {}).get(INSTANCE, {}).get("preset")
+        if resizing and preset == "group":
+            pending.extend(view["children"][key])
+        elif key == LOGO or preset == "image" or not resizing and preset == "group":
+            targets.add(key)
+        else:
+            raise ValueError("The selection contains an incompatible transform target.")
+    edits = request.get("transforms")
+    if not targets or not isinstance(edits, dict) or edits.keys() != targets:
+        raise ValueError("Supply the complete transform for every applicable owner.")
+    changes = {}
+    for key, payload in edits.items():
+        if not isinstance(payload, dict):
+            raise ValueError("Invalid transform geometry.")
+        if resizing:
+            before, after = edit_element(dict(command="resize", element=key, box=payload), state, root, dictionaries)
+        else:
+            if payload.keys() != {"x", "y", "rotation"}:
+                raise ValueError("Supply the rotated position and angle.")
+            before, moved = edit_element(dict(command="move", element=key, position=dict(x=payload["x"], y=payload["y"])),
+                                         state, root, dictionaries)
+            draft = {**state, "overrides": {**state["overrides"], key: moved}}
+            _, after = edit_element(dict(command="set", element=key, field="transform.rotation", value=payload["rotation"]),
+                                    draft, root, dictionaries)
         if before != after:
             changes[key] = dict(before=before, after=after)
     return changes
@@ -2969,7 +3015,8 @@ def apply(root, request):
                 values[ASPECT_LOCK] = value
             else:
                 values.pop(ASPECT_LOCK, None)
-        elif command == "move" and "moves" in request or command in ("set", "reset") and "elements" in request:
+        elif (command in ("rotate-selection", "resize-selection") or command == "move" and "moves" in request
+              or command in ("set", "reset") and "elements" in request):
             placements = edit_selection(request, state, root, dictionaries)
             if not placements:
                 return state_for_ui(state)

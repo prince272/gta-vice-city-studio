@@ -150,6 +150,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const previewImageResize=useCallback((element?:MovableElement,box?:LayoutBox)=>{
     setImageResizeDraft(previous=>element && box?{identity,element,box}:previous?.identity===identity?undefined:previous)
   },[identity])
+  const [transformDraft,setTransformDraft]=useState<{identity:string;revision:number;fields:FieldValues}>()
+  const previewTransform=useCallback((revision:number,fields?:FieldValues)=>{
+    setTransformDraft(fields?{identity,revision,fields}:undefined)
+  },[identity])
   const [authored,setAuthored] = useState<AuthoredRevision|null>(null)
   const [playing, setPlaying] = useState(false)
   const [fontCatalogue,setFontCatalogue]=useState<{session:string;faces:StudioFontFace[];error?:string}>()
@@ -371,6 +375,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       selectionPreview.revision===authored?.revision && !playing){
     for(const element of selectionIds)applyNumber(design,element,selectionPreview.field,selectionPreview.value)
   }
+  const gestureFields=transformDraft?.identity===identity && transformDraft.revision===authored?.revision?transformDraft.fields:undefined
+  for(const [element,fields] of Object.entries(gestureFields??{}))design[element]={...design[element],...fields}
   const designAppearance={...committedAppearance}
   const designImages={...committedImages}
   if(sharedDraft && sharedDraft.design===activeShared && authored){
@@ -405,7 +411,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   }
   const resizeDraft=imageResizeDraft?.element===docs.selected && imageResizeDraft.identity===identity?imageResizeDraft.box:undefined
   const selectedGeometry=originals && movable(docs.selected)?{
-    ...mainMenuGeometry(docs.selected,committed,originals,authored?.hierarchy),...(resizeDraft && {x:resizeDraft.x,y:resizeDraft.y}),
+    ...mainMenuGeometry(docs.selected,gestureFields?design:committed,originals,authored?.hierarchy),...(resizeDraft && {x:resizeDraft.x,y:resizeDraft.y}),
   }:undefined
   const originalGeometry=originals && movable(docs.selected)?mainMenuGeometry(docs.selected,{},originals):undefined
   const logo=originals && mainMenuGeometry(mainLogo,design,originals,authored?.hierarchy)
@@ -715,7 +721,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       bounds:imageSizeBounds({...originals[id],...design[id]}),horizontal:paintValue(id,layoutAnchorX)??LayoutAnchor.Source,
       vertical:paintValue(id,layoutAnchorY)??LayoutAnchor.Source}]
   }):[]
-  const selectedSize=movable(docs.selected)?extent(docs.selected,committed,committedCaptions,activeSample):undefined
+  const selectedSize=movable(docs.selected)?extent(docs.selected,gestureFields?design:committed,committedCaptions,activeSample):undefined
   const selectedAppearance=authored?.appearanceOriginals[docs.selected]
   function paintColour(element:string, sample:AppearanceSample="normal"){
     const source=authored?.appearanceOriginals[element]?.[textColour]
@@ -1423,7 +1429,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 move={async(element,position)=>{await edit({command:"move",element,position})}}
                 moveSelection={async(elements,moves,expectedRevision)=>{await edit({command:"move",elements,moves,expectedRevision})}}
                 resizeImage={async (element,box)=>{await edit({command:"resize",element,box})}}
-                previewImageResize={previewImageResize}
+                previewImageResize={previewImageResize} previewTransform={previewTransform}
+                commitTransform={async command=>{await edit(command)}}
                 logoAspectLocked={paintValue(mainLogo,aspectLock)===1}
                 logoMinimumSize={cornerRadius(mainLogo)*2}
                 logoSizeBounds={imageSizeBounds({...originals?.[mainLogo],...design[mainLogo]})}
@@ -1480,7 +1487,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             shared={sharedKind?{controls:sharedAssociation,linked:!!selectedShared,kind:sharedKind,
               inherited:inherited?.[docs.selected]??{},local:localFontValues}:undefined}
             previewState={activeSample} glyphCoverage={glyphCoverage}
-            values={committed[docs.selected]??{}} geometry={selectedGeometry} originalGeometry={originalGeometry}
+            values={gestureFields?.[docs.selected]?design[docs.selected]:committed[docs.selected]??{}} geometry={selectedGeometry} originalGeometry={originalGeometry}
             sizing={sizing} originalFields={sourceFields} hit={hit} hitPreview={hitPreview} interaction={interactionInspector}
             validateRowLayout={validateRowLayout}
             minimumSize={docs.selected===mainCursor?cornerRadius(mainCursorSprite)*2:cornerRadius(docs.selected)*2}

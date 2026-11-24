@@ -118,6 +118,56 @@ class AuthoringTransactions(unittest.TestCase):
             edit("redo")
             self.assertEqual(open_record(folder, identity)["overrides"], after["overrides"])
 
+    def test_transform_selection_preserves_hierarchy_and_commits_once(self):
+        with tempfile.TemporaryDirectory() as temp, patch("authoring.discover", return_value={"languages": []}):
+            root = Path(temp)
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            identity = "transform-selection"
+            revision = 0
+
+            def edit(command, **fields):
+                nonlocal revision
+                state = apply(root, dict(identity=identity, revision=revision, command=command, **fields))
+                revision = state["revision"]
+                return state
+
+            def transform(command, owners, patches):
+                return edit(command, elements=owners, transforms=patches, expectedRevision=revision)
+
+            group = edit("insert", parent=MAIN, preset="group")["history"][-1]["element"]
+            inner = edit("insert", parent=group, preset="group")["history"][-1]["element"]
+            image = edit("insert", parent=inner, preset="image")["history"][-1]["element"]
+            other = edit("insert", parent=MAIN, preset="image")["history"][-1]["element"]
+            for owner in (image, other):
+                edit("set", element=owner, field=SIZING, value=FIXED)
+            original = open_record(folder, identity)
+            angles = {group:dict(x=24, y=8, rotation=32.16), other:dict(x=12, y=-6, rotation=27)}
+            transform("rotate-selection", [inner, group, other], angles)
+            rotated = open_record(folder, identity)
+            self.assertEqual(rotated["revision"], original["revision"] + 1)
+            self.assertEqual(rotated["overrides"][inner], original["overrides"][inner])
+            self.assertEqual(rotated["overrides"][other]["transform.rotation"], 27)
+            self.assertEqual(rotated["overrides"][group]["transform.rotation"], 32.16)
+            self.assertEqual(rotated.get("hierarchy"), original.get("hierarchy"))
+            boxes = {owner:dict(x=10, y=20, width=120, height=140) for owner in (image, other)}
+            snapshot = (folder / "installation.json").read_bytes()
+            with self.assertRaises(ValueError):
+                transform("resize-selection", [group, other], {**boxes, other:{**boxes[other], "width":-1}})
+            self.assertEqual((folder / "installation.json").read_bytes(), snapshot)
+            transform("resize-selection", [group, image, other], boxes)
+            resized = open_record(folder, identity)
+            self.assertEqual(resized["overrides"][image][WIDTH], 120)
+            self.assertEqual(resized["overrides"][other][HEIGHT], 140)
+            self.assertEqual(resized["overrides"][group], rotated["overrides"][group])
+            edit("undo")
+            self.assertEqual(open_record(folder, identity)["overrides"], rotated["overrides"])
+            edit("undo")
+            self.assertEqual(open_record(folder, identity)["overrides"], original["overrides"])
+            edit("redo")
+            edit("redo")
+            self.assertEqual(open_record(folder, identity)["overrides"], resized["overrides"])
+
     def test_nested_group_move_preserves_world_and_atomic_layout_history(self):
         import visual_hierarchy as visual
         from authoring import hierarchy_projection
