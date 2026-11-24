@@ -91,20 +91,48 @@ class FocusedAcceptance(unittest.TestCase):
         self.assertEqual(studio.verify("A"), 1)
         self.inventory.assert_not_called()
 
-    def test_plan_stale_build_and_candidate_drift(self):
+    def test_plan_and_stale_build(self):
         self.assertEqual(studio.verify_editor("first", plan=True), 0)
         self.assertFalse((self.state/"editor-acceptance.json").exists())
         self.built.return_value = False
         self.assertEqual(studio.verify_editor("first"), 1)
         self.assertEqual(self.runs, [])
-        self.built.return_value = True
-        with patch.object(studio, "verification_identity", side_effect=["initial", "changed", "changed"]):
-            self.assertEqual(studio.verify_editor("first"), 1)
-        self.assertEqual(self.runs, [])
+
+    def test_unrelated_edit_during_area_keeps_development_receipt(self):
         self.drift = "first"
-        self.assertEqual(studio.verify_editor("first", "second"), 1)
-        self.assertEqual(self.runs, ["first"])
-        self.assertEqual(studio.latest_editor_report()["focusedChecks"]["first"]["outcome"], "Invalidated")
+        self.assertEqual(studio.verify_editor("first", "second", resume=True), 0)
+        self.assertEqual(self.runs, ["first", "second"])
+        report = studio.latest_editor_report()
+        self.assertEqual(report["changedAreaDependencies"], [])
+        self.assertEqual(report["checks"]["first"]["candidate"], "candidate-one")
+        self.assertEqual(report["checks"]["second"]["candidate"], "drifted")
+        self.assertEqual(studio.verify("A"), 1)
+        self.inventory.assert_not_called()
+        self.assertEqual(studio.verify_editor("first", "second", resume=True, exact=True), 0)
+        self.assertEqual(self.runs, ["first", "second", "first"])
+
+    def test_direct_area_run_accepts_unrelated_edits(self):
+        self.drift = "first"
+        self.assertEqual(studio.verify_editor("first"), 0)
+        receipt = studio.latest_editor_report()["checks"]["first"]
+        self.assertEqual(receipt["candidate"], "candidate-one")
+        self.assertEqual(receipt["outcome"], "Passed")
+
+    def test_edited_area_is_retried_without_repeating_its_peer(self):
+        def edit_first(command, **kwargs):
+            if Path(command[-1]).stem == "first":
+                self.keys["first"] = "edited during execution"
+                self.candidate = "new candidate"
+            return self.run_area(command, **kwargs)
+
+        with patch.object(studio.subprocess, "call", side_effect=edit_first):
+            self.assertEqual(studio.verify_editor("first", "second", resume=True), 1)
+        report = studio.latest_editor_report()
+        self.assertEqual(report["changedAreaDependencies"], ["first"])
+        self.assertEqual(report["checks"]["first"]["outcome"], "Invalidated")
+        self.assertEqual(report["checks"]["second"]["outcome"], "Passed")
+        self.assertEqual(studio.verify_editor("first", "second", resume=True), 0)
+        self.assertEqual(self.runs, ["first", "second", "first"])
 
     def test_skipped_batch_rechecks_retained_artifacts(self):
         self.assertEqual(studio.verify_editor("first"), 0)

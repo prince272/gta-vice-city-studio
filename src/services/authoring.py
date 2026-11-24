@@ -205,7 +205,9 @@ IMAGE_SELECTION_FIELDS = {*IMAGE_SIZE_LIMITS, *IMAGE_GEOMETRY["transform"], *IMA
 SELECTION_LAYOUT_FIELDS = {X, Y, PLACEMENT, SIZING, WIDTH, HEIGHT, HIT_AREA, *INSETS, *PADDING, *IMAGE_SELECTION_FIELDS,
                            RUNTIME_ENABLED, FOCUSABLE}
 FONT_SIZE = "text.size"
-SELECTION_CAPTION_METRICS = {FONT_SIZE, "text.scaleX", "text.scaleY", "text.charSpace", "text.lineHeight", "text.lineSpace", "text.slant"}
+FONT_SCALE_X = "text.scaleX"
+FONT_SCALE_Y = "text.scaleY"
+SELECTION_CAPTION_METRICS = {FONT_SIZE, FONT_SCALE_X, FONT_SCALE_Y, "text.charSpace", "text.lineHeight", "text.lineSpace", "text.slant"}
 FONT_FACE = "text.face"
 SELECTION_CAPTION_COLOURS = {TEXT_COLOUR, *(key for key, base in BUTTON_STATE_BASE.items() if base == TEXT_COLOUR)}
 STATE_OPACITIES = {key for key, base in BUTTON_STATE_BASE.items() if base == OPACITY}
@@ -237,7 +239,7 @@ STATE_FONT_FACES = {f"state.{state}.{FONT_FACE}": state for state in FONT_STATES
 STATE_FONT_FIELDS = STATE_FONT_SIZES.keys() | STATE_FONT_FACES.keys()
 SHARED_LINK = "core.shared"
 SHARED_BASELINE = "core.sharedBaseline"
-SHARED_FIELDS = {FONT_FACE, FONT_SIZE, *STATE_FONT_FIELDS}
+SHARED_FIELDS = {FONT_FACE, FONT_SIZE, FONT_SCALE_X, *STATE_FONT_FIELDS}
 SHARED_BUTTON_FIELDS = (BUTTON_NUMBERS.keys() | BUTTON_RESOURCES | BUTTON_COLOURS |
                         BUTTON_STATE_BASE.keys() | {TEXT_COLOUR, *CAPTION_EFFECT_COLOURS})
 BUTTON_ARTWORK_FIELDS = {BUTTON_ART, BUTTON_ARRANGE, BUTTON_GAP, IMAGE_TINT}
@@ -423,7 +425,7 @@ def shared_kind(element, preset):
 def shared_fields(kind):
     if kind == "image":
         return SHARED_IMAGE_FIELDS
-    return SHARED_FIELDS | SHARED_BUTTON_FIELDS if kind == "button-caption" else {FONT_FACE, FONT_SIZE, TEXT_COLOUR, OPACITY}
+    return SHARED_FIELDS | SHARED_BUTTON_FIELDS if kind == "button-caption" else {FONT_FACE, FONT_SIZE, FONT_SCALE_X, FONT_SCALE_Y, TEXT_COLOUR, OPACITY}
 
 
 def image_source_field(owner):
@@ -440,7 +442,7 @@ def inherited_fields(definitions, local, owner):
     free_image = owner == LOGO or local.get(INSTANCE, {}).get("preset") == "image"
     return {field: value for field, value in fields.items() if field not in local and field not in pinned
             and (field not in FREE_IMAGE_LAYOUT or free_image)
-            and (field not in (TEXT_COLOUR, OPACITY) or owner not in HUD_CAPTIONS["owners"])
+            and (field not in (TEXT_COLOUR, OPACITY, FONT_SCALE_X, FONT_SCALE_Y) or owner not in HUD_CAPTIONS["owners"])
             and (supports_artwork or BUTTON_STATE_BASE.get(field, field) not in BUTTON_ARTWORK_FIELDS)}
 
 
@@ -465,7 +467,7 @@ def shared_value(kind, field, value, *, authored=False):
         else:
             validate_appearance_field(ROW_IDS[0], field, value, preset="button")
         return value
-    if kind == "caption" and field == OPACITY:
+    if (kind != "image" and field == FONT_SCALE_X) or (kind == "caption" and field in (OPACITY, FONT_SCALE_Y)):
         validator = authored_number if authored else validate_number
         validated = validator(HEADING, field, value)
         return validated if authored else value
@@ -550,6 +552,18 @@ def validate_shared_links(state):
                                         effective, effective, state["overrides"], {element: original}, state)
 
 
+def validate_linked_scale(state, owner, previous, changed, definitions, measurements):
+    original = creation_defaults(changed[INSTANCE]) if INSTANCE in changed else state["originals"][owner]
+    if HIT_AREA not in original:
+        return
+    old = {**inherited_fields(state.get("sharedDesigns", {}), previous, owner), **previous}
+    new = {**inherited_fields(definitions, changed, owner), **changed}
+    if old.get(FONT_SCALE_X, original[FONT_SCALE_X]) != new.get(FONT_SCALE_X, original[FONT_SCALE_X]):
+        if not isinstance(measurements, dict):
+            raise ValueError("Supply the measured bounds for each linked row.")
+        validate_hit_region(new, original, measurements.get(owner), FONT_SCALE_X)
+
+
 def shared_edit(request, state):
     definitions = state.get("sharedDesigns", {})
     command = request["command"]
@@ -570,7 +584,10 @@ def shared_edit(request, state):
             design = request.get("design")
             if not isinstance(design, str) or definitions.get(design, {}).get("kind") != kind:
                 raise ValueError("Choose a compatible Shared Design.")
-            return "runtime", owner, local, {**local, SHARED_LINK: design}
+            linked = {**local, SHARED_LINK: design}
+            if kind == "button-caption":
+                validate_linked_scale(state, owner, local, linked, definitions, request.get("measurements", {}))
+            return "runtime", owner, local, linked
         original = creation_defaults(instance) if instance else state["originals"][owner]
         overrides = {**inherited_fields(definitions, local, owner), **local}
         effective = {**original, **overrides}
@@ -602,9 +619,10 @@ def shared_edit(request, state):
         if kind == "image" and not instance and "surface.borderWidth" not in overrides:
             # The stock draw has no stroke. Enabling one starts at one unit.
             fields.pop("surface.borderWidth", None)
-        for key in SHARED_BUTTON_FIELDS - overrides.keys():
-            if kind != "image" or key not in IMAGE_SURFACE_FIELDS:
-                fields.pop(key, None)
+        if kind in ("button-caption", "image"):
+            for key in SHARED_BUTTON_FIELDS - overrides.keys():
+                if kind == "button-caption" or key not in IMAGE_SURFACE_FIELDS:
+                    fields.pop(key, None)
         definition = dict(name=request.get("value"), kind=kind, baseline=deepcopy(fields), fields=fields)
         design = f"shared:{uuid4().hex}"
         validate_shared_definition(design, definition)
@@ -647,6 +665,11 @@ def shared_edit(request, state):
     validate_shared_definition(design, values)
     if values and values["kind"] == "button-caption":
         validate_button_surface(values["fields"], BUTTON_DEFAULTS)
+        if field == FONT_SCALE_X:
+            resulting = {**definitions, design:values}
+            for owner, local in state["overrides"].items():
+                if local.get(SHARED_LINK) == design:
+                    validate_linked_scale(state, owner, local, local, resulting, request.get("measurements", {}))
     return "shared", design, before, values
 
 
@@ -2766,7 +2789,7 @@ def verify_catalogued_record(state, identity):
                 geometry_fields = {event["field"], PLACEMENT}
             elif event["field"] in (WIDTH, HEIGHT, SIZING):
                 geometry_fields = {WIDTH, HEIGHT, SIZING} if event["field"] == SIZING else {WIDTH, HEIGHT}
-            elif event["field"] in SHARED_IMAGE_FIELDS or event["field"] in SELECTION_CAPTION_COLOURS | STATE_OPACITIES or event["field"] == FONT_SIZE:
+            elif event["field"] in SHARED_IMAGE_FIELDS or event["field"] in SELECTION_CAPTION_COLOURS | STATE_OPACITIES or event["field"] in (FONT_SIZE, FONT_SCALE_X, FONT_SCALE_Y):
                 geometry_fields = {event["field"], SHARED_BASELINE}
             elif event["field"] in SELECTION_FIELDS:
                 geometry_fields = {event["field"]}
@@ -2884,12 +2907,13 @@ def edit_element(request, state, root, dictionaries):
                 before.get(IMAGE_FIT, inherited.get(IMAGE_FIT, original[IMAGE_FIT])) == IMAGE_STRETCH):
             raise ValueError("Choose a fitting mode other than Stretch before editing image alignment.")
         button_style = kind == "button-caption" and field in SHARED_BUTTON_FIELDS
-        caption_paint = kind == "caption" and field in (TEXT_COLOUR, OPACITY)
-        if caption_paint and field not in original:
+        caption_style = ((kind == "caption" and field in (TEXT_COLOUR, OPACITY, FONT_SCALE_Y)) or
+                         (kind != "image" and field == FONT_SCALE_X))
+        if caption_style and field not in original:
             raise ValueError("This source caption uses its registered appearance.")
         if button_style:
             validate_button_field(element, field, instance and instance["preset"])
-        elif kind != "image" and field != FONT_SIZE and not caption_paint:
+        elif kind != "image" and field != FONT_SIZE and not caption_style:
             validate_font_owner(element, field, instance and instance["preset"])
         if command == "set" and kind == "image":
             if field in IMAGE_SIZE_LIMITS and before.get(SIZING, original[SIZING]) != FIXED:
@@ -2901,7 +2925,7 @@ def edit_element(request, state, root, dictionaries):
             values = {**reset_shared_field({**request, "resetTarget": "shared"}, before, original), field: explicit}
         elif command == "set":
             value = (shared_value(kind, shared_key, request.get("value"), authored=True)
-                     if kind == "image" or caption_paint else
+                     if kind == "image" or caption_style else
                      shared_font_value(element, field, request.get("value"), instance and instance["preset"], authored=True))
             values = {**reset_shared_field({**request, "resetTarget": "shared"}, before, original), field: value}
         else:

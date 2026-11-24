@@ -13,7 +13,30 @@ from storage import ROOT, STATE
 
 
 def git(directory, *args):
-    return subprocess.check_output(["git", "-C", directory, "-c", "core.autocrlf=false", *args])
+    return subprocess.check_output(["git", "--no-optional-locks", "-C", directory, "-c", "core.autocrlf=false", *args])
+
+
+def live_patch(engine, patch):
+    # Older build checkouts have intent-to-add entries. Fresh builds leave patch additions untracked.
+    unknown = {os.fsdecode(name) for name in git(engine, "ls-files", "-z", "--others", "--exclude-standard").split(b"\0")
+               if name and name != b"vendor/rmlui/"}
+    if not unknown:
+        return git(engine, "diff", "--binary", "HEAD", "--")
+    declared = {os.fsdecode(row.split(b"\t", 2)[2]) for row in git(engine, "apply", "--numstat", "-z", patch).split(b"\0") if row}
+    if unknown - declared:
+        raise ValueError("The live engine contains source outside the retained patch")
+    tracked = {os.fsdecode(name) for name in git(engine, "diff", "--name-only", "-z", "HEAD", "--").split(b"\0") if name}
+    parts = []
+    for name in sorted(tracked | unknown):
+        if name in tracked:
+            parts.append(git(engine, "diff", "--binary", "HEAD", "--", name))
+        else:
+            diff = subprocess.run(["git", "--no-optional-locks", "-c", "core.autocrlf=false", "diff", "--binary",
+                                   "--no-index", "--", "/dev/null", name], cwd=engine, stdout=subprocess.PIPE)
+            if diff.returncode != 1:
+                raise ValueError(f"Cannot fingerprint the added engine source {name}")
+            parts.append(diff.stdout)
+    return b"".join(parts)
 
 
 def source_identity(built):
@@ -32,10 +55,7 @@ def source_identity(built):
         checkout = engine / name
         if git(checkout, "rev-parse", "HEAD").decode().strip()!=expected or git(checkout,"status","--porcelain"):
             raise ValueError("Unmatched nested source: " + name)
-    live = hashlib.sha256(git(engine, "diff", "--binary", "HEAD", "--")).hexdigest()
-    untracked = set(git(engine, "ls-files", "--others", "--exclude-standard", "--directory").decode().splitlines())
-    if untracked - {"vendor/rmlui/"}:
-        raise ValueError("The live engine contains source outside the retained patch")
+    live = hashlib.sha256(live_patch(engine, patch)).hexdigest()
     if (git(engine, "rev-parse", "HEAD").decode().strip()!=built["upstream"] or live!=built["patch"]
             or live!=digest(patch) or digest(flags)!=built["compileCommands"]):
         raise ValueError("The live reVC checkout, retained patch or build flags differ from the compiled candidate")

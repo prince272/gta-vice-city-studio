@@ -70,11 +70,6 @@ def build():
     if subprocess.run([*apply, "--reverse", "--check", patch], capture_output=True).returncode:
         subprocess.run([*apply, "--check", patch], check=True)
         subprocess.run([*apply, patch], check=True)
-        # Include newly added adapter files in the reproducible nested working-tree diff.
-        additions=subprocess.check_output(["git","-C",ENGINE,"apply","--summary",patch],text=True)
-        for line in additions.splitlines():
-            if line.strip().startswith("create mode "):
-                subprocess.run(["git","-C",ENGINE,"add","-N","--",line.strip().split(" ",3)[3]],check=True)
     if not (SDK / "upstream/emscripten/emcc.py").exists():
         subprocess.run([sys.executable, SDK / "emsdk.py", "install", "4.0.23"], check=True)
     subprocess.run([sys.executable, SDK / "emsdk.py", "activate", "4.0.23"], check=True)

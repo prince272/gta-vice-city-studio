@@ -266,7 +266,7 @@ function SurfaceProperty({field,items,installation,disabled,origin,reset,drafts,
     options={options} disabled={disabled} origin={origin} commit={commit} reset={reset}/>
 }
 
-export function SharedDesignProperties({design,definition,installation,fonts,disabled,edit,preview,uses,leave,resourceError,samplingError,uvWrap,cropLimit,surfaceUses,limitUsers,numericPreview,sample,setSample}:{
+export function SharedDesignProperties({design,definition,installation,fonts,disabled,edit,preview,uses,leave,resourceError,samplingError,uvWrap,cropLimit,surfaceUses,limitUsers,scaleError,verticalScaleError,numericPreview,sample,setSample}:{
   design:string;definition:SharedDesign;installation:string;fonts?:readonly StudioFontFace[];
   disabled:boolean;edit:(command:EditCommand)=>Promise<boolean>;
   sample:AppearanceSample;setSample:(sample:AppearanceSample)=>void;
@@ -274,7 +274,8 @@ export function SharedDesignProperties({design,definition,installation,fonts,dis
   samplingError:(mode:"tileError"|"wrapError"|"clampError")=>string|null;uvWrap:(field:string)=>boolean;
   numericPreview?:{field:string;value:number};
   cropLimit:(axis:keyof ImageCrop)=>number;surfaceUses:(field:ImageSurfaceField)=>SurfaceItem[];
-  limitUsers:(field:keyof typeof imageSizeLimits)=>Record<string,number>[];
+  limitUsers:(field:keyof typeof imageSizeLimits)=>Record<string,number>[];scaleError:(value:number)=>string|null;
+  verticalScaleError:(value:number)=>string|null;
   preview:(field:string,value:number|Rgba8|ImageId|MaskId|null|undefined)=>void;uses:ReactNode;leave?:()=>void;
 }){
   const nameId=useId()
@@ -506,6 +507,16 @@ export function SharedDesignProperties({design,definition,installation,fonts,dis
           disabled={disabled} preview={value=>preview(sizeField,value??undefined)}
           commit={value=>{void edit({command:"shared-set",design,field:sizeField,value})}}
           resetControl={reset(sizeField,sizeLabel)}/>
+        {sample==="normal" && <PropertyNumberField field="text.scaleX" label="Horizontal Font Scale" value={definition.fields["text.scaleX"]??null}
+          placeholder="Instance Value" spec={elementNumbers("MENUPAGE_START_MENU/entry/0")["text.scaleX"]} step={0.01}
+          presentation={{scale:1,description:"Font scale"}} disabled={disabled} validate={scaleError}
+          partial={drafts["text.scaleX"]} remember={value=>remember("text.scaleX",value)} preview={value=>preview("text.scaleX",value??undefined)}
+          commit={value=>void edit({command:"shared-set",design,field:"text.scaleX",value})} resetControl={reset("text.scaleX","Horizontal Font Scale")}/>}
+        {definition.kind==="caption" && <PropertyNumberField field="text.scaleY" label="Vertical Font Scale" value={definition.fields["text.scaleY"]??null}
+          placeholder="Instance Value" spec={elementNumbers(mainHeading)["text.scaleY"]} step={0.01}
+          presentation={{scale:1,description:"Font scale"}} disabled={disabled} validate={verticalScaleError}
+          partial={drafts["text.scaleY"]} remember={value=>remember("text.scaleY",value)} preview={value=>preview("text.scaleY",value??undefined)}
+          commit={value=>void edit({command:"shared-set",design,field:"text.scaleY",value})} resetControl={reset("text.scaleY","Vertical Font Scale")}/>}
         {definition.kind==="caption" && <PropertyNumberField field={surfaceOpacity} label="Opacity"
           value={definition.fields[surfaceOpacity]??null} placeholder="Instance Value" spec={buttonNumbers[surfaceOpacity]}
           presentation={percentPresentation} disabled={disabled} partial={drafts[surfaceOpacity]}
@@ -883,6 +894,7 @@ export interface SelectedLayout {
   previewSize?:LayoutSize
   sharedImage:boolean
   linkedCaption:boolean
+  linkedTextCaption:boolean
   captionColours?:{original:AppearanceValues;values:AppearanceValues}
   authoredTypography:boolean
   heading:boolean
@@ -1013,7 +1025,8 @@ export function SelectionProperties({count,layouts,installation,previewSurface,e
     if(!changed)return null
     if(isSharedImageField(field) && layouts.every(item=>item.sharedImage) ||
         field===surfaceOpacity && layouts.every(item=>item.sharedImage || item.linkedCaption) ||
-        (field===textSize || field===textColour || fieldState(field,textColour) || fieldState(field,surfaceOpacity)) && layouts.every(item=>item.linkedCaption))return <DropdownMenu>
+        field==="text.scaleY" && layouts.every(item=>item.linkedTextCaption) ||
+        (field===textSize || field==="text.scaleX" || field===textColour || fieldState(field,textColour) || fieldState(field,surfaceOpacity)) && layouts.every(item=>item.linkedCaption))return <DropdownMenu>
       <DropdownMenuTrigger render={<Button type="button" size="icon-xs" variant="ghost" aria-label={`Reset ${label}`}
         disabled={disabled||!eligible} onMouseDown={event=>event.preventDefault()}/>}><RotateCcw/></DropdownMenuTrigger>
       <DropdownMenuContent align="end"><DropdownMenuGroup>
@@ -1810,7 +1823,7 @@ export function ElementProperties({installation,owner,hierarchy,hierarchyRows,hi
     preview:(next:number|null)=>previewField(field,next),disabled:readOnly})
   function resetField(field:string,label:string,available=Object.hasOwn(values,field),clearDraft?:()=>void){
     const hasSharedScope=shared?.linked && (shared.kind==="image"?(isSharedImageField(field) || field===resourceOwner?.field):
-      field===textSize || field===textFace || field===textColour || field===surfaceOpacity || fieldState(field,textSize) || fieldState(field,textFace) ||
+      field===textSize || field==="text.scaleX" || shared.kind==="caption" && field==="text.scaleY" || field===textFace || field===textColour || field===surfaceOpacity || fieldState(field,textSize) || fieldState(field,textFace) ||
       shared.kind==="button-caption" && isSharedButtonField(field) && (!isButtonArtworkField(field) || artworkEligible))
     const local=hasSharedScope && shared.local.includes(field)
     const inherited=hasSharedScope && Object.hasOwn(shared.inherited,field)
@@ -2371,14 +2384,14 @@ export function ElementProperties({installation,owner,hierarchy,hierarchyRows,hi
                 <dd>X {formatStudioNumber(hudSample.scale.x)} · Y {formatStudioNumber(hudSample.scale.y)}</dd>
               </dl>}
               {showFontScale && <PropertyNumberField field="text.scaleX" label="Horizontal Font Scale" step={0.01}
-                value={scaleValue}
+                value={scaleValue} origin={sharedOrigin("text.scaleX")}
                 spec={scale} commit={set("text.scaleX")} {...draftProps("text.scaleX")}
                 presentation={{scale:1,description:"Font scale"}}
                 validate={hit && sizing?.mode===SizingMode.Content?value=>contentAtFields?
                   validateCaptionLayout("text.scaleX",value):validateContent(contentExtent(padding,value)):undefined}
                 resetControl={resetField("text.scaleX","Horizontal Font Scale")}/>}
               {showVerticalScale && <PropertyNumberField field="text.scaleY" label="Vertical Font Scale" step={0.01}
-                value={scaleY}
+                value={scaleY} origin={sharedOrigin("text.scaleY")}
                 spec={verticalScale} presentation={{scale:1,description:"Font scale"}} commit={set("text.scaleY")}
                 validate={value=>captionSpacingError({"text.scaleY":value})??validateCaptionLayout("text.scaleY",value)}
                 resetControl={resetField("text.scaleY","Vertical Font Scale")} {...draftProps("text.scaleY")}/>}

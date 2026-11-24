@@ -141,7 +141,7 @@ def area_identities(areas, environment):
     # These are offline readers, scheduler tests or data-only registration.
     # Bind the selected registration below. New/unknown helpers remain shared.
     offline = {ROOT / f for f in ("tools/editor_areas.py", "tools/product_gate.py", "tools/main_menu_inventory.py",
-               "scripts/profile_editor_run.py", "scripts/start_worktree.py", "scripts/test_verify_editor_batch.py")}
+               "scripts/profile_editor_run.py", "scripts/test_verify_editor_batch.py")}
     shared = [p for p in shared if p != bank_sampler and p not in offline]
     common = tree(shared)
     helpers_text = "\n".join(p.read_text(encoding="utf-8") for p in helpers if p.suffix in {".mjs", ".py"})
@@ -204,5 +204,5 @@ def desktop_owner():
         try:
             msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
         except OSError:
-            raise SystemExit("Another verifier owns the Vice City Studio desktop. Use --plan or an isolated checkout.")
+            raise SystemExit("Another verifier owns the Vice City Studio desktop. Use --plan or wait for the current run to finish.")
         yield

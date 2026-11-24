@@ -1,5 +1,5 @@
 {
-  "specification": "b391b08fb882c00a59f4e3009059c6eb8f5ffefa74a164957593caf39576300d",
+  "specification": "0d396508fb96515956fa09f364e6d4d2b2b1b9d7c1704c2afaae14f2891ee216",
   "source": "Prompt.md (one-based lines; full rows/sections define applicability and expected result)",
   "targets": {
     "A": "Windows Electron Studio, isolated Design and embedded adapted reVC",

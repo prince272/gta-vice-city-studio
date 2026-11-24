@@ -579,8 +579,8 @@ export interface AuthoredRevision {
   bindingOriginals:NavigationBindings
   history:{element:string;owners?:string[];command:string;fields:string[];revision:number|null;time:string|null;applied:boolean;resetTarget?:string|null}[]
 }
-export type SharedCaptionField="text.size"|"text.face"|StateField<"text.size">|StateField<"text.face">|SharedButtonField
-export type SharedCaptionFields=Partial<Record<"text.size"|StateField<"text.size">|ButtonNumberField|ButtonStateNumber,number> &
+export type SharedCaptionField="text.scaleX"|"text.scaleY"|"text.size"|"text.face"|StateField<"text.size">|StateField<"text.face">|SharedButtonField
+export type SharedCaptionFields=Partial<Record<"text.scaleX"|"text.scaleY"|"text.size"|StateField<"text.size">|ButtonNumberField|ButtonStateNumber,number> &
   Record<"text.face"|StateField<"text.face">,import("./font-resources").FontFaceId> & Record<SharedButtonColour,Rgba8> &
   Record<ButtonResourceField,ImageId|null>>
 export interface SharedCaptionDesign {
@@ -610,13 +610,13 @@ export type TransformCommand = {command:"rotate-selection"|"resize-selection";el
 export type EditCommand = TransformCommand | {command:"image-import"} | {command:"image-delete"|"image-replace"|"image-restore";asset:string} | {command:"language";value:string|null} |
   {command:"resize";element:MovableElement;box:LayoutBox} |
   {command:"shared-create";element:string;value:string} |
-  {command:"shared-apply";element:string;design:string} |
+  {command:"shared-apply";element:string;design:string;measurements?:Record<string,SizeMeasurement>} |
   {command:"shared-detach";element:string} |
   {command:"shared-rename";design:string;value:string} |
   {command:"shared-duplicate";design:string;value:string} |
   {command:"shared-delete";design:string} |
-  {command:"shared-set";design:string;field:SharedCaptionField|SharedImageField;value:number|Rgba8|ImageId|MaskId|null|import("./font-resources").FontFaceId} |
-  {command:"shared-reset";design:string;field:SharedCaptionField|SharedImageField} |
+  {command:"shared-set";design:string;field:SharedCaptionField|SharedImageField;value:number|Rgba8|ImageId|MaskId|null|import("./font-resources").FontFaceId;measurements?:Record<string,SizeMeasurement>} |
+  {command:"shared-reset";design:string;field:SharedCaptionField|SharedImageField;measurements?:Record<string,SizeMeasurement>} |
   {command:"set";element:string;field:typeof runtimeCondition;value:typeof settledMenuCondition|null;measurement?:SizeMeasurement} |
   {command:"set";element:string;field:FocusReference;value:string|null;measurement?:SizeMeasurement} |
   {command:"behavior";element:string;target:string|null} |

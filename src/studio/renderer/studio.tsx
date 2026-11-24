@@ -30,7 +30,7 @@ import { FontAssets } from "./font-assets"
 import {History} from "./history"
 import { formatStudioNumber,normalizeAuthoredNumber } from "../../core/number-format"
 import { authoredInstance, mainMenuInteractionOwner, hasButtonArtwork, mainHeading, mainBackdrop, mainBackground, mainFrames, mainMenuPadding,
-  hitAreaError, hitInsetFields, paddingFields, surfaceOpacity, textureAddress, textureFilter, imageFit, imageAlignX, imageAlignY, imageCrop, imageCropError, imageCropLimit, imageCropFields, ImageFit,
+  HitArea, hitAreaError, hitInsetFields, paddingFields, surfaceOpacity, textureAddress, textureFilter, imageFit, imageAlignX, imageAlignY, imageCrop, imageCropError, imageCropLimit, imageCropFields, ImageFit,
   stockImageLayout, supportsCaptionTypography, imageTransformFor, imageOverflow, aspectLock, lockedDimensionEdit, imageSizeBounds, imageSizeLimits, isImageSizeLimit,
   surfaceCorner, surfaceRadius, layoutAnchorX, layoutAnchorY, LayoutAnchor, editorVisibility, runtimeVisibility, sharedImageOwner, isImageSurfaceField,
   mainMenu, mainMenuRowPermission, interactionReferences, previewFocusOrder, initialMenuFocus, focusOrder, focusInitial, runtimeCondition,
@@ -40,7 +40,7 @@ import { captionContent, captionError, defaultMenuFontSize, headingNumberFields,
   isCaptionField, isTranslationField, localizeCaption, resolveCaption, textSize, translationFields,
   type CaptionField, type CaptionValues } from "../../core/menu-caption"
 import {captionTypography,captionTypographyFields,selectionCaptionMetrics,usesAuthoredCaptionTypography,textBackground,textBackgroundOnly,textOutlineWidth,textShadowOffset,TextAlign,TextWrap,
-  typographyValue,type TypographyField} from "../../core/caption-typography"
+  typographyValue,lineSpacingError,type TypographyField} from "../../core/caption-typography"
 import { defaultGameLanguage, gameLanguage, type GameTextInventory } from "../../core/game-text"
 import {unavailableAssignedFace, textFace, type FontFaceId, type StudioFontFace } from "../../core/font-resources"
 import { hasStandardMenuPreview, optionsScreen } from "../../core/standard-menu-preview"
@@ -53,7 +53,7 @@ import { appearanceSamples, colourChannels, colourHex, fieldState, headingShadow
 import {buttonAppearance,buttonArtworkSize,buttonContentSize,buttonImage,isButtonArtworkField,isButtonResource,ButtonTreatment,type ButtonArrangement,
   type ButtonEasing,type ButtonTransition} from "../../core/menu-button"
 import { mainLogo,movable,elementNumbers,imageSizeFields,lockingOwner,fitView,zoomPresets,offsetPosition,mainMenuGeometry,mainMenuSize,mainMenuHitSettings,selectionLayoutEdit,PlacementMode,SizingMode,TextureAddress,TextureFilter,
-  validInstanceName,type FieldValues,type MenuTextRow,type MovableElement,type Point,type CanvasView,type AuthoredRevision,type EditCommand,
+  validInstanceName,type SizeMeasurement,type FieldValues,type MenuTextRow,type MovableElement,type Point,type CanvasView,type AuthoredRevision,type EditCommand,
   type SharedCaptionField,type SharedCaptionFields } from "../../core/menu-document"
 import {clampUvError,editedOutsideClamp,frameCorners,framePoints,frameTexture,frameUvFields,frameUvs,spriteUvValues,spriteUvBias,spriteUvNumbers,type FrameColourField,type FramePoint} from "../../core/menu-frame"
 import {backdropMotionNumbers,backdropPreviousScreens,fadeIncrement,fadeThreshold,motionStyle,motionStyles,targetSpan} from "../../core/menu-backdrop"
@@ -396,7 +396,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       const resource=isImageResourceField(target)
       const local=resource?authored.imageOverrides[element]:typeof value==="number"?authored.overrides[element]:authored.appearanceOverrides[element]
       if(field===textColour && !authored.appearanceOriginals[element]?.[textColour] ||
-          field===surfaceOpacity && !Object.hasOwn(originals?.[element]??{},field))continue
+          (field===surfaceOpacity || field==="text.scaleX" || field==="text.scaleY") && !Object.hasOwn(originals?.[element]??{},field))continue
       if((isImageSizeLimit(field) || field===layoutAnchorX || field===layoutAnchorY) && !Object.hasOwn(originals?.[element]??{},field))continue
       if(designId===activeShared && !Object.hasOwn(local??{},target) && !authored.sharedBaseline[element]?.includes(target) &&
           (sharedDefinition?.kind!=="button-caption" || !isButtonArtworkField(field) || hasButtonArtwork(authored.instances[element]?.preset))){
@@ -967,7 +967,40 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         }
         return command
       }
-      if(command.command==="move" && command.moves){
+      if(command.command==="shared-apply" || (command.command==="shared-set" || command.command==="shared-reset") && command.field==="text.scaleX"){
+        const definition=current.state.sharedDesigns[command.design]
+        if(definition?.kind==="button-caption"){
+          const snapshot=current.state
+          const designId=command.design
+          const users=command.command==="shared-apply"?[command.element]:Object.keys(snapshot.sharedLinks).filter(id=>snapshot.sharedLinks[id]===designId)
+          const treatment={...definition.fields}
+          if(command.command==="shared-set" && typeof command.value==="number")treatment["text.scaleX"]=command.value
+          if(command.command==="shared-reset")treatment["text.scaleX"]=definition.baseline["text.scaleX"]
+          const prospective={...snapshot,sharedInherited:{...snapshot.sharedInherited}}
+          for(const id of users){
+            const excluded=new Set([...Object.keys(snapshot.overrides[id]??{}),...Object.keys(snapshot.imageOverrides[id]??{}),
+              ...Object.keys(snapshot.appearanceOverrides[id]??{}),...Object.keys(snapshot.stateFontOverrides[id]??{}),
+              ...(snapshot.fontOverrides[id]?[textFace]:[]),...snapshot.sharedBaseline[id]??[]])
+            prospective.sharedInherited[id]=Object.fromEntries(Object.entries(treatment).filter(([key,value])=>
+              value!==undefined && !excluded.has(key) && (!isButtonArtworkField(key) || hasButtonArtwork(snapshot.instances[id]?.preset))))
+          }
+          const fields=designNumbers(prospective),images=imagesFor(prospective),captions=captionsFor(prospective)
+          const measurements:Record<string,SizeMeasurement>={}
+          for(const id of users){
+            if(!movable(id))continue
+            const source=snapshot.originals[id]
+            const previous=snapshot.overrides[id]?.["text.scaleX"]??snapshot.sharedInherited[id]?.["text.scaleX"]??source["text.scaleX"]
+            const next=fields[id]?.["text.scaleX"]??source["text.scaleX"]
+            if(previous===next || (fields[id]?.["layout.sizing"]??source["layout.sizing"])===SizingMode.Fixed ||
+                mainMenuHitSettings(id,fields,snapshot.originals).mode===HitArea.Source)continue
+            const face=snapshot.fontOverrides[id]??prospective.sharedInherited[id]?.[textFace]??snapshot.fontOriginals[id]
+            const handle=face?await loadDesignFace(identity,face):undefined
+            const measured=measure(id,fields,captions,"normal",undefined,{id:face,handle})
+            if(measured)measurements[id]={...measured,...rowSize(id,fields,measured,images)}
+          }
+          command={...command,measurements}
+        }
+      }else if(command.command==="move" && command.moves){
         const moves={...command.moves}
         for(const [element,{position}] of Object.entries(moves)){
           const measured=await measuredCommand({command:"move",element,position})
@@ -1235,6 +1268,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       captionColours:authored.appearanceOriginals[id]?.[textColour]?
         {original:authored.appearanceOriginals[id],values:committedAppearance[id]??{}}:undefined,
       linkedCaption:!!authored.sharedLinks[id] && authored.sharedDesigns[authored.sharedLinks[id]]?.kind!=="image",
+      linkedTextCaption:authored.sharedDesigns[authored.sharedLinks[id]]?.kind==="caption",
       authoredTypography:usesAuthoredTypography(id,committedCaptions),heading:isHeading(id),
       sharedImage:authored.sharedDesigns[authored.sharedLinks[id]]?.kind==="image",inherited:authored.sharedInherited[id]??{},
       pinned:authored.sharedBaseline[id]??[],created:!!authored.instances[id]}]
@@ -1608,7 +1642,26 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           selection={{value:inspector,change:setInspector,disabled:activeShared?"Actions":undefined}} content={{
           Properties: activeShared && sharedDefinition?<SharedDesignProperties sample={sharedSample} setSample={setSharedSample} resourceError={sharedResourceError} samplingError={sharedSamplingError} uvWrap={sharedUvWrap} key={identity+"/"+activeShared}
             design={activeShared} definition={sharedDefinition} installation={identity} cropLimit={sharedCropLimit}
-            limitUsers={field=>sharedUses.filter(id=>Object.hasOwn(originals?.[id]??{},field) && inherits(id,field))
+            scaleError={value=>{
+              for(const id of sharedUses){
+                if(!movable(id) || !inherits(id,"text.scaleX") || !originals || !Object.hasOwn(originals[id]??{},"input.hitBounds"))continue
+                const fields={...committed,[id]:{...committed[id],"text.scaleX":value}}
+                const hit=mainMenuHitSettings(id,fields,originals)
+                if(hit.mode===HitArea.Source)continue
+                const problem=hitAreaError(hit.mode,extent(id,fields,committedCaptions),hit.insets)
+                if(problem)return problem
+              }
+              return null
+            }} verticalScaleError={value=>{
+              for(const id of sharedUses){
+                const source=originals?.[id]
+                if(!source || !Object.hasOwn(source,"text.scaleY") || !inherits(id,"text.scaleY"))continue
+                const fields={...source,...committed[id]}
+                const problem=lineSpacingError(fields[textSize]??defaultMenuFontSize,value,fields["text.lineSpace"]??0,fields["text.lineHeight"]??0)
+                if(problem)return problem
+              }
+              return null
+            }} limitUsers={field=>sharedUses.filter(id=>Object.hasOwn(originals?.[id]??{},field) && inherits(id,field))
               .map(id=>({...originals?.[id],...committed[id]}))}
             surfaceUses={field=>sharedUses.filter(id=>inherits(id,field)).map(imageSurface)}
             numericPreview={sharedDraft?.design===activeShared && typeof sharedDraft.value==="number"?{field:sharedDraft.field,value:sharedDraft.value}:undefined}

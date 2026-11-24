@@ -136,7 +136,7 @@ def pending_editor_requirements(rows, coverage, checks):
 
 
 def verify_editor(area=None, *additional_areas, resume=False, plan=False, exact=False):
-    development_build = resume and not exact
+    development_build = area is not None and not exact
     if not current(development_build):
         print("Build the current renderer with npm.cmd run build before verification.")
         return 1
@@ -157,10 +157,11 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, exact=
     if plan:
         return 0
     if not pending:
-        if not current(development_build) or candidate != verification_identity():
+        final_candidate = verification_identity()
+        if not current(development_build):
             return 1
         confirmed = accepted_editor_checks(latest_editor_report().get("focusedChecks", {}),
-                                           candidate if exact else None, specification, dependencies)
+                                           final_candidate if exact else None, digest(spec), editor_dependencies())
         return 0 if all(name in confirmed for name in selected) else 1
     run_dir = ROOT / "out/test-runs/editor-only" / uuid.uuid4().hex
     run_dir.mkdir(parents=True)
@@ -169,21 +170,26 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, exact=
     report = dict(scope=scope, candidate=candidate, specification=specification, planned=pending,
                   checks={}, focusedChecks=latest, editorAcceptance="Incomplete",
                   build=json.loads((STATE / "studio-build.json").read_bytes()))
-    stable = True
+    inputs = dependencies
+    sampled_candidate = candidate
+    changed_during_check = set()
     for name in pending:
         script, requirements = EDITOR_AREAS[name]
         for requirement in requirements:
             key = "A/" + requirement
             if key not in rows or key not in coverage["requirements"]:
                 raise ValueError("Reconcile the missing requirement " + key)
-        if candidate != verification_identity() or not current(development_build):
-            stable = False
+        area_candidate = verification_identity()
+        if not current(development_build) or digest(spec) != specification:
             break
+        if area_candidate != sampled_candidate:
+            inputs = editor_dependencies()
         directory = run_dir / name
         directory.mkdir()
         output = directory / (name + ".json")
-        receipt = dict(outcome="Running", candidate=candidate, specification=specification,
-                       dependencies=dependencies[name], script=script, evidence=output.relative_to(ROOT).as_posix())
+        receipt = dict(outcome="Running", candidate=area_candidate, specification=specification,
+                       dependencies=inputs[name], script=script, evidence=output.relative_to(ROOT).as_posix(),
+                       build=json.loads((STATE / "studio-build.json").read_bytes()))
         latest[name] = receipt
         report["checks"][name] = receipt
         save(index, report)  # Supersede an earlier pass before launching, even on interruption.
@@ -202,8 +208,11 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, exact=
         starts = observed.get("gameplaySessionsStarted")
         passed = (exit_code == 0 and observed.get("outcome") == "Passed" and type(starts) is int
                   and starts == 0 and player_before == player_after)
-        stable = candidate == verification_identity() and current(development_build)
-        receipt.update(outcome=("Passed" if passed else "Failed") if stable else "Invalidated",
+        inputs = editor_dependencies()
+        sampled_candidate = verification_identity()
+        if receipt["dependencies"] != inputs[name] or not current(development_build) or digest(spec) != specification:
+            changed_during_check.add(name)
+        receipt.update(outcome="Invalidated" if name in changed_during_check else ("Passed" if passed else "Failed"),
                        exitCode=exit_code, seconds=round(time.monotonic() - start, 3),
                        gameplaySessionsStarted=starts, playerBefore=player_before, playerAfter=player_after,
                        sha256=digest(output) if output.is_file() else None,
@@ -211,29 +220,25 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, exact=
         save(output.with_suffix(".receipt.json"), receipt)
         save(index, report)
         save(run_dir / "report.json", report)
-        if not stable:
-            break
     final_candidate = verification_identity()
-    final_dependencies = editor_dependencies()
-    changed = [name for name in selected if dependencies[name] != final_dependencies[name]]
-    report["changedAreaDependencies"] = changed
-    stable = stable and current(development_build) and candidate == final_candidate and not changed
-    if not stable:
-        for name in report["checks"]:
-            latest[name] = {**latest[name], "outcome": "Invalidated"}
-    accepted = accepted_editor_checks(latest, final_candidate, specification, final_dependencies)
+    final_dependencies = editor_dependencies() if final_candidate != sampled_candidate else inputs
+    final_specification = digest(spec)
+    report["changedAreaDependencies"] = sorted(changed_during_check | {
+        name for name in selected if latest.get(name, {}).get("dependencies") != final_dependencies[name]})
+    accepted = accepted_editor_checks(latest, final_candidate, final_specification, final_dependencies)
     missing = sorted(EDITOR_AREAS.keys() - accepted.keys())
     remaining = pending_editor_requirements(rows, coverage, accepted)
-    complete = stable and not missing and not remaining and current()
-    report.update(candidateStable=stable, finalCandidate=final_candidate, missingEditorAreas=missing,
+    ready = len(report["checks"]) == len(pending) and final_specification == specification and current(development_build)
+    complete = ready and not missing and not remaining and current()
+    report.update(finalCandidate=final_candidate, missingEditorAreas=missing,
                   pendingRequirements=remaining, editorAcceptance="Passed" if complete else "Incomplete",
                   gameplayStayedStopped=all(r.get("gameplaySessionsStarted") == 0 for r in report["checks"].values()))
     save(run_dir / "report.json", report)
     save(index, report)
-    validated = accepted_editor_checks(latest, final_candidate if exact or not resume else None,
-                                       specification, final_dependencies)
+    validated = accepted_editor_checks(latest, None if development_build else final_candidate,
+                                       final_specification, final_dependencies)
     print(f"Editor acceptance {report['editorAcceptance']}. Report {run_dir / 'report.json'}")
-    return 0 if complete or (area and stable and all(name in validated for name in selected)) else 1
+    return 0 if complete or (area and ready and all(name in validated for name in selected)) else 1
 
 
 def requirement_progress(rows, coverage, latest, development, exact):
@@ -402,6 +407,7 @@ if __name__ == "__main__":
         "selection-nudge": ("main-menu-containers", "--selection-nudge"),
         "selection-actions": ("main-menu-containers", "--selection-actions"),
         "selection-layout": ("main-menu-containers", "--selection-layout"),
+        "shared-heading-paint": ("shared-caption-typography", "--shared-heading-paint"),
         "selection-typography": ("shared-caption-typography", "--selection-typography"),
         "selection-limits": ("main-menu-containers", "--selection-limits"),
         "selection-visibility": ("main-menu-containers", "--selection-visibility"),

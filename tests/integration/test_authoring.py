@@ -954,6 +954,8 @@ class AuthoringTransactions(unittest.TestCase):
             font = "font:" + "e" * 64 + ":0"
             ui = edit("shared-create", element=first, value="Reusable lettering")
             design, = ui["sharedDesigns"]
+            captured_scale = ui["originals"][first]["text.scaleX"]
+            self.assertEqual(ui["sharedDesigns"][design]["baseline"]["text.scaleX"], captured_scale)
             self.assertEqual(ui["sharedLinks"], {})
             for element in (first, second):
                 edit("shared-apply", element=element, design=design)
@@ -961,7 +963,7 @@ class AuthoringTransactions(unittest.TestCase):
             edit("shared-set", design=design, field=face, value=font)
             ui = edit("shared-set", design=design, field=selected, value=33)
             for element in (first, second):
-                self.assertEqual(ui["sharedInherited"][element], {size: 29.46, selected: 33, face: font})
+                self.assertEqual(ui["sharedInherited"][element], {size: 29.46, selected: 33, face: font, "text.scaleX": captured_scale})
                 self.assertFalse(ui["overrides"].get(element))
             self.assertNotIn(unrelated, ui["sharedInherited"])
             ui = edit("set", element=first, field=size, value=26)
@@ -980,7 +982,7 @@ class AuthoringTransactions(unittest.TestCase):
                 apply(root, dict(identity=identity, revision=revision, command="shared-delete", design=design))
             ui = edit("shared-detach", element=first)
             self.assertNotIn(first, ui["sharedLinks"])
-            self.assertEqual(ui["overrides"][first], {size: 29.46, selected: 33})
+            self.assertEqual(ui["overrides"][first], {size: 29.46, selected: 33, "text.scaleX": captured_scale})
             self.assertEqual(ui["fontOverrides"][first], font)
             self.assertEqual(edit("undo")["sharedLinks"][first], design)
             self.assertNotIn(first, edit("redo")["sharedLinks"])
@@ -1179,6 +1181,116 @@ class AuthoringTransactions(unittest.TestCase):
             self.assertEqual(recovered["overrides"][logo]["core.shared"], design)
             self.assertEqual(recovered["overrides"][placed]["image.fit"], 0)
 
+    def test_shared_horizontal_font_scale_validates_linked_hit_regions(self):
+        from authoring import HEADING, HUD_CAPTIONS
+        field = "text.scaleX"
+        row, peer = ROW_IDS[:2]
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            revision = 0
+            def edit(command, **args):
+                nonlocal revision
+                ui = apply(root,dict(identity="shared-font-scale",revision=revision,command=command,**args))
+                revision = ui["revision"]
+                return ui
+            def reject(message,command,**args):
+                before=(folder/"installation.json").read_bytes()
+                with self.assertRaisesRegex(ValueError,message):
+                    edit(command,**args)
+                self.assertEqual(before,(folder/"installation.json").read_bytes())
+            def measured(width,scale):
+                return dict(width=width,height=17,originalWidth=72,originalHeight=17,scale=scale)
+            headingDesign, = edit("shared-create",element=HEADING,value="Heading metrics")["sharedDesigns"]
+            edit("shared-set",design=headingDesign,field=field,value=1.246)
+            edit("shared-apply",element=HEADING,design=headingDesign)
+            hud = next(iter(HUD_CAPTIONS["owners"]))
+            ui = edit("shared-apply",element=hud,design=headingDesign)
+            self.assertNotIn(field,ui["sharedInherited"][hud])
+            self.assertEqual(ui["sharedInherited"][HEADING][field],1.25)
+
+            ui = edit("shared-create",element=row,value="Row metrics")
+            design=next(k for k in ui["sharedDesigns"] if k!=headingDesign)
+            for owner in (row,peer):
+                edit("shared-apply",element=owner,design=design)
+            edit("set",element=row,field=HIT_AREA,value=INSET_HIT,measurement=measured(72,0.6))
+            edit("set",element=row,field=INSET_LEFT,value=20,measurement=measured(72,0.6))
+            reject("measure", "shared-set",design=design,field=field,value=0.1)
+            reject("hit width","shared-set",design=design,field=field,value=0.1,measurements={row:measured(12,0.1)})
+            reject("font scale","shared-set",design=design,field=field,value=1.25,measurements={row:measured(150,0.6)})
+            ui=edit("shared-set",design=design,field=field,value=1.25,measurements={row:measured(150,1.25)})
+            self.assertTrue(all(ui["sharedInherited"][key][field]==1.25 for key in (row,peer)))
+            edit("set",element=row,field=field,value=1,measurement=measured(120,1))
+            ui=edit("shared-set",design=design,field=field,value=0.1)
+            self.assertEqual(ui["overrides"][row][field],1)
+            reject("hit width","reset",element=row,field=field,resetTarget="shared",measurement=measured(12,0.1))
+            edit("shared-reset",design=design,field=field)
+            edit("reset",element=row,field=field,resetTarget="shared",measurement=measured(72,0.6))
+            edit("undo")
+            edit("redo")
+            self.assertEqual(open_record(folder,"shared-font-scale")["revision"],revision)
+
+    def test_shared_vertical_font_scale_for_heading_and_text(self):
+        from authoring import HEADING, HUD_CAPTIONS
+        field = "text.scaleY"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "TEXT").mkdir()
+            (root / "TEXT/american.gxt").write_bytes(authored_main({"FEP_STG": "Start Game"}))
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            revision = 0
+            def edit(command, **args):
+                nonlocal revision
+                ui = apply(root, dict(identity="shared-vertical-scale", revision=revision, command=command, **args))
+                revision = ui["revision"]
+                return ui
+            def reject(message, command, **args):
+                before = (folder / "installation.json").read_bytes()
+                with self.assertRaisesRegex(ValueError, message):
+                    edit(command, **args)
+                self.assertEqual(before, (folder / "installation.json").read_bytes())
+
+            ui = edit("shared-create", element=HEADING, value="Tall headings")
+            design, = ui["sharedDesigns"]
+            self.assertEqual(ui["sharedDesigns"][design]["baseline"][field], ui["originals"][HEADING][field])
+            edit("shared-apply", element=HEADING, design=design)
+            text, = edit("insert", parent=MAIN, preset="text", sharedDesign=design)["instances"]
+            hud = next(iter(HUD_CAPTIONS["owners"]))
+            ui = edit("shared-apply", element=hud, design=design)
+            self.assertNotIn(field, ui["sharedInherited"][hud])
+            reject("registered appearance", "set", element=hud, field=field, value=1.5)
+            reject("", "shared-set", design=design, field=field, value=0)
+            reject("", "shared-set", design=design, field=field, value=16.5)
+            ui = edit("shared-set", design=design, field=field, value=1.456)
+            self.assertEqual(ui["sharedDesigns"][design]["fields"][field], 1.46)
+            for owner in (HEADING, text):
+                self.assertEqual(ui["sharedInherited"][owner][field], 1.46)
+                self.assertNotIn(field, ui["overrides"].get(owner, {}))
+            edit("set", element=text, field="text.lineSpace", value=-20)
+            reject("positive distance", "shared-set", design=design, field=field, value=0.5)
+            edit("reset", element=text, field="text.lineSpace")
+            ui = edit("set", element=text, field=field, value=3)
+            self.assertEqual(ui["overrides"][text][field], 3)
+            ui = edit("shared-set", design=design, field=field, value=1.1)
+            self.assertEqual(ui["overrides"][text][field], 3)
+            self.assertEqual(ui["sharedInherited"][HEADING][field], 1.1)
+            ui = edit("reset", element=text, field=field, resetTarget="shared")
+            self.assertEqual(ui["sharedInherited"][text][field], 1.1)
+            ui = edit("reset", element=HEADING, field=field, resetTarget="baseline")
+            self.assertEqual(ui["overrides"][HEADING][field], ui["originals"][HEADING][field])
+            ui = edit("shared-reset", design=design, field=field)
+            self.assertEqual(ui["sharedDesigns"][design]["fields"][field], ui["originals"][HEADING][field])
+            ui = edit("shared-detach", element=text)
+            self.assertEqual(ui["overrides"][text][field], ui["originals"][HEADING][field])
+            edit("undo")
+            ui = edit("redo")
+            self.assertNotIn(text, ui["sharedLinks"])
+            state = open_record(folder, "shared-vertical-scale")
+            self.assertEqual(state["revision"], revision)
+            self.assertEqual(state["sharedDesigns"][design]["fields"][field], state["originals"][HEADING][field])
+
     def test_caption_opacity_and_mixed_drawable_selection(self):
         from authoring import HEADING, LOGO, HUD_CAPTIONS
         from gxt import authored_main
@@ -1243,7 +1355,11 @@ class AuthoringTransactions(unittest.TestCase):
                 return edit(command, elements=elements, expectedRevision=revision, field=field, **args)
 
             design, = edit("shared-create", element=HEADING, value="Headings")["sharedDesigns"]
-            stock = open_record(folder, "caption-colour")["originals"][HEADING][colour]
+            created = open_record(folder, "caption-colour")
+            stock = created["originals"][HEADING][colour]
+            for field in (colour, "surface.opacity"):
+                self.assertEqual(created["sharedDesigns"][design]["baseline"].get(field),
+                                 created["originals"][HEADING][field])
             edit("shared-set", design=design, field=colour, value=headingTint)
             edit("shared-apply", design=design, element=HEADING)
             hud = next(iter(HUD_CAPTIONS["owners"]))
