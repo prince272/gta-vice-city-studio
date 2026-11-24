@@ -1,6 +1,6 @@
 # Current handoff
 
-Phase 6 Main Menu in stopped Windows Studio. Follow [User control of Git](../AGENTS.md#user-control-of-git) at start, resume and takeover. Integration and sole native verification workspace is `C:/Users/user/Desktop/gta-vice-city-studio`, branch master at 1f2b1e2. Review the actual working files. Keep all gameplay stopped until the complete editor milestone. Gate A remains open, Gate B deferred.
+Phase 6 Main Menu in stopped Windows Studio. Integration and sole native verification workspace is `C:/Users/user/Desktop/gta-vice-city-studio`, branch master at 1f2b1e2. Review the actual working files. Keep all gameplay stopped until the complete editor milestone. Gate A remains open, Gate B deferred.
 
 ## Working changes and checks
 

@@ -2,10 +2,6 @@
 
 Resume from [the current handoff](docs/continuation.md). Inspect the working tree, the active batch’s original IDs in Prompt.md and the relevant source, installation, patch, build and observation identities. Use the requirement and area commands in README.md for current evidence. Read historical records only to resolve a specific question. The twelve delivery phases in Prompt.md govern order and acceptance.
 
-## User control of Git
-
-The user manages Git. On start, resume and successor handoff, leave changes in the working tree for review. Stage, commit or push only when the user explicitly requests that specific action. Implementing, verifying or handing off work grants no Git permission. A commit request grants no push permission.
-
 Continue implementation, tests, receipts and handoff updates autonomously. Record the workspace paths, relevant changes, results and exact next action.
 
 ## Implementation batches across all twelve phases
