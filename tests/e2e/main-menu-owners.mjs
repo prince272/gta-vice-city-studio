@@ -38,7 +38,13 @@ export async function inspectMainMenuOwners(page) {
     if(part){
       const composite=["backdrop","cursor","highlight"].find(candidate=>part.startsWith(candidate+"/"))
       const parent=composite?screen+"/"+composite:screen
-      assert.equal(await read("core.parent"),parent)
+      const control=panel.locator('[data-property-id="core.parent"]')
+      const choice=control.getByRole("combobox",{name:"Parent",exact:true})
+      if(await choice.count()){
+        assert.equal((await choice.innerText()).trim(),"Main Menu")
+        assert.equal(await choice.isDisabled(),true)
+        assert.ok((await control.innerText()).includes(parent))
+      }else assert.equal(await read("core.parent"),parent)
     }
     assert.equal(await row(id).getAttribute("aria-selected"),"true")
     owners.push({id,type,source})

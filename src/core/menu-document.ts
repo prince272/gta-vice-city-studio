@@ -154,6 +154,7 @@ export type ElementPresetId=keyof typeof elementPresets
 export type InstanceId=`${typeof mainMenu}/instance/${string}`
 export type AuthoredInstance={parent:string;preset:ElementPresetId;name:string}
 export type AuthoredInstances=Record<string,AuthoredInstance>
+export type MenuHierarchy={parent:string;order:string[];baseline:Record<string,number>;movable:string[];available:string[];parts:Record<string,string[]>}
 export function authoredInstance(id:string):id is InstanceId {
   return /^MENUPAGE_START_MENU\/instance\/[a-f0-9]{32}$/u.test(id)
 }
@@ -459,6 +460,7 @@ export interface AuthoredRevision {
   runtimeRevision:number
   language:string
   editor:EditorProperties
+  hierarchy:MenuHierarchy
   instances:AuthoredInstances
   canUndo:boolean
   canRedo:boolean
@@ -525,6 +527,7 @@ export type EditCommand = {command:"image-import"} | {command:"image-delete"|"im
   {command:"behavior";element:string;target:string|null} |
   {command:"insert";parent:string;preset:ElementPresetId;language:string;sharedDesign?:string} |
   {command:"duplicate";element:string} |
+  {command:"hierarchy";elements:string[];parent:string;index:number;expectedRevision:number} |
   {command:"rename";element:string;value:string|null} | {command:"lock";element:string;value:boolean} | {
   command:"set";element:string;field:"text.face"|StateField<"text.face">;value:import("./font-resources").FontFaceId;measurement?:SizeMeasurement
 } | {
@@ -587,11 +590,11 @@ export function sourceProperties(row:BrowserRow) {
     ...(instance?[{id:"core.preset",label:"Preset",value:presets[instance.preset].label}]:[]),
     {id:"core.role",label:"Interaction Role",value:role},
     {id:"core.screen",label:"Screen",value:screen.name},
-    ...(row.parent?[{id:"core.parent",label:"Owner",value:row.parent}]:[]),
+    ...(row.parent?[{id:"core.parent",label:row.part?.parent?"Owner":"Parent",value:row.parent}]:[]),
   ]
 }
 
-export function documentRows(screens: MenuDocument[], search: string, editor?:EditorProperties, instances?:AuthoredInstances) {
+export function documentRows(screens: MenuDocument[], search: string, editor?:EditorProperties, instances?:AuthoredInstances, hierarchy?:MenuHierarchy) {
   const root: BrowserRow = {id: "root", label: "Elements", kind: "root", children: []}
   const rows = new Map<string, BrowserRow>([[root.id, root]])
   const query = search.toLowerCase().trim()
@@ -615,6 +618,10 @@ export function documentRows(screens: MenuDocument[], search: string, editor?:Ed
     for(const child of children) child.label=editor?.[child.id]?.["core.name"]??child.label
     const byId=new Map(children.map(item=>[item.id,item]))
     for(const item of children) byId.get(item.parent!)?.children.push(item.id)
+    if(hierarchy?.parent===screen.id)for(const [parent,ids] of Object.entries(hierarchy.parts)){
+      const row=byId.get(parent)
+      if(row)row.children=ids
+    }
     const screenLabel = editor?.[screen.id]?.["core.name"]??after??before
     const screenMatch = (screenLabel+" "+screen.name+" Screen").toLowerCase().includes(query)
     const visible=new Set<string>()
@@ -625,6 +632,8 @@ export function documentRows(screens: MenuDocument[], search: string, editor?:Ed
       }
     }
     const matches=children.filter(item=>visible.has(item.id))
+    const direct=hierarchy?.parent===screen.id?hierarchy.order.filter(id=>visible.has(id)):
+      matches.filter(item=>item.parent===screen.id).map(c=>c.id)
     if (query && !screenMatch && !matches.length) continue
     let parent = root
     if (after) {
@@ -634,7 +643,7 @@ export function documentRows(screens: MenuDocument[], search: string, editor?:Ed
     }
     parent.children.push(screen.id)
     rows.set(screen.id, {id:screen.id, label:screenLabel, kind:"screen",
-      children:matches.filter(item=>item.parent===screen.id).map(c=>c.id), screen})
+      children:direct, screen})
     for (const child of matches) rows.set(child.id, {...child,children:child.children.filter(id=>visible.has(id))})
   }
   return rows

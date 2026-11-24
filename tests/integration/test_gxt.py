@@ -201,3 +201,7 @@ class AuthoredDictionary(unittest.TestCase):
                 self.assertNotEqual(peer_key, key)
                 self.assertEqual(dictionary("FrEnCh.GxT"), {peer_key: "~r~Café~s~"})
             self.assertEqual((source / "FrEnCh.GxT").read_bytes(), french)
+
+
+if __name__ == "__main__":
+    unittest.main()

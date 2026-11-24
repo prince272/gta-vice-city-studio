@@ -19,6 +19,40 @@ from upgrade_saved_project import upgrade_records
 
 
 class AuthoringTransactions(unittest.TestCase):
+    def test_hierarchy_validates_entire_move_and_persists_one_history_event(self):
+        from authoring import BACKDROP_OWNER, LOGO, CURSOR_OWNER, hierarchy_projection
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            identity = "hierarchy-fixture"
+            state = open_record(folder, identity)
+            original = hierarchy_projection(state)["order"]
+
+            def move(elements, index, parent=MAIN, expected=0):
+                return apply(root, dict(identity=identity, revision=0, expectedRevision=expected,
+                                        parent=parent, elements=elements, index=index, command="hierarchy"))
+
+            for elements, index, parent, expected in (
+                    ([ROW_IDS[0], CURSOR_OWNER], 0, MAIN, 0), ([LOGO], 0, LOGO, 0),
+                    ([ROW_IDS[0]], 0, "MENUPAGE_OPTIONS", 0), ([LOGO, LOGO], 0, MAIN, 0),
+                    ([LOGO], 999, MAIN, 0), ([LOGO], 0, MAIN, 1)):
+                with self.assertRaises(ValueError):
+                    move(elements, index, parent, expected)
+            self.assertEqual(move([LOGO], original.index(LOGO))["revision"], 0)
+            result = move([ROW_IDS[1], ROW_IDS[0]], 0)
+            self.assertEqual(result["hierarchy"]["order"][:2], ROW_IDS[:2])
+            self.assertEqual(result["revision"], 1)
+            self.assertEqual(open_record(folder, identity)["overrides"], {})
+            apply(root, dict(identity=identity, revision=1, command="undo"))
+            self.assertEqual(hierarchy_projection(open_record(folder, identity))["order"], original)
+            apply(root, dict(identity=identity, revision=2, command="lock", element=BACKDROP_OWNER+"/image", value=True))
+            before = (folder / "installation.json").read_bytes()
+            with self.assertRaisesRegex(ValueError, "Unlock"):
+                apply(root, dict(identity=identity, revision=3, expectedRevision=3, parent=MAIN, index=0,
+                                 elements=[LOGO, BACKDROP_OWNER], command="hierarchy"))
+            self.assertEqual(before, (folder / "installation.json").read_bytes())
+
     def test_button_treatment_artwork_and_state_round_trip(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

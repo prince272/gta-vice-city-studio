@@ -14,10 +14,10 @@ import {observeDesignViewport,paintDesignForeground,prepareDesignDetail} from ".
 import { defaultMenuFontSize, resolveCaption, type CaptionLines } from "../../core/menu-caption"
 import { colourHex, type Rgba8 } from "../../core/menu-appearance"
 import { clearBorderFrame, frameCorners, framePerimeter, type FramePoint } from "../../core/menu-frame"
-import type {HighlightReadout} from "../../core/menu-highlight"
-import {cursorRectangles,type CursorAppearance} from "../../core/menu-cursor"
+import {mainHighlight,type HighlightReadout} from "../../core/menu-highlight"
+import {mainCursor,cursorRectangles,type CursorAppearance} from "../../core/menu-cursor"
 import { paintFrameFill, type FrameTexture } from "../../designer/frame-fill"
-import {authoredInstance,mainBackground,mainHeading,mainLogo,mainOptions,movable,offsetPosition,containsRowPoint,mainMenuHitRegion,HitArea,SizingMode,
+import {authoredInstance,mainBackdrop,mainBackground,mainHeading,mainLogo,mainOptions,movable,offsetPosition,containsRowPoint,mainMenuHitRegion,HitArea,SizingMode,
   focusDirections,nextMenuFocus,type FocusKey,type InteractionReferences,type mainMenuHitSettings,type CanvasView,type MenuDocument,type MenuTextRow,type MovableElement,type Point} from "../../core/menu-document"
 
 interface FramePresenter extends TextPresenter {
@@ -640,9 +640,9 @@ function drawInCaptionBox(targets:CanvasRenderingContext2D[],box:{left:number;to
   try{draw()}finally{for(const target of targets)target.restore()}
 }
 
-export function DesignCanvas({identity,revision,x:sourceX,y:sourceY,logoOpacity,logoAnchorX,logoAnchorY,images,imageLayouts,backdrop,highlight,measureHighlight,inspectHighlight,
+export function DesignCanvas({identity,revision,visualOrder,x:sourceX,y:sourceY,logoOpacity,logoAnchorX,logoAnchorY,images,imageLayouts,backdrop,highlight,measureHighlight,inspectHighlight,
   authoredImages,cursor,samplePointer,heading,previousScreen,dictionary,english,resolveRows,extent,paddingFor,hitSettings,lineHeight,select,navigate,view,zoom,preview,selected,nudge,changeView,move,resizeImage,previewImageResize,logoAspectLocked,logoMinimumSize,logoSizeBounds,locked,
-  interactionPreview,eligibleFocus,preferredFocus,initialFocus,neighbors,canActivate,focusLabel}:{identity:string;revision:number;x:number;y:number;logoOpacity:number;
+  interactionPreview,eligibleFocus,preferredFocus,initialFocus,neighbors,canActivate,focusLabel}:{identity:string;revision:number;visualOrder:readonly string[];x:number;y:number;logoOpacity:number;
   backdrop:BackdropAppearance;
   highlight?:HighlightAppearance;
   measureHighlight:(row:MenuTextRow)=>number|undefined;
@@ -683,7 +683,7 @@ export function DesignCanvas({identity,revision,x:sourceX,y:sourceY,logoOpacity,
   move:(element:MovableElement,position:Point)=>Promise<void>}) {
   const surface = useRef<HTMLCanvasElement>(null)
   const detailSurface = useRef<HTMLCanvasElement>(null)
-  const hasGroupOpacity=backdrop.groupOpacity!==1
+  const hasGroupOpacity=backdrop.groupOpacity!==1 || visualOrder[0]!==mainBackdrop
   const backdropGroup=useMemo(()=>hasGroupOpacity?new OffscreenCanvas(preview.width,preview.height):null,
     [hasGroupOpacity,preview.width,preview.height])
   const logoRect = useRef<number[]>([])
@@ -818,28 +818,30 @@ export function DesignCanvas({identity,revision,x:sourceX,y:sourceY,logoOpacity,
     const bounds=canvas.getBoundingClientRect()
     const px=(clientX-bounds.x)*preview.width/bounds.width
     const py=(clientY-bounds.y)*preview.height/bounds.height
-    for(let index=interactionPreview?-1:projectedImages.length-1;index>=0;index--){
-      const {image,origin,destination,size}=projectedImages[index]
-      if(image.layout.visible===false || destination.width<=0 || destination.height<=0)continue
-      const matrix=imageRectMatrix(origin,destination,size,image.layout.transform)
-      const point=matrix?.inverse().transformPoint({x:px,y:py})??{x:px,y:py}
-      if(point.x>=origin.x && point.x<=origin.x+destination.width && point.y>=origin.y && point.y<=origin.y+destination.height)
-        return image.id
-    }
-    const [l,t,r,b]=logoRect.current
-    const local=logoInverse.current?.transformPoint({x:px,y:py})??{x:px,y:py}
-    if(!interactionPreview && logoVisible && r>l && b>t && local.x>=l && local.x<=r && local.y>=t && local.y<=b) return mainLogo
-    if(px<0 || px>=preview.width || py<0 || py>=preview.height) return null
+    if(px<0 || px>=preview.width || py<0 || py>=preview.height)return null
     const point={x:320+(px-preview.width/2)/scaleX,y:py/scaleY}
-    const authored=drawnRows.filter(row=>authoredInstance(row.id)).reverse()
-    const source=drawnRows.filter(row=>!authoredInstance(row.id))
-    const rowHit=[...authored,...source].find(row=>{
-      const region=hitFor(row)
-      return (!interactionPreview || canActivate(row.id)) && region && containsRowPoint(region,point)
-    })
-    if(rowHit) return rowHit.id
-    if(!interactionPreview && (backdrop.sample?.alpha??255)>0 && headingBounds && px>=headingBounds.left && py>=headingBounds.top &&
-      px<headingBounds.left+headingBounds.width && py<headingBounds.top+headingBounds.height) return mainHeading
+    for(const id of [...visualOrder].reverse()){
+      const row=drawnRows.find(row=>row.id===id)
+      if(row){
+        const region=hitFor(row)
+        if((!interactionPreview || canActivate(row.id)) && region && containsRowPoint(region,point))return row.id
+      }
+      if(interactionPreview)continue
+      if(id===mainLogo && logoVisible){
+        const [l,t,r,b]=logoRect.current
+        const local=logoInverse.current?.transformPoint({x:px,y:py})??{x:px,y:py}
+        if(local.x>=l && local.x<=r && local.y>=t && local.y<=b && r>l && b>t)return mainLogo
+      }
+      if(id===mainHeading && (backdrop.sample?.alpha??255)>0 && headingBounds && px>=headingBounds.left &&
+        py>=headingBounds.top && px<headingBounds.left+headingBounds.width && py<headingBounds.top+headingBounds.height)return mainHeading
+      const layer=projectedImages.find(layer=>layer.image.id===id)
+      if(layer && layer.image.layout.visible!==false){
+        const {image,origin,destination,size}=layer
+        const local=imageRectMatrix(origin,destination,size,image.layout.transform)?.inverse().transformPoint({x:px,y:py})??{x:px,y:py}
+        if(destination.width>0 && destination.height>0 && local.x>=origin.x && local.y>=origin.y &&
+          local.x<=origin.x+destination.width && local.y<=origin.y+destination.height)return image.id
+      }
+    }
     return null
   }
   useEffect(()=>{
@@ -853,19 +855,25 @@ export function DesignCanvas({identity,revision,x:sourceX,y:sourceY,logoOpacity,
       const ctx=canvas.getContext("2d")
       if (!ctx) throw Error("The Design canvas could not initialize")
       const {width,height}=canvas
-      if(backdropGroup){
-        const groupContext=backdropGroup.getContext("2d")
-        if(!groupContext) throw Error("The Design backdrop could not initialize")
-        // Composite the backdrop as one image so overlapping children share one group alpha.
-        paintMenuBackdrop(groupContext,presenter,background,backdrop,imageLayouts.background,raster)
-        ctx.clearRect(0,0,width,height)
-        ctx.save()
-        ctx.globalAlpha=backdrop.groupOpacity
-        ctx.drawImage(backdropGroup,0,0)
-        ctx.restore()
-      }else{
-        paintMenuBackdrop(ctx,presenter,background,backdrop,imageLayouts.background,raster)
-      }
+      const layers=new Map<string,()=>void>()
+      const detail=prepareDesignDetail(canvas,detailSurface.current,zoom)
+      ctx.clearRect(0,0,width,height)
+      layers.set(mainBackdrop,()=>{
+        if(backdropGroup){
+          const groupContext=backdropGroup.getContext("2d")
+          if(!groupContext)throw Error("The Design backdrop could not initialize")
+          paintMenuBackdrop(groupContext,presenter,background,backdrop,imageLayouts.background,raster)
+          for(const target of detail?[ctx,detail.context]:[ctx]){
+            target.save()
+            target.globalAlpha=backdrop.groupOpacity
+            target.drawImage(backdropGroup,0,0)
+            target.restore()
+          }
+        }else{
+          paintMenuBackdrop(ctx,presenter,background,backdrop,imageLayouts.background,raster)
+          detail?.context.drawImage(canvas,0,0)
+        }
+      })
       function focusGeometry(row:DesignTextRow|undefined){
         if(!row)return
         const box=row.presentation
@@ -875,51 +883,52 @@ export function DesignCanvas({identity,revision,x:sourceX,y:sourceY,logoOpacity,
         return {id:row.id,x:row.x+(box?width*(0.5-textAlignment(row)):0),y:row.y+(row.button?.top??box?.top??0),width}
       }
       const focus=highlight && focusGeometry(drawnRows.find(row=>row.id===(interactionPreview?focused:highlight.row)))
-      if(highlight && focus){
-        const previous=interactionPreview?focus:focusGeometry(drawnRows.find(row=>row.id===highlight.previous))??focus
-        const start=presenter._studioHighlight(focus.x,focus.y,focus.width,previous.x,previous.y,previous.width,
-          highlight.seed,highlight.jitterX,highlight.jitterY,highlight.style,highlight.phase)/4
-        const bounds=Array.from(presenter.HEAPF32.subarray(start,start+4))
-        const points=frameCorners.map((_,index):FramePoint=>{
-          const i=start+4+index*2
-          return [presenter.HEAPF32[i],presenter.HEAPF32[i+1]]
-        })
-        const menuFade=backdrop.sample?.alpha??255
-        const fade=highlight.followFade?menuFade/255:Number(menuFade===255)
-        paintHighlight(ctx,points,highlight,fade,raster)
-        inspectHighlight({entry:focus.id,phase:highlight.phase,bounds})
-        canvas.dataset.highlightPhase=String(highlight.phase)
-        if(highlight.tickAt===null) delete canvas.dataset.highlightTickMs
-        else canvas.dataset.highlightTickMs=String(highlight.tickAt)
-        canvas.dataset.highlightCorners=JSON.stringify(points.map(([x,y],i)=>[
-          x+highlight.offsets[i][0],y+highlight.offsets[i][1],
-        ]))
-      }else{
-        inspectHighlight(undefined)
-        delete canvas.dataset.highlightPhase
-        delete canvas.dataset.highlightTickMs
-        delete canvas.dataset.highlightCorners
-      }
-      const detail=prepareDesignDetail(canvas,detailSurface.current,zoom)
-      detail?.context.drawImage(canvas,0,0)
       const fade=backdrop.sample?.alpha??255
-      if(previousScreen && fade<255){
-        const paint={fade:255-fade}
-        const caption=(key:string)=>resolveCaption({"text.key":key},dictionary,english).lines
-        drawText(ctx,caption(previousScreen.titleKey),anchor.x,anchor.y,1,"#ff96e1","heading",undefined,detail,undefined,undefined,paint)
-        for(const row of standardMenuRows(previousScreen.entries)){
-          if(row.action==="MENUACTION_LABEL"){
-            drawText(ctx,caption("FEQ_SRW"),width/2+(100-320)*scaleX,97*scaleY,0.6,"#ff96e1","prompt",
-              undefined,detail,undefined,undefined,paint)
-          }else{
-            drawText(ctx,caption(row.captionKey),width/2+(row.x-320)*scaleX,row.y*scaleY,0.6,"#ff96e1","row",
-              undefined,detail,undefined,undefined,paint)
+      layers.set(mainHighlight,()=>{
+        if(highlight && focus){
+          const previous=interactionPreview?focus:focusGeometry(drawnRows.find(row=>row.id===highlight.previous))??focus
+          const start=presenter._studioHighlight(focus.x,focus.y,focus.width,previous.x,previous.y,previous.width,
+            highlight.seed,highlight.jitterX,highlight.jitterY,highlight.style,highlight.phase)/4
+          const bounds=Array.from(presenter.HEAPF32.subarray(start,start+4))
+          const points=frameCorners.map((_,index):FramePoint=>{
+            const i=start+4+index*2
+            return [presenter.HEAPF32[i],presenter.HEAPF32[i+1]]
+          })
+          const menuFade=backdrop.sample?.alpha??255
+          const fade=highlight.followFade?menuFade/255:Number(menuFade===255)
+          paintDesignForeground(ctx,detail,target=>paintHighlight(target,points,highlight,fade,raster))
+          inspectHighlight({entry:focus.id,phase:highlight.phase,bounds})
+          canvas.dataset.highlightPhase=String(highlight.phase)
+          if(highlight.tickAt===null) delete canvas.dataset.highlightTickMs
+          else canvas.dataset.highlightTickMs=String(highlight.tickAt)
+          canvas.dataset.highlightCorners=JSON.stringify(points.map(([x,y],i)=>[
+            x+highlight.offsets[i][0],y+highlight.offsets[i][1],
+          ]))
+        }else{
+          inspectHighlight(undefined)
+          delete canvas.dataset.highlightPhase
+          delete canvas.dataset.highlightTickMs
+          delete canvas.dataset.highlightCorners
+        }
+
+        if(previousScreen && fade<255){
+          const paint={fade:255-fade}
+          const caption=(key:string)=>resolveCaption({"text.key":key},dictionary,english).lines
+          drawText(ctx,caption(previousScreen.titleKey),anchor.x,anchor.y,1,"#ff96e1","heading",undefined,detail,undefined,undefined,paint)
+          for(const row of standardMenuRows(previousScreen.entries)){
+            if(row.action==="MENUACTION_LABEL"){
+              drawText(ctx,caption("FEQ_SRW"),width/2+(100-320)*scaleX,97*scaleY,0.6,"#ff96e1","prompt",
+                undefined,detail,undefined,undefined,paint)
+            }else{
+              drawText(ctx,caption(row.captionKey),width/2+(row.x-320)*scaleX,row.y*scaleY,0.6,"#ff96e1","row",
+                undefined,detail,undefined,undefined,paint)
+            }
           }
         }
-      }
+      })
       const captionTargets=detail?[ctx,detail.context]:[ctx]
       for(const key of ["glyphs","optionsY","optionsX","optionsScale"] as const)delete canvas.dataset[key]
-      if(heading && (headingBox?.sizing!==SizingMode.Fixed || headingBounds)){
+      if(heading && (headingBox?.sizing!==SizingMode.Fixed || headingBounds))layers.set(mainHeading,()=>{
         const {left,top,right,bottom}=heading.padding
         const backgroundBox=headingBounds && {
           left:headingBounds.left+left*scaleX,top:headingBounds.top+top*scaleY,
@@ -934,11 +943,11 @@ export function DesignCanvas({identity,revision,x:sourceX,y:sourceY,logoOpacity,
             {...heading.paint,typography:typography && {...typography,anchorX:wrapAnchor},fade,
               background:background && {...background,box:backgroundBox}})
         })
-      }
+      })
       const now=performance.now()
       let animating=false
       const buttonFrames:Record<string,{state:string;scale:number;colour:string;hit:unknown;bounds:unknown}>={}
-      for(const row of drawnRows){
+      for(const row of drawnRows)layers.set(row.id,()=>{
         const presentation=row.presentation
         const button=row.button
         const outer=button?.layout??presentation?.box??extent(row.id)
@@ -1045,12 +1054,7 @@ export function DesignCanvas({identity,revision,x:sourceX,y:sourceY,logoOpacity,
           canvas.dataset.optionsX=String(row.x)
           canvas.dataset.optionsScale=String(row.scale)
         }
-      }
-      canvas.dataset.buttonFrames=JSON.stringify(buttonFrames)
-      for(const id of buttonMotion.current.keys())if(!Object.hasOwn(buttonFrames,id))buttonMotion.current.delete(id)
-      canvas.dataset.visibleRows=JSON.stringify(drawnRows.map(row=>row.id))
-      canvas.dataset.focusOrder=JSON.stringify(eligibleFocus)
-      canvas.dataset.focusedRow=focused??""
+      })
       const drawX=logoAnchorX===LayoutAnchor.Source?x:logoOrigin.x*640/width
       const drawY=logoAnchorY===LayoutAnchor.Source?y:logoOrigin.y*448/height
       const start=presenter._studioLogo(width,height,drawX,drawY)/4
@@ -1075,26 +1079,25 @@ export function DesignCanvas({identity,revision,x:sourceX,y:sourceY,logoOpacity,
       const logical=logoSize??{width:130,height:130}
       const matrix=imageRectMatrix(origin,destination,logical,imageLayouts.logo.transform)
       logoInverse.current=matrix?.inverse()
-      paintDesignForeground(ctx,detail,target=>{
+      layers.set(mainLogo,()=>paintDesignForeground(ctx,detail,target=>{
         target.save()
         target.globalAlpha=logoOpacity*(backdrop.sample?.startup?backdrop.sample.alpha/255:1)
         drawMenuImage(target,logo,origin,destination,logical,imageLayouts.logo,undefined,raster)
         target.restore()
-        for(const {image,origin,destination,size} of projectedImages){
-          target.save()
-          target.globalAlpha=image.opacity
-          drawMenuImage(target,image.selection?raster(image.selection):undefined,
-            origin,destination,size,image.layout,undefined,raster)
-          target.restore()
-        }
-      })
+      }))
+      for(const {image,origin,destination,size} of projectedImages)layers.set(image.id,()=>paintDesignForeground(ctx,detail,target=>{
+        target.save()
+        target.globalAlpha=image.opacity
+        drawMenuImage(target,image.selection?raster(image.selection):undefined,origin,destination,size,image.layout,undefined,raster)
+        target.restore()
+      }))
       canvas.dataset.pointerShown=String(cursor?.shown??false)
       if(cursor?.pointer) canvas.dataset.pointerPosition=JSON.stringify(cursor.pointer)
       else delete canvas.dataset.pointerPosition
       if(cursor?.shown && cursor.pointer){
         const rects=cursorRectangles(cursor.pointer,cursor,scaleX,scaleY)
         const bitmap=raster(cursor.resource)
-        paintDesignForeground(ctx,detail,target=>{
+        layers.set(mainCursor,()=>paintDesignForeground(ctx,detail,target=>{
           for(const part of ["shadow","sprite"] as const){
             const {opacity,tint,layout}=cursor[part]
             target.save()
@@ -1102,9 +1105,16 @@ export function DesignCanvas({identity,revision,x:sourceX,y:sourceY,logoOpacity,
             drawMenuImage(target,bitmap,rects[part],rects.size,cursor.size,layout,tint,raster)
             target.restore()
           }
-        })
+        }))
         canvas.dataset.cursorRectangles=JSON.stringify(rects)
       } else delete canvas.dataset.cursorRectangles
+      for(const id of visualOrder)layers.get(id)?.()
+      canvas.dataset.visualOrder=JSON.stringify(visualOrder)
+      canvas.dataset.buttonFrames=JSON.stringify(buttonFrames)
+      for(const id of buttonMotion.current.keys())if(!Object.hasOwn(buttonFrames,id))buttonMotion.current.delete(id)
+      canvas.dataset.visibleRows=JSON.stringify(drawnRows.map(row=>row.id))
+      canvas.dataset.focusOrder=JSON.stringify(eligibleFocus)
+      canvas.dataset.focusedRow=focused??""
       canvas.dataset.logoX=String(x)
       canvas.dataset.logoY=String(y)
       canvas.dataset.logoBounds=JSON.stringify({x,y,width:logical.width,height:logical.height})
@@ -1125,7 +1135,7 @@ export function DesignCanvas({identity,revision,x:sourceX,y:sourceY,logoOpacity,
     repaint()
     const stop=surface.current && observeDesignViewport(surface.current,repaint)
     return ()=>{active=false;cancelAnimationFrame(animationFrame);stop?.()}
-  },[identity,revision,x,y,logoOrigin.x,logoOrigin.y,logoAnchorX,logoAnchorY,logoOpacity,images,imageLayouts,authoredImages,backdrop,backdropGroup,highlight,measureHighlight,inspectHighlight,cursor,heading,previousScreen,dictionary,english,rows,drag,keyPreview,pendingKeys,preview,zoom,panX,panY,logoSize?.width,logoSize?.height,interactionPreview,focused,eligibleFocus])
+  },[identity,revision,visualOrder,x,y,logoOrigin.x,logoOrigin.y,logoAnchorX,logoAnchorY,logoOpacity,images,imageLayouts,authoredImages,backdrop,backdropGroup,highlight,measureHighlight,inspectHighlight,cursor,heading,previousScreen,dictionary,english,rows,drag,keyPreview,pendingKeys,preview,zoom,panX,panY,logoSize?.width,logoSize?.height,interactionPreview,focused,eligibleFocus])
   return error ? <p role="alert">{error}</p> :
     <><canvas ref={surface} width={preview.width} height={preview.height} tabIndex={0} aria-label="Main Menu Design canvas" className="design-surface"
       aria-description={interactionPreview?`${focused?focusLabel(focused)??"Menu selection":"No selection"}. Use the arrow keys to move focus and Enter to open the assigned Design screen.`:undefined}

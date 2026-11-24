@@ -1,5 +1,6 @@
 """Account for the development checkout without traversing reparse points."""
 import ctypes
+from itertools import batched
 import json
 import os
 import shutil
@@ -39,7 +40,10 @@ def save(path, value):
     tmp = tempfile.NamedTemporaryFile("w",encoding="utf-8",dir=path.parent,prefix=path.name+".",delete=False)
     try:
         with tmp:
-            json.dump(value, tmp, ensure_ascii=True, indent=2,allow_nan=False)
+            encoder = json.JSONEncoder(ensure_ascii=True, indent=2, allow_nan=False)
+            # Coalesce token-sized writes while keeping large reports streamed.
+            for chunks in batched(encoder.iterencode(value), 1024):
+                tmp.write("".join(chunks))
             tmp.write("\n")
             tmp.flush()
             os.fsync(tmp.fileno())

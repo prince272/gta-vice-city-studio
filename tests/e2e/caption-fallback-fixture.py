@@ -105,7 +105,7 @@ def prepare_linked_reset(root, state):
 
 def lease(parent, scenario):
     output = ROOT / "out/test-runs/editor-only"
-    if parent.parent != output or parent.resolve(strict=True) != parent:
+    if (output not in (parent.parent, parent.parent.parent) or parent.resolve(strict=True) != parent):
         raise ValueError("The caption fixture belongs in its editor-only evidence directory.")
     manifest = json.loads((ROOT / "docs/local-state/installation.json").read_text(encoding="utf-8"))
     _, english = verified_english(QA)
@@ -138,6 +138,7 @@ def lease(parent, scenario):
                                   "main-menu-sizing": lambda: ({}, []),
                                   "main-menu-padding": lambda: ({}, []),
                                   "main-menu-hit-area": lambda: ({}, []),
+                                  "main-menu-hierarchy": lambda: ({}, []),
                                   "main-menu-interaction": lambda: ({}, []),
                                   "number-format": lambda: ({}, []),
                                   "main-menu-logo-appearance": seed_language,
@@ -220,6 +221,13 @@ def lease(parent, scenario):
                 for original in state["originals"].values():
                     original.pop("text.size", None)
             save(root / ".vice-city-studio/installation.json", state)
+            if scenario == "main-menu-hierarchy":
+                revision = state["revision"]
+                for slot, colour in enumerate(([255, 40, 30, 255], [20, 200, 255, 255])):
+                    owner = MAIN + "/entry/" + str(slot)
+                    for command in (dict(command="move", position=dict(x=320, y=160)),
+                                    dict(command="set", field="text.color", value=colour)):
+                        revision = apply(root, dict(identity=base, revision=revision, element=owner, **command))["revision"]
             if scenario == "main-menu-imported-images":
                 prepare_linked_reset(root,state)
             print(json.dumps(dict(path=str(root), overrides=overrides)), flush=True)

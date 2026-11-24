@@ -224,7 +224,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     }
     return choices
   },[english,localized])
-  const docs = useDocuments(identity,setMessage,()=>pendingEdit.current,authored?.editor,localized,authored?.instances,authored?.bindings)
+  const docs = useDocuments(identity,setMessage,()=>pendingEdit.current,authored?.editor,localized,authored?.instances,authored?.bindings,authored?.hierarchy)
   const locked=(element:string)=>!!lockingOwner(element,authored?.editor)
   const preview=previewSizes[docs.previewSize]
   const [busy, setBusy] = useState(false)
@@ -1104,6 +1104,15 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   }
   const connectionLabel = name ? "Change Game" : "Connect Game"
   const sharedScopeDisabled=playing||busy
+  const [orderDraft,setOrderDraft]=useState<{element:string;index:number;revision:number;identity:string}>()
+  const paintOrder=useMemo(()=>{
+    const order=authored?.hierarchy.order??[]
+    if(!orderDraft || orderDraft.identity!==identity || orderDraft.revision!==authored?.revision ||
+      orderDraft.element!==docs.selected || !order.includes(orderDraft.element))return order
+    const next=order.filter(id=>id!==orderDraft.element)
+    next.splice(orderDraft.index,0,orderDraft.element)
+    return next
+  },[authored,orderDraft,identity,docs.selected])
   const sharedOwner=docs.selectedOwner
   const sharedKind=sharedImageOwner(docs.selected,sharedOwner?.instance?.preset)?"image":buttonSelection?"button-caption":
     supportsCaptionTypography(docs.selected,sharedOwner?.instance?.preset) || hudSelection?"caption":undefined
@@ -1251,7 +1260,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       <ResizablePanel id="work" defaultSize="78%" minSize="45%"><ResizablePanelGroup id="interface-columns" orientation="horizontal"
         defaultLayout={layouts.current.across} onLayoutChanged={saveLayout("across")}>
         <ResizablePanel id="browser" defaultSize="21%" minSize="13%"><Pane label="Interface Browser" names={["Elements","Assets"]} content={{
-          Elements: name && <Elements key={identity} screens={docs.screens} editor={authored?.editor} instances={authored?.instances}
+          Elements: name && <Elements hierarchy={authored?.hierarchy} revision={authored?.revision} moveHierarchy={playing||busy?undefined:edit} key={identity} screens={docs.screens} editor={authored?.editor} instances={authored?.instances}
             bindings={authored?.bindings}
             active={docs.active} selected={docs.selected} select={docs.select}
             insert={playing||busy||!availableLanguage?undefined:(preset,sharedDesign)=>edit(
@@ -1342,7 +1351,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 <EmptyDescription>Connect an existing GTA Vice City installation to begin editing.</EmptyDescription>
               </EmptyHeader></Empty>}{busy && <p role="status"><Spinner/>Starting game…</p>}
               {!playing && !busy && docs.screen && <TabsContent value={docs.active} className="flex-none">
-                {docs.active === "MENUPAGE_START_MENU" && logo ? <DesignCanvas identity={identity} revision={authored?.revision??0} x={logo.x} y={logo.y}
+                {docs.active === "MENUPAGE_START_MENU" && logo ? <DesignCanvas visualOrder={paintOrder} identity={identity} revision={authored?.revision??0} x={logo.x} y={logo.y}
                 logoOpacity={opacity(mainLogo)}
                 logoAnchorX={paintValue(mainLogo,layoutAnchorX)??LayoutAnchor.Source}
                 logoAnchorY={paintValue(mainLogo,layoutAnchorY)??LayoutAnchor.Source}
@@ -1408,7 +1417,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             })}</ul>:<p className="text-xs text-muted-foreground">{sharedDefinition.kind==="image"?"No images use this design.":"No captions use this design."}</p>}</>}/> :
             activeShared?<div className="property-fields">
               <p>The Shared Design is unavailable in this revision.</p><Button size="sm" onClick={leaveShared}>This Screen</Button>
-            </div> : sharedManagement || sharedOwner && <ElementProperties key={identity+"/"+docs.selected} installation={identity} owner={sharedOwner}
+            </div> : sharedManagement || sharedOwner && <ElementProperties key={identity+"/"+docs.selected} installation={identity} owner={sharedOwner} hierarchy={authored?.hierarchy} revision={authored?.revision??0} previewOrder={index=>setOrderDraft(index===null?undefined:{element:docs.selected,index,revision:authored!.revision,identity})}
             game={game}
             hudSample={hudSelection}
             fonts={fontCatalogue?.session===identity?fontCatalogue:undefined}

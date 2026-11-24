@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { documentRows, mainHeading, mainLogo, resolveDesignNavigationTarget, type AuthoredInstances, type BrowserRow, type DocumentWorkspace, type MenuDocument, type EditorProperties, type NavigationBindings } from "../../core/menu-document"
+import { documentRows, mainHeading, mainLogo, resolveDesignNavigationTarget, type AuthoredInstances, type BrowserRow, type DocumentWorkspace, type MenuDocument, type EditorProperties, type NavigationBindings, type MenuHierarchy } from "../../core/menu-document"
 import { AppWindow, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuGroup, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu"
@@ -9,7 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 
 export function useDocuments(identity:string, report:(message:string)=>void, pendingEdit:()=>Promise<boolean>|null,
                              editor?:EditorProperties, dictionary?:Readonly<Record<string,string>>, instances?:AuthoredInstances,
-                             bindings?:NavigationBindings) {
+                             bindings?:NavigationBindings,hierarchy?:MenuHierarchy) {
   const [sourceScreens,setScreens] = useState<MenuDocument[]>([])
   const screens=useMemo(()=>dictionary?sourceScreens.map(screen=>({...screen,
     titleCaption:dictionary[screen.titleKey]??screen.titleCaption,
@@ -25,7 +25,7 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
     if(identity) window.studio.documentWorkspace(identity,{tabs,active,selection,elementsExpanded,numericDrafts,previewSize}).catch(e=>report(String(e)))
   },[identity,tabs,active,selection,elementsExpanded,numericDrafts,previewSize,report])
   const screen = screens.find(s=>s.id === active)
-  const owners=useMemo(()=>documentRows(screens,"",editor,instances),[screens,editor,instances])
+  const owners=useMemo(()=>documentRows(screens,"",editor,instances,hierarchy),[screens,editor,instances,hierarchy])
   const selected = owners.has(selection[active]) ? selection[active] : active
   const selectedOwner=owners.get(selected)
   const navigation=useRef(0)

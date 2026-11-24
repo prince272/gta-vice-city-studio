@@ -1,16 +1,22 @@
 {
   "scope": "editor-areas",
-  "candidate": "520d3b0dd0ea7ddf734d3b338ff470189c4f8b3ac67f2bf6959414a53975fb4d",
-  "finalCandidate": "520d3b0dd0ea7ddf734d3b338ff470189c4f8b3ac67f2bf6959414a53975fb4d",
-  "candidateStable": true,
-  "specification": "eab0cbdde32a3bf344001e01e0bea5414df809e33739157154d5ab470f90a9a3",
-  "build": {
-    "inputs": "0f4448d7b2ed23bdc19398d0d49d7ee4fb62cff612bc691913e7d128b5c2e399",
-    "compiled": "914552687e13f733f210fcafbc6891b975d3a242b769b55666efa92c749ddb6f"
-  },
+  "candidate": "87493f32df89c31b3f6c78de165854799df4378e653a9f62bdf5188a28ba1151",
+  "specification": "d0539f9448a7c31ce41a5795ddda44c0d06838236d644d50ef01bf95126f2464",
+  "planned": [
+    "main-menu-source",
+    "game-language",
+    "main-menu-placement"
+  ],
   "checks": {
-    "studio-feedback": {
+    "main-menu-source": {
       "outcome": "Passed",
+      "candidate": "87493f32df89c31b3f6c78de165854799df4378e653a9f62bdf5188a28ba1151",
+      "specification": "d0539f9448a7c31ce41a5795ddda44c0d06838236d644d50ef01bf95126f2464",
+      "dependencies": "3fbfd3c900cf1396b766d96762a7fc3a390ec8c46f145bd064459ac4e6b9882d",
+      "script": "tests/e2e/main-menu-source.mjs",
+      "evidence": "out/test-runs/editor-only/24ee56c4448342cca6115701d6d006e1/main-menu-source/main-menu-source.json",
+      "exitCode": 0,
+      "seconds": 22.521,
       "gameplaySessionsStarted": 0,
       "playerBefore": {
         "directory": "GTA Vice City User Files",
@@ -24,11 +30,18 @@
         "entries": 0,
         "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
       },
-      "evidence": "out/test-runs/editor-only/d4156a32217347618cd68958a153aad2/studio-feedback.json",
-      "script": "tests/e2e/studio-feedback.mjs"
+      "sha256": "58748ac06363f287c3282ac074c684837dc832b3b190ea545662d0b5f82d4c83",
+      "captures": {}
     },
-    "main-menu-imported-images": {
+    "game-language": {
       "outcome": "Passed",
+      "candidate": "87493f32df89c31b3f6c78de165854799df4378e653a9f62bdf5188a28ba1151",
+      "specification": "d0539f9448a7c31ce41a5795ddda44c0d06838236d644d50ef01bf95126f2464",
+      "dependencies": "23d3e46073ec15947091e53d7633edb22e7c16ca0889ba46c8d513d4e00ecdeb",
+      "script": "tests/e2e/game-language.mjs",
+      "evidence": "out/test-runs/editor-only/24ee56c4448342cca6115701d6d006e1/game-language/game-language.json",
+      "exitCode": 0,
+      "seconds": 44.148,
       "gameplaySessionsStarted": 0,
       "playerBefore": {
         "directory": "GTA Vice City User Files",
@@ -42,12 +55,37 @@
         "entries": 0,
         "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
       },
-      "evidence": "out/test-runs/editor-only/d4156a32217347618cd68958a153aad2/main-menu-imported-images.json",
-      "script": "tests/e2e/main-menu-imported-images.mjs"
+      "sha256": "cade0c7c9e2b9d1960a5254aa2e2ee7c057b352f48f748ceac635d640de92065",
+      "captures": {}
+    },
+    "main-menu-placement": {
+      "outcome": "Passed",
+      "candidate": "87493f32df89c31b3f6c78de165854799df4378e653a9f62bdf5188a28ba1151",
+      "specification": "d0539f9448a7c31ce41a5795ddda44c0d06838236d644d50ef01bf95126f2464",
+      "dependencies": "5c9586d601447335054d35eec45c257087b3233d8636523ca8bec62a1ead4f67",
+      "script": "tests/e2e/main-menu-placement.mjs",
+      "evidence": "out/test-runs/editor-only/24ee56c4448342cca6115701d6d006e1/main-menu-placement/main-menu-placement.json",
+      "exitCode": 0,
+      "seconds": 173.471,
+      "gameplaySessionsStarted": 0,
+      "playerBefore": {
+        "directory": "GTA Vice City User Files",
+        "existed": true,
+        "entries": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "playerAfter": {
+        "directory": "GTA Vice City User Files",
+        "existed": true,
+        "entries": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sha256": "6820485921ffaf23bebb25b35bb00ea0cf899f2256ea69fd1b7ec9f463ef95ba",
+      "captures": {}
     }
   },
   "focusedChecks": {
-    "studio-feedback": {
+    "main-menu-hierarchy": {
       "outcome": "Passed",
       "gameplaySessionsStarted": 0,
       "playerBefore": {
@@ -62,14 +100,21 @@
         "entries": 0,
         "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
       },
-      "evidence": "out/test-runs/editor-only/d4156a32217347618cd68958a153aad2/studio-feedback.json",
-      "script": "tests/e2e/studio-feedback.mjs",
-      "candidate": "520d3b0dd0ea7ddf734d3b338ff470189c4f8b3ac67f2bf6959414a53975fb4d",
+      "evidence": "out/test-runs/editor-only/52bf814eb7444d349c2889ac8264b921/main-menu-hierarchy.json",
+      "script": "tests/e2e/main-menu-hierarchy.mjs",
+      "candidate": "613fb37766182f4a0a83ba175a58566c3f4e74bad7765d4459dfbfec3fd37231",
       "specification": "eab0cbdde32a3bf344001e01e0bea5414df809e33739157154d5ab470f90a9a3",
-      "sha256": "a4d1ce9cb2417350254076c69c7bd8d3620abbd08de2a753268fb8655fbeb73e"
+      "sha256": "ad818376b3bcc23e63d28fba519cab81caa562dffd96f6d6f5c7652624b7d0fd"
     },
-    "main-menu-imported-images": {
+    "main-menu-source": {
       "outcome": "Passed",
+      "candidate": "87493f32df89c31b3f6c78de165854799df4378e653a9f62bdf5188a28ba1151",
+      "specification": "d0539f9448a7c31ce41a5795ddda44c0d06838236d644d50ef01bf95126f2464",
+      "dependencies": "3fbfd3c900cf1396b766d96762a7fc3a390ec8c46f145bd064459ac4e6b9882d",
+      "script": "tests/e2e/main-menu-source.mjs",
+      "evidence": "out/test-runs/editor-only/24ee56c4448342cca6115701d6d006e1/main-menu-source/main-menu-source.json",
+      "exitCode": 0,
+      "seconds": 22.521,
       "gameplaySessionsStarted": 0,
       "playerBefore": {
         "directory": "GTA Vice City User Files",
@@ -83,20 +128,77 @@
         "entries": 0,
         "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
       },
-      "evidence": "out/test-runs/editor-only/d4156a32217347618cd68958a153aad2/main-menu-imported-images.json",
-      "script": "tests/e2e/main-menu-imported-images.mjs",
-      "candidate": "520d3b0dd0ea7ddf734d3b338ff470189c4f8b3ac67f2bf6959414a53975fb4d",
-      "specification": "eab0cbdde32a3bf344001e01e0bea5414df809e33739157154d5ab470f90a9a3",
-      "sha256": "32c789849e711493adad59121f9567c2864ad2d6383ad86465d047f44b6edd83"
+      "sha256": "58748ac06363f287c3282ac074c684837dc832b3b190ea545662d0b5f82d4c83",
+      "captures": {}
+    },
+    "game-language": {
+      "outcome": "Passed",
+      "candidate": "87493f32df89c31b3f6c78de165854799df4378e653a9f62bdf5188a28ba1151",
+      "specification": "d0539f9448a7c31ce41a5795ddda44c0d06838236d644d50ef01bf95126f2464",
+      "dependencies": "23d3e46073ec15947091e53d7633edb22e7c16ca0889ba46c8d513d4e00ecdeb",
+      "script": "tests/e2e/game-language.mjs",
+      "evidence": "out/test-runs/editor-only/24ee56c4448342cca6115701d6d006e1/game-language/game-language.json",
+      "exitCode": 0,
+      "seconds": 44.148,
+      "gameplaySessionsStarted": 0,
+      "playerBefore": {
+        "directory": "GTA Vice City User Files",
+        "existed": true,
+        "entries": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "playerAfter": {
+        "directory": "GTA Vice City User Files",
+        "existed": true,
+        "entries": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sha256": "cade0c7c9e2b9d1960a5254aa2e2ee7c057b352f48f748ceac635d640de92065",
+      "captures": {}
+    },
+    "main-menu-placement": {
+      "outcome": "Passed",
+      "candidate": "87493f32df89c31b3f6c78de165854799df4378e653a9f62bdf5188a28ba1151",
+      "specification": "d0539f9448a7c31ce41a5795ddda44c0d06838236d644d50ef01bf95126f2464",
+      "dependencies": "5c9586d601447335054d35eec45c257087b3233d8636523ca8bec62a1ead4f67",
+      "script": "tests/e2e/main-menu-placement.mjs",
+      "evidence": "out/test-runs/editor-only/24ee56c4448342cca6115701d6d006e1/main-menu-placement/main-menu-placement.json",
+      "exitCode": 0,
+      "seconds": 173.471,
+      "gameplaySessionsStarted": 0,
+      "playerBefore": {
+        "directory": "GTA Vice City User Files",
+        "existed": true,
+        "entries": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "playerAfter": {
+        "directory": "GTA Vice City User Files",
+        "existed": true,
+        "entries": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sha256": "6820485921ffaf23bebb25b35bb00ea0cf899f2256ea69fd1b7ec9f463ef95ba",
+      "captures": {}
     }
   },
+  "editorAcceptance": "Incomplete",
+  "build": {
+    "inputs": "790a03771b28db3ff53f65a465c78457a208b649271ff9b8ad4227455aa327be",
+    "compiled": "6f96f7610272af8b3820c8c01eab1f0cb6563e0f78ddde3ed25b14657b687514",
+    "renderer": {
+      "inputs": "035b99f2c3d71a444827d804b1cec218b5eb88d19a2236ba3ba7e8bf881cc844",
+      "compiled": "52bb3fe50c260b1d5af81a5cf5b068e929a688ae76684b34444e1b1aa78a609c"
+    }
+  },
+  "candidateStable": true,
+  "finalCandidate": "87493f32df89c31b3f6c78de165854799df4378e653a9f62bdf5188a28ba1151",
   "missingEditorAreas": [
     "authored-caption-typography",
     "authored-row-typography",
     "canvas-wheel-controls",
     "caption-translations",
     "design-text-density",
-    "game-language",
     "hud-bank-font",
     "main-menu-appearance",
     "main-menu-backdrop-motion",
@@ -110,32 +212,31 @@
     "main-menu-heading",
     "main-menu-heading-resource-typography",
     "main-menu-heading-typography",
+    "main-menu-hierarchy",
     "main-menu-highlight",
     "main-menu-hit-area",
     "main-menu-image-geometry",
     "main-menu-image-layout",
     "main-menu-image-resources",
     "main-menu-image-tint",
+    "main-menu-imported-images",
     "main-menu-interaction",
     "main-menu-layout",
     "main-menu-logo-appearance",
     "main-menu-padding",
-    "main-menu-placement",
     "main-menu-preview-state",
     "main-menu-resource-typography",
     "main-menu-sizing",
-    "main-menu-source",
     "main-menu-state-typography",
     "main-menu-text",
     "number-format",
     "shared-caption-typography",
     "shared-image-design",
     "standard-menu-preview",
+    "studio-feedback",
     "studio-font-recovery",
     "studio-tabs"
   ],
-  "gameplayStayedStopped": true,
-  "editorAcceptance": "Incomplete",
   "pendingRequirements": [
     "A/case/APPEAR-01",
     "A/case/ASSET-01",
@@ -151,9 +252,7 @@
     "A/case/CAPTION-06",
     "A/case/CAPTION-07",
     "A/case/CAPTION-08",
-    "A/case/CAPTION-09",
     "A/case/CAPTION-10",
-    "A/case/CLEAN-01",
     "A/case/CLEAN-02",
     "A/case/CLEAN-03",
     "A/case/CLEAN-04",
@@ -166,7 +265,6 @@
     "A/case/CONN-05",
     "A/case/CONN-06",
     "A/case/CONN-07",
-    "A/case/CONN-08",
     "A/case/CONN-09",
     "A/case/CONN-10",
     "A/case/ELCLASS-01",
@@ -189,11 +287,6 @@
     "A/case/ELTREE-06",
     "A/case/ELTREE-07",
     "A/case/ENG-01",
-    "A/case/ENG-02",
-    "A/case/ENG-03",
-    "A/case/ENG-04",
-    "A/case/ENG-05",
-    "A/case/ENG-06",
     "A/case/FONT-01",
     "A/case/FONT-02",
     "A/case/FONT-03",
@@ -202,15 +295,9 @@
     "A/case/FONT-06",
     "A/case/FONT-07",
     "A/case/FONT-ID-01",
-    "A/case/GXT-01",
     "A/case/GXT-02",
     "A/case/GXT-03",
-    "A/case/HOST-01",
-    "A/case/HOST-02",
-    "A/case/HOST-03",
-    "A/case/HOST-04",
     "A/case/HOST-05",
-    "A/case/HOST-06",
     "A/case/HOST-07",
     "A/case/HOST-08",
     "A/case/ICONLIB-01",
@@ -243,16 +330,13 @@
     "A/case/LOAD-UX-09",
     "A/case/LOAD-UX-10",
     "A/case/LOAD-UX-11",
-    "A/case/LOAD-UX-12",
     "A/case/MENU-01",
     "A/case/MENU-02",
     "A/case/MENU-03",
-    "A/case/MENU-04",
     "A/case/MENU-05",
     "A/case/MENU-06",
     "A/case/MENU-07",
     "A/case/MENU-08",
-    "A/case/MENU-09",
     "A/case/MENU-10",
     "A/case/MENU-11",
     "A/case/MENU-UX-01",
@@ -873,7 +957,6 @@
     "A/regression/audit-command-ownership-across-every-ui-surface",
     "A/regression/automatic-cleanup-during-repeated-development-cycles-cancellation-abandoned-job-recovery-and-low-disk-space-gate-a-gate-b",
     "A/regression/cancel-a-build-stop-a-test-or-crash-the-game",
-    "A/regression/cancel-fail-export-change-icon-replace-asset",
     "A/regression/capture-a-real-rendered-designer-screen",
     "A/regression/centralized-studio-title-case",
     "A/regression/change-a-pending-setting",
@@ -897,7 +980,6 @@
     "A/regression/enter-incomplete-english-product-text-or-unicode-user-input",
     "A/regression/evaluate-and-edit-backdrop",
     "A/regression/exercise-game-saves-settings-and-build-deployment",
-    "A/regression/export-with-user-owned-assets-vs-byo",
     "A/regression/fail-an-asset-load-or-first-custom-launch",
     "A/regression/fail-an-automatic-edit-write-or-cancel-change-game",
     "A/regression/fail-or-cancel-first-connect-initialization",
@@ -913,11 +995,9 @@
     "A/regression/numeric-layout-and-hit-geometry",
     "A/regression/one-global-play-game-or-return-to-design-view-options-align-editing-scope-zoom-and-fit-with-overflow",
     "A/regression/open-a-navigation-bound-element-by-double-click",
-    "A/regression/open-full-export-with-source-game-unavailable",
     "A/regression/operate-the-specified-shadcn-components",
     "A/regression/publication-and-extracted-web-parity-gate-a-gate-b",
     "A/regression/real-progress-spinner-and-skeleton-lifecycle",
-    "A/regression/receive-a-delayed-apply-response-after-restart",
     "A/regression/reconnect-to-a-moved-game-installation",
     "A/regression/relaunch-studio-and-reconnect-the-same-installation",
     "A/regression/remove-every-available-focus-target",
@@ -928,7 +1008,6 @@
     "A/regression/resize-or-change-dpi",
     "A/regression/resize-text-image",
     "A/regression/restyle-one-text",
-    "A/regression/run-stop-restart-the-hosted-game-repeatedly",
     "A/regression/select-a-design-screen-while-live-play-game-is-on-another-game-screen",
     "A/regression/start-under-non-english-os-browser-preferences",
     "A/regression/switch-tools-during-editing",
@@ -952,7 +1031,6 @@
     "A/section/7-right-editing-column-properties-actions-inspector",
     "A/section/8-bottom-dock-and-status-bar",
     "A/section/9-icon-system-interaction-responsiveness-and-non-goals",
-    "A/section/a-export-interaction-and-exact-states",
     "A/section/accessibility-discovery-and-acceptance-link",
     "A/section/activations-attached-to-an-existing-row",
     "A/section/adaptive-single-row-toolbars-overflow-and-session-icon-commands",
@@ -972,14 +1050,12 @@
     "A/section/authoritative-properties-inspector-visual-blueprint-all-24-families",
     "A/section/automatic-development-cleanup-and-disk-management",
     "A/section/automatic-persistence-no-save-commands",
-    "A/section/b-one-shared-snapshot-to-archive-algorithm",
     "A/section/backdrop-and-separately-represented-source-parts",
     "A/section/bound-player-settings-state-and-command-parameters",
     "A/section/briefs",
     "A/section/build-and-source-availability-verification",
     "A/section/built-in-descriptors-presets-and-one-factory-path",
     "A/section/button-ordinary-text-and-source-menu-text",
-    "A/section/c-web-zip-required-built-frontend-engine-assets-and-http-host",
     "A/section/canonical-element-creation-ownership-and-internal-part-policy",
     "A/section/canonical-revc-source-integration-required-implementation",
     "A/section/canonical-studio-icon-library-lucide-react-only",
@@ -1028,7 +1104,6 @@
     "A/section/disconnected-studio-shell-empty-state-and-command-eligibility-gate-a",
     "A/section/display-settings",
     "A/section/display-setup",
-    "A/section/early-adapted-revc-debugging-logging-and-game-controls-mandatory-engine-understanding-instrumentation",
     "A/section/early-engine-understanding-real-installed-assets-and-debug-control-acceptance",
     "A/section/element-by-element-implementation-matrix",
     "A/section/elements-browser-authoritative-three-region-layout-and-tree-rows-l05-2",
@@ -1036,7 +1111,6 @@
     "A/section/elements-browser-layout-and-hierarchy-measured-ui-acceptance-eltree",
     "A/section/elements-tree-dragging-hierarchy-operations",
     "A/section/elements-tree-icon-only-row-boundary-and-source-ownership",
-    "A/section/embedded-electron-play-game-real-revc-game-view-placement-and-snapshot-acceptance",
     "A/section/english-only-product-policy",
     "A/section/english-only-runtime-implementation",
     "A/section/english-reference-strings-used-by-menu-renderers-and-providers",
@@ -1102,7 +1176,6 @@
     "A/section/per-family-inspector-group-nested-part-and-value-control-map-24-24",
     "A/section/phase-1-inspect-the-environment-and-protect-the-inputs",
     "A/section/phase-10-embedded-build-profiles-and-deferred-web-only-packaging",
-    "A/section/phase-11-host-the-actual-game-inside-studio",
     "A/section/phase-12-verify-gate-a-first-then-gate-b-and-whole-product-completion",
     "A/section/phase-2-audit-the-engine-and-establish-embedded-game-testing",
     "A/section/phase-2-game-diagnostics-harness-production-enginebridge-contract",
@@ -1199,7 +1272,6 @@
     "A/section/typed-existing-action-catalogue",
     "A/section/unified-appearance-and-lossless-legacy-mode-removal-all-elements",
     "A/section/unified-control-element-model-and-type-inheritance",
-    "A/section/validate-actual-electron-revc-webassembly-hosting-for-gate-a",
     "A/section/verification-boundary-for-specialized-parts",
     "A/section/verification-record",
     "A/section/visible-names-and-destinations",
@@ -1209,5 +1281,6 @@
     "A/section/which-parts-can-be-added-or-restyled",
     "A/section/whole-product-completion-and-continuation-acceptance",
     "A/section/working-rules"
-  ]
+  ],
+  "gameplayStayedStopped": true
 }

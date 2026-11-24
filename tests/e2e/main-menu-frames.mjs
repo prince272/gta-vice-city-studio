@@ -5,7 +5,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import {createInterface} from "node:readline"
 import {fileURLToPath} from "node:url"
-import {button,connect,designRaster,editorFailure,expectedNumber,journal,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,connect,designRaster,editorFailure,expectedNumber,journal,profileEditorStep,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2], run=path.dirname(output)
 const backdrop="MENUPAGE_START_MENU/backdrop"
@@ -38,7 +38,7 @@ const row=field=>panel().locator(`[data-property-id="${field}"]`)
 const canvas=()=>page.locator('canvas[aria-label="Main Menu Design canvas"][data-drawn="true"]')
 const palette=()=>page.locator('[data-slot="color-picker-panel"]:visible')
 const hex=()=>palette().getByRole("textbox",{name:"Hex",exact:true})
-const fingerprint=()=>designRaster(page)
+const fingerprint=profileEditorStep(evidence,"Design raster fingerprint",()=>designRaster(page))
 const equalRaster=(previous,label)=>until(async()=>await fingerprint()===previous,label)
 const differentRaster=(previous,label,pixelsMatch=()=>true)=>until(async()=>{
   if(!await pixelsMatch())return false
@@ -118,17 +118,17 @@ try {
   const pristine=await record()
   for(const owner of owners)assert.deepEqual(JSON.parse(pristine).originals[owner],{"surface.opacity":1})
 
-  async function launch(){
+  const launch=profileEditorStep(evidence,"Launch and connect",async()=>{
     page=await editor.launch(path.join(run,"frames-profile"))
     await page.getByLabel("Installation Folder").fill(installation)
     await connect(page,false,{keyboard:true})
-  }
+  })
   async function select(owner){
     if(await tree(backdrop).getAttribute("aria-expanded")==="false")await tree(backdrop).locator(".disclosure").click()
     await tree(owner).click()
     assert.equal(await tree(owner).getAttribute("aria-selected"),"true")
   }
-  async function transaction(owner,field,value,perform,delta=1){
+  const transaction=profileEditorStep(evidence,"Edit through painted revision",async(owner,field,value,perform,delta=1)=>{
     const before=await state(), overrides=structuredClone(before.overrides)
     overrides[owner]??={}
     if(value===undefined)delete overrides[owner][field]
@@ -151,7 +151,7 @@ try {
       `painted frame revision ${after.revision}`)
     evidence.checks.push({id:"journal-transaction",owner,field,value,revision:after.revision,
       cursor:after.cursor,runtimeRevision:after.runtimeRevision})
-  }
+  })
   async function reset(owner,field,label){
     await search().fill(label)
     await transaction(owner,field,undefined,()=>button(row(field),`Reset ${label} to Original`).click())

@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {numericJourney,selectorJourney} from "./geometry-field-journeys.mjs"
-import {button, chooseZoom, designRaster, editorFailure, expectedNumber, stoppedEditor, trackedEdits, until, privateAuthoringLease} from "./stopped-editor.mjs"
+import {button, chooseZoom, designRaster, editorFailure, expectedNumber, stoppedEditor, trackedEdits, until, profileEditorStep, privateAuthoringLease} from "./stopped-editor.mjs"
 
 const output=process.argv[2]
 const profile=path.join(path.dirname(output),"sizing-profile")
@@ -17,13 +17,14 @@ const panel=()=>page.getByRole("region",{name:"Selected properties"})
 const sizing=()=>panel().getByRole("combobox",{name:"Sizing",exact:true})
 const field=name=>panel().getByLabel(name,{exact:true})
 const outline=()=>page.locator('.design-selection[data-owner="'+selected+'"]')
-const act=(name,perform,step)=>edits.action(selected,name,perform,step)
+const act=profileEditorStep(evidence,"Edit through saved revision",
+  (name,perform,step)=>edits.action(selected,name,perform,step))
 
-async function openSession(reopen=false) {
+const openSession=profileEditorStep(evidence,"Launch and connect",async()=>{
   page=await editor.launch(profile)
   await lease.connect(page)
   if (await treeRow(main).getAttribute("aria-expanded")==="false") await treeRow(main).locator(".disclosure").click()
-}
+})
 async function select(id) {
   selected=id
   await treeRow(id).click()
@@ -31,7 +32,7 @@ async function select(id) {
 }
 async function reopenOwner() {
   await editor.close()
-  await openSession(true)
+  await openSession()
   assert.equal(await treeRow(selected).getAttribute("aria-selected"),"true")
 }
 const choose=mode=>act("Select "+mode,async()=>{
@@ -50,7 +51,7 @@ const redo=()=>act("Redo",()=>button(page,"Redo").click())
 const near=(a,b,tolerance=.015)=>Math.abs(a-b)<=tolerance
 const authoredSize=value=>({width:Number(expectedNumber(value.width)),height:Number(expectedNumber(value.height))})
 
-async function size(mode,expected={}) {
+const size=profileEditorStep(evidence,"Inspect size and outline",async(mode,expected={})=>{
   await until(async()=>(await sizing().innerText()).trim()===mode,"Sizing "+mode)
   const dimensions={}
   const record=await store()
@@ -77,7 +78,7 @@ async function size(mode,expected={}) {
     assert.match(await row.innerText(),/\bpx\b/i)
   }
   return dimensions
-}
+})
 
 async function checkOutline(dimensions) {
   const measured=await until(async()=>{
@@ -160,7 +161,7 @@ async function exerciseLogo() {
   await size("Fixed",{width:130,height:94.5})
   const saved=await journal()
   await editor.close()
-  await openSession(true)
+  await openSession()
   assert.equal(await treeRow(logo).getAttribute("aria-selected"),"true")
   await size("Fixed",{width:130,height:94.5})
   assert.equal(await designRaster(page),resizedHeight)
@@ -293,7 +294,7 @@ try {
   process.exitCode=1
   evidence.inspectorFailure=await editorFailure(page).catch(error=>({error:String(error)}))
   try {
-    if (page?.isClosed()) await openSession(true)
+    if (page?.isClosed()) await openSession()
     await edits.restoreFailedEdits(page)
   } catch (recovery) { evidence.recoveryFailure=String(recovery); console.error(recovery) }
 } finally {

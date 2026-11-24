@@ -9,7 +9,7 @@ const fields:Record<string,string>={"layout.x":"X","layout.y":"Y","text.face":"F
   "editor.visible":"Editor Visibility","runtime.visible":"Runtime Visible","runtime.enabled":"Runtime Enabled","runtime.condition":"Condition",
   "focus.eligible":"Focusable","focus.order":"Focus Order","focus.initial":"Default Selection","focus.up":"Focus Up",
   "focus.down":"Focus Down","focus.left":"Focus Left","focus.right":"Focus Right"}
-const commands:Record<string,string>={move:"Move",resize:"Resize",insert:"Add Element",duplicate:"Duplicate",behavior:"Change Action",
+const commands:Record<string,string>={hierarchy:"Change Visual Order",move:"Move",resize:"Resize",insert:"Add Element",duplicate:"Duplicate",behavior:"Change Action",
   "image-import":"Import Image","image-replace":"Replace Image","image-delete":"Delete Image","image-restore":"Reset Asset to Original",
   "shared-create":"Create Shared Design","shared-duplicate":"Duplicate Shared Design","shared-rename":"Rename Shared Design","shared-apply":"Apply Shared Design",
   "shared-detach":"Detach Shared Design","shared-set":"Edit Shared Design","shared-reset":"Reset Shared Design","shared-delete":"Delete Shared Design"}

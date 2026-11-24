@@ -60,14 +60,16 @@ async function axes(mode, x, y) {
 }
 
 async function choose(mode) {
-  await action("Select "+mode,async () => {
+  const saved=await action("Select "+mode,async () => {
     await placement().click()
     await page.getByRole("option",{name:mode,exact:true}).click()
   })
+  await until(async()=>await canvas().getAttribute("data-design-revision")===String(saved.revision) &&
+    (await placement().innerText()).trim()===mode,"published Placement "+mode)
 }
 async function setAxis(name,value) {
   return action("Set "+name+" = "+value,async () => {
-    const field = axis(name)
+    const field = axis(name).and(page.locator("input"))
     await field.fill(String(value))
     await field.press("Enter")
     await field.press("Tab")
@@ -335,14 +337,26 @@ try {
   // Exercise stock geometry in the dedicated authoring fixture. Leave any
   // pre-existing held edit or user override available for inspection.
   for (const owner of owners) assert.equal(baseline.overrides[owner.id],undefined,"Expected stock QA placement for "+owner.id)
-  const sourceRaster=await raster()
-  for (const owner of owners) await exercise(owner)
-  await automaticDependencies()
-  assert.equal(await raster(),sourceRaster)
-  await treeRow(optionsId).dblclick()
-  await page.locator('.documents [role="tab"][data-screen-id="MENUPAGE_OPTIONS"][aria-selected="true"]').waitFor()
-  assert.equal((await store()).revision,edits.revision)
-  evidence.checks.push({action:"Restored QA geometry and preserved Options Design navigation",revision:edits.revision,sourceRaster})
+  if (process.argv[3]==="--publication-diagnostic") {
+    evidence.scope="diagnostic"
+    await select(optionsId)
+    await axes("Automatic",320,199)
+    await choose("Explicit")
+    await setAxis("X",363)
+    await optionsPainted(363,199)
+    await reset("Location X")
+    await reset("Placement")
+    assert.deepEqual((await store()).overrides,baseline.overrides)
+  } else {
+    const sourceRaster=await raster()
+    for (const owner of owners) await exercise(owner)
+    await automaticDependencies()
+    assert.equal(await raster(),sourceRaster)
+    await treeRow(optionsId).dblclick()
+    await page.locator('.documents [role="tab"][data-screen-id="MENUPAGE_OPTIONS"][aria-selected="true"]').waitFor()
+    assert.equal((await store()).revision,edits.revision)
+    evidence.checks.push({action:"Restored QA geometry and preserved Options Design navigation",revision:edits.revision,sourceRaster})
+  }
   evidence.outcome="Passed"
   delete evidence.step
 } catch (error) {

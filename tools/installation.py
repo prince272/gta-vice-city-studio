@@ -101,6 +101,8 @@ def textures(data):
 
 
 def inventory(root, dictionaries=None):
+    from concurrent.futures import ThreadPoolExecutor
+
     if linked(root.lstat()):
         raise ValueError("Installation root is a link")
     for known in ("data/gta_vc.dat", "models/gta3.img", "text/american.gxt"):
@@ -108,6 +110,7 @@ def inventory(root, dictionaries=None):
             raise ValueError(f"Choose a classic PC Vice City installation containing {known}")
     entries = []
     by_name = {}
+    resources = []
     for directory, folders, files in root.walk():
         if directory == root:
             folders[:] = [n for n in folders if n.lower() != ".vice-city-studio"]
@@ -128,7 +131,15 @@ def inventory(root, dictionaries=None):
             if relative.lower() in by_name:
                 raise ValueError(f"Ambiguous game path: {relative}")
             by_name[relative.lower()] = path
-            entries.append(dict(path=relative, size=path.stat().st_size, sha256=digest(path)))
+            entry = dict(path=relative, size=path.stat().st_size)
+            entries.append(entry)
+            resources.append((entry, path))
+    # Start long reads first. The canonical manifest order is independent of I/O order.
+    resources.sort(key=lambda item: item[0]["size"], reverse=True)
+    with ThreadPoolExecutor(max_workers=4) as readers:
+        hashes = readers.map(digest, (path for _, path in resources))
+        for (entry, _), checksum in zip(resources, hashes):
+            entry["sha256"] = checksum
     entries.sort(key=lambda entry: entry["path"].casefold())
     required = ("gta-vc.exe", "data/main.scm", "anim/ped.ifp", "models/hud.txd",
                 "models/fronten1.txd", "models/fronten2.txd", "models/fonts.txd",

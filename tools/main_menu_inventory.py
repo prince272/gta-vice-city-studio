@@ -5,7 +5,7 @@ from collections import Counter
 from candidate import current, verification_identity
 
 from storage import ROOT, STATE, save
-from studio import discover
+from studio import discover, accepted_editor_checks, editor_dependencies, latest_editor_report, EDITOR_AREAS
 
 
 SCREEN = "MENUPAGE_START_MENU"
@@ -108,15 +108,11 @@ def button_contract(field, state, scope, catalogue, original, guarded=False):
                 designEffect="Retain the source caption and show the guarded artwork channel." if guarded else effect)
 
 
-def editor_evidence(coverage, requirement, area, candidate):
-    receipt = coverage["requirements"][requirement].get("editorAcceptance", {}).get("areas", {}).get(area, {})
-    path = ROOT / receipt["evidence"] if receipt.get("evidence") else None
-    proof = load(path) if path and path.is_file() else {}
-    current_receipt = bool(candidate and receipt.get("candidate") == candidate and receipt.get("outcome") == "Passed"
-                           and proof.get("outcome") == "Passed" and proof.get("gameplaySessionsStarted") == 0
-                           and path and hashlib.sha256(path.read_bytes()).hexdigest() == receipt.get("sha256"))
+def editor_evidence(checks, requirement, area):
+    receipt = checks.get(area, {}) if requirement[2:] in EDITOR_AREAS[area][1] else {}
+    proof = load(ROOT / receipt["evidence"]) if receipt else {}
     return dict(path=receipt.get("evidence"), candidate=receipt.get("candidate"), sha256=receipt.get("sha256"),
-                current=current_receipt), proof.get("checks", []) if current_receipt else []
+                current=bool(receipt)), proof.get("checks", [])
 
 
 def geometry_contract(field, entry, specs, original, part):
@@ -532,20 +528,22 @@ def inventory():
     readonly |= {source_size,resolved_caption,source_bounds,pointer_position,pointer_owner,frame_phase} | placement_readouts
     bindings = []
     used = set()
-    observations = load(ROOT / "out/test-runs/embedded-engine/observations.json")
-    checks = {c["id"]:c for c in observations["checks"]}
+    observation_path = ROOT / "out/test-runs/embedded-engine/observations.json"
+    observations = load(observation_path) if observation_path.is_file() else {}
+    checks = {c["id"]:c for c in observations.get("checks", [])}
     owner_proof = ROOT/"out/test-runs/main-menu-owners/observations.json"
-    actual_build = load(STATE/"studio-build.json") if current() else None
-    candidate = verification_identity() if actual_build else None
-    source_area, source_checks = editor_evidence(coverage, "A/case/PROP-UX-01", "main-menu-source", candidate)
-    placement_area, placement_checks = editor_evidence(coverage, "A/field/layout.placement", "main-menu-placement", candidate)
-    layout_area, layout_checks = editor_evidence(coverage, "A/field/menu.lineHeight", "main-menu-layout", candidate)
-    sizing_area, sizing_checks = editor_evidence(coverage, "A/field/layout.sizing", "main-menu-sizing", candidate)
-    hit_area, hit_checks = editor_evidence(coverage, "A/field/input.hitBounds", "main-menu-hit-area", candidate)
-    padding_area, padding_checks = editor_evidence(coverage, "A/field/layout.paddingLeft", "main-menu-padding", candidate)
-    caption_area, caption_checks = editor_evidence(coverage, "A/field/text.mode", "main-menu-text", candidate)
-    appearance_area, appearance_checks = editor_evidence(coverage, "A/field/text.color", "main-menu-appearance", candidate)
-    button_area, button_checks = editor_evidence(coverage, "A/field/button.treatment", "main-menu-button", candidate)
+    actual_build = load(STATE/"studio-build.json") if current(True) else None
+    latest = latest_editor_report().get("focusedChecks", {})
+    accepted = accepted_editor_checks(latest, None, specification, editor_dependencies()) if actual_build else {}
+    source_area, source_checks = editor_evidence(accepted, "A/case/PROP-UX-01", "main-menu-source")
+    placement_area, placement_checks = editor_evidence(accepted, "A/field/layout.placement", "main-menu-placement")
+    layout_area, layout_checks = editor_evidence(accepted, "A/field/menu.lineHeight", "main-menu-layout")
+    sizing_area, sizing_checks = editor_evidence(accepted, "A/field/layout.sizing", "main-menu-sizing")
+    hit_area, hit_checks = editor_evidence(accepted, "A/field/input.hitBounds", "main-menu-hit-area")
+    padding_area, padding_checks = editor_evidence(accepted, "A/field/layout.paddingLeft", "main-menu-padding")
+    caption_area, caption_checks = editor_evidence(accepted, "A/field/text.mode", "main-menu-text")
+    appearance_area, appearance_checks = editor_evidence(accepted, "A/field/text.color", "main-menu-appearance")
+    button_area, button_checks = editor_evidence(accepted, "A/field/button.treatment", "main-menu-button")
     button_observations = {}
     for check in button_checks:
         if check.get("id") != "property-observations":
@@ -556,48 +554,51 @@ def inventory():
         for facet in ("verified", "options", "listedOptions"):
             observed[facet] = sorted(set(observed.get(facet, [])) | set(check.get(facet, [])))
     logo_appearance_area, logo_appearance_checks = editor_evidence(
-        coverage, "A/field/surface.opacity", "main-menu-logo-appearance", candidate)
+        accepted, "A/field/surface.opacity", "main-menu-logo-appearance")
     backdrop_opacity_area, backdrop_opacity_checks = editor_evidence(
-        coverage, "A/field/surface.opacity", "main-menu-backdrop-opacity", candidate)
+        accepted, "A/field/surface.opacity", "main-menu-backdrop-opacity")
     backdrop_tints_area, backdrop_tints_checks = editor_evidence(
-        coverage, "A/field/sp.backdrop.frameTint", "main-menu-backdrop-tints", candidate)
+        accepted, "A/field/sp.backdrop.frameTint", "main-menu-backdrop-tints")
     backdrop_motion_area, backdrop_motion_checks = editor_evidence(
-        coverage, "A/field/motion.style", "main-menu-backdrop-motion", candidate)
-    frame_area, frame_checks = editor_evidence(coverage, "A/field/polygon.order", "main-menu-frames", candidate)
-    highlight_area, highlight_checks = editor_evidence(coverage, "A/field/sp.highlight.fill", "main-menu-highlight", candidate)
-    cursor_area, cursor_checks = editor_evidence(coverage, "A/field/sp.cursor.width", "main-menu-cursor", candidate)
-    heading_area, heading_checks = editor_evidence(coverage, "A/field/header.passX", "main-menu-heading", candidate)
+        accepted, "A/field/motion.style", "main-menu-backdrop-motion")
+    hierarchy_area, hierarchy_checks = editor_evidence(accepted, "A/field/core.order", "main-menu-hierarchy")
+    hierarchy_observations = {(check["owner"], field): check["action"] for check in hierarchy_checks
+                              if "owner" in check for field in check.get("fields", [])}
+    frame_area, frame_checks = editor_evidence(accepted, "A/field/polygon.order", "main-menu-frames")
+    highlight_area, highlight_checks = editor_evidence(accepted, "A/field/sp.highlight.fill", "main-menu-highlight")
+    cursor_area, cursor_checks = editor_evidence(accepted, "A/field/sp.cursor.width", "main-menu-cursor")
+    heading_area, heading_checks = editor_evidence(accepted, "A/field/header.passX", "main-menu-heading")
     heading_typography_area, heading_typography_checks = editor_evidence(
-        coverage, "A/field/text.align", "main-menu-heading-typography", candidate)
+        accepted, "A/field/text.align", "main-menu-heading-typography")
     authored_typography_area, _ = editor_evidence(
-        coverage, "A/field/text.align", "authored-caption-typography", candidate)
+        accepted, "A/field/text.align", "authored-caption-typography")
     row_typography_area, row_typography_checks = editor_evidence(
-        coverage, "A/field/text.align", "authored-row-typography", candidate)
+        accepted, "A/field/text.align", "authored-row-typography")
     heading_resource_area, heading_resource_checks = editor_evidence(
-        coverage, "A/field/text.align", "main-menu-heading-resource-typography", candidate)
+        accepted, "A/field/text.align", "main-menu-heading-resource-typography")
     resource_typography_area, resource_typography_checks = editor_evidence(
-        coverage, "A/field/text.align", "main-menu-resource-typography", candidate)
+        accepted, "A/field/text.align", "main-menu-resource-typography")
     image_layout_area, image_layout_checks = editor_evidence(
-        coverage, "A/field/image.fit", "main-menu-image-layout", candidate)
+        accepted, "A/field/image.fit", "main-menu-image-layout")
     image_geometry_area, image_geometry_checks = editor_evidence(
-        coverage, "A/field/layout.aspectLock", "main-menu-image-geometry", candidate)
+        accepted, "A/field/layout.aspectLock", "main-menu-image-geometry")
     interaction_area, interaction_checks = editor_evidence(
-        coverage, "A/field/focus.order", "main-menu-interaction", candidate)
+        accepted, "A/field/focus.order", "main-menu-interaction")
     interaction_observations = {}
     for check in interaction_checks:
         for field in check.get("fields", []) or [check.get("field")]:
             interaction_observations.setdefault((check.get("owner"), field), []).append(check["action"])
     imported_image_area, imported_image_checks = editor_evidence(
-        coverage, "A/case/ASSET-03", "main-menu-imported-images", candidate)
+        accepted, "A/case/ASSET-03", "main-menu-imported-images")
     image_resource_area, image_resource_checks = editor_evidence(
-        coverage, "A/field/image.mask", "main-menu-image-resources", candidate)
+        accepted, "A/field/image.mask", "main-menu-image-resources")
     image_tint_area, image_tint_checks = editor_evidence(
-        coverage, "A/field/image.tint", "main-menu-image-tint", candidate)
-    font_size_area, font_size_checks = editor_evidence(coverage, "A/field/text.size", "main-menu-font-size", candidate)
-    font_family_area, font_family_checks = editor_evidence(coverage, "A/field/text.face", "main-menu-font-family", candidate)
-    state_font_area, state_font_checks = editor_evidence(coverage, "A/field/text.face", "main-menu-state-typography", candidate)
+        accepted, "A/field/image.tint", "main-menu-image-tint")
+    font_size_area, font_size_checks = editor_evidence(accepted, "A/field/text.size", "main-menu-font-size")
+    font_family_area, font_family_checks = editor_evidence(accepted, "A/field/text.face", "main-menu-font-family")
+    state_font_area, state_font_checks = editor_evidence(accepted, "A/field/text.face", "main-menu-state-typography")
     shared_typography_area, shared_typography_checks = editor_evidence(
-        coverage, "A/case/SHARED-02", "shared-caption-typography", candidate)
+        accepted, "A/case/SHARED-02", "shared-caption-typography")
     typography_checks = {(check["owner"], check["field"], check["state"], check["scope"]): check["verified"]
                          for check in font_size_checks + font_family_checks + state_font_checks if check.get("id") == "property-observations"}
     shared_checks = {(check["owner"], check["field"], check["state"], check["scope"]): check["verified"]
@@ -620,7 +621,7 @@ def inventory():
                                                 max=frame_catalogue["uvLimit"])
                   for index,corner in enumerate(frame_catalogue["corners"])
                   for axis,coordinate in (("U", index % 2), ("V", index // 2))}
-    shared_image_area, _ = editor_evidence(coverage, "A/field/image.source", "shared-image-design", candidate)
+    shared_image_area, _ = editor_evidence(accepted, "A/field/image.source", "shared-image-design")
     rectangle_numbers = {
         **image_geometry["rectangleAppearance"],
         **{field: frame_catalogue["numbers"][field] for field in
@@ -658,8 +659,7 @@ def inventory():
             evidence.setdefault(facet, set()).update(check.get(facet, []))
     engine = load(STATE/"engine-build.json")
     proof = load(owner_proof) if owner_proof.exists() else {}
-    checked_owners = {o["id"] for o in proof.get("owners",[])} if (
-        proof.get("outcome")=="Passed" and proof.get("build")==actual_build and proof.get("gameViews")==0) else set()
+    checked_owners = checked_source_owners if source_area["current"] else set()
     row_proof = ROOT/"out/test-runs/main-menu-rows/observations.json"
     row_run = load(row_proof) if row_proof.is_file() else {}
     observed_rows = set()
@@ -670,19 +670,28 @@ def inventory():
                 and measurement["destination"] == {"0":1,"2":28}[slot] and image_path.is_file()
                 and hashlib.sha256(image_path.read_bytes()).hexdigest() == measurement["capture"]):
             observed_rows.add(measurement["id"])
-    row_current = row_run.get("studio")==actual_build and row_run.get("engine")==engine
+    # Standalone legacy runs lack the executable, environment and evidence
+    # manifest of a product receipt. Keep their observations historical.
+    row_current = False
     name_proof = ROOT/"out/test-runs/main-menu-names/observations.json"
     name_run = load(name_proof) if name_proof.is_file() else {}
     name_measurements = name_run.get("names",{})
     named_owners = {m["id"] for m in name_measurements.get("owners",[])
                     if m["alias"] != m["original"] and m["revision"] < name_measurements["restored"]}
-    name_current = (name_measurements.get("optionsTarget")==27 and name_run.get("studio")==actual_build
-                    and name_run.get("engine")==engine)
+    name_current = False
     lock_proof = ROOT/"out/test-runs/main-menu-locks/observations.json"
     lock_run = load(lock_proof) if lock_proof.is_file() else {}
     locked_owners={m["id"] for m in lock_run.get("locks",{}).get("owners",[]) if m["restored"]>m["locked"]}
-    lock_current = bool(locked_owners) and lock_run.get("studio")==actual_build
-    embedded_current = observations["studio"]==actual_build and observations["engine"]==engine
+    lock_current = False
+    embedded_current = False
+    receipt_path = STATE / "embedded-suite-receipt.json"
+    if actual_build and receipt_path.is_file() and observation_path.is_file():
+        receipt = load(receipt_path)
+        candidate = verification_identity()
+        if receipt.get("context", {}).get("candidate") == candidate and receipt.get("nonce") == observations.get("run"):
+            from engine_evidence import can_reuse, run_context, source_identity
+            embedded_current = can_reuse(receipt, run_context(candidate, source_identity(engine)),
+                                         observation_path.parent, load(STATE/"installation.json")["sha256"])
     baseline_fields = load(CATALOGUE / "main-menu-fields.json")
     heading_specs = baseline_fields[SCREEN+"/heading"]
     caption_number_fields = HEADING_TYPOGRAPHY_OPTIONS.keys() | HEADING_TYPOGRAPHY_NUMBERS | HEADING_TYPOGRAPHY_SWITCHES
@@ -1091,6 +1100,22 @@ def inventory():
                             witness = {"layout.x":"preview-sizes","layout.y":"number-entry","text.scaleX":"options-row"}.get(field)
                         if part=="image/vc_logo" and field=="layout.x":
                             witness = "embedded-logo"
+                    hierarchy_field = field in {"core.parent", "core.order"} and family != "Screen"
+                    if hierarchy_field:
+                        label = hierarchy_observations.get((id_, field))
+                        hierarchy_checks_seen = [label] if label else []
+                        if mode == "read":
+                            pending = [] if hierarchy_checks_seen else ["Inspect the guarded source property on this candidate."]
+                        elif field == "core.parent":
+                            pending = ["Exercise compatible Container/Group insertion and transformed reparenting."]
+                        else:
+                            pending = ["Verify ordering across all compatible visual parents."]
+                        journey = dict(contract=dict(control="Readout" if mode == "read" else
+                            "Parent choice" if field == "core.parent" else "Integer sibling position",
+                            scope=scope, reset=None if mode == "read" else "Original or Creation Defaults",
+                            designEffect=fields[field]["observation"]),
+                            editorJourney=dict(outcome=("Partial" if pending else "Passed") if hierarchy_checks_seen else "Pending",
+                                               verified=hierarchy_checks_seen, pending=pending))
                     identity_readout = mode=="read" and (field in provenance or field=="core.parent")
                     identity_proven = identity_readout and (id_ in checked_owners or source_is_current and id_ in checked_source_owners)
                     source_readout = (registered_role or frame_readout or highlight_readout or cursor_readout or heading_readout or backdrop_phase or blend_readout or field==resolved_caption and family in {"Button","Text"}
@@ -1115,7 +1140,7 @@ def inventory():
                         nameConsumer=field=="core.name",lockConsumer=field=="editor.lock",
                         editorImplementation="Implemented" if supported or registered_geometry or registered_caption or registered_colour or registered_resource or registered_tint or registered_backdrop_colour or backdrop_motion or registered_face or registered_state_font or registered_frame or registered_highlight or registered_cursor or heading_property or caption_typography or identity_readout or source_readout
                             or shared_association or shared_font or shared_image or geometry_spec or registered_rectangle
-                            or registered_interaction or registered_button or derived_image_size or field in {"core.name","editor.lock"} else "Open",
+                            or hierarchy_field or registered_interaction or registered_button or derived_image_size or field in {"core.name","editor.lock"} else "Open",
                         editorVerification="Passed" if identity_proven or source_verified else journey.get("editorJourney",{}).get("outcome","Pending"),
                         runtimeIntegration=("Partial" if supported and part.startswith("entry/") and field in {"layout.x","layout.y"}
                             else "Implemented" if supported and part != "heading" and field in {"layout.x","layout.y","text.scaleX"}
@@ -1126,7 +1151,7 @@ def inventory():
                             field in {"layout.x","layout.y","text.scaleX"}) or earlier_readout,
                         observedEdit="main-menu-rows" if new_row else numeric_witness,
                         **journey,
-                        evidenceOnCurrentBuild=identity_proven or source_verified or bool(journey.get("editorJourney",{}).get("verified")
+                        validatedDevelopmentEvidence=identity_proven or source_verified or bool(journey.get("editorJourney",{}).get("verified")
                             or new_row and row_current or numeric_witness and embedded_current
                             or field=="core.name" and id_ in named_owners and name_current
                             or field=="editor.lock" and id_ in locked_owners and lock_current)))
@@ -1145,10 +1170,10 @@ def inventory():
             runtimeVerified=sum(b["runtimeVerification"]=="Passed" for b in bindings),
             editorNameConsumers=sum(b["nameConsumer"] for b in bindings),
             currentlyProvenReadouts=sum(b["readoutProven"] for b in bindings),
-            observedOnCurrentBuild=sum(b["evidenceOnCurrentBuild"] for b in bindings),
+            observedWithValidEvidence=sum(b["validatedDevelopmentEvidence"] for b in bindings),
             independentlyObservedNumericEdits=sum(bool(b["observedEdit"]) for b in bindings)),
-        numericEvidence=dict(run=observations["run"],build=observations["studio"],engine=observations["engine"],
-            path="out/test-runs/embedded-engine/observations.json",currentStudioBuild=observations["studio"]==actual_build),
+        numericEvidence=dict(run=observations.get("run"),build=observations.get("studio"),engine=observations.get("engine"),
+            path="out/test-runs/embedded-engine/observations.json",currentStudioBuild=observations.get("studio")==actual_build),
         readoutEvidence=dict(path=str(owner_proof.relative_to(ROOT)),build=proof.get("build"),current=bool(checked_owners)),
         sourceEvidence=source_area, placementEvidence=placement_area, screenLayoutEvidence=layout_area,
         sizingEvidence=sizing_area, hitAreaEvidence=hit_area,
@@ -1157,7 +1182,7 @@ def inventory():
         backdropOpacityEvidence=backdrop_opacity_area,
         backdropTintsEvidence=backdrop_tints_area,
         backdropMotionEvidence=backdrop_motion_area,
-        frameEvidence=frame_area,
+        frameEvidence=frame_area, hierarchyEvidence=hierarchy_area,
         highlightEvidence=highlight_area,
         cursorEvidence=cursor_area, headingEvidence=heading_area, headingTypographyEvidence=heading_typography_area,
         authoredCaptionTypographyEvidence=authored_typography_area,

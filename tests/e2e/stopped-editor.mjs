@@ -14,6 +14,21 @@ export const qa = path.join(root, "out/qa-installation")
 export const journal = () => fs.readFile(path.join(qa, ".vice-city-studio/installation.json"))
 export const button = (page, name) => page.getByRole("button", {name, exact:true})
 
+// Timings are diagnostic only. Keep each interval around its existing assertions.
+export function profileEditorStep(evidence, name, operation) {
+  return async (...args) => {
+    const start = performance.now()
+    try {
+      return await operation(...args)
+    } finally {
+      evidence.timings ??= {}
+      const timing = evidence.timings[name] ??= {calls:0, milliseconds:0}
+      timing.calls++
+      timing.milliseconds += performance.now() - start
+    }
+  }
+}
+
 export function privateAuthoringLease(output, scenario) {
   let fixture, closed, installation, parent
   let errors=""

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto"
 import fs from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { execFile } from "node:child_process"
+import { execFile, spawnSync } from "node:child_process"
 import { promisify } from "node:util"
 import { _electron } from "playwright"
 import { findMenuEntry } from "./element-search.mjs"
@@ -15,6 +15,20 @@ import { exerciseMainLocks } from "./main-menu-locks.mjs"
 
 const root = path.resolve(fileURLToPath(new URL("../../", import.meta.url)))
 const shellOnly = process.argv.includes("--shell")
+// The standalone entry (including npm test:engine) shares the same editor
+// prerequisite and native verifier lease as a product run. The gate supplies
+// the run nonce only when it dispatches the actual embedded journey.
+if (!shellOnly && !process.env.STUDIO_PROOF_NONCE) {
+  const env = {...process.env}
+  // npm.cmd publishes its own resolved Node path to scripts. The verifier
+  // measures the actual executable; discard this redundant launcher hint.
+  if (env.npm_lifecycle_event === "test:engine" && env.NODE_EXE &&
+      path.resolve(env.NODE_EXE).toLowerCase() === process.execPath.toLowerCase()) delete env.NODE_EXE
+  const gate = spawnSync("python", ["tools/studio.py", "verify", "--gate", "A", "--fresh"],
+    {cwd:root, env, stdio:"inherit", windowsHide:true})
+  if (gate.error) throw gate.error
+  process.exit(gate.status ?? 1)
+}
 const run = path.join(root, "out/test-runs", shellOnly ? "windows-shell" : "embedded-engine")
 await fs.mkdir(run, { recursive: true })
 const profile = path.join(run, "profile")

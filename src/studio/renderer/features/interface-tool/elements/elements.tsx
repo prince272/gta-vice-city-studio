@@ -1,28 +1,29 @@
 import { useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react"
-import { hotkeysCoreFeature, renamingFeature, selectionFeature, syncDataLoaderFeature } from "@headless-tree/core"
-import { useTree } from "@headless-tree/react"
+import { dragAndDropFeature, keyboardDragAndDropFeature, isOrderedDragTarget, type DragTarget, type ItemInstance, hotkeysCoreFeature, renamingFeature, selectionFeature, syncDataLoaderFeature } from "@headless-tree/core"
+import { AssistiveTreeDescription, useTree } from "@headless-tree/react"
 import { AppWindow, ChevronDown, ChevronRight, CopyPlus, Eye, EyeOff, Folder, Image, Plus, Search, Type, X, LocateFixed, MousePointer2, Layers, Pentagon, Focus, MousePointerClick, LockKeyhole, LockKeyholeOpen, Link2 } from "lucide-react"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
-import { Tree, TreeItem } from "@/components/ui/tree"
+import { Tree, TreeItem, TreeDragLine } from "@/components/ui/tree"
 import { ContextMenu, ContextMenuContent, ContextMenuGroup, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { FieldError, FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { authoredInstance, changeMenuAction, documentRows, editorVisibility, elementNumbers, elementPresets, eligiblePresets, isMenuTextButton, lockingOwner, rowDescriptor, validInstanceName,
-  type AuthoredInstances, type BrowserRow, type ElementPresetId, type MenuDocument, type EditorProperties, type NavigationBindings } from "../../../../../core/menu-document"
+  type EditCommand,type MenuHierarchy,type AuthoredInstances, type BrowserRow, type ElementPresetId, type MenuDocument, type EditorProperties, type NavigationBindings } from "../../../../../core/menu-document"
 
 type Expansion = {expanded:string[];setExpanded:Dispatch<SetStateAction<string[]>>}
 const partIcons:Record<string,typeof Type>={Backdrop:Layers,Image,Polygon:Pentagon,Text:Type,Highlight:Focus,Shadow:Layers,Cursor:MousePointer2}
 type Rename=(owner:string,value:string)=>void
-type EditorAccess={editor?:EditorProperties;setLock?:(element:string,value:boolean)=>void;
+type EditorAccess={editor?:EditorProperties;hierarchy?:MenuHierarchy;revision?:number;
+  moveHierarchy?:(command:Extract<EditCommand,{command:"hierarchy"}>)=>Promise<boolean>;setLock?:(element:string,value:boolean)=>void;
   setVisible?:(element:string,value:boolean)=>void}
 type Duplicate=(owner:string)=>void
 type ReusableDesign={id:string;name:string;kind:"caption"|"button-caption"|"image"}
 type Insert=(preset:ElementPresetId,sharedDesign?:string)=>Promise<boolean>
-function Rows({ rows, selected, select, navigate, rename, editor,setLock,setVisible,duplicate,bindings,manageShared,searching, expanded,setExpanded,onReady }: Expansion & EditorAccess & {
+function Rows({ rows,hierarchy,revision,moveHierarchy, selected, select, navigate, rename, editor,setLock,setVisible,duplicate,bindings,manageShared,searching, expanded,setExpanded,onReady }: Expansion & EditorAccess & {
   rename?:Rename
   duplicate?:Duplicate
   bindings?:NavigationBindings
@@ -31,9 +32,36 @@ function Rows({ rows, selected, select, navigate, rename, editor,setLock,setVisi
   select: (row: BrowserRow) => void; navigate?: (row: BrowserRow) => void; searching: boolean; onReady:()=>void
 }) {
   const [searchExpanded,setSearchExpanded]=useState(()=>[...rows.values()].filter(row=>row.children.length).map(row=>row.id))
+  const [batch,setBatch]=useState<{primary:string;ids:string[]}>()
+  const [feedback,setFeedback]=useState("")
+  const picked=batch?.primary===selected?batch.ids:[selected]
+  const dragRevision=useRef<number|undefined>(undefined)
+  const canMove=(id:string)=>!!hierarchy?.available.includes(id)
+  function destination(items:ItemInstance<BrowserRow>[],target:DragTarget<BrowserRow>){
+    if(!hierarchy || !moveHierarchy || revision===undefined || revision!==dragRevision.current ||
+      target.item.getId()!==hierarchy.parent || !items.length || !items.every(item=>canMove(item.getId())))return
+    const children=target.item.getItemData().children
+    const position=isOrderedDragTarget(target)?target.childIndex:children.length
+    const before=children[position-1],after=children[position]
+    const index=after?hierarchy.order.indexOf(after):hierarchy.order.length
+    // Headless Tree also queries the unordered parent before testing a sibling gap.
+    // Dropping inside the Screen explicitly appends to its full children.
+    if(searching && isOrderedDragTarget(target) && (before?hierarchy.order.indexOf(before)+1:0)!==index)return
+    const ids=items.map(item=>item.getId())
+    return {command:"hierarchy" as const,parent:hierarchy.parent,elements:ids,
+      index:hierarchy.order.slice(0,index).filter(id=>!ids.includes(id)).length,expectedRevision:revision}
+  }
   const tree = useTree<BrowserRow>({
     rootItemId: "root",
-    state: { selectedItems: [selected],expandedItems:searching?searchExpanded:expanded },
+    state: { selectedItems: picked,expandedItems:searching?searchExpanded:expanded },
+    setSelectedItems:update=>{
+      const ids=typeof update==="function"?update(picked):update
+      if(!ids.length){setBatch(undefined);return}
+      if(ids.length>1 && !ids.every(id=>hierarchy?.order.includes(id))){
+        setFeedback("Choose siblings on the same screen.");return
+      }
+      setBatch({primary:selected,ids})
+    },
     setExpandedItems:searching?setSearchExpanded:setExpanded,
     getItemName: item => item.getItemData().label,
     isItemFolder: item => item.getItemData().children.length > 0,
@@ -42,11 +70,26 @@ function Rows({ rows, selected, select, navigate, rename, editor,setLock,setVisi
     canRename:item=>!!rename && item.getItemData().screen?.id==="MENUPAGE_START_MENU" && !lockingOwner(item.getId(),editor),
     onRename:(item,value)=>{if(validInstanceName(value) && value!==item.getItemName())rename?.(item.getId(),value)},
     hotkeys:{
+      selectAll:{hotkey:"Control+KeyA",isEnabled:()=>false},
       renameItem:{hotkey:"F2",isEnabled:()=>false},
       completeRenaming:{hotkey:"Enter",isEnabled:()=>false},
       abortRenaming:{hotkey:"Escape",isEnabled:()=>false},
     },
-    features: [syncDataLoaderFeature, selectionFeature, hotkeysCoreFeature, renamingFeature],
+    canReorder:true,
+    canDrag:items=>{
+      dragRevision.current=revision
+      return !!moveHierarchy && items.length>0 && items.every(item=>canMove(item.getId()))
+    },
+    canDrop:(items,target)=>!!destination(items,target),
+    onDrop:async(items,target)=>{
+      const command=destination(items,target)
+      if(!command || !hierarchy)return
+      const order=hierarchy.order.filter(id=>!command.elements.includes(id))
+      order.splice(command.index,0,...hierarchy.order.filter(id=>command.elements.includes(id)))
+      if(order.every((id,i)=>id===hierarchy.order[i])){setFeedback("Elements are already in that position.");return}
+      if(await moveHierarchy?.(command))setFeedback("Visual order updated.")
+    },
+    features: [dragAndDropFeature,keyboardDragAndDropFeature,syncDataLoaderFeature, selectionFeature, hotkeysCoreFeature, renamingFeature],
   })
   useLayoutEffect(() => { tree.rebuildTree() }, [rows, tree])
   // The tree cache is rebuilt in the layout effect. Undo can remove an
@@ -56,7 +99,9 @@ function Rows({ rows, selected, select, navigate, rename, editor,setLock,setVisi
   useLayoutEffect(()=>{
     if(items.length && !initialized.current){ initialized.current=true;onReady() }
   },[items.length,onReady])
-  return <Tree tree={tree} indent={18} aria-label="Elements" className="px-1">
+  return <Tree tree={tree} indent={18} aria-label="Elements" className="relative px-1">
+    <AssistiveTreeDescription tree={tree} className="sr-only"/>
+    <span className="sr-only" role="status">{feedback}</span>
     {items.map(item => {
       const row = item.getItemData()
       const descriptor=rowDescriptor(row)
@@ -69,13 +114,24 @@ function Rows({ rows, selected, select, navigate, rename, editor,setLock,setVisi
       const hasMenu=assigned || item.canRename() || canDuplicate || canManage
       const visible=editor?.[row.id]?.[editorVisibility]!==0
       const treeRow=<TreeItem key={item.getId()} item={item} render={hasMenu?<ContextMenuTrigger render={<div/>}/>:<div/>}
-        data-instance-id={row.id} data-owner-screen={row.screen?.id}
-        aria-label={row.label} aria-description={(descriptor||"Workflow")+(visible?"":" · Hidden in Design")} aria-selected={row.id === selected} onClick={() => {
+        draggable={!!moveHierarchy && canMove(row.id)} data-instance-id={row.id} data-owner-screen={row.screen?.id}
+        aria-label={row.label} aria-description={(descriptor||"Workflow")+(visible?"":" · Hidden in Design")} aria-selected={picked.includes(row.id)} onClick={event => {
+          if(event.ctrlKey || event.metaKey || event.shiftKey){
+            if(!hierarchy?.order.includes(selected) || !hierarchy.order.includes(row.id)){
+              setFeedback("Choose siblings on the same screen.");return
+            }
+            const start=hierarchy.order.indexOf(selected),end=hierarchy.order.indexOf(row.id)
+            const ids=event.shiftKey?hierarchy.order.slice(Math.min(start,end),Math.max(start,end)+1):
+              picked.includes(row.id)?picked.filter(id=>id!==row.id):[...picked,row.id]
+            item.setFocused()
+            setBatch({primary:selected,ids:ids.length?ids:[selected]});return
+          }
+          setBatch(undefined)
           item.setFocused()
           if (row.kind === "workflow") toggle()
           else select(row)
         }} onDoubleClick={() => navigate?.(row)} onKeyDown={e => {
-          if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (row.kind === "workflow") toggle(); else select(row) }
+          if (e.key === "Enter" && !tree.getState().dnd) { e.preventDefault(); e.stopPropagation(); if (row.kind === "workflow") toggle(); else select(row) }
         }}>
         <span className="element-row">
           {item.isFolder() ? <span aria-label={item.isExpanded() ? "Collapse" : "Expand"}
@@ -123,6 +179,7 @@ function Rows({ rows, selected, select, navigate, rename, editor,setLock,setVisi
         </Button>
       </div>
     })}
+    {tree.getState().dnd?.dragTarget && <TreeDragLine/>}
   </Tree>
 }
 function ElementPicker({parent,insert,reusable}:{parent:string;insert?:Insert;reusable:ReusableDesign[]}) {
@@ -178,7 +235,7 @@ function ElementPicker({parent,insert,reusable}:{parent:string;insert?:Insert;re
   </Dialog>
 }
 
-export function Elements({screens,editor,instances,bindings,active,selected,select,navigate,rename,setLock,setVisible,insert,duplicate,manageShared,reusable,expanded,setExpanded}: Expansion & EditorAccess & {
+export function Elements({screens,hierarchy,revision,moveHierarchy,editor,instances,bindings,active,selected,select,navigate,rename,setLock,setVisible,insert,duplicate,manageShared,reusable,expanded,setExpanded}: Expansion & EditorAccess & {
   rename?:Rename
   insert?:Insert
   reusable:ReusableDesign[]
@@ -195,8 +252,8 @@ export function Elements({screens,editor,instances,bindings,active,selected,sele
   const input=useRef<HTMLInputElement>(null)
   const previousScroll=useRef(0)
   const revealOnReady=useRef(false)
-  const full=useMemo(()=>documentRows(screens,"",editor,instances),[screens,editor,instances])
-  const rows = useMemo(()=>query?documentRows(screens,query,editor,instances):full,[screens,query,editor,instances,full])
+  const full=useMemo(()=>documentRows(screens,"",editor,instances,hierarchy),[screens,editor,instances,hierarchy])
+  const rows = useMemo(()=>query?documentRows(screens,query,editor,instances,hierarchy):full,[screens,query,editor,instances,hierarchy,full])
   useLayoutEffect(()=>{
     if(!authoredInstance(selected))return
     const reveal=requestAnimationFrame(()=>region.current?.querySelector<HTMLElement>(
@@ -243,7 +300,7 @@ export function Elements({screens,editor,instances,bindings,active,selected,sele
       if(added)setQuery("")
       return added
     })}/></div>
-    <ScrollArea className="min-h-0 flex-1"><Rows key={query} rows={rows} selected={selected} select={select} bindings={bindings}
+    <ScrollArea className="min-h-0 flex-1"><Rows key={query} hierarchy={hierarchy} revision={revision} moveHierarchy={moveHierarchy} rows={rows} selected={selected} select={select} bindings={bindings}
       expanded={expanded} setExpanded={setExpanded} navigate={navigate} rename={rename} editor={editor} setLock={setLock} setVisible={setVisible}
       duplicate={duplicate} manageShared={manageShared} searching={!!query} onReady={restoreViewport}/></ScrollArea>
   </div>

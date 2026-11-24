@@ -1,6 +1,8 @@
-"""Estimate area and Frames checkpoint timings from an original Windows run."""
+"""Summarize area, capture and repeated operation timings from a Windows run."""
 import argparse
 import json
+from collections import defaultdict
+from statistics import median
 from pathlib import Path
 
 
@@ -9,18 +11,31 @@ def summarize(directory):
     # The verifier creates the directory immediately before starting its checks.
     started = directory.stat().st_birthtime
     for area, check in report["checks"].items():
-        result = directory / Path(check["evidence"]).name
+        result = directory / area / Path(check["evidence"]).name
+        if not result.exists():
+            result = directory / Path(check["evidence"]).name
         if not result.is_file():
             print(f"{area}: missing observation file")
             started = None
             continue
         end = result.stat().st_mtime
         duration = f"{end - started:.1f}s" if started is not None and end >= started else "unknown"
+        if "seconds" in check:
+            duration = f"{check['seconds']:.1f}s"
         print(f"{area}  {duration}  {check['outcome']}")
+        if area in ("main-menu-frames", "main-menu-sizing"):
+            evidence = json.loads(result.read_text(encoding="utf-8"))
+            checks = evidence.get("checks", [])
+            revisions = sum("revision" in item for item in checks)
+            print(f"  {len(checks)} observations, including {revisions} journal transactions")
+            timings = evidence.get("timings", {})
+            for name, timing in sorted(timings.items(), key=lambda item: -item[1]["milliseconds"]):
+                calls, elapsed = timing["calls"], timing["milliseconds"]
+                print(f"  {name}: {elapsed / 1000:.1f}s across {calls} calls ({elapsed / calls:.0f} ms/call)")
         if area == "main-menu-frames" and started is not None:
-            markers = [directory / "frames-stock.png"]
+            markers = [result.parent / "frames-stock.png"]
             for side in ("left", "top", "bottom", "right"):
-                markers.extend([directory / f"texture-{side}.png", directory / f"reopen-{side}.png"])
+                markers.extend([result.parent / f"texture-{side}.png", result.parent / f"reopen-{side}.png"])
             previous_time, previous_name = started, "start"
             for marker in [*markers, result]:
                 if marker.is_file():
@@ -31,8 +46,35 @@ def summarize(directory):
         started = end
 
 
+def history(directory):
+    """Rank completed native areas by measured or historically estimated time."""
+    timings = defaultdict(list)
+    failed = defaultdict(int)
+    for path in directory.glob("*/report.json"):
+        report = json.loads(path.read_bytes())
+        started = path.parent.stat().st_birthtime
+        for name, check in report.get("checks", {}).items():
+            result = path.parent / name / (name + ".json")
+            if not result.is_file():
+                result = path.parent / (name + ".json")
+            end = result.stat().st_mtime if result.is_file() else None
+            duration = check.get("seconds")
+            if duration is None and end is not None and started is not None and end >= started:
+                duration = end - started
+            if check.get("outcome") == "Failed":
+                failed[name] += 1
+            if duration is not None and check.get("outcome") == "Passed":
+                timings[name].append(duration)
+            started = end
+    for name in sorted(timings.keys() | failed.keys(), key=lambda n: -sum(timings[n])):
+        values = timings[name]
+        typical = f"{median(values):.1f}s" if values else "unavailable"
+        print(f"{name:38} {len(values):4} timed passes  {failed[name]:3} failures  median {typical}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="Original completed run folder under out/test-runs/editor-only")
+    parser.add_argument("--history", action="store_true", help="Rank areas across retained runs")
     args = parser.parse_args()
-    summarize(args.directory)
+    (history if args.history else summarize)(args.directory)

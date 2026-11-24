@@ -34,7 +34,7 @@ LOGO = MAIN + "/image/vc_logo"
 GAME = "game"
 LANGUAGE = "game.language"
 DEFAULT_LANGUAGE = "american"
-SCOPE_STORES = {"runtime": "overrides", "editor": "editor", "project": "project", "shared": "sharedDesigns", "asset": "imageAssets"}
+SCOPE_STORES = {"runtime": "overrides", "editor": "editor", "project": "project", "shared": "sharedDesigns", "asset": "imageAssets", "hierarchy": "hierarchy"}
 MENU = next(screen for screen in json.loads((CATALOGUE / "wasm-menus.json").read_text())["screens"] if screen["id"] == MAIN)
 ROW_IDS = [entry["id"] for entry in MENU["entries"]]
 HEADING = MAIN + "/heading"
@@ -743,6 +743,82 @@ def element_parent(element):
     return MAIN if authored_instance(element) else PARENTS.get(element)
 
 
+VISUAL_ORDER = "core.order"
+VISUAL_PARENT = "core.parent"
+
+
+def hierarchy_projection(state):
+    instances = {key: value[INSTANCE] for key, value in state["overrides"].items() if INSTANCE in value}
+    captions = [key for key, item in instances.items() if item["preset"] != "image"]
+    images = [key for key, item in instances.items() if item["preset"] == "image"]
+    source = [BACKDROP_OWNER, HIGHLIGHT_OWNER, HEADING, *ROW_IDS, *captions, LOGO, *images, CURSOR_OWNER]
+    saved = state.get("hierarchy", {}).get(MAIN, {}).get(VISUAL_ORDER, [])
+    if not saved:
+        order = source.copy()
+    else:
+        order = saved.copy()
+        # New instances join the end of their source presentation pass. An
+        # older transaction never acquires references to a later insertion.
+        for key in source:
+            if key not in order:
+                anchor = LOGO if key in captions else CURSOR_OWNER
+                order.insert(order.index(anchor), key)
+    movable = [BACKDROP_OWNER, HEADING, *ROW_IDS, LOGO, *instances]
+    parts = {parent: [key for key, owner in PARENTS.items() if owner == parent]
+             for parent in (BACKDROP_OWNER, HIGHLIGHT_OWNER, CURSOR_OWNER)}
+    # Original ranks precede all Studio insertions. For older creation records
+    # reconstruct the insertion pass from the surviving creation sequence.
+    original = [BACKDROP_OWNER, HIGHLIGHT_OWNER, HEADING, *ROW_IDS, LOGO, CURSOR_OWNER]
+    ranks = {key: index for index, key in enumerate(original)}
+    caption_count = image_count = 0
+    for key, item in instances.items():
+        if item["preset"] == "image":
+            ranks[key] = item.get("order", original.index(CURSOR_OWNER) + caption_count + image_count)
+            image_count += 1
+        else:
+            ranks[key] = item.get("order", original.index(LOGO) + caption_count)
+            caption_count += 1
+    parts[CURSOR_OWNER] = [CURSOR_SHADOW, CURSOR_SPRITE]
+    editor = state.get("editor", {})
+    available = [key for key in movable if not lock_owner(key, editor)
+                 and not any(lock_owner(child, editor) for child in parts.get(key, []))]
+    return dict(parent=MAIN, order=order, source=source, baseline=ranks, movable=movable,
+                available=available, parts=parts)
+
+
+def hierarchy_edit(state, request):
+    hierarchy = hierarchy_projection(state)
+    order = hierarchy["order"]
+    reset = request["command"] == "reset"
+    ids = [request.get("element")] if reset else request.get("elements")
+    if (not isinstance(ids, list) or not ids or any(key not in hierarchy["movable"] for key in ids)
+            or len(ids) != len(set(ids))):
+        raise ValueError("Choose movable elements from the same Main Menu screen.")
+    if any(key not in hierarchy["available"] for key in ids):
+        raise ValueError("Unlock the selected elements and their owned parts before moving them.")
+    before = state.get("hierarchy", {}).get(MAIN, {})
+    if reset:
+        if request.get("resetTarget") == "shared":
+            raise ValueError("Hierarchy belongs to the placed element.")
+        if request["field"] == VISUAL_PARENT:
+            return before, before
+        index = min(hierarchy["baseline"][ids[0]], len(order) - 1)
+    else:
+        if request.get("parent") != MAIN:
+            raise ValueError("Choose a compatible parent on Main Menu.")
+        if request.get("expectedRevision") != state["revision"]:
+            raise ValueError("The hierarchy changed. Start the move again.")
+        index = request.get("index")
+    moving = [key for key in order if key in ids]
+    remaining = [key for key in order if key not in ids]
+    if type(index) is not int or not 0 <= index <= len(remaining):
+        raise ValueError("Choose a valid sibling position.")
+    updated = remaining[:index] + moving + remaining[index:]
+    if updated == order:
+        return before, before
+    return before, {} if updated == hierarchy["source"] else {VISUAL_ORDER: updated}
+
+
 def lock_owner(element, editor):
     while element:
         if editor.get(element,{}).get("editor.lock"):
@@ -1119,6 +1195,8 @@ def create_instance(request, state, inventory, occupied):
         binding = {field: existing[field] for field in BEHAVIOR_FIELDS if field in existing}
     element = parent + "/instance/" + uuid4().hex
     metadata = dict(parent=parent, preset=preset, name=name, creation=creation, caption=deepcopy(caption), modes=modes)
+    siblings = hierarchy_projection(state)["order"]
+    metadata["order"] = siblings.index(CURSOR_OWNER if preset == "image" else LOGO)
     if binding:
         metadata["binding"] = binding
     values = {INSTANCE: metadata, **binding}
@@ -1870,7 +1948,7 @@ def state_for_ui(state):
             changed = sorted({*changed, event["field"]} - {TEXT_CAPTION})
         if TEXT_LANGUAGE_MODES in changed:
             changed = sorted({*changed, TEXT_MODE} - {TEXT_LANGUAGE_MODES})
-        entries.append(dict(element=event["element"],command=event.get("command","set"),
+        entries.append(dict(element=event.get("owners",[event["element"]])[0],command=event.get("command","set"),
             fields=changed, resetTarget=event.get("resetTarget"),
             revision=event.get("revision"),time=event.get("time"),applied=index<cursor))
     instances = {element: values[INSTANCE] for element, values in state["overrides"].items() if INSTANCE in values}
@@ -1884,7 +1962,7 @@ def state_for_ui(state):
     reference_fields = FOCUS_REFERENCES | {CURSOR_CONDITION}
     geometry=lambda field: field not in TEXT_FIELDS and field not in (INSTANCE, TEXT_CAPTION, TEXT_LANGUAGE_MODES, FONT_FACE, SHARED_LINK, SHARED_BASELINE, FOCUS_ORDER) and field not in reference_fields and field not in STATE_FONT_FACES and field not in APPEARANCE_FIELDS and field not in BEHAVIOR_FIELDS and field not in RESOURCE_FIELDS
     return dict(revision=state["revision"], runtimeRevision=state.get("runtimeRevision",state["revision"]),
-                editor=state.get("editor",{}),
+                editor=state.get("editor",{}), hierarchy=hierarchy_projection(state),
                 imageAssets=state.get("imageAssets", {}), imageUses=image_uses(state),
                 sharedDesigns=definitions, sharedLinks=shared_links,
                 sharedInherited={element: inherited_fields(definitions, state["overrides"][element], element) for element in shared_links},
@@ -1950,9 +2028,10 @@ def verify_catalogued_record(state, identity):
 
     def creation_fields(element, item, caption):
         required = {"parent", "preset", "name", "creation", "caption", "modes"}
-        if (not isinstance(item, dict) or not required <= item.keys() <= required | {"binding"}
+        if (not isinstance(item, dict) or not required <= item.keys() <= required | {"binding", "order"}
                 or not isinstance(item["preset"], str) or item["preset"] not in PRESETS
                 or item["parent"] != element_parent(element) or item["parent"] not in PRESETS[item["preset"]]["parents"]
+                or "order" in item and (type(item["order"]) is not int or item["order"] < 0)
                 or not valid_name(item["name"])):
             raise ValueError("Invalid saved element placement.")
         baseline = item["creation"]
@@ -1981,6 +2060,18 @@ def verify_catalogued_record(state, identity):
             raise ValueError("The element's caption key differs from its creation key.")
 
     def fields(element, values, scope, *, preset=None, snapshot=False):
+        if scope == "hierarchy":
+            if element != MAIN or not isinstance(values, dict) or values.keys() - {VISUAL_ORDER}:
+                raise ValueError("Invalid saved hierarchy.")
+            if values:
+                order = values[VISUAL_ORDER]
+                roots = {BACKDROP_OWNER, HIGHLIGHT_OWNER, HEADING, *ROW_IDS, LOGO, CURSOR_OWNER}
+                if (not isinstance(order, list) or any(not isinstance(key, str) for key in order)
+                        or not roots <= set(order) or len(order) != len(set(order))
+                        or any(not authored_instance(key) for key in set(order) - roots)
+                        or order.index(HIGHLIGHT_OWNER) > order.index(CURSOR_OWNER)):
+                    raise ValueError("Invalid saved sibling order.")
+            return
         if scope == "asset":
             validate_asset(element, values, IMAGES)
             return
@@ -2219,6 +2310,9 @@ def verify_catalogued_record(state, identity):
     for scope,store in stores.items():
         for element,values in store.items():
             saved_fields(element,values,scope,stores["shared"])
+    saved_order = stores["hierarchy"].get(MAIN, {}).get(VISUAL_ORDER, [])
+    if any(authored_instance(key) and INSTANCE not in stores["runtime"].get(key, {}) for key in saved_order):
+        raise ValueError("The saved hierarchy references a missing element.")
     validate_screen_layout(stores["runtime"], state["originals"])
     for element in IMAGE_OWNERS:
         overrides = stores["runtime"]
@@ -2232,6 +2326,12 @@ def verify_catalogued_record(state, identity):
             raise ValueError("Incomplete authoring journal entry")
         element,before,after=event["element"],event["before"],event["after"]
         scope=event.get("scope","runtime")
+        if scope == "hierarchy":
+            owners = event.get("owners")
+            if (not isinstance(owners, list) or not owners or any(not isinstance(key, str) or
+                    not (key in (BACKDROP_OWNER, HEADING, LOGO, *ROW_IDS) or authored_instance(key)) for key in owners)
+                    or len(set(owners)) != len(owners)):
+                raise ValueError("Invalid hierarchy history selection.")
         saved_fields(element,before,scope,historical_designs)
         if scope == "asset":
             if historical_assets.get(element,{}) != before:
@@ -2343,6 +2443,9 @@ def apply(root, request):
             if command in ("image-import","image-replace"):
                 values,image_payload = stage(request["selected"])
             validate_asset(element, values, IMAGES)
+        elif command == "hierarchy" or command == "reset" and field in (VISUAL_PARENT, VISUAL_ORDER):
+            scope, element = "hierarchy", MAIN
+            before, values = hierarchy_edit(state, request)
         elif command=="language":
             scope="project"
             element=GAME
@@ -2550,6 +2653,9 @@ def apply(root, request):
                 return state_for_ui(state)
             event = dict(element=element,before=before,after=values,command=command,scope=scope,
                          revision=state["revision"]+1,time=datetime.now(timezone.utc).isoformat(timespec="milliseconds"))
+            if scope == "hierarchy":
+                event["owners"] = [request["element"]] if command == "reset" else request["elements"]
+                event["field"] = field or VISUAL_ORDER
             if command in ("set", "reset") and field in TRANSLATABLE_FIELDS | {TEXT_MODE}:
                 event.update(field=field,language=state.get("project", {}).get(GAME, {}).get(LANGUAGE, DEFAULT_LANGUAGE))
             if command == "reset" and request.get("resetTarget") == "shared":
