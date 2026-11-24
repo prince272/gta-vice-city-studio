@@ -22,7 +22,7 @@ from gxt import authored_main, discover, is_dictionary_name, main_strings
 import visual_hierarchy as visual
 from imported_images import new_id, publish_image, stage, validate_asset
 from image_resources import (IMAGE_SOURCE, MASK_FIELD, OWNERS as IMAGE_OWNERS, RESOURCE_FIELDS, resource_baseline,
-                             IMAGES, images, imported_catalogue, resolve_image, validate_reference, verify_dictionary)
+                             IMAGES, MASKS, images, imported_catalogue, resolve_image, validate_reference, verify_dictionary)
 
 CATALOGUE = Path(__file__).resolve().parents[2] / "resources/catalogue"
 FIELDS = json.loads((CATALOGUE / "main-menu-fields.json").read_text())
@@ -197,7 +197,8 @@ PAD_LEFT, PAD_TOP, PAD_RIGHT, PAD_BOTTOM = (
     "layout.paddingLeft", "layout.paddingTop", "layout.paddingRight", "layout.paddingBottom")
 PADDING = (PAD_LEFT, PAD_TOP, PAD_RIGHT, PAD_BOTTOM)
 IMAGE_SELECTION_FIELDS = {*IMAGE_SIZE_LIMITS, *IMAGE_GEOMETRY["transform"], *IMAGE_GEOMETRY["overflow"],
-                          *IMAGE_GEOMETRY["logoAnchors"], IMAGE_FIT, *IMAGE_ALIGNMENT_FIELDS, TEXTURE_FILTER, RUNTIME_VISIBLE}
+                          *IMAGE_GEOMETRY["logoAnchors"], IMAGE_FIT, *IMAGE_ALIGNMENT_FIELDS, TEXTURE_FILTER,
+                          TEXTURE_ADDRESS, *SPRITE_UVS, RUNTIME_VISIBLE}
 SELECTION_LAYOUT_FIELDS = {X, Y, PLACEMENT, SIZING, WIDTH, HEIGHT, HIT_AREA, *INSETS, *PADDING, *IMAGE_SELECTION_FIELDS,
                            RUNTIME_ENABLED, FOCUSABLE}
 FONT_SIZE = "text.size"
@@ -482,8 +483,14 @@ def validate_shared_definition(element, definition):
             shared_value(definition["kind"], field, value)
         if definition["kind"] == "image":
             resource = resolve_image("", values, {IMAGE_SOURCE: None, MASK_FIELD: None}) if values.get(IMAGE_SOURCE) else None
-            if values.get(IMAGE_FIT) == IMAGE_TILE and (values.get(MASK_FIELD) or resource and not resource["repeatable"]):
-                raise ValueError("Tile requires a repeatable image without a mask.")
+            if values.get(MASK_FIELD) or resource and not resource["repeatable"]:
+                if values.get(IMAGE_FIT) == IMAGE_TILE:
+                    raise ValueError("Tile requires a repeatable image without a mask.")
+                if values.get(TEXTURE_ADDRESS) == ADDRESS_WRAP:
+                    raise ValueError("Wrap requires a repeatable image without a mask.")
+            if values.get(TEXTURE_ADDRESS) != ADDRESS_WRAP and any(
+                    not 0 <= values[field] <= 1 for field in SPRITE_UVS.keys() & values.keys()):
+                raise ValueError("Set all edited texture coordinates between 0 and 1 before choosing Clamp.")
 
 
 def validate_shared_links(state):
@@ -540,6 +547,12 @@ def shared_edit(request, state):
         fields = {key: effective[key] for key in shared_fields(kind) if key in effective}
         if kind == "image":
             selected = image_source_field(owner)
+            # Unedited coordinates and address modes resolve at each source draw.
+            for field in (TEXTURE_ADDRESS, *SPRITE_UVS):
+                if field not in overrides or field == TEXTURE_ADDRESS and overrides[field] == 4:
+                    fields.pop(field, None)
+                elif field in SPRITE_UVS and overrides[field] == original[field] and not 0 <= overrides[field] <= 1 and effective[TEXTURE_ADDRESS] != ADDRESS_WRAP:
+                    fields.pop(field, None)
             # An untouched stock image keeps its instance-specific source and mask.
             fields.pop(IMAGE_SOURCE,None)
             fields.pop(MASK_FIELD,None)
@@ -576,6 +589,8 @@ def shared_edit(request, state):
         if (command == "shared-set" and field in IMAGE_ALIGNMENT_FIELDS and
                 before["fields"].get(IMAGE_FIT) == IMAGE_STRETCH):
             raise ValueError("Choose a fitting mode other than Stretch before editing image alignment.")
+        if command == "shared-set" and field == TEXTURE_ADDRESS and request.get("value") == 4:
+            raise ValueError("Use Reset to restore the original texture addressing.")
         if command == "shared-set" and before["kind"]=="image" and field==IMAGE_SOURCE and request.get("value") is None:
             values["fields"].pop(field,None)
         elif command == "shared-set":
@@ -600,7 +615,7 @@ def reset_shared_field(request, before, original):
     if reset_target == "shared":
         values.pop(field, None)
         pinned.discard(field)
-    elif field in original:
+    elif field in original and field not in SPRITE_UVS:
         values[field] = original[field]
         pinned.discard(field)
     else:
@@ -1271,6 +1286,9 @@ def create_instance(request, state, inventory, occupied, *, hierarchy=None, copi
         if source == LOGO:
             stock = state["originals"][source]
             original = {field: stock.get(field, default) for field, default in IMAGE_CREATION.items()}
+            if existing.get(IMAGE_FIT, stock[IMAGE_FIT]) == IMAGE_TILE:
+                for coordinate in SPRITE_UVS:
+                    original[coordinate] -= SPRITE_UV_BIAS
             original[IMAGE_SOURCE] = stock[image_source_field(source)]
             metadata = dict(preset="image", name="Vice City Logo", creation=original)
             existing[IMAGE_SOURCE] = existing.get(image_source_field(source), original[IMAGE_SOURCE])
@@ -2796,6 +2814,8 @@ def edit_element(request, state, root, dictionaries):
     shared_key = IMAGE_SOURCE if kind == "image" and field == image_source_field(element) else field
     linked_field = SHARED_LINK in before and shared_key in shared_fields(kind)
     if linked_field and command in ("set", "reset"):
+        if command == "set" and field == TEXTURE_ADDRESS and request.get("value") == 4:
+            raise ValueError("Use Reset to restore the original texture addressing.")
         if (command == "set" and field in IMAGE_ALIGNMENT_FIELDS and
                 before.get(IMAGE_FIT, inherited.get(IMAGE_FIT, original[IMAGE_FIT])) == IMAGE_STRETCH):
             raise ValueError("Choose a fitting mode other than Stretch before editing image alignment.")
@@ -2961,7 +2981,7 @@ def edit_selection(request, state, root, dictionaries):
             raise ValueError("Choose a common position or transform property.")
         changes = {}
         for key in selected:
-            if field in (IMAGE_FIT, *IMAGE_ALIGNMENT_FIELDS, TEXTURE_FILTER):
+            if field in (IMAGE_FIT, *IMAGE_ALIGNMENT_FIELDS, TEXTURE_FILTER, TEXTURE_ADDRESS, *SPRITE_UVS):
                 local = state["overrides"].get(key, {})
                 preset = local.get(INSTANCE, {}).get("preset")
                 if key not in IMAGE_OWNERS and preset != "image":
@@ -2993,7 +3013,11 @@ def edit_selection(request, state, root, dictionaries):
             if request["command"] == "set" and field in SHARED_IMAGE_FIELDS and SHARED_LINK in before:
                 inherited = inherited_fields(state["sharedDesigns"], before, key)
                 original = creation_defaults(before[INSTANCE]) if INSTANCE in before else state["originals"][key]
-                if before.get(field, inherited.get(field, original[field])) == after.get(field):
+                prior = before.get(field, inherited.get(field, original[field]))
+                if (field in SPRITE_UVS and INSTANCE not in before and field not in before and field not in inherited and
+                        before.get(IMAGE_FIT, inherited.get(IMAGE_FIT, original[IMAGE_FIT])) == IMAGE_TILE):
+                    prior -= SPRITE_UV_BIAS
+                if prior == after.get(field):
                     continue
             if before != after:
                 changes[key] = dict(before=before, after=after)
@@ -3273,6 +3297,12 @@ def apply(root, request):
                 {k: previous[k] for k in RESOURCE_FIELDS & previous.keys()} !=
                 {k: values[k] for k in RESOURCE_FIELDS & values.keys()}):
             verify_dictionary(root, request.get("imageDictionary"))
+        if scope == "shared" and values.get("kind") == "image":
+            following = values["fields"]
+            prior = previous.get("fields", {})
+            if any(following.get(key) in catalogue and following[key] != prior.get(key)
+                   for key, catalogue in ((IMAGE_SOURCE, IMAGES), (MASK_FIELD, MASKS))):
+                verify_dictionary(root, request.get("imageDictionary"))
         caption_changed = scope == "runtime" and overrides.get(element, {}).get(TEXT_CAPTION) != values.get(TEXT_CAPTION)
         state["runtimeRevision"]=state.get("runtimeRevision",state["revision"]) if scope=="editor" else state["revision"]+1
         if values:

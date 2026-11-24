@@ -48,7 +48,7 @@ import {buttonAppearance,buttonNumbers,buttonOptions,isButtonArtworkField,isShar
 import {TextAlign,TextWrap,usesAuthoredCaptionTypography,textAlign,wrapRule,proportionalSpacing,slant,lineHeight,lineSpace,wrapBounds,spacingFields,slantReferences,
   textAlignOptions,textWrapOptions,typographyValue,lineSpacingError,textBackground,textBackgroundOnly,textOutlineWidth,textShadowOffset,
   type TypographyField} from "../../core/caption-typography"
-import { frameAxes, frameCorners, frameGeometryError, framePerimeter, framePoints, frameTexture, frameUvAxes, frameUvFields, spriteUvValues, spriteUvBias,
+import { clampUvError, editedOutsideClamp, frameAxes, frameCorners, frameGeometryError, framePerimeter, framePoints, frameTexture, frameUvAxes, frameUvFields, spriteUvValues, spriteUvBias, spriteUvNumbers,
   type FrameColourField, type FrameNumbers, type FramePoint } from "../../core/menu-frame"
 import {backdropMotionFields,backdropPhaseLabel,motionStyle,motionStyles,transitionPhase} from "../../core/menu-backdrop"
 import { captionError, captionLabels, captionModes, defaultMenuFontSize, formattedCaptionHelp, headingAnchor,
@@ -102,6 +102,7 @@ const buttonImageOptions=():ImageResourceOption[]=>[{value:null,label:"No Image"
   .map(([image,info])=>({value:image as ImageId,label:info.label,raster:image as ImageId}))]
 const degrees={scale:1,suffix:"°",description:"Degrees clockwise"}
 const cropPresentation={scale:1,description:"Source texels"}
+const uvPresentation={scale:1,description:"Normalized texture coordinate"}
 const imageFitOptions=[
   {value:ImageFit.Fit,label:"Fit"},{value:ImageFit.FillCrop,label:"Fill/Crop"},
   {value:ImageFit.Stretch,label:"Stretch"},{value:ImageFit.Center,label:"Center"},
@@ -203,12 +204,13 @@ export function SharedDesignPicker({items,value,select,disabled,label="Shared De
   </Field>
 }
 
-export function SharedDesignProperties({design,definition,installation,fonts,disabled,edit,preview,uses,leave,resourceError,tileError,sample,setSample}:{
+export function SharedDesignProperties({design,definition,installation,fonts,disabled,edit,preview,uses,leave,resourceError,samplingError,uvWrap,numericPreview,sample,setSample}:{
   design:string;definition:SharedDesign;installation:string;fonts?:readonly StudioFontFace[];
   disabled:boolean;edit:(command:EditCommand)=>Promise<boolean>;
   sample:AppearanceSample;setSample:(sample:AppearanceSample)=>void;
   resourceError:(field:"image.source"|"image.mask",value:ResourceValue)=>string|null;
-  tileError:string|null;
+  samplingError:(mode:"tileError"|"wrapError"|"clampError")=>string|null;uvWrap:(field:string)=>boolean;
+  numericPreview?:{field:string;value:number};
   preview:(field:string,value:number|Rgba8|ImageId|MaskId|null|undefined)=>void;uses:ReactNode;leave?:()=>void;
 }){
   const nameId=useId()
@@ -336,9 +338,26 @@ export function SharedDesignProperties({design,definition,installation,fonts,dis
           if(field===imageTint)return <PropertyColour key={field} field={field} label={label}
             value={definition.fields[field]??[255,255,255,255]} origin="Shared Design" disabled={disabled}
             drafts={drafts} setDraft={remember} reset={resetControl} commit={commit} preview={previewValue}/>
-          if(field===imageFit)return <PropertyChoice key={field} field={field} label={label} value={definition.fields[field]??null} placeholder="Instance Value"
-            disabled={disabled} options={repeatableImageFitOptions.map(option=>option.value===ImageFit.Tile && tileError?
-              {...option,disabled:true,reason:tileError}:option)} commit={commit} reset={resetControl}/>
+          if(field===imageFit || field===textureAddress){
+            const options=field===imageFit?repeatableImageFitOptions:repeatableAddressOptions.filter(option=>option.value!==TextureAddress.SourceBorder)
+            return <PropertyChoice key={field} field={field} label={label} value={definition.fields[field]??null} placeholder="Instance Value"
+              disabled={disabled} options={options.map(option=>{
+                const reason=field===textureAddress?samplingError(option.value===TextureAddress.Wrap?"wrapError":"clampError"):
+                  option.value===ImageFit.Tile?samplingError("tileError"):null
+                return reason?{...option,disabled:true,reason}:option
+              })} commit={commit} reset={resetControl}/>
+          }
+          if(field.startsWith("uv.")){
+            const corner=frameCorners.find(corner=>field==="uv."+corner.id+"U")
+            if(!corner)return null
+            return <TextureCoordinatePair key={field} corner={corner} summary={key=>numericPreview?.field===key?formatStudioNumber(numericPreview.value):(
+              definition.fields[key]===undefined?"Instance Value":formatStudioNumber(definition.fields[key]))}
+              render={(key,axis)=><PropertyNumberField key={key} field={key} label={sharedImageProperties[key]} marker={axis}
+                value={definition.fields[key]??null} placeholder="Instance Value" disabled={disabled}
+                spec={uvWrap(key)?spriteUvNumbers[key]:{min:0,max:1}} step={0.01} presentation={uvPresentation}
+                partial={drafts[key]} remember={value=>remember(key,value)} preview={value=>preview(key,value??undefined)}
+                commit={value=>void edit({command:"shared-set",design,field:key,value})} resetControl={reset(key,sharedImageProperties[key])}/>}/>
+          }
           if(field===imageAlignX || field===imageAlignY){
             const alignment=imageAlignmentFields.find(item=>item.field===field)!
             return <PropertyChoice key={field} field={field} label={label} value={definition.fields[field]??null} placeholder="Instance Value"
@@ -413,7 +432,7 @@ function useSourceSize(identity:string, image?:ImageId) {
 }
 
 const unfinished=(text:string)=>/^[+\-−]?(?:\p{Nd}*[.,])?$/u.test(text)
-function PropertyNumberField({label,marker,caption,value,spec,step=1,commit,partial,remember,preview,disabled,field,resetControl,validate,presentation,origin,mixed}:{label:string;marker?:string;caption?:string;value:number|null;origin?:string;mixed?:boolean;
+function PropertyNumberField({label,marker,caption,value,spec,step=1,commit,partial,remember,preview,disabled,field,resetControl,validate,presentation,origin,mixed,placeholder="Unset"}:{label:string;marker?:string;caption?:string;value:number|null;origin?:string;mixed?:boolean;placeholder?:string;
   field?:string;resetControl?:ReactNode;
   validate?:(value:number)=>string|null;
   presentation?:{scale:number;suffix?:string;description:string};
@@ -467,7 +486,7 @@ function PropertyNumberField({label,marker,caption,value,spec,step=1,commit,part
     }}>
     <NumberFieldGroup className="flex items-center" aria-invalid={!!error}>
       {marker && <FieldLabel className="pl-2 text-xs text-muted-foreground" htmlFor={id}>{marker}</FieldLabel>}
-      <NumberFieldInput ref={input} id={id} aria-label={label} placeholder={mixed?"Mixed":value===null?"Unset":undefined}
+      <NumberFieldInput ref={input} id={id} aria-label={label} placeholder={mixed?"Mixed":value===null?placeholder:undefined}
         aria-description={presentation?.description??(marker||caption?"Design pixels":undefined)}
         aria-describedby={error?id+"-error":undefined}
         {...(partial!==undefined?{value:partial,"aria-invalid":true}:!typing?{value:draft===null?"":formatStudioNumber(draft)}:{})}
@@ -746,7 +765,9 @@ export interface SelectedLayout {
   contentSize?:LayoutSize
   hit?:RowHitSettings
   sourceHit:boolean
-  sampling?:{tileError:string|null}
+  sampling?:{tileError:string|null;wrapError:string|null;clampError:string|null}
+  uvs?:Record<string,number|undefined>
+  previewUvs?:Record<string,number|undefined>
   interaction?:{bound:boolean;enabled:boolean;focusable:boolean}
   minimumSize:number
   imageAxes?:ReturnType<typeof imageSizeFields>
@@ -911,6 +932,11 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
       Object.hasOwn(item.overrides,field) || item.pinned.includes(field)?"Instance Override":item.created?"Creation":"Original"))].join(" · ")
   }
   const sampled=common && layouts.every(item=>item.sampling)
+  const uvCorners=sampled?frameCorners.filter(({label})=>matches("Texture Mapping",label,label+" U",label+" V")):[]
+  function selectedUv(field:string,preview=false){
+    const values=layouts.map(item=>(preview?item.previewUvs:item.uvs)?.[field])
+    return values.every(value=>value===values[0])?values[0]??null:null
+  }
   const tileError=layouts.find(item=>item.sampling?.tileError)?.sampling?.tileError
   const sampleChoices=sampled?[
     {field:imageFit,label:"Image Fit",category:"Image Layout",options:repeatableImageFitOptions.map(option=>
@@ -919,6 +945,13 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
       disabled:layouts.some(owner=>owner.effective[imageFit]===ImageFit.Stretch)})),
     {field:textureFilter,label:"Texture Filter",category:"Appearance",options:[
       {value:TextureFilter.Nearest,label:"Nearest"},{value:TextureFilter.Linear,label:"Linear"}],disabled:false},
+    {field:textureAddress,label:"Texture Addressing",category:"Appearance",disabled:false,
+      options:repeatableAddressOptions.filter(option=>option.value!==TextureAddress.SourceBorder || layouts.some(item=>item.effective[textureAddress]===TextureAddress.SourceBorder))
+        .map(option=>{
+          const key=option.value===TextureAddress.Wrap?"wrapError":"clampError"
+          const reason=layouts.find(item=>item.sampling?.[key])?.sampling?.[key]
+          return reason && option.value!==TextureAddress.SourceBorder?{...option,disabled:true,reason}:option
+        })},
   ].filter(item=>matches(item.category,item.label,...item.options.map(option=>option.label))):[]
   const padding=common && layouts.every(item=>Object.hasOwn(item.original,paddingFields.left)) &&
     matches("Layout","Padding",...insetOrder.map(edge=>"Padding "+insetNames[edge]))
@@ -982,7 +1015,7 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
       <div className="property-owner"><h2>{count} Elements Selected</h2></div></div>
     <ScrollArea className="min-h-0 flex-1"><div className="property-fields">
       {locked && common && position && <p role="status">Unlock the selected elements and their protected hierarchy to edit position.</p>}
-      {position || sizing || padding || hit || overflow || lockAspect || permissions.length>0 || anchors.length>0 || limits.length>0 || transforms.length>0 || sampleChoices.length>0 || showEye || showLock?<FieldGroup>
+      {position || sizing || padding || hit || overflow || lockAspect || permissions.length>0 || anchors.length>0 || limits.length>0 || transforms.length>0 || sampleChoices.length>0 || uvCorners.length>0 || showEye || showLock?<FieldGroup>
         {anchors.map(field=>{
           const label=field===layoutAnchorX?"Horizontal Anchor":"Vertical Anchor"
           return <AnchorStrip key={field} field={field} label={label} value={commonValue(field)} disabled={disabled}
@@ -1020,6 +1053,13 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
           options={[{value:ImageOverflow.Visible,label:"Visible"},{value:ImageOverflow.Clip,label:"Clip"}]}
           disabled={disabled} commit={value=>void change(imageOverflow,value)} reset={reset(imageOverflow,"Overflow")}/>}
         {limits.map(limitGroup)}
+        {uvCorners.map(corner=><TextureCoordinatePair key={corner.id} corner={corner} search={query.trim()}
+          summary={field=>{const value=selectedUv(field,true);return value===null?"Mixed":formatStudioNumber(value)}}
+          render={(field,axis)=><PropertyNumberField key={field} field={field} label={sharedImageProperties[field]} marker={axis}
+            value={selectedUv(field)} mixed={selectedUv(field)===null} disabled={disabled} presentation={uvPresentation} step={0.01}
+            spec={layouts.every(item=>item.effective[textureAddress]===TextureAddress.Wrap)?spriteUvNumbers[field]:{min:0,max:1}}
+            origin={selectionOrigin(field)} partial={drafts[field]} remember={text=>remember(field,text)} preview={value=>preview(field,value)}
+            commit={async value=>{if(!await change(field,value))remember(field,String(value))}} resetControl={reset(field,sharedImageProperties[field])}/>}/>)}
         {sampleChoices.map(item=><PropertyChoice key={item.field} field={item.field} label={item.label}
           value={commonValue(item.field)} mixed={commonValue(item.field)===null} options={item.options} origin={selectionOrigin(item.field)}
           disabled={disabled||item.disabled} commit={value=>void change(item.field,value)} reset={reset(item.field,item.label)}/>)}
@@ -1073,6 +1113,16 @@ function PropertyPair({label,cells,missing,renderInput}:{label:string;cells:Pair
         </Field>)}
     </div>
   </FieldSet>
+}
+
+type SharedUvField=Extract<SharedImageField,`uv.${string}`>
+function TextureCoordinatePair({corner,summary,render,search=""}:{corner:typeof frameCorners[number];search?:string;
+  summary:(field:SharedUvField)=>string;render:(field:SharedUvField,axis:"U"|"V")=>ReactNode}){
+  const [open,setOpen]=useState(false)
+  const cells=frameUvAxes.map(axis=>({axis,field:`uv.${corner.id}${axis}` as SharedUvField}))
+  return <CompoundProperty label={corner.label} summary={cells.map(({axis,field})=>axis+" "+summary(field)).join(" · ")}
+    search={search} open={open} setOpen={setOpen}><div className="property-axes property-frame-axes">
+    {cells.map(({axis,field})=>render(field,axis))}</div></CompoundProperty>
 }
 
 function CompoundProperty({label,summary,search,open,setOpen,preview,children}:{label:string;summary:string;search:string;
@@ -1358,14 +1408,13 @@ export function ElementProperties({installation,owner,hierarchy,hierarchyRows,hi
   const showTextureFilter=sourcePaint && !polygon && filterValue!==undefined && matches(paintCategory,"Texture Filter","Nearest","Linear")
   const address=originalFields?.[textureAddress]
   const addressValue=address===undefined?undefined:values[textureAddress]??address
-  const spriteOutOfClamp=rectangleSurface && frameUvFields.some(field=>Object.hasOwn(values,field) &&
-    (values[field]<0 || values[field]>1))
+  const spriteOutOfClamp=rectangleSurface && editedOutsideClamp(values,originalFields??{})
   const addressingOptions=(repeatable?repeatableAddressOptions:addressOptions).filter(option=>
     !authoredImage || option.value!==TextureAddress.SourceBorder).map(option=>{
     if(option.value===TextureAddress.Wrap && backingRestricted)
       return {...option,disabled:true,reason:"Wrap requires a repeatable Background Image."}
     if(option.value===TextureAddress.Clamp && spriteOutOfClamp)
-      return {...option,disabled:true,reason:"Set all edited texture coordinates between 0 and 1 before choosing Clamp."}
+      return {...option,disabled:true,reason:clampUvError}
     return option
   })
   const tileBias=fitValue===ImageFit.Tile && !authoredImage?spriteUvBias:0
@@ -1717,7 +1766,7 @@ export function ElementProperties({installation,owner,hierarchy,hierarchyRows,hi
           const spec=uv && !frameWrap?{...original![field],min:0,max:1}:original![field]
           return <PropertyNumberField key={field} field={field} label={label} marker={axis}
             value={(uv && spriteUvs?spriteUvs:frameValues)![field]!} spec={spec} step={0.01}
-            presentation={uv?{scale:1,description:"Normalized texture coordinate"}:undefined}
+            presentation={uv?uvPresentation:undefined} origin={uv?imageValueOrigin(field):undefined}
             validate={uv || offset?undefined:value=>frameGeometryError(framePoints({...frameValues,[field]:value}))}
             commit={set(field)} resetControl={resetField(field,label)} {...draftProps(field)}/>
         })}
@@ -2210,7 +2259,7 @@ export function ElementProperties({installation,owner,hierarchy,hierarchyRows,hi
               options={[{value:TextureFilter.Nearest,label:"Nearest"},{value:TextureFilter.Linear,label:"Linear"}]}/>}
             {category===paintCategory && showAddress && <PropertyChoice field={textureAddress}
               label="Texture Addressing" value={addressValue} disabled={readOnly} commit={set(textureAddress)}
-              reset={resetField(textureAddress,"Texture Addressing")} options={addressingOptions}/>}
+              origin={imageValueOrigin(textureAddress)} reset={resetField(textureAddress,"Texture Addressing")} options={addressingOptions}/>}
             {category==="Appearance" && showHighlightFade && <PropertyChoice field={highlightFade}
               label="Highlight Fade" value={frameValues![highlightFade]} disabled={readOnly} commit={set(highlightFade)}
               reset={resetField(highlightFade,"Highlight Fade")}

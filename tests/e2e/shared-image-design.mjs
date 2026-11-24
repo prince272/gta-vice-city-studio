@@ -48,6 +48,7 @@ async function transaction(action,command,perform,step=1){
   assert.equal(event.command,command)
   assert.deepEqual(after.project??{},before.project??{})
   assert.deepEqual(after.originals,before.originals)
+  await until(async()=>await page.locator("canvas.design-surface").getAttribute("data-design-revision")===String(after.revision),"Paint "+action)
   evidence.checks.push({action,command,revision:after.revision,owner:event.element})
   return after
 }
@@ -88,14 +89,63 @@ async function resetScope(property,label){
   await page.getByRole("menuitem",{name:label,exact:true}).click()
 }
 
+function recordInherited(state,design,owners,field,steps){
+  for(const owner of owners){
+    assert.equal(state.overrides[owner]["core.shared"],design)
+    assert.equal(state.overrides[owner][field],undefined)
+    assert.ok(!state.overrides[owner]["core.sharedBaseline"]?.includes(field))
+    evidence.checks.push({id:"shared-image-property",owner,field,scope:"shared-definition",design,revision:state.revision,steps})
+  }
+}
+
+async function sharedMapping(design,linked,baseline){
+  const address=page.getByRole("combobox",{name:"Texture Addressing",exact:true})
+  await address.press("Enter")
+  assert.equal(await page.getByRole("option",{name:"Wrap",exact:true}).isDisabled(),true)
+  await page.keyboard.press("Escape")
+  const clamped=await transaction("Set the shared sampler to Clamp","shared-set",()=>selectChoice("Texture Addressing","Clamp"))
+  assert.equal(clamped.sharedDesigns[design].fields["image.address"],3)
+  recordInherited(clamped,design,[logo,linked],"image.address",["Rejected Wrap on a masked link","Committed Clamp in the definition"])
+  const clampedPixels=await raster()
+  for(const [id,label] of [["topLeft","Top Left"],["topRight","Top Right"],["bottomLeft","Bottom Left"],["bottomRight","Bottom Right"]]){
+    await button(page,label).click()
+    for(const axis of ["U","V"]){
+      const name=label+" "+axis,key="uv."+id+axis,input=field(name)
+      assert.equal(await input.getAttribute("placeholder"),"Instance Value")
+      const bytes=await lease.journal()
+      await input.fill("2")
+      assert.equal(await input.getAttribute("aria-invalid"),"true")
+      await input.press("Escape")
+      await input.fill("0.375")
+      const preview=await changed(clampedPixels,"Preview "+name+" on the linked artwork")
+      assert.deepEqual(await lease.journal(),bytes)
+      await input.press("Escape")
+      await same(clampedPixels,"Cancel "+name)
+      await input.fill("0.375")
+      const saved=await transaction("Commit shared "+name,"shared-set",()=>input.press("Enter"))
+      assert.equal(saved.sharedDesigns[design].fields[key],0.38)
+      await same(preview,"Accepted "+name+" matches the preview")
+      await transaction("Restore shared "+name,"shared-reset",()=>button(page,"Reset "+name+" to Creation Defaults").click())
+      await same(clampedPixels,"Restore both source mappings for "+name)
+      recordInherited(saved,design,[logo,linked],key,["Rejected out-of-range value","Preview and Escape without a journal write",
+        "Committed one rounded definition value","Reset restored the preceding Design raster"])
+    }
+    await button(page,label).click()
+  }
+  await transaction("Restore per-image source addressing","shared-reset",()=>button(page,"Reset Texture Addressing to Creation Defaults").click())
+  await same(baseline,"Reset preserves the original sampler on each image")
+}
+
 async function sharedEffects(design,linked){
   await select(linked)
   const fitted=await raster()
   await button(page,"Edit Shared").click()
+  await sharedMapping(design,linked,fitted)
   const fit=await transaction("Center the artwork of both inheritors","shared-set",()=>selectChoice("Image Fit","Center"))
   assert.equal(fit.sharedDesigns[design].fields["image.fit"],3)
   assert.equal(fit.overrides[linked]["image.fit"],undefined)
   const source=await changed(fitted,"Shared Center fit changes Design")
+  recordInherited(fit,design,[logo,linked],"image.fit",["Committed Center and observed a change in the combined Design raster"])
   async function treatment(label,field,value,apply){
     const changedStyle=await transaction(`Edit shared ${label}`,"shared-set",apply)
     assert.deepEqual(changedStyle.sharedDesigns[design].fields[field],value)
@@ -106,6 +156,8 @@ async function sharedEffects(design,linked){
     await same(next,`Undo restores the shared ${label}`)
     await transaction(`Redo shared ${label} reset`,"shared-reset",()=>button(page,"Redo").click())
     await same(source,`Redo restores the shared ${label} baseline`)
+    recordInherited(changedStyle,design,[logo,linked],field,["Committed one definition value","Observed Design change",
+      "Reset, Undo and Redo restored the recorded rasters"])
   }
   await treatment("Horizontal Alignment","image.alignX",0,()=>selectChoice("Horizontal Alignment","Left"))
   await treatment("Vertical Alignment","image.alignY",2,()=>selectChoice("Vertical Alignment","Bottom"))
@@ -132,7 +184,10 @@ async function sharedEffects(design,linked){
   await treatment("Image Tint","image.tint",[154,231,188,153],async()=>{
     await button(page,"Image Tint").click()
     const hex=page.locator('[data-slot="color-picker-panel"]:visible').getByRole("textbox",{name:"Hex",exact:true})
+    const journal=await lease.journal()
     await hex.fill("9AE7BC99")
+    await changed(source,"Preview shared tint on the linked images")
+    assert.deepEqual(await lease.journal(),journal)
     await hex.press("Enter")
     if(await hex.isVisible())await hex.press("Escape")
   })
@@ -174,6 +229,22 @@ async function sharedEffects(design,linked){
   await same(source,"Both sources recover their inherited alignment")
   await transaction("Return selected fitting to Shared","reset",()=>resetScope("Image Fit","Reset to Shared"))
   await same(fitted,"Both sources recover their inherited Fit")
+  await search().fill("Top Left U")
+  const u=field("Top Left U")
+  assert.equal(await u.getAttribute("placeholder"),"Mixed")
+  const beforeUv=await lease.journal()
+  await u.fill("0.25")
+  const uvPreview=await changed(fitted,"Both destination meshes preview their Top Left U")
+  assert.deepEqual(await lease.journal(),beforeUv)
+  const uv=await transaction("Set Top Left U on both images","set",()=>u.press("Enter"))
+  for(const owner of [logo,linked])assert.equal(uv.overrides[owner]["uv.topLeftU"],0.25)
+  await same(uvPreview,"Selected UVs reproduce their preview")
+  await transaction("Reset each selected source coordinate","reset",()=>resetScope("Top Left U","Reset to Each Baseline"))
+  await same(fitted,"Source bias and creation coordinate each return to their own values")
+  await transaction("Undo the selected UV Reset","reset",()=>button(page,"Undo").click(),-1)
+  await same(uvPreview,"Undo restores both selected mappings")
+  await transaction("Reveal shared coordinate inheritance","reset",()=>resetScope("Top Left U","Reset to Shared"))
+  await same(fitted,"Both linked images return to their own sampling coordinates")
   await select(linked)
 }
 
@@ -257,6 +328,17 @@ async function journey(){
   await same(preview,"Undo preserves both earlier image links")
   await transaction("Redo the backdrop treatment link","shared-apply",()=>button(page,"Redo").click())
   await same(backgroundPreview,"Redo restores the backdrop render")
+  await search().fill("")
+  await button(page,"Edit Shared").click()
+  await button(page,"Top Right").click()
+  await field("Top Right U").fill("0.65")
+  const mapped=await transaction("Change the mapping with Background Image linked","shared-set",()=>field("Top Right U").press("Enter"))
+  await changed(backgroundPreview,"The composition with the linked backdrop reflects the authored coordinate")
+  await transaction("Undo the shared backdrop coordinate","shared-set",()=>button(page,"Undo").click(),-1)
+  await same(backgroundPreview,"Undo recovers the linked backdrop composition")
+  recordInherited(mapped,design,[backdropImage],"uv.topRightU",["Linked the source Background Image","Changed shared U and observed the composition",
+    "Undo restored the preceding composition"])
+  await leave()
   await transaction("Return the backdrop to its captured treatment","shared-apply",()=>button(page,"Undo").click(),-1)
   await same(preview,"Backdrop restored before reopen")
 

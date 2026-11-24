@@ -1086,6 +1086,10 @@ class AuthoringTransactions(unittest.TestCase):
             def shared(field, value):
                 return edit("shared-set", design=design, field=field, value=value)
 
+            with patch("authoring.verify_dictionary", side_effect=ValueError("Dictionary changed")) as guard:
+                rejected("Dictionary changed", "shared-set", design=design, field="image.source", value="FRONTEN1/background")
+                rejected("Dictionary changed", "shared-set", design=design, field="image.mask", value="FRONTEN1/vc_logom")
+                self.assertEqual(guard.call_count, 2)
             rejected("Stretch", "shared-set", design=design, field="image.alignY", value=0)
             shared("image.fit", 4)
             rejected("repeatable", "shared-set", design=design, field="image.mask", value="FRONTEN1/vc_logom")
@@ -1129,6 +1133,35 @@ class AuthoringTransactions(unittest.TestCase):
             select("reset", "image.fit", resetTarget="shared")
             self.assertEqual(edit("undo")["overrides"][backdrop]["image.fit"], 0)
             self.assertEqual(edit("redo")["sharedInherited"][logo]["image.fit"], 1)
+            fields = open_record(folder, identity)["sharedDesigns"][design]["fields"]
+            self.assertFalse(any(field.startswith("uv.") for field in fields))
+            self.assertNotIn("image.address", fields)
+            rejected("Use Reset", "shared-set", design=design, field="image.address", value=4)
+            rejected("repeatable", "shared-set", design=design, field="image.address", value=1)
+            rejected("between 0 and 1", "shared-set", design=design, field="uv.topLeftU", value=-0.25)
+            for corner in ("topLeft", "topRight", "bottomLeft", "bottomRight"):
+                for axis in ("U", "V"):
+                    uv = "uv." + corner + axis
+                    ui = shared(uv, 0.376)
+                    self.assertEqual(ui["sharedInherited"][logo][uv], 0.38)
+                    chosen = select("set", uv, value=0.754)
+                    self.assertEqual([chosen["overrides"][o][uv] for o in pair], [0.75, 0.75])
+                    baseline = select("reset", uv, resetTarget="baseline")
+                    self.assertTrue(all(uv in baseline["sharedBaseline"][o] for o in pair))
+                    self.assertTrue(all(uv not in baseline["overrides"].get(o,{}) for o in pair))
+                    select("reset", uv, resetTarget="shared")
+                    edit("shared-reset", design=design, field=uv)
+            for owner in (logo, placed):
+                edit("reset", element=owner, field="image.address", resetTarget="baseline")
+            shared("image.address", 1)
+            rejected("between 0 and 1", "shared-set", design=design, field="uv.bottomLeftV", value=2)
+            for owner in (logo, placed):
+                edit("reset", element=owner, field="uv.bottomLeftV", resetTarget="baseline")
+            wrapped = shared("uv.bottomLeftV", 2.556)
+            self.assertEqual(wrapped["sharedInherited"][backdrop]["uv.bottomLeftV"], 2.56)
+            rejected("between 0 and 1", "shared-set", design=design, field="image.address", value=3)
+            edit("shared-reset", design=design, field="uv.bottomLeftV")
+            edit("shared-reset", design=design, field="image.address")
             sprite = MAIN+"/cursor/sprite"
             selected = edit("set", elements=[backdrop, sprite], expectedRevision=revision, field="image.fit", value=3)
             self.assertEqual(selected["overrides"][sprite]["image.fit"], 3)

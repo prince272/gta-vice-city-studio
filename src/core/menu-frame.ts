@@ -10,6 +10,11 @@ export const frameAxes=["X","Y"] as const
 export const frameUvAxes=["U","V"] as const
 export const frameTexture=texture as "surface.backImage"
 export const frameUvFields=corners.flatMap(({id})=>frameUvAxes.map(axis=>`uv.${id}${axis}`))
+export function editedOutsideClamp(values:FrameNumbers, originals:FrameNumbers) {
+  return frameUvFields.some(field=>values[field]!==undefined && values[field]!==originals[field] &&
+    (values[field]!<0 || values[field]!>1))
+}
+export const clampUvError="Set all edited texture coordinates between 0 and 1 before choosing Clamp."
 export const spriteUvBias=appearance.imageGeometry.spriteUvBias
 export const spriteUvNumbers=Object.fromEntries(corners.flatMap(({id},corner)=>[
   [`uv.${id}U`,{original:corner%2+spriteUvBias,min:-uvLimit,max:uvLimit}],

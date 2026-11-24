@@ -624,7 +624,11 @@ def inventory():
                                                 max=frame_catalogue["uvLimit"])
                   for index,corner in enumerate(frame_catalogue["corners"])
                   for axis,coordinate in (("U", index % 2), ("V", index // 2))}
-    shared_image_area, _ = editor_evidence(accepted, "A/field/image.source", "shared-image-design")
+    shared_image_area, shared_image_checks = editor_evidence(accepted, "A/field/image.source", "shared-image-design")
+    shared_image_steps = {}
+    for check in shared_image_checks:
+        if check.get("id") == "shared-image-property" and "field/" + check["field"] in EDITOR_AREAS["shared-image-design"][1]:
+            shared_image_steps.setdefault((check["owner"],check["field"],check["scope"]), []).extend(check["steps"])
     rectangle_numbers = {
         **image_geometry["rectangleAppearance"],
         **{field: frame_catalogue["numbers"][field] for field in
@@ -950,8 +954,11 @@ def inventory():
                         contract = image_geometry_contract(field, geometry_spec, recorded_originals.get(id_, {}), scope, part)
                         journey = dict(contract=contract, editorJourney=property_journey(contract, tested_fields.get((id_, field), {})))
                     if shared_image:
+                        seen = list(dict.fromkeys(shared_image_steps.get((id_,field,scope), [])))
                         journey = dict(contract=dict(scope=scope, reset="Reset to the recorded definition baseline",
-                            designEffect="Apply the treatment to inheriting images while preserving instance overrides and source slots."))
+                            designEffect="Apply the treatment to inheriting images while preserving instance overrides and source slots."),
+                            editorJourney=dict(outcome="Partial" if seen else "Pending", verified=seen,
+                                pending=["Verify remaining options, local overrides, per-owner paint and recovery."]))
                     if blend_readout:
                         journey = dict(contract=dict(control="Readout", scope=scope, reset=None, default="Normal",
                             designEffect="Source-over blending with per-draw alpha."))

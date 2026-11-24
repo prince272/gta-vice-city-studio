@@ -55,7 +55,7 @@ import {buttonAppearance,buttonArtworkSize,buttonContentSize,buttonImage,isButto
 import { mainLogo,movable,elementNumbers,imageSizeFields,lockingOwner,fitView,zoomPresets,offsetPosition,mainMenuGeometry,mainMenuSize,mainMenuHitSettings,selectionLayoutEdit,PlacementMode,SizingMode,TextureAddress,TextureFilter,
   validInstanceName,type FieldValues,type MenuTextRow,type MovableElement,type Point,type CanvasView,type AuthoredRevision,type EditCommand,
   type SharedCaptionField,type SharedCaptionFields } from "../../core/menu-document"
-import {frameCorners,framePoints,frameTexture,frameUvFields,frameUvs,spriteUvValues,spriteUvBias,spriteUvNumbers,type FrameColourField,type FramePoint} from "../../core/menu-frame"
+import {clampUvError,editedOutsideClamp,frameCorners,framePoints,frameTexture,frameUvFields,frameUvs,spriteUvValues,spriteUvBias,spriteUvNumbers,type FrameColourField,type FramePoint} from "../../core/menu-frame"
 import {backdropMotionNumbers,backdropPreviousScreens,fadeIncrement,fadeThreshold,motionStyle,motionStyles,targetSpan} from "../../core/menu-backdrop"
 import {highlightEnabledShadow,highlightFade,highlightFill,highlightMotion,highlightOffsets,highlightShadowColour,
   highlightShadowOffset,mainHighlight,mainHighlightShadow,type HighlightReadout} from "../../core/menu-highlight"
@@ -391,7 +391,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       const resource=isImageResourceField(target)
       const local=resource?authored.imageOverrides[element]:typeof value==="number"?authored.overrides[element]:authored.appearanceOverrides[element]
       if(designId===activeShared && !Object.hasOwn(local??{},target) && !authored.sharedBaseline[element]?.includes(target) &&
-          (!isButtonArtworkField(field) || hasButtonArtwork(authored.instances[element]?.preset))){
+          (sharedDefinition?.kind!=="button-caption" || !isButtonArtworkField(field) || hasButtonArtwork(authored.instances[element]?.preset))){
         if(resource){
           const draft={...designImages[element],[target]:value as ImageId|MaskId|null}
           if(field==="image.source" && value===null)delete draft[target as ImageResourceField]
@@ -1182,9 +1182,11 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const fill=committed[element]?.["surface.fill"]??originals?.[element]?.["surface.fill"]
     if(!selection && fill!==2)return undefined
     const backing=({...imageOriginals?.[element],...committedImages[element]})[frameTexture] as ImageId|null|undefined
-    const tileError=!selection || !imageRepeatable(selection)?imageTileError:
-      fill===2 && backing && !frontendImages[backing].repeatable?"Tile requires a repeatable Background Image.":null
-    return {tileError}
+    const repeatable=selection && imageRepeatable(selection)
+    const restricted=fill===2 && backing && !frontendImages[backing].repeatable
+    return {tileError:!repeatable?imageTileError:restricted?"Tile requires a repeatable Background Image.":null,
+      wrapError:!repeatable?imageWrapError:restricted?"Wrap requires a repeatable Background Image.":null,
+      clampError:editedOutsideClamp(committed[element]??{},originals?.[element]??{})?clampUvError:null}
   }
   const selectedLayouts=selectionIds.flatMap(id=>{
     if(!multiple || !authored || !originals?.[id])return []
@@ -1196,9 +1198,12 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       extent(id,design,committedCaptions,sampleFor(id)):size
     const geometry=movable(id) && specs["layout.x"] && specs["layout.y"]?
       {...mainMenuGeometry(id,inspected,originals,authored.hierarchy),...motionPositions?.[id]}:undefined
+    const resolvedUvs=(fields:FieldValues)=>specs[imageFit]?spriteUvValues(originals[id],fields[id]??{},
+      (fields[id]?.[imageFit]??originals[id][imageFit])===ImageFit.Tile && !isAuthoredImage(id)?spriteUvBias:0):undefined
     return [{geometry,
       id,specs,original:originals[id],overrides:authored.overrides[id]??{},effective:{...originals[id],...inspected[id]},
       previewValues:{...originals[id],...design[id]},previewSize,
+      uvs:resolvedUvs(inspected),previewUvs:resolvedUvs(design),
       size,contentSize:movable(id) && size?.sizing===SizingMode.Fixed?extent(id,{...inspected,[id]:{...inspected[id],"layout.sizing":SizingMode.Content}},
         committedCaptions,sampleFor(id)):size,
       minimumSize:cornerRadius(id)*2,imageAxes:imageSizeFields(id,authored.instances[id]?.preset),
@@ -1229,14 +1234,28 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const chosenDefinition=choice?authored?.sharedDesigns[choice]:undefined
   const isManaging=sharedManager===docs.selected
   const sharedUses=activeShared?Object.entries(authored?.sharedLinks??{}).filter(([,id])=>id===activeShared).map(([element])=>element):[]
-  function sharedTileError() {
+  function inherits(element:string,field:string) {
+    return !Object.hasOwn(authored?.overrides[element]??{},field) && !authored?.sharedBaseline[element]?.includes(field)
+  }
+  function sharedUvWrap(field:string) {
+    return sharedDefinition?.kind==="image" && sharedDefinition.fields[textureAddress]===TextureAddress.Wrap &&
+      sharedUses.every(element=>!inherits(element,field) ||
+        (committed[element]?.[textureAddress]??originals?.[element]?.[textureAddress])===TextureAddress.Wrap)
+  }
+  function sharedSamplingError(mode:"tileError"|"wrapError"|"clampError") {
     if(!authored || sharedDefinition?.kind!=="image")return null
     const fields=sharedDefinition.fields
-    if(fields["image.mask"] || fields["image.source"] && !frontendImages[fields["image.source"]].repeatable)return imageTileError
+    const field=mode==="tileError"?imageFit:textureAddress
+    if(mode==="clampError"){
+      if(frameUvFields.some(key=>{const uv=fields[key as keyof typeof fields];return typeof uv==="number" && (uv<0 || uv>1)}))return clampUvError
+    }else if(fields["image.mask"] || fields["image.source"] && !frontendImages[fields["image.source"]].repeatable){
+      return mode==="tileError"?imageTileError:imageWrapError
+    }
     for(const element of sharedUses){
-      if(Object.hasOwn(authored.overrides[element]??{},imageFit) || authored.sharedBaseline[element]?.includes(imageFit))continue
+      if(!inherits(element,field))continue
       const sampling=imageSampling(element)
-      if(!sampling || sampling.tileError)return element+" · "+(sampling?.tileError??imageTileError)
+      const issue=sampling?sampling[mode]:mode==="clampError"?null:mode==="tileError"?imageTileError:imageWrapError
+      if(issue)return element+" · "+issue
     }
     return null
   }
@@ -1261,8 +1280,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   function sharedResourceError(field:"image.source"|"image.mask",value:ImageId|MaskId|null) {
     if(!authored || sharedDefinition?.kind!=="image")return null
     const definition={...sharedDefinition.fields,[field]:value}
-    if(definition[imageFit]===ImageFit.Tile && (definition["image.mask"] ||
-        definition["image.source"] && !frontendImages[definition["image.source"]].repeatable))return imageTileError
+    if(definition["image.mask"] || definition["image.source"] && !frontendImages[definition["image.source"]].repeatable){
+      if(definition[imageFit]===ImageFit.Tile)return imageTileError
+      if(definition[textureAddress]===TextureAddress.Wrap)return imageWrapError
+    }
     if(definition["image.source"] && definition["image.mask"]){
       const error=imageMaskError(definition["image.source"],definition["image.mask"])
       if(error)return error
@@ -1531,8 +1552,9 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         </ResizablePanel>
         <ResizableHandle aria-label="Resize Properties pane"/><ResizablePanel id="inspector" defaultSize="24%" minSize="16%"><Pane label="Inspector" names={["Properties","Actions"]}
           selection={{value:inspector,change:setInspector,disabled:activeShared?"Actions":undefined}} content={{
-          Properties: activeShared && sharedDefinition?<SharedDesignProperties sample={sharedSample} setSample={setSharedSample} resourceError={sharedResourceError} tileError={sharedTileError()} key={identity+"/"+activeShared}
+          Properties: activeShared && sharedDefinition?<SharedDesignProperties sample={sharedSample} setSample={setSharedSample} resourceError={sharedResourceError} samplingError={sharedSamplingError} uvWrap={sharedUvWrap} key={identity+"/"+activeShared}
             design={activeShared} definition={sharedDefinition} installation={identity}
+            numericPreview={sharedDraft?.design===activeShared && typeof sharedDraft.value==="number"?{field:sharedDraft.field,value:sharedDraft.value}:undefined}
             fonts={fontCatalogue?.session===identity?fontCatalogue.faces:undefined} disabled={sharedScopeDisabled} edit={edit}
             leave={hasCanvas?undefined:leaveShared}
             preview={(field,value)=>setSharedDraft(value===undefined?undefined:{design:activeShared,field,value})}
@@ -1547,7 +1569,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               layouts={selectedLayouts} editorFlags={editorFlags} changeLock={value=>void edit({command:"lock",elements:selectionIds,value,expectedRevision:authored.revision})}
               locked={selectionIds.some(id=>locked(id) || authored.hierarchy.movable.includes(id) && !authored.hierarchy.available.includes(id))} readOnly={playing||busy}
               drafts={Object.fromEntries(["layout.x","layout.y","layout.width","layout.height","transform.rotation",...Object.values(paddingFields),
-                ...Object.values(hitInsetFields),...Object.keys(imageSizeLimits)].map(field=>[field,docs.numericDrafts[sortedSelection[0]]?.[selectionDraftKey(field)]]))}
+                ...Object.values(hitInsetFields),...Object.keys(imageSizeLimits),...frameUvFields].map(field=>[field,docs.numericDrafts[sortedSelection[0]]?.[selectionDraftKey(field)]]))}
               remember={(field,text)=>docs.setFieldDraft(selectionDraftKey(field),text,sortedSelection[0])}
               preview={(field,value)=>setSelectionPreview(value===null?null:{identity,selection:selectionKey,field,value,revision:authored.revision})}
               validate={(field,value)=>{
