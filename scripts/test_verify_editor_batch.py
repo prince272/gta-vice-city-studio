@@ -10,6 +10,33 @@ import editor_evidence
 
 
 class DependencyTests(unittest.TestCase):
+    def test_leased_journey_depends_on_qa_journal_and_both_share_host(self):
+        with tempfile.TemporaryDirectory() as location:
+            root = Path(location)
+            qa = root / "out/qa-installation/.vice-city-studio/installation.json"
+            retail = root / "game-data/.vice-city-studio/installation.json"
+            for path in (qa, retail):
+                path.parent.mkdir(parents=True)
+                path.write_text("original")
+            names = ("shared-image-design", "unreviewed-check")
+            areas = {name: (f"tests/e2e/{name}.mjs", ("field/a",)) for name in names}
+            for script, _ in areas.values():
+                path = root / script
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            with patch.object(editor_evidence, "ROOT", root), patch.object(candidate, "ROOT", root):
+                def keys(host="Windows"):
+                    return editor_evidence.area_identities(areas, editor_evidence.journal_environments(host))
+                original = keys()
+                retail.write_text("concurrent retail authoring")
+                changed = keys()
+                self.assertEqual(original[names[0]], changed[names[0]])
+                self.assertNotEqual(original[names[1]], changed[names[1]])
+                qa.write_text("changed QA input")
+                for name in names:
+                    self.assertNotEqual(changed[name], keys()[name])
+                    self.assertNotEqual(keys()[name], keys("changed host")[name])
+
     def test_stopped_area_inputs_and_unknown_helpers(self):
         with tempfile.TemporaryDirectory() as location:
             root = Path(location)
@@ -25,7 +52,7 @@ class DependencyTests(unittest.TestCase):
             write(second, "import './shared.mjs'")
             with patch.object(editor_evidence, "ROOT", root), patch.object(candidate, "ROOT", root):
                 def keys(environment="host"):
-                    return editor_evidence.area_identities(areas, environment)
+                    return editor_evidence.area_identities(areas, {"full": environment, "lease": environment})
                 before = keys()
                 write("src/studio/runtime-host/guest/boot.ts", "// gameplay feature")
                 self.assertEqual(before, keys())

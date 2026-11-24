@@ -168,6 +168,13 @@ export async function connect(page, fill, {keyboard=false}={}) {
   const folder=page.getByLabel("Installation Folder")
   if (fill) await folder.fill(qa)
   const requested=await folder.inputValue()
+  if(process.argv.includes("--require-qa-lease")){
+    const run=await fs.realpath(path.dirname(process.argv[2]))
+    const installation=await fs.realpath(requested)
+    const relative=path.relative(run,installation)
+    assert.ok(relative && !path.isAbsolute(relative) && relative.split(path.sep)[0]!=="..",
+      "Connect Game requires an isolated installation inside this area’s run directory")
+  }
   const windowBefore=await windowStatus.get(page)()
   await page.evaluate(()=>{
     const log=[]

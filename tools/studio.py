@@ -9,7 +9,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from editor_areas import EDITOR_AREAS
-from editor_evidence import area_identities, desktop_owner, editor_environment, retained
+from editor_evidence import LEASED_AREAS, area_identities, desktop_owner, editor_environment, retained
 from requirement_stages import targets
 from pathlib import Path
 from collections import Counter, defaultdict
@@ -190,7 +190,10 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, exact=
         save(run_dir / "report.json", report)
         player_before = player_state()
         start = time.monotonic()
-        exit_code = subprocess.call(["node", "--experimental-strip-types", script, str(output)], cwd=ROOT)
+        invocation = ["node", "--experimental-strip-types", script, str(output)]
+        if name in LEASED_AREAS:
+            invocation.append("--require-qa-lease")
+        exit_code = subprocess.call(invocation, cwd=ROOT)
         player_after = player_state()
         try:
             observed = json.loads(output.read_bytes())
@@ -212,7 +215,9 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, exact=
             break
     final_candidate = verification_identity()
     final_dependencies = editor_dependencies()
-    stable = stable and current(development_build) and candidate == final_candidate and dependencies == final_dependencies
+    changed = [name for name in selected if dependencies[name] != final_dependencies[name]]
+    report["changedAreaDependencies"] = changed
+    stable = stable and current(development_build) and candidate == final_candidate and not changed
     if not stable:
         for name in report["checks"]:
             latest[name] = {**latest[name], "outcome": "Invalidated"}
@@ -397,10 +402,12 @@ if __name__ == "__main__":
         "selection-nudge": ("main-menu-containers", "--selection-nudge"),
         "selection-actions": ("main-menu-containers", "--selection-actions"),
         "selection-layout": ("main-menu-containers", "--selection-layout"),
+        "selection-typography": ("shared-caption-typography", "--selection-typography"),
         "selection-limits": ("main-menu-containers", "--selection-limits"),
         "selection-visibility": ("main-menu-containers", "--selection-visibility"),
         "stroke-reset": ("main-menu-image-geometry", "--stroke-reset"),
         "parent-reset": ("main-menu-containers", "--parent-reset"),
+        "shared-image-bounds": ("shared-image-design", "--shared-image-bounds"),
         "shared-image-surface": ("shared-image-design", "--shared-image-surface"),
         "shared-image-layout": ("shared-image-design", "--shared-image-layout"),
         "wide-crop": ("main-menu-imported-images", "--wide-crop"),

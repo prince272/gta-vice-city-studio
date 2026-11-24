@@ -37,6 +37,12 @@ export const spacingFields = [
   {field:lineSpace,label:"Line Spacing",step:0.1},
   {field:slant,label:"Slant",step:0.01},
 ] as const
+export const selectionCaptionMetrics = [
+  {field:"text.size",label:"Font Size",step:0.25},
+  {field:"text.scaleX",label:"Horizontal Font Scale",step:0.01},
+  {field:"text.scaleY",label:"Vertical Font Scale",step:0.01},
+  ...spacingFields,
+] as const
 export const slantReferences = [
   {field:slantRefX,label:"Slant Reference X",step:0.01},
   {field:slantRefY,label:"Slant Reference Y",step:0.01},

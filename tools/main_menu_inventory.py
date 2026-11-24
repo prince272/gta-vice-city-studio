@@ -843,8 +843,11 @@ def inventory():
                     shared_image_owner = part in {"image/vc_logo", "backdrop/image"}
                     shared_association = (typography_owner or shared_image_owner) and field == "core.shared" and scope == "instance"
                     shared_image = shared_image_owner and scope == "shared-definition" and (field in image_geometry["sharedFields"] or field == resource_owner.get("field"))
+                    if part == "backdrop/image" and field in image_geometry["sizeLimits"].keys() | image_geometry["logoAnchors"].keys():
+                        shared_image = False
                     shared_font = (typography_owner and field in {"text.size", "text.face"}
                                    and scope == "shared-definition" and (state == "normal" or id_ in entries))
+                    shared_caption_paint = part == "heading" and field in {"text.color", "surface.opacity"} and scope == "shared-definition"
                     registered_face = typography_owner and field == "text.face" and state == "normal" and scope == "instance"
                     registered_state_font = id_ in entries and state != "normal" and scope == "instance" and field in {"text.face", "text.size"}
                     cursor_spec = cursor_specs.get(id_, {}).get(field)
@@ -884,7 +887,7 @@ def inventory():
                     highlight_readout = highlight_part and scope == "source" and field in {source_bounds, "sp.highlight.binding", "sp.highlight.phase"}
                     heading_readout = part == "heading" and scope == "source" and field in {"source.placement", source_bounds}
                     heading_property = part == "heading" and scope == "instance" and field in {
-                        "header.passX", "header.passY", "header.passColor", "text.scaleX", "text.scaleY", "text.size", "text.face", "text.color"}
+                        "header.passX", "header.passY", "header.passColor", "text.scaleX", "text.scaleY", "text.size", "text.face", "text.color", "surface.opacity"}
                     caption_typography = (part == "heading" or id_ in entries) and scope == "instance" and field in (
                         caption_number_fields | HEADING_FONT_VARIANTS | HEADING_TYPOGRAPHY_COLOURS |
                         ({"text.scaleY"} if id_ in entries else set()))
@@ -1078,11 +1081,12 @@ def inventory():
                             default = spec["original"] if spec else appearance["heading"]["shadowColour"]
                             contract = dict(scope=scope, calculatedIn=[], default=recorded_originals.get(id_, {}).get(field, default),
                                             control="PropertyNumberField" if spec else "PropertyColour",
-                                            unit="scale factor" if field.startswith("text.scale") else "design pixels" if spec else "sRGB RGBA8",
+                                            unit="stored ratio, displayed percent" if field == "surface.opacity" else "scale factor" if field.startswith("text.scale") else "design pixels" if spec else "sRGB RGBA8",
                                             limits=[spec["min"], spec["max"]] if spec else [0, 255],
                                             reset="Reset to Original at this instance and field",
                                             editableWhen="Writable Heading instance in stopped Design",
-                                            designEffect="Update foreground and shadow glyph geometry together." if field.startswith("text.") else
+                                            designEffect="Multiply heading foreground, shadow and effect alpha without moving the layout." if field == "surface.opacity" else
+                                                "Update foreground and shadow glyph geometry together." if field.startswith("text.") else
                                                 "Update the independent heading shadow without moving or recolouring the foreground.")
                             if not spec:
                                 contract["options"] = ["HEX", "RGB"]
@@ -1097,11 +1101,12 @@ def inventory():
                             checked["outcome"] = "Partial"
                             checked["pending"].append("Remaining combinations of caption modes and edit scopes.")
                         journey = dict(contract=contract, editorJourney=checked)
-                    if shared_association or shared_font:
+                    if shared_association or shared_font or shared_caption_paint:
                         verified = shared_checks.get((id_, field, state, scope), [])
                         contract = dict(scope=scope, editableWhen="Compatible caption Shared Design in stopped Design",
-                                        control="Combobox" if field in {"core.shared", "text.face"} else "NumberField",
-                                        reset="Reset to Shared, Original or Creation Defaults as applicable" if shared_font else None,
+                                        control="ReUI Base Color Picker" if shared_caption_paint and field == "text.color" else
+                                        "Combobox" if field in {"core.shared", "text.face"} else "NumberField",
+                                        reset="Reset to Shared, Original or Creation Defaults as applicable" if shared_font or shared_caption_paint else None,
                                         designEffect="Resolve the compatible definition and retain explicit instance values.")
                         journey = dict(contract=contract, editorJourney=dict(outcome="Partial" if verified else "Pending",
                                        verified=verified, pending=["Finish applicable controls, states and scopes for the owner."]))
@@ -1158,7 +1163,7 @@ def inventory():
                             fixed_logo_placement and journey["editorJourney"]["outcome"]=="Passed"),
                         nameConsumer=field=="core.name",lockConsumer=field=="editor.lock",
                         editorImplementation="Implemented" if supported or registered_geometry or registered_caption or registered_colour or registered_resource or registered_tint or registered_backdrop_colour or backdrop_motion or registered_face or registered_state_font or registered_frame or registered_highlight or registered_cursor or heading_property or caption_typography or identity_readout or source_readout
-                            or shared_association or shared_font or shared_image or geometry_spec or registered_rectangle
+                            or shared_association or shared_font or shared_caption_paint or shared_image or geometry_spec or registered_rectangle
                             or hierarchy_field or registered_interaction or registered_button or derived_image_size or field in {"core.name","editor.lock"} else "Open",
                         editorVerification="Passed" if identity_proven or source_verified else journey.get("editorJourney",{}).get("outcome","Pending"),
                         runtimeIntegration=("Partial" if supported and part.startswith("entry/") and field in {"layout.x","layout.y"}

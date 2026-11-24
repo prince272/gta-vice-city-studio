@@ -39,7 +39,7 @@ def probe():
     # The child resolves ROOT from the copied tools. Installed inputs and host
     # are held fixed at the measured value. No Studio/game process is launched.
     query = """import json,sys;sys.path.insert(0,'tools');import studio as s
-print(json.dumps([s.verification_identity(), s.current(True), s.current(), s.area_identities(s.EDITOR_AREAS,sys.argv[1])]))"""
+print(json.dumps([s.verification_identity(), s.current(True), s.current(), s.area_identities(s.EDITOR_AREAS,json.loads(sys.argv[1]))]))"""
     scenarios = {
         "guest stylesheet": ("src/studio/runtime-host/guest/viewport.css", b"\nbody { cursor: default; }\n", set()),
         "product verifier": ("tools/product_gate.py", b"\n# changed product-only assertions\n", set()),
@@ -52,7 +52,7 @@ print(json.dumps([s.verification_identity(), s.current(True), s.current(), s.are
         root = Path(location)
         snapshot(root)
         def read():
-            return json.loads(subprocess.check_output([sys.executable, "-c", query, environment], cwd=root))
+            return json.loads(subprocess.check_output([sys.executable, "-c", query, json.dumps(environment)], cwd=root))
         assert read() == [before, True, True, keys], "Copy must reproduce every input digest"
         for label, (name, delta, expected) in scenarios.items():
             path = root / name

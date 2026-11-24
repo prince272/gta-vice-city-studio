@@ -90,6 +90,9 @@ export const imageLimitFields=[
   {axis:"width",min:"layout.minWidth",max:"layout.maxWidth",label:"Width"},
   {axis:"height",min:"layout.minHeight",max:"layout.maxHeight",label:"Height"},
 ] as const
+export function isImageSizeLimit(field:string):field is keyof typeof imageSizeLimits {
+  return Object.hasOwn(imageSizeLimits,field)
+}
 export type ImageSizeBounds={min:LayoutSize;max:LayoutSize}
 export function imageSizeBounds(values:FrameNumbers):ImageSizeBounds {
   function limit(field:keyof typeof imageSizeLimits){return values[field]??imageSizeLimits[field].original}
@@ -270,7 +273,7 @@ const presetNumbers=Object.fromEntries((Object.keys(presets) as ElementPresetId[
   id==="group"?{...Object.fromEntries(Object.entries(sourceNumbers[mainLogo]??{}).filter(([field])=>field==="layout.x" || field==="layout.y")), ...imageGeometry.transform,...imageGeometry.visibility}:
   id==="image"?{...sourceNumbers[mainLogo],...imageAppearanceNumbers,...imageGeometry.aspectLock,...imageGeometry.logoAnchors,...imageSizeLimits}:
   {...Object.fromEntries(Object.entries(fields["MENUPAGE_START_MENU/entry/0"])
-    .filter(([field])=>Object.hasOwn(presets[id].defaults,field))),...captionTypographyNumbers,...visibilityNumber,
+    .filter(([field])=>Object.hasOwn(presets[id].defaults,field))),...captionTypographyNumbers,...visibilityNumber,[surfaceOpacity]:buttonNumbers[surfaceOpacity],
     ...(presets[id].type==="ButtonElement"?{...interactionNumbers,...buttonNumbers}:{})}]))
 export function elementNumbers(id:MovableElement,preset?:ElementPresetId):Record<string,NumberSpec>
 export function elementNumbers(id:string,preset?:ElementPresetId):Record<string,NumberSpec>|undefined

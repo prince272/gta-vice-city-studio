@@ -61,6 +61,7 @@
     "text.size": {"original": 21, "min": 1, "max": 1024},
     "text.scaleX": {"original": 1, "min": 0.01, "max": 16},
     "text.scaleY": {"original": 2, "min": 0.01, "max": 16},
+    "surface.opacity": {"original": 1, "min": 0, "max": 1},
     "text.align": {"original": 2, "min": 0, "max": 2, "choices": [0, 1, 2]},
     "text.wrapRule": {"original": 0, "min": 0, "max": 2, "choices": [0, 1, 2]},
     "text.wrapLeftPath": {"original": 640, "min": -16384, "max": 16384},

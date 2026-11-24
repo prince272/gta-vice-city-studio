@@ -154,6 +154,7 @@ def lease(parent, scenario):
                                   "main-menu-resource-typography": lambda: ({}, []),
                                   "authored-caption-typography": lambda: ({}, []),
                                   "shared-caption-typography": lambda: ({}, []),
+                                  "selection-typography": lambda: ({}, []),
                                   "shared-image-design": lambda: ({}, []),
                                   "shared-image-layout": lambda: ({}, []),
                                   "parent-reset": lambda: ({}, []),
@@ -234,10 +235,18 @@ def lease(parent, scenario):
                     for command in (dict(command="move", position=dict(x=320, y=160)),
                                     dict(command="set", field="text.color", value=colour)):
                         revision = apply(root, dict(identity=base, revision=revision, element=owner, **command))["revision"]
-            if scenario in {"selection-nudge", "parent-reset", "shared-image-layout", "stroke-reset"}:
+            if scenario in {"selection-nudge", "parent-reset", "shared-image-layout", "stroke-reset", "selection-typography"}:
                 def change(command, **fields):
                     return apply(root, dict(command=command, identity=base, revision=current["revision"], **fields))
                 current = state
+            if scenario == "selection-typography":
+                current = change("insert", parent=MAIN, preset="menu-text-button")
+                first, = current["instances"]
+                current = change("shared-create", element=first, value="Studio Lettering")
+                design, = current["sharedDesigns"]
+                current = change("shared-apply", element=first, design=design)
+                current = change("insert", parent=MAIN, preset="menu-text-button", sharedDesign=design)
+                current = change("shared-set", design=design, field="text.size", value=27.46)
             if scenario == "stroke-reset":
                 logo = MAIN + "/image/vc_logo"
                 for field, value in (("image.fit", 3), ("surface.color", [8, 194, 73, 150]),

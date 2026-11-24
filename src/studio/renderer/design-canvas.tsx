@@ -699,7 +699,7 @@ const resizeCursors=["ew-resize","nwse-resize","ns-resize","nesw-resize"]
 const directions:Record<string,Point>={ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0},ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1}}
 type KeyGesture={element:MovableElement;delta:Point;keys:Set<string>;selection?:MoveSelection}
 type HeadingDraw={
-  caption:CaptionLines;colour:string;size:number;scale:number;face?:DesignFace;paint:MenuTextPaint;
+  caption:CaptionLines;colour:string;opacity:number;size:number;scale:number;face?:DesignFace;paint:MenuTextPaint;
   position:Point;padding:BoxEdges;
   measureAt:(anchorX:number)=>{extent?:CaptionExtent;box?:Extent & {sizing:SizingMode}};
 }
@@ -1304,7 +1304,7 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
             const background=heading.paint.background
             drawText(ctx,heading.caption,headingOrigin.x+insetX*scaleX,headingOrigin.y+top*scaleY,heading.scale,
               heading.colour,"heading",heading.size,detail,heading.face,undefined,
-              {...heading.paint,typography:typography && {...typography,anchorX:wrapAnchor},fade,
+              {...heading.paint,typography:typography && {...typography,anchorX:wrapAnchor},fade:Math.round(fade*heading.opacity),
                 background:background && {...background,box:backgroundBox}})
           })
         })

@@ -62,6 +62,22 @@ def runtime_packages():
     return {p for folder in packages for p in files_in(folder)}
 
 
+# Each of these journeys reads QA resources and connects only to a fresh
+# caption-fallback-fixture lease. verify_editor checks the path at every
+# Connect Game, including reconnects. Unreviewed journeys use both journals.
+LEASED_AREAS = frozenset({
+    "shared-caption-typography", "shared-image-design", "main-menu-image-geometry", "main-menu-image-layout",
+    "main-menu-imported-images", "main-menu-image-resources", "main-menu-selection-transforms",
+    "main-menu-containers", "main-menu-button", "main-menu-frames", "main-menu-highlight",
+})
+
+
+def journal_environments(host):
+    qa = tree(files_in(ROOT / "out/qa-installation/.vice-city-studio"))
+    retail = tree(files_in(ROOT / "game-data/.vice-city-studio"))
+    return {"lease": fingerprint([host, qa]), "full": fingerprint([host, qa, retail])}
+
+
 def editor_environment():
     """Sample real external inputs once per planning/execution boundary."""
     engine = json.loads((STATE / "engine-build.json").read_bytes())
@@ -91,9 +107,7 @@ def editor_environment():
         if actual["sha256"] != baseline["sha256"] or actual["entries"] != baseline["entries"]:
             raise ValueError(f"{folder} differs from the protected resource baseline")
     host["installation"] = baseline["sha256"]
-    host["authoring"] = tree(p for folder in ("game-data", "out/qa-installation")
-                             for p in files_in(ROOT / folder / ".vice-city-studio"))
-    return fingerprint(host)
+    return journal_environments(host)
 
 
 def area_identities(areas, environment):
@@ -150,7 +164,8 @@ def area_identities(areas, environment):
         references = helpers_text + "".join(sources[p] for p in selected)
         if bank_sampler.name in references or name == "studio-font-recovery":
             selected.add(bank_sampler)
-        results[name] = fingerprint([common, environment, name, script, assertions, tree(selected)])
+        inputs = environment["lease" if name in LEASED_AREAS else "full"]
+        results[name] = fingerprint([common, inputs, name, script, assertions, tree(selected)])
     return results
 
 

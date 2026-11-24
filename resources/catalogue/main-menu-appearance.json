@@ -105,6 +105,12 @@
   "imageGeometry": {
     "spriteUvBias": 0.0009765625,
     "sharedFields": {
+      "layout.anchorX": "Horizontal Anchor",
+      "layout.anchorY": "Vertical Anchor",
+      "layout.minWidth": "Min Width",
+      "layout.minHeight": "Min Height",
+      "layout.maxWidth": "Max Width",
+      "layout.maxHeight": "Max Height",
       "image.source": "Source Image",
       "image.mask": "Mask",
       "image.fit": "Image Fit",

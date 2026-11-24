@@ -11,7 +11,8 @@ import {button,chooseZoom,connect,designRaster,editorFailure,journal as parentJo
 const output=process.argv[2], run=path.dirname(output), area=path.basename(output,".json")
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
 const editor=stoppedEditor(evidence)
-const fixture=spawn("python",[fileURLToPath(new URL("./caption-fallback-fixture.py",import.meta.url)),run,area],{windowsHide:true})
+const focusedMetrics=process.argv.includes("--selection-typography")
+const fixture=spawn("python",[fileURLToPath(new URL("./caption-fallback-fixture.py",import.meta.url)),run,focusedMetrics?"selection-typography":"shared-caption-typography"],{windowsHide:true})
 const closed=once(fixture,"close").then(([code])=>code)
 const messages=createInterface({input:fixture.stdout})
 let errors="", installation, page
@@ -81,18 +82,189 @@ async function manage(owner){
   await tree(owner).click({button:"right"})
   await page.getByRole("menuitem",{name:"Manage Shared Designs",exact:true}).click()
 }
+async function colour(label,hex){
+  await button(page,label).click()
+  const input=page.locator('[data-slot="color-picker-panel"]:visible').getByRole("textbox",{name:"Hex",exact:true})
+  await input.fill(hex)
+  await input.press("Enter")
+  if(await input.isVisible())await input.press("Escape")
+}
+async function selectedColours(first,second){
+  const search=properties().getByLabel("Search Properties")
+  const before=await saved()
+  async function inspectBoth(sample,query="Text Colour"){
+    await select(first)
+    await tree(second).click({modifiers:["Control"]})
+    await properties().getByRole("heading",{name:"2 Elements Selected"}).waitFor()
+    await search.fill(query)
+    if(sample!=="Normal")await state(sample)
+  }
+  async function previewSecond(sample){
+    await select(second)
+    await button(page,"View Options").click()
+    await page.getByRole("menuitem",{name:"Preview State",exact:true}).press("ArrowRight")
+    const item=page.getByRole("menuitemradio",{name:sample,exact:true})
+    await item.click()
+    await item.waitFor({state:"hidden"})
+  }
+  for(const sample of ["Normal","Selected","Hovered","Focused","Pressed","Disabled"]){
+    await previewSecond(sample)
+    const pixels=await designRaster(page)
+    await inspectBoth(sample)
+    const label=sample==="Normal"?"Text Colour":sample+" Text Colour"
+    const id=sample==="Normal"?"text.color":"state."+sample.toLowerCase()+".text.color"
+    const applied=await transact("Set both "+label,"set",()=>colour(label,"47BAD5A4"))
+    for(const owner of [first,second])assert.deepEqual(applied.overrides[owner][id],[71,186,213,164])
+    await previewSecond(sample)
+    await until(async()=>await designRaster(page)!==pixels,"Paint "+label+" on the selected sample")
+    await inspectBoth(sample)
+    await transact("Restore both "+label,"reset",async()=>{
+      await button(page,"Reset "+label).click()
+      await page.getByRole("menuitem",{name:"Reset to Shared",exact:true}).click()
+    })
+    const restored=await saved()
+    for(const owner of [first,second])assert.deepEqual(restored.overrides[owner][id],before.overrides[owner][id])
+    await previewSecond(sample)
+    await until(async()=>await designRaster(page)===pixels,"Restore "+label+" in its Design preview state")
+    const opacityLabel=sample==="Normal"?"Opacity":sample+" Opacity"
+    const opacityField=sample==="Normal"?"surface.opacity":"state."+sample.toLowerCase()+".surface.opacity"
+    await inspectBoth(sample,"Opacity")
+    const faded=await transact("Set both "+opacityLabel,"set",()=>size(opacityLabel,"47"))
+    for(const owner of [first,second])assert.equal(faded.overrides[owner][opacityField],0.47)
+    await previewSecond(sample)
+    await until(async()=>await designRaster(page)!==pixels,"Paint "+opacityLabel+" in its state")
+    await inspectBoth(sample,"Opacity")
+    await transact("Clear both "+opacityLabel,"reset",async()=>{
+      await button(page,"Reset "+opacityLabel).click()
+      await page.getByRole("menuitem",{name:"Reset to Shared",exact:true}).click()
+    })
+    await previewSecond(sample)
+    await until(async()=>await designRaster(page)===pixels,"Restore "+opacityLabel+" in its state")
+    evidence.checks.push({action:"Selected colour and opacity with sampled Design",state:sample,field:id,opacityField,owners:[first,second]})
+  }
+  await previewSecond("Normal")
+  await select(first)
+}
+async function headingColour(){
+  const heading=menu+"/heading"
+  await select(heading)
+  await manage(heading)
+  await field("New Design Name").fill("Title Ink")
+  const created=await transact("Create a shared heading colour","shared-create",()=>button(page,"Create Shared Design").click())
+  const design=created.history.at(-1).element
+  assert.deepEqual(created.sharedDesigns[design].baseline["text.color"],created.originals[heading]["text.color"])
+  await button(page,"Return to Properties").click()
+  await choose("Shared Design","Title Ink")
+  await transact("Link the original heading","shared-apply",()=>button(page,"Apply Shared Design").click())
+  const text=await insert("Add linked Title Ink")
+  await button(page,"Edit Shared").click()
+  const pixels=await designRaster(page)
+  const changed=await transact("Tint the heading and linked Text","shared-set",()=>colour("Text Colour","38A5E1DB"))
+  assert.deepEqual(changed.sharedDesigns[design].fields["text.color"],[56,165,225,219])
+  for(const owner of [heading,text])assert.equal(changed.overrides[owner]["text.color"],undefined)
+  await until(async()=>await designRaster(page)!==pixels,"Tint the two inheriting captions")
+  await transact("Reset the shared heading ink","shared-reset",()=>button(page,"Reset Text Colour to Creation Defaults").click())
+  await until(async()=>await designRaster(page)===pixels,"Restore the original shared colour")
+  await transact("Undo the heading ink Reset","shared-reset",()=>button(page,"Undo").click(),-1)
+  await transact("Redo the heading ink Reset","shared-reset",()=>button(page,"Redo").click())
+  const opacity=field("Opacity"), beforeOpacity=await record()
+  await opacity.fill("64")
+  const dimmed=await until(async()=>{const hash=await designRaster(page);return hash!==pixels && hash},"Preview shared opacity")
+  assert.deepEqual(await record(),beforeOpacity)
+  await opacity.press("Escape")
+  await until(async()=>await designRaster(page)===pixels,"Cancel opacity preview")
+  const savedOpacity=await transact("Set heading and Text opacity","shared-set",()=>size("Opacity","64"))
+  assert.equal(savedOpacity.sharedDesigns[design].fields["surface.opacity"],0.64)
+  await until(async()=>await designRaster(page)===dimmed,"Saved opacity matches preview")
+  await transact("Restore shared opacity","shared-reset",()=>button(page,"Reset Opacity to Creation Defaults").click())
+  await until(async()=>await designRaster(page)===pixels,"Restore heading shadow and text composition")
+  await leave()
+  await select(heading)
+  await tree(menu+"/image/vc_logo").click({modifiers:["Control"]})
+  await properties().getByLabel("Search Properties").fill("Opacity")
+  const mixed=await transact("Fade the source heading and logo","set",()=>size("Opacity","35"))
+  for(const id of [heading,menu+"/image/vc_logo"])assert.equal(mixed.overrides[id]["surface.opacity"],0.35)
+  await transact("Reset both source drawables","reset",()=>button(page,"Reset Opacity to Original").click())
+  await select(heading)
+  await properties().getByLabel("Search Properties").fill("Opacity")
+  await transact("Resume the shared heading opacity","reset",async()=>{
+    await button(page,"Reset Opacity").click()
+    await page.getByRole("menuitem",{name:"Reset to Shared",exact:true}).click()
+  })
+  const bytes=await record()
+  await editor.close()
+  await open(false)
+  assert.deepEqual(await record(),bytes)
+  const restored=await saved()
+  assert.deepEqual(restored.sharedDesigns[design].fields["text.color"],created.originals[heading]["text.color"])
+  evidence.checks.push({id:"property-observations",owner:heading,field:"surface.opacity",state:"normal",scope:"shared-definition",
+    verified:["Previewed opacity on heading and Text","Cancelled without a write","Committed percent, Reset and reopened"]})
+  evidence.checks.push({id:"property-observations",owner:heading,field:"text.color",state:"normal",scope:"shared-definition",
+    verified:["Source heading and linked Text inherited exact RGBA8","Definition Reset and Undo/Redo","Reconnected persisted bindings"]})
+}
+async function selectedMetrics(first,second){
+  async function selectBoth(){
+    await select(first)
+    await tree(second).click({modifiers:["Control"]})
+    await properties().getByRole("heading",{name:"2 Elements Selected"}).waitFor()
+  }
+  await selectBoth()
+  const search=()=>properties().getByLabel("Search Properties")
+  const baseline=await saved(), pixels=await designRaster(page)
+  const metrics=[
+    ["text.size","Font Size",29.46],["text.scaleX","Horizontal Font Scale",1.14],["text.scaleY","Vertical Font Scale",1.37],
+    ["text.charSpace","Character Spacing",2.38],["text.lineHeight","Line Height",32.47],
+    ["text.lineSpace","Line Spacing",1.29],["text.slant","Slant",0.15],
+  ]
+  for(const [id,label,value] of metrics){
+    await search().fill(label)
+    const input=field(label),before=await record(), raster=await designRaster(page)
+    await input.fill(String(value))
+    if(["text.size","text.scaleX","text.scaleY","text.charSpace"].includes(id)){
+      await until(async()=>await designRaster(page)!==raster,"Preview both caption metrics: "+label)
+    }
+    assert.deepEqual(await record(),before)
+    await input.press("Escape")
+    await until(async()=>await designRaster(page)===raster,"Cancel "+label)
+    await input.fill(String(value))
+    const state=await transact("Commit both "+label,"set",()=>input.press("Enter"))
+    for(const owner of [first,second])assert.equal(state.overrides[owner][id],value)
+    assert.equal(state.history.at(-1).owners.length,2)
+    await expectValue(label,String(value))
+  }
+  await search().fill("Line Spacing")
+  const before=await record()
+  await field("Line Spacing").fill("-40")
+  assert.equal(await field("Line Spacing").getAttribute("aria-invalid"),"true")
+  await field("Line Spacing").press("Escape")
+  assert.deepEqual(await record(),before)
+  const savedPixels=await designRaster(page)
+  await editor.close()
+  await open(false)
+  await selectBoth()
+  assert.deepEqual(await record(),before)
+  await until(async()=>await designRaster(page)===savedPixels,"Recovered both rendered captions")
+  for(const [id,label] of [...metrics].reverse()){
+    await search().fill(label)
+    const restore=()=>id==="text.size"?resetSize("Reset to Shared"):button(page,"Reset "+label+" to Creation").click()
+    const restored=await transact("Restore both "+label,"reset",restore)
+    for(const owner of [first,second])assert.equal(restored.overrides[owner][id],baseline.overrides[owner][id])
+    if(id==="text.size"){
+      await transact("Undo the selected size Reset","reset",()=>button(page,"Undo").click(),-1)
+      await expectValue("Font Size","29.46")
+      await transact("Redo the selected size Reset","reset",()=>button(page,"Redo").click())
+    }
+  }
+  await until(async()=>await designRaster(page)===pixels,"Restore the two original linked captions")
+  await search().fill("")
+  await select(first)
+}
 async function resetSize(target){
   await button(page,"Reset Font Size").click()
   await page.getByRole("menuitem",{name:target,exact:true}).click()
 }
 
-try {
-  const parent=await parentJournal()
-  const [message]=await Promise.race([once(messages,"line"),closed.then(code=>{
-    throw Error("QA fixture exited "+code+": "+errors)
-  })])
-  ;({path:installation}=JSON.parse(message))
-  await open(true)
+async function journey(){
   const first=await insert("Menu Text Button")
   await manage(first)
   await field("New Design Name").fill("Studio Lettering")
@@ -142,6 +314,8 @@ try {
   await leave()
   assert.equal(await tree(first).getAttribute("aria-selected"),"true")
   await until(async()=>await canvas.getAttribute("data-zoom")===priorZoom,"restored instance camera")
+  await selectedMetrics(first,second)
+  await selectedColours(first,second)
   await select(second)
   await expectValue("Font Size","27.46")
   await until(async()=>await width(second)>secondBefore,"second caption inherited new size")
@@ -241,8 +415,27 @@ try {
     const png=await page.screenshot({path:path.join(run,file)})
     evidence.checks.push({action:"Keyboard focus in "+theme,theme,file,sha256:createHash("sha256").update(png).digest("hex")})
   }
-  assert.deepEqual(await parentJournal(),parent)
   check("Reconnected with identical journal, preserved unlinked peer and guarded deletion")
+}
+
+try {
+  const parent=await parentJournal()
+  const [message]=await Promise.race([once(messages,"line"),closed.then(code=>{
+    throw Error("QA fixture exited "+code+": "+errors)
+  })])
+  ;({path:installation}=JSON.parse(message))
+  await open(true)
+  if(focusedMetrics){
+    const store=await saved()
+    const owners=Object.keys(store.overrides).filter(id=>store.overrides[id]["core.instance"]?.preset==="menu-text-button")
+    assert.equal(owners.length,2)
+    await selectedMetrics(...owners)
+    await selectedColours(...owners)
+  }else await journey()
+  await headingColour()
+  await editor.close()
+  assert.equal(evidence.gameplaySessionsStarted,0)
+  assert.deepEqual(await parentJournal(),parent)
   evidence.outcome="Passed"
   delete evidence.step
 } catch(error) {

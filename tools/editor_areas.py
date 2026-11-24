@@ -10,9 +10,11 @@ HEADING_TYPOGRAPHY_FIELDS = (
 EDITOR_AREAS = {
     "shared-caption-typography": ("tests/e2e/shared-caption-typography.mjs",
                                   ("case/SHARED-01", "case/SHARED-02", "case/SHARED-03", "case/ASSET-UX-01",
-                                   "case/FONT-05", "field/core.shared", "field/text.face", "field/text.size")),
+                                   "case/FONT-05", "field/core.shared", "field/text.face", "field/text.size",
+                                   "field/surface.opacity", *(f"field/text.{key}" for key in ("color","scaleX","scaleY","charSpace","lineHeight","lineSpace","slant")))),
     "shared-image-design": ("tests/e2e/shared-image-design.mjs",
                             ("case/SHARED-01", "case/SHARED-02", "case/SHARED-03", "case/ASSET-UX-01",
+                             *(f"field/layout.{field}" for field in ("anchorX","anchorY","minWidth","minHeight","maxWidth","maxHeight")),
                              *(f"field/surface.{field}" for field in ("fill","color","backImage","border","borderColor",
                                  "borderWidth","borderStyle","corner","radius")),
                              "field/core.shared", "field/image.source", "field/image.fit", "field/image.alignX",

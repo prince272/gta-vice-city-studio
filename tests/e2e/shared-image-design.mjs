@@ -1,12 +1,13 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2]
 const focusedLayout=process.argv.includes("--shared-image-layout")
 const focusedSurface=process.argv.includes("--shared-image-surface")
-const lease=privateAuthoringLease(output,focusedLayout || focusedSurface?"shared-image-layout":"shared-image-design")
+const focusedBounds=process.argv.includes("--shared-image-bounds")
+const lease=privateAuthoringLease(output,focusedLayout || focusedSurface || focusedBounds?"shared-image-layout":"shared-image-design")
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
 const editor=stoppedEditor(evidence)
 const logo="MENUPAGE_START_MENU/image/vc_logo"
@@ -158,6 +159,114 @@ async function sharedMapping(design,linked,baseline){
     await transaction("Restore inherited "+label,"shared-reset",()=>button(page,"Reset "+label+" to Creation Defaults").click())
   }
   await same(baseline,"Clearing all crop fields restores both original raster regions")
+}
+
+async function sharedBounds(design,linked){
+  await select(logo)
+  const canvas=page.locator("canvas.design-surface")
+  const box=async()=>JSON.parse(await canvas.getAttribute("data-logo-bounds"))
+  const sizing=async(w,h)=>{
+    await button(page,"Preview Size").click()
+    await page.getByRole("menuitemradio",{name:`${w} × ${h}`,exact:true}).click()
+    await until(async()=>await canvas.getAttribute("data-raster")===`${w}x${h}`,"Apply preview size")
+  }
+  const savedViewport=(await canvas.getAttribute("data-raster")).split("x").map(Number)
+  const initial=await lease.store(), geometry=await box()
+  await button(page,"Edit Shared").click()
+  for(const [key,axis,w,h,options] of [
+    ["layout.anchorX","x",1280,720,["Left","Center","Right"]],
+    ["layout.anchorY","y",800,600,["Top","Middle","Bottom"]],
+  ]){
+    await sizing(w,h)
+    const pixels=await raster(), extent=axis==="x"?w:h, reference=axis==="x"?640:448, scale=Math.min(w/640,h/448)
+    for(const [value,option] of options.entries()){
+      const strip=page.locator(`[data-property-id="${key}"]`)
+      const state=await transaction("Anchor linked images to "+option,"shared-set",()=>button(strip,option).press("Space"))
+      assert.equal(state.sharedDesigns[design].fields[key],value)
+      const expected=geometry[axis]*scale+(extent-reference*scale)*value/2
+      await until(async()=>Math.abs(JSON.parse(await canvas.getAttribute("data-logo-origin"))[axis]-expected)<0.002,
+        "Project the source logo with "+option)
+      assert.deepEqual(await box(),geometry)
+      recordInherited(state,design,[logo,linked],key,["Saved "+option+" on the definition",
+        "Both image links remained inherited","Observed the projected logo origin at "+w+" × "+h])
+    }
+    const reset=await transaction("Restore each image anchor","shared-reset",()=>button(page,
+      "Reset "+(axis==="x"?"Horizontal":"Vertical")+" Anchor to Creation Defaults").click())
+    assert.equal(reset.sharedDesigns[design].fields[key],undefined)
+    await same(pixels,"The source anchor and the creation anchor are restored")
+  }
+  await sizing(...savedViewport)
+  await button(page,"Minimum Size").click()
+  await button(page,"Maximum Size").click()
+  const inputs=[["layout.minWidth","Min Width",0],["layout.minHeight","Min Height",30],
+    ["layout.maxWidth","Max Width",145.46],["layout.maxHeight","Max Height",151.75]]
+  for(const [key,label,value] of inputs){
+    const input=field(label)
+    assert.equal(await input.getAttribute("placeholder"),"Unset")
+    await input.fill(String(value))
+    const state=await transaction("Set shared "+label,"shared-set",()=>input.press("Enter"))
+    assert.equal(state.sharedDesigns[design].fields[key],value)
+    assert.deepEqual(state.overrides,initial.overrides)
+    assert.deepEqual(await box(),geometry)
+    recordInherited(state,design,[logo,linked],key,["Saved "+label+" without local writes","Existing logo dimensions stayed fixed"])
+  }
+  await field("Min Width").fill("146")
+  assert.equal(await field("Min Width").getAttribute("aria-invalid"),"true")
+  await field("Min Width").press("Escape")
+  await transaction("Align resize handles with the viewport","shared-reset",()=>button(page,"Reset Rotation to Creation Defaults").click())
+  await leave()
+  await chooseZoom(page,75)
+  const handle=page.locator(`.design-selection[data-owner="${logo}"] [data-resize-handle="1,1"]`)
+  const rect=await handle.boundingBox()
+  assert.ok(rect)
+  const x=rect.x+rect.width/2,y=rect.y+rect.height/2, before=await lease.journal(), unsized=await raster()
+  await page.mouse.move(x,y)
+  await page.mouse.down()
+  await page.mouse.move(x+150,y+140,{steps:6})
+  await until(async()=>{const bounds=await box();return bounds.width===145.46 && bounds.height===151.75},"Clamp the logo drag to inherited bounds")
+  assert.deepEqual(await lease.journal(),before)
+  await page.keyboard.press("Escape")
+  await page.mouse.up()
+  await same(unsized,"Cancel the constrained drag")
+  await search().fill("Min Width")
+  const input=field("Min Width")
+  assert.equal(await input.inputValue(),"0")
+  await input.fill("20")
+  await transaction("Override the logo minimum","set",()=>input.press("Enter"))
+  await transaction("Reveal the stock Unset minimum","reset",()=>resetScope("Min Width","Reset to Original"))
+  assert.equal(await input.getAttribute("placeholder"),"Unset")
+  await transaction("Restore the explicit shared zero","reset",()=>resetScope("Min Width","Reset to Shared"))
+  assert.equal(await input.inputValue(),"0")
+  await tree(linked).click({modifiers:["Control"]})
+  await search().fill("Min Width")
+  assert.equal(await input.inputValue(),"0")
+  await input.fill("15")
+  await transaction("Override both minima","set",()=>input.press("Enter"))
+  const saved=await lease.journal()
+  await editor.close()
+  await launch()
+  assert.deepEqual(await lease.journal(),saved)
+  await search().fill("Min Width")
+  assert.equal(await input.inputValue(),"15")
+  await transaction("Reveal both shared bounds","reset",()=>resetScope("Min Width","Reset to Shared"))
+  await transaction("Undo both shared resets","reset",()=>button(page,"Undo").click(),-1)
+  assert.equal(await input.inputValue(),"15")
+  await transaction("Redo both shared resets","reset",()=>button(page,"Redo").click())
+  assert.equal(await input.inputValue(),"0")
+  await select(linked)
+  await button(page,"Edit Shared").click()
+  for(const group of ["Minimum Size","Maximum Size"])await button(page,group).click()
+  for(const [key,label] of inputs){
+    const state=await transaction("Reset shared "+label,"shared-reset",()=>button(page,"Reset "+label+" to Creation Defaults").click())
+    assert.equal(state.sharedDesigns[design].fields[key],undefined)
+  }
+  await field("Rotation").fill(String(initial.sharedDesigns[design].fields[rotation]))
+  await transaction("Restore the shared rotation","shared-set",()=>field("Rotation").press("Enter"))
+  const end=await lease.store()
+  assert.deepEqual(end.overrides,initial.overrides)
+  assert.deepEqual(end.sharedDesigns,initial.sharedDesigns)
+  await leave()
+  await select(linked)
 }
 
 async function sharedSurface(design,linked){
@@ -465,6 +574,7 @@ async function journey(){
     await same(preview,"Reset to Shared restores both inherited results")
   }
 
+  await sharedBounds(design,linked)
   await sharedSurface(design,linked)
   await sharedEffects(design,linked)
   await same(preview,"Definition and local fit resets restore the original linked treatment")
@@ -530,10 +640,11 @@ async function journey(){
 
 try {
   await launch()
-  if(focusedLayout || focusedSurface){
+  if(focusedLayout || focusedSurface || focusedBounds){
     const before=await lease.store(),[design]=Object.keys(before.sharedDesigns)
     const linked=Object.keys(before.overrides).find(id=>before.overrides[id]["core.instance"]?.preset==="image")
-    if(focusedSurface)await sharedSurface(design,linked)
+    if(focusedBounds)await sharedBounds(design,linked)
+    else if(focusedSurface)await sharedSurface(design,linked)
     else await sharedEffects(design,linked)
   }else await journey()
   await editor.close()

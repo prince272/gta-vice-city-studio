@@ -1179,6 +1179,208 @@ class AuthoringTransactions(unittest.TestCase):
             self.assertEqual(recovered["overrides"][logo]["core.shared"], design)
             self.assertEqual(recovered["overrides"][placed]["image.fit"], 0)
 
+    def test_caption_opacity_and_mixed_drawable_selection(self):
+        from authoring import HEADING, LOGO, HUD_CAPTIONS
+        from gxt import authored_main
+        opacity = "surface.opacity"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "TEXT").mkdir()
+            (root / "TEXT/american.gxt").write_bytes(authored_main({"FEP_STG": "Start Game"}))
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            revision = 0
+            def edit(command, **fields):
+                nonlocal revision
+                ui = apply(root, dict(identity="draw-opacity", revision=revision, command=command, **fields))
+                revision = ui["revision"]
+                return ui
+            def pair(command, owners, **fields):
+                return edit(command, elements=owners, expectedRevision=revision, field=opacity, **fields)
+
+            ui = edit("set",element=HEADING,field=opacity,value=0.634)
+            self.assertEqual(ui["overrides"][HEADING][opacity],0.63)
+            design, = edit("shared-create",element=HEADING,value="Soft Ink")["sharedDesigns"]
+            edit("reset",element=HEADING,field=opacity)
+            edit("shared-apply",element=HEADING,design=design)
+            text, = edit("insert",parent=MAIN,preset="text",sharedDesign=design)["instances"]
+            hud = next(iter(HUD_CAPTIONS["owners"]))
+            ui = edit("shared-apply",element=hud,design=design)
+            self.assertNotIn(opacity,ui["sharedInherited"][hud])
+            edit("shared-set",design=design,field=opacity,value=0)
+            owners=[HEADING,text,LOGO]
+            ui=pair("set",owners,value=0.46)
+            self.assertTrue(all(ui["overrides"][k][opacity] == 0.46 for k in owners))
+            before=(folder/"installation.json").read_bytes()
+            with self.assertRaises(ValueError): pair("set",owners,value=1.02)
+            self.assertEqual(before,(folder/"installation.json").read_bytes())
+            pair("reset",owners,resetTarget="baseline")
+            ui=pair("reset",owners[:2],resetTarget="shared")
+            self.assertTrue(all(ui["sharedInherited"][k][opacity] == 0 for k in owners[:2]))
+            edit("undo")
+            edit("redo")
+            state=open_record(folder,"draw-opacity")
+            self.assertEqual(state["revision"],revision)
+            self.assertEqual(state["originals"][HEADING][opacity],1)
+
+    def test_shared_caption_foreground_and_selected_states(self):
+        from authoring import HEADING, HUD_CAPTIONS
+        colour = "text.color"
+        selected = "state.selected.text.color"
+        headingTint = [19, 147, 235, 123]
+        owners = [MAIN + "/entry/0", MAIN + "/entry/1"]
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            revision = 0
+            def edit(command, **args):
+                nonlocal revision
+                ui = apply(root, dict(identity="caption-colour", command=command, revision=revision, **args))
+                revision = ui["revision"]
+                return ui
+            def pair(command, elements, field, **args):
+                return edit(command, elements=elements, expectedRevision=revision, field=field, **args)
+
+            design, = edit("shared-create", element=HEADING, value="Headings")["sharedDesigns"]
+            stock = open_record(folder, "caption-colour")["originals"][HEADING][colour]
+            edit("shared-set", design=design, field=colour, value=headingTint)
+            edit("shared-apply", design=design, element=HEADING)
+            hud = next(iter(HUD_CAPTIONS["owners"]))
+            ui = edit("shared-apply", design=design, element=hud)
+            self.assertNotIn(colour, ui["sharedInherited"][hud])
+            self.assertEqual(ui["sharedInherited"][HEADING][colour], headingTint)
+            ui = pair("set", [HEADING, owners[0]], colour, value=[0,0,0,0])
+            self.assertEqual(ui["appearanceOverrides"][HEADING][colour], [0,0,0,0])
+            before = (folder / "installation.json").read_bytes()
+            for keys, key, value in (([owners[0], HEADING], selected, [0,0,0,0]), (owners,colour,[0,0,0,256])):
+                with self.assertRaises(ValueError):
+                    pair("set", keys, key, value=value)
+                self.assertEqual((folder / "installation.json").read_bytes(), before)
+            ui = pair("reset", [HEADING, owners[0]], colour, resetTarget="baseline")
+            self.assertEqual(ui["appearanceOverrides"][HEADING][colour], stock)
+            ui = edit("reset", element=HEADING, field=colour, resetTarget="shared")
+            self.assertEqual(ui["sharedInherited"][HEADING][colour], headingTint)
+            for state in ("selected","focused","hovered","pressed","disabled"):
+                key = "state."+state+".text.color"
+                ui = pair("set", owners, key, value=[71,18,202,199])
+                self.assertTrue(all(ui["appearanceOverrides"][owner][key] == [71,18,202,199] for owner in owners))
+                pair("reset",owners,key)
+            edit("undo")
+            edit("redo")
+            recovered = open_record(folder,"caption-colour")
+            self.assertEqual(recovered["revision"], revision)
+            self.assertEqual(recovered["sharedDesigns"][design]["fields"][colour], headingTint)
+
+    def test_caption_selection_metrics_are_atomic_and_recover(self):
+        from authoring import HEADING, LOGO
+        first, second = MAIN + "/entry/0", MAIN + "/entry/1"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            identity = "caption-selection-metrics"
+            revision = 0
+            def edit(command, **fields):
+                nonlocal revision
+                ui = apply(root, dict(command=command, revision=revision, identity=identity, **fields))
+                revision = ui["revision"]
+                return ui
+            def selected(command, owners, field, **fields):
+                return edit(command, elements=owners, expectedRevision=revision, field=field, **fields)
+
+            # Source row and heading use different horizontal scales.
+            ui = selected("set", [first, HEADING], "text.scaleX", value=0.834)
+            self.assertEqual([ui["overrides"][key]["text.scaleX"] for key in (first, HEADING)], [0.83, 0.83])
+            before = (folder / "installation.json").read_bytes()
+            for owners, field, value in (([HEADING, first], "text.scaleY", 1.5),
+                                         ([first, LOGO], "text.size", 18), ([first, second], "text.scaleX", 0)):
+                with self.assertRaises(ValueError):
+                    selected("set", owners, field, value=value)
+                self.assertEqual((folder / "installation.json").read_bytes(), before)
+
+            design, = edit("shared-create", element=first, value="Row Type")["sharedDesigns"]
+            for key in (first, second):
+                edit("shared-apply", element=key, design=design)
+            edit("shared-set", design=design, field="text.size", value=21)
+            ui = selected("set", [first, second], "text.size", value=28.246)
+            self.assertEqual([ui["overrides"][key]["text.size"] for key in (first,second)], [28.25]*2)
+            selected("reset", [first,second], "text.size", resetTarget="baseline")
+            restored = selected("reset", [first,second], "text.size", resetTarget="shared")
+            self.assertTrue(all(restored["sharedInherited"][key]["text.size"] == 21 for key in (first,second)))
+            edit("undo")
+            self.assertEqual(edit("redo")["sharedInherited"], restored["sharedInherited"])
+            state = open_record(folder, identity)
+            self.assertEqual(state["revision"], revision)
+            self.assertEqual(state["overrides"][first]["text.scaleX"], 0.83)
+
+    def test_shared_image_anchors_and_size_limits(self):
+        from authoring import LOGO
+        backdrop = MAIN + "/backdrop/image"
+        identity = "shared-layout-bounds"
+        with tempfile.TemporaryDirectory() as tmp, patch("authoring.discover", return_value={"languages": []}):
+            root = Path(tmp)
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            revision = 0
+
+            def edit(command, **fields):
+                nonlocal revision
+                ui = apply(root, dict(identity=identity, revision=revision, command=command, **fields))
+                revision = ui["revision"]
+                return ui
+
+            def reject(message, command, **fields):
+                journal = folder / "installation.json"
+                before = journal.read_bytes()
+                with self.assertRaisesRegex(ValueError, message):
+                    edit(command, **fields)
+                self.assertEqual(journal.read_bytes(), before)
+
+            design, = edit("shared-create", element=LOGO, value="Resizable")["sharedDesigns"]
+            def shared(field, value):
+                return edit("shared-set", design=design, field=field, value=value)
+
+            minimum, maximum = "layout.minWidth", "layout.maxWidth"
+            for key in (minimum, maximum, "layout.anchorX", "layout.anchorY"):
+                self.assertNotIn(key, open_record(folder, identity)["sharedDesigns"][design]["baseline"])
+            shared(minimum, 0)
+            shared(maximum, 123.456)
+            reject("Min Width", "shared-set", design=design, field=minimum, value=124)
+            reject("Reset", "shared-set", design=design, field="layout.anchorY", value=3)
+            shared("layout.anchorX", 2)
+            shared("layout.anchorY", 1)
+            edit("shared-apply", element=backdrop, design=design)
+            edit("shared-apply", element=LOGO, design=design)
+            placed, = edit("insert", parent=MAIN, preset="image", sharedDesign=design)["instances"]
+            ui = edit("set", element=placed, field=WIDTH, value=120)
+            for field in (minimum, maximum, "layout.anchorX", "layout.anchorY"):
+                self.assertNotIn(field, ui["sharedInherited"][backdrop])
+                self.assertIn(field, ui["sharedInherited"][placed])
+            reject("size limits", "set", element=placed, field=WIDTH, value=124)
+            reject("size limits", "resize", element=placed, box=dict(x=0, y=0, width=124, height=32))
+            edit("set", element=placed, field=minimum, value=80)
+            reject("Min Width", "shared-set", design=design, field=maximum, value=79)
+            owners = [LOGO, placed]
+            def selected(command, field, **fields):
+                return edit(command, elements=owners, expectedRevision=revision, field=field, **fields)
+            selected("set", "layout.anchorX", value=1)
+            ui = selected("reset", minimum, resetTarget="baseline")
+            self.assertTrue(all(minimum in ui["sharedBaseline"][key] for key in owners))
+            shared(minimum, 20)
+            ui = selected("reset", minimum, resetTarget="shared")
+            self.assertTrue(all(ui["sharedInherited"][key][minimum] == 20 for key in owners))
+            self.assertEqual(edit("undo")["sharedBaseline"], {backdrop: [], **{key: [minimum] for key in owners}})
+            self.assertEqual(edit("redo")["sharedInherited"], ui["sharedInherited"])
+            shared(minimum, 0)
+            copy = edit("duplicate", element=placed)
+            duplicate = copy["history"][-1]["element"]
+            self.assertIn(minimum, copy["instances"][duplicate]["explicitSizeLimits"])
+            self.assertEqual(copy["originals"][duplicate][maximum], 123.46)
+            edit("shared-reset", design=design, field=maximum)
+            edit("set", element=placed, field=WIDTH, value=180)
+            verify_record(open_record(folder, identity), identity)
+
     def test_image_surface_definitions_and_selected_overrides(self):
         from authoring import CURSOR_SPRITE, LOGO
         backdrop = MAIN + "/backdrop/image"

@@ -31,7 +31,7 @@ import {History} from "./history"
 import { formatStudioNumber,normalizeAuthoredNumber } from "../../core/number-format"
 import { authoredInstance, mainMenuInteractionOwner, hasButtonArtwork, mainHeading, mainBackdrop, mainBackground, mainFrames, mainMenuPadding,
   hitAreaError, hitInsetFields, paddingFields, surfaceOpacity, textureAddress, textureFilter, imageFit, imageAlignX, imageAlignY, imageCrop, imageCropError, imageCropLimit, imageCropFields, ImageFit,
-  stockImageLayout, supportsCaptionTypography, imageTransformFor, imageOverflow, aspectLock, lockedDimensionEdit, imageSizeBounds, imageSizeLimits,
+  stockImageLayout, supportsCaptionTypography, imageTransformFor, imageOverflow, aspectLock, lockedDimensionEdit, imageSizeBounds, imageSizeLimits, isImageSizeLimit,
   surfaceCorner, surfaceRadius, layoutAnchorX, layoutAnchorY, LayoutAnchor, editorVisibility, runtimeVisibility, sharedImageOwner, isImageSurfaceField,
   mainMenu, mainMenuRowPermission, interactionReferences, previewFocusOrder, initialMenuFocus, focusOrder, focusInitial, runtimeCondition,
   focusDirections, settledMenuCondition, mainMenuLayout, mainMenuLayoutError, defaultMenuTextMargin,
@@ -39,7 +39,7 @@ import { authoredInstance, mainMenuInteractionOwner, hasButtonArtwork, mainHeadi
 import { captionContent, captionError, defaultMenuFontSize, headingNumberFields, headingShadowX, headingShadowY,
   isCaptionField, isTranslationField, localizeCaption, resolveCaption, textSize, translationFields,
   type CaptionField, type CaptionValues } from "../../core/menu-caption"
-import {captionTypography,captionTypographyFields,usesAuthoredCaptionTypography,textBackground,textBackgroundOnly,textOutlineWidth,textShadowOffset,TextAlign,TextWrap,
+import {captionTypography,captionTypographyFields,selectionCaptionMetrics,usesAuthoredCaptionTypography,textBackground,textBackgroundOnly,textOutlineWidth,textShadowOffset,TextAlign,TextWrap,
   typographyValue,type TypographyField} from "../../core/caption-typography"
 import { defaultGameLanguage, gameLanguage, type GameTextInventory } from "../../core/game-text"
 import {unavailableAssignedFace, textFace, type FontFaceId, type StudioFontFace } from "../../core/font-resources"
@@ -48,7 +48,7 @@ import { hudBankFontSize, hudBankOwners, hudBankScale, hudScreen } from "../../c
 import { installImageCatalogue, imageMaskError, imageRepeatable, imageTileError, imageWrapError, imageOwner, frontendImages, isImageResourceField, resolveImage, type ImageId, type MaskId,
   type ImageResourceField, type ImageResourceValues } from "../../core/image-resources"
 import { appearanceSamples, colourChannels, colourHex, fieldState, headingShadowColour, imageTint, isAppearanceField, resolveSampleField,
-  resolveStateField,sampleLayers,sampleTextColour,stateTextColour,textColour,textBackgroundColour,textOutlineColour,textShadowColour,
+  resolveStateField,sampleLayers,sampleTextColour,stateField,stateTextColour,textColour,textBackgroundColour,textOutlineColour,textShadowColour,
   type AppearanceField,type AppearanceSample,type AppearanceState,type ButtonColourField,type Rgba8 } from "../../core/menu-appearance"
 import {buttonAppearance,buttonArtworkSize,buttonContentSize,buttonImage,isButtonArtworkField,isButtonResource,ButtonTreatment,type ButtonArrangement,
   type ButtonEasing,type ButtonTransition} from "../../core/menu-button"
@@ -395,6 +395,9 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       const target=field==="image.source"?imageOwner(element,authored.imageOriginals[element])?.field??field:field
       const resource=isImageResourceField(target)
       const local=resource?authored.imageOverrides[element]:typeof value==="number"?authored.overrides[element]:authored.appearanceOverrides[element]
+      if(field===textColour && !authored.appearanceOriginals[element]?.[textColour] ||
+          field===surfaceOpacity && !Object.hasOwn(originals?.[element]??{},field))continue
+      if((isImageSizeLimit(field) || field===layoutAnchorX || field===layoutAnchorY) && !Object.hasOwn(originals?.[element]??{},field))continue
       if(designId===activeShared && !Object.hasOwn(local??{},target) && !authored.sharedBaseline[element]?.includes(target) &&
           (sharedDefinition?.kind!=="button-caption" || !isButtonArtworkField(field) || hasButtonArtwork(authored.instances[element]?.preset))){
         if(resource){
@@ -761,7 +764,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       const box=measured && originals?mainMenuSize(element,design,originals,measured):undefined
       return {extent:measured,box}
     }
-    return {caption:lines,colour:headingColour,size,scale,face,
+    return {caption:lines,colour:headingColour,opacity:opacity(element),size,scale,face,
       paint:{verticalScale,typography,...effects,shadow:{x:value(headingShadowX),y:value(headingShadowY),colour:colourHex(headingShadow)}},
       measureAt,position,
       padding:mainMenuPadding(element,design,originals)}
@@ -971,7 +974,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           if("measurement" in measured && measured.measurement)moves[element]={position,measurement:measured.measurement}
         }
         command={...command,moves}
-      }else if((command.command==="set" || command.command==="reset") && command.field!==editorVisibility && command.field!==aspectLock && command.field!=="behavior.action" && !isImageSurfaceField(command.field??"") && "elements" in command && command.elements){
+      }else if((command.command==="set" || command.command==="reset") && command.field!==editorVisibility && command.field!==aspectLock && command.field!=="behavior.action" && !isImageSurfaceField(command.field??"") && !isAppearanceField(command.field??"") && command.field!==surfaceOpacity && !fieldState(command.field,surfaceOpacity) && "elements" in command && command.elements){
         const measurements:NonNullable<typeof command.measurements>={}
         const proposal=selectionLayoutEdit(command.elements,command.field!,command.command==="set" && typeof command.value==="number"?command.value:undefined,
           designNumbers(current.state),current.state.originals,current.state.hierarchy)
@@ -1229,6 +1232,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       explicitSizeLimits:authored.instances[id]?.explicitSizeLimits,
       interaction:rowInteraction.get(id),
       hit:movable(id) && mainMenuInteractionOwner(id,authored.instances[id]?.preset)?mainMenuHitSettings(id,inspected,originals):undefined,
+      captionColours:authored.appearanceOriginals[id]?.[textColour]?
+        {original:authored.appearanceOriginals[id],values:committedAppearance[id]??{}}:undefined,
+      linkedCaption:!!authored.sharedLinks[id] && authored.sharedDesigns[authored.sharedLinks[id]]?.kind!=="image",
+      authoredTypography:usesAuthoredTypography(id,committedCaptions),heading:isHeading(id),
       sharedImage:authored.sharedDesigns[authored.sharedLinks[id]]?.kind==="image",inherited:authored.sharedInherited[id]??{},
       pinned:authored.sharedBaseline[id]??[],created:!!authored.instances[id]}]
   })
@@ -1601,6 +1608,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           selection={{value:inspector,change:setInspector,disabled:activeShared?"Actions":undefined}} content={{
           Properties: activeShared && sharedDefinition?<SharedDesignProperties sample={sharedSample} setSample={setSharedSample} resourceError={sharedResourceError} samplingError={sharedSamplingError} uvWrap={sharedUvWrap} key={identity+"/"+activeShared}
             design={activeShared} definition={sharedDefinition} installation={identity} cropLimit={sharedCropLimit}
+            limitUsers={field=>sharedUses.filter(id=>Object.hasOwn(originals?.[id]??{},field) && inherits(id,field))
+              .map(id=>({...originals?.[id],...committed[id]}))}
             surfaceUses={field=>sharedUses.filter(id=>inherits(id,field)).map(imageSurface)}
             numericPreview={sharedDraft?.design===activeShared && typeof sharedDraft.value==="number"?{field:sharedDraft.field,value:sharedDraft.value}:undefined}
             fonts={fontCatalogue?.session===identity?fontCatalogue.faces:undefined} disabled={sharedScopeDisabled} edit={edit}
@@ -1619,14 +1628,16 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               layouts={selectedLayouts} editorFlags={editorFlags} changeLock={value=>void edit({command:"lock",elements:selectionIds,value,expectedRevision:authored.revision})}
               locked={selectionIds.some(id=>locked(id) || authored.hierarchy.movable.includes(id) && !authored.hierarchy.available.includes(id))} readOnly={playing||busy}
               drafts={Object.fromEntries(["layout.x","layout.y","layout.width","layout.height","transform.rotation",...Object.values(paddingFields),
-                ...Object.values(hitInsetFields),...Object.keys(imageSizeLimits),...frameUvFields,...Object.values(imageCropFields),
-                surfaceRadius,"surface.borderWidth",...["surface.color","surface.borderColor"].flatMap(field=>
+                ...Object.values(hitInsetFields),...Object.keys(imageSizeLimits),...selectionCaptionMetrics.map(item=>item.field),...frameUvFields,...Object.values(imageCropFields),
+                surfaceRadius,"surface.borderWidth",...appearanceSamples.map(({id})=>id==="normal"?surfaceOpacity:stateField(id,surfaceOpacity)),
+                ...["surface.color","surface.borderColor",...appearanceSamples.map(({id})=>
+                  id==="normal"?textColour:stateTextColour(id))].flatMap(field=>
                   colourChannels.map(channel=>field+".draft."+channel))].map(field=>[field,docs.numericDrafts[sortedSelection[0]]?.[selectionDraftKey(field)]]))}
               remember={(field,text)=>docs.setFieldDraft(selectionDraftKey(field),text,sortedSelection[0])}
               preview={(field,value)=>setSelectionPreview(value===null?null:{identity,selection:selectionKey,field,value,revision:authored.revision})}
               validate={(field,value)=>{
                 const proposed=selectionLayoutEdit(selectionIds,field,value,committed,authored.originals,authored.hierarchy)
-                if(proposed.error || !(field.startsWith("layout.padding") || field.startsWith("input.")))return proposed.error
+                if(proposed.error || !(field.startsWith("layout.padding") || field.startsWith("input.") || selectionCaptionMetrics.some(metric=>metric.field===field)))return proposed.error
                 for(const item of selectedLayouts){
                   if(!item.hit || !movable(item.id))continue
                   const hit=mainMenuHitSettings(item.id,proposed.fields,authored.originals)
