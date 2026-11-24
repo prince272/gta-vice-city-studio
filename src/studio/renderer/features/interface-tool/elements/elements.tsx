@@ -11,7 +11,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuGroup, ContextMenuItem, Con
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { FieldError, FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { eligibleHierarchyParent,hierarchyMoveRoots,authoredInstance, changeMenuAction, documentRows, editorVisibility, elementNumbers, elementPresets, eligiblePresets, isMenuTextButton, lockingOwner, rowDescriptor, validInstanceName,
+import { eligibleHierarchyParent,hierarchyMoveRoots,authoredInstance, changeMenuAction, documentRows, editorVisibility, elementPresets, eligiblePresets, isMenuTextButton, lockingOwner, rowDescriptor, validInstanceName,
   type EditCommand,type MenuHierarchy,type AuthoredInstances, type BrowserRow, type ElementPresetId, type MenuDocument, type EditorProperties, type NavigationBindings } from "../../../../../core/menu-document"
 
 type Expansion = {expanded:string[];setExpanded:Dispatch<SetStateAction<string[]>>}
@@ -35,6 +35,10 @@ function Rows({ batch,setBatch,rows,hierarchy,revision,moveHierarchy, selected, 
   const [searchExpanded,setSearchExpanded]=useState(()=>[...rows.values()].filter(row=>row.children.length).map(row=>row.id))
   const [feedback,setFeedback]=useState("")
   const picked=batch?.primary===selected?batch.ids:[selected]
+  const selectable=(id:string)=>{
+    const row=rows.get(id)
+    return row?.screen?.id==="MENUPAGE_START_MENU" && row.kind!=="screen"
+  }
   const dragRevision=useRef<number|undefined>(undefined)
   const canMove=(id:string)=>!!hierarchy?.available.includes(id)
   function destination(items:ItemInstance<BrowserRow>[],target:DragTarget<BrowserRow>){
@@ -56,7 +60,7 @@ function Rows({ batch,setBatch,rows,hierarchy,revision,moveHierarchy, selected, 
     setSelectedItems:update=>{
       const ids=typeof update==="function"?update(picked):update
       if(!ids.length){setBatch(undefined);return}
-      if(ids.length>1 && !ids.every(id=>hierarchy?.preorder.includes(id))){
+      if(ids.length>1 && !ids.every(selectable)){
         setFeedback("Choose elements on the same screen.");return
       }
       setBatch({primary:selected,ids})
@@ -124,13 +128,13 @@ function Rows({ batch,setBatch,rows,hierarchy,revision,moveHierarchy, selected, 
         draggable={!!moveHierarchy && canMove(row.id)} data-instance-id={row.id} data-owner-screen={row.screen?.id}
         aria-label={row.label} title={paths.get(row.id)} aria-description={[descriptor||"Workflow",row.parent && paths.get(row.id),!visible && "Hidden in Design"].filter(Boolean).join(" · ")} aria-selected={picked.includes(row.id)} onClick={event => {
           if(event.ctrlKey || event.metaKey || event.shiftKey){
-            if(!hierarchy?.preorder.includes(selected) || !hierarchy.preorder.includes(row.id)){
+            if(!selectable(selected) || !selectable(row.id)){
               setFeedback("Choose elements on the same screen.");return
             }
             const visibleRows=items.map(item=>item.getId())
             const start=visibleRows.indexOf(selected),end=visibleRows.indexOf(row.id)
             if(event.shiftKey && start<0){setBatch(undefined);select(row);item.setFocused();return}
-            const ids=event.shiftKey?visibleRows.slice(Math.min(start,end),Math.max(start,end)+1).filter(id=>hierarchy.preorder.includes(id)):
+            const ids=event.shiftKey?visibleRows.slice(Math.min(start,end),Math.max(start,end)+1).filter(selectable):
               picked.includes(row.id)?picked.filter(id=>id!==row.id):[...picked,row.id]
             item.setFocused()
             const primary=ids.includes(selected)?selected:ids[0]??selected
@@ -171,17 +175,16 @@ function Rows({ batch,setBatch,rows,hierarchy,revision,moveHierarchy, selected, 
       if(row.screen?.id!=="MENUPAGE_START_MENU" || row.kind==="screen")return action
       const inherited=row.parent?lockingOwner(row.parent,editor,hierarchy):undefined
       const locked=!!lockingOwner(row.id,editor,hierarchy)
-      const canHide=!!elementNumbers(row.id,row.instance?.preset)?.[editorVisibility]
       return <div key={row.id} role="none" className="flex items-center [&_[data-slot=tree-item]]:min-w-0 [&_[data-slot=tree-item]]:flex-1">
         {action}
-        {canHide && <Tooltip disableHoverablePopup>
-          <TooltipTrigger render={<Button variant="ghost" size="icon-xs" disabled={!setVisible || locked}
+        <Tooltip disableHoverablePopup>
+          <TooltipTrigger render={<Button variant="ghost" size="icon-xs" disabled={!setVisible}
             aria-pressed={visible} aria-label={`Editor Visibility · ${row.label}`}
             onKeyDown={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();setVisible?.(row.id,!visible)}}/>}>
             {visible?<Eye/>:<EyeOff/>}
           </TooltipTrigger>
           <TooltipContent>{visible?"Hide in Design":"Show in Design"}</TooltipContent>
-        </Tooltip>}
+        </Tooltip>
         <Button variant="ghost" size="icon-xs" disabled={!setLock || !!inherited} aria-pressed={locked}
           aria-label={(locked?"Unlock Element":"Lock Element")+" · "+row.label}
           title={inherited?"Locked by "+(rows.get(inherited)?.label??inherited):locked?"Unlock Element":"Lock Element"}

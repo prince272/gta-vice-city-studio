@@ -434,13 +434,20 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const menuSettled=backdropAlpha===255
   const interactionFor=(element:string)=>interactionReferences(
     authored?.interactionOriginals[element],authored?.interactionOverrides[element])
-  const hiddenByGroup=(id:string)=>!!authored?.hierarchy && hierarchyAncestors(id,authored.hierarchy.parents).some(parent=>
-    authored.instances[parent]?.preset==="group" && (paintValue(parent,editorVisibility)===0 || paintValue(parent,runtimeVisibility)===0))
+  function hiddenInDesign(id:string){
+    let owner:string|undefined=id
+    while(owner){
+      if(paintValue(owner,editorVisibility)===0 || authored?.instances[owner]?.preset==="group" &&
+          paintValue(owner,runtimeVisibility)===0)return true
+      owner=docs.owners.get(owner)?.parent
+    }
+    return false
+  }
   const rowInteraction=new Map((authored?.focusOrder??[]).map(id=>{
     const permission=mainMenuRowPermission(id,design,originals??{})
     const bound=!!docs.owners.get(id)?.entry || !!authored?.bindings[id]
     const guard=interactionFor(id)[runtimeCondition]===settledMenuCondition && !menuSettled
-    const shown=permission.visible && design[id]?.[editorVisibility]!==0 && !hiddenByGroup(id)
+    const shown=permission.visible && !hiddenInDesign(id)
     const usable=permission.visible && permission.enabled && bound
     return [id,{...permission,bound,shown,usable,guard}] as const
   }))
@@ -477,7 +484,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     motionStyles.find(option=>option.value===authoredBackdropStyle)?.value??0,backdropAlpha,backdropTick,screenLayout?.clearBorders)
   const previousCaptionScreen=backdropPreviousScreens.find(option=>option.value===backdropSample?.previous)?.screen
   const opacity=(id:string)=>paintValue(id,surfaceOpacity)??1
-  const imageVisible=(id:string)=>!hiddenByGroup(id) && paintValue(id,editorVisibility)!==0 && paintValue(id,runtimeVisibility)!==0
+  const imageVisible=(id:string)=>!hiddenInDesign(id) && paintValue(id,runtimeVisibility)!==0
   const colourValue=(id:string,field:AppearanceField)=>
     designAppearance[id]?.[field]??authored?.appearanceOriginals[id]?.[field]
   const surfaceStroke=(id:string)=>{
@@ -532,7 +539,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const spriteLayout=imageLayout(mainCursorSprite)
   const cursor:CursorAppearance|undefined=originals?.[mainCursor] && spriteTint && cursorShade?{
     pointer:mainMenuDesign?samplePointer:null,
-    shown:mainMenuDesign && !!samplePointer && cursorSample!=="keyboard" && paintValue(mainCursor,cursorVisible)===1 &&
+    shown:mainMenuDesign && !hiddenInDesign(mainCursor) && !!samplePointer && cursorSample!=="keyboard" && paintValue(mainCursor,cursorVisible)===1 &&
       (authored?.cursorCondition!==settledCursorCondition || backdropAlpha===255),
     size:{width:paintValue(mainCursor,cursorWidth)!,height:paintValue(mainCursor,cursorHeight)!},
     hotspot:{x:paintValue(mainCursor,cursorHotspotX)!,y:paintValue(mainCursor,cursorHotspotY)!},
@@ -563,19 +570,19 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       linear:paintValue(id,textureFilter)===TextureFilter.Linear,wrap:paintValue(id,textureAddress)===TextureAddress.Wrap}
   }
   const shadowColour=colourValue(mainHighlightShadow,highlightShadowColour)
-  const shadow=paintValue(mainHighlightShadow,highlightEnabledShadow)===1 && shadowColour?{
+  const shadow=!hiddenInDesign(mainHighlightShadow) && paintValue(mainHighlightShadow,highlightEnabledShadow)===1 && shadowColour?{
     x:paintValue(mainHighlightShadow,highlightShadowOffset[0])!,
     y:paintValue(mainHighlightShadow,highlightShadowOffset[1])!,colour:shadowColour,
   }:undefined
   const selectionFill=colourValue(mainHighlight,highlightFill)
-  const highlight=originals && selectionFill && {
+  const highlight=originals && selectionFill && !hiddenInDesign(mainHighlight)?{
     ...highlightPreview.preview,offsets:highlightOffsets({...originals[mainHighlight],...design[mainHighlight]}),
     fill:paintValue(mainHighlight,"surface.fill")===0?null:selectionFill,opacity:opacity(mainHighlight),
     followFade:paintValue(mainHighlight,highlightFade)===1,shadow,
     jitterX:paintValue(mainHighlight,"sp.highlight.jitterX")!,jitterY:paintValue(mainHighlight,"sp.highlight.jitterY")!,
     style:motionStyles.find(option=>option.value===paintValue(mainHighlight,motionStyle))?.value??0,
     texture:polygonTexture(mainHighlight),stroke:surfaceStroke(mainHighlight),
-  }
+  }:undefined
   const frames=originals && mainFrames.map(id=>{
     const origin=framePoints(originals[id])
     const offsets=framePoints({...originals[id],...design[id]}).map(([x,y],index):FramePoint=>
@@ -734,7 +741,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   }
   const headingColour=paintColour(mainHeading)
   const headingShadow=colourValue(mainHeading,headingShadowColour)
-  const heading=mainMenuDesign && !hiddenByGroup(mainHeading) && headingColour && headingShadow && originals?(()=>{
+  const heading=mainMenuDesign && !hiddenInDesign(mainHeading) && headingColour && headingShadow && originals?(()=>{
     const value=(field:typeof textSize|typeof headingShadowX|typeof headingShadowY|"text.scaleX"|"text.scaleY")=>
       paintValue(mainHeading,field)??headingNumberFields[field].original
     const lines=caption(mainHeading,designCaptions[mainHeading]).lines
@@ -794,7 +801,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     for(const id of ids){
       if(!movable(id) || id===mainLogo || id===mainHeading || isAuthoredImage(id)) continue
       const interaction=rowInteraction.get(id)
-      if(hiddenByGroup(id) || interaction && !interaction.shown)continue
+      if(hiddenInDesign(id) || interaction && !interaction.shown)continue
       const {x,y}=mainMenuGeometry(id,fields,originals,authored?.hierarchy)
       const disabled=!!interaction && (!interaction.enabled || interaction.bound && interaction.guard)
       const sample=disabled?"disabled":pressed===id?"pressed":focused===id?"focused":hovered===id?"hovered":sampleFor(id)
@@ -953,7 +960,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           if("measurement" in measured && measured.measurement)moves[element]={position,measurement:measured.measurement}
         }
         command={...command,moves}
-      }else if((command.command==="set" || command.command==="reset") && "elements" in command && command.elements){
+      }else if((command.command==="set" || command.command==="reset") && command.field!==editorVisibility && "elements" in command && command.elements){
         const measurements:NonNullable<typeof command.measurements>={}
         const proposal=selectionLayoutEdit(command.elements,command.field!,command.command==="set"?command.value:undefined,
           designNumbers(current.state),current.state.originals,current.state.hierarchy)
@@ -1179,6 +1186,18 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       pinned:authored.sharedBaseline[id]??[],created:!!authored.instances[id]}]:[]
   })
   const selectionDraftKey=(field:string)=>`${field}@${selectionKey}`
+  const editorFlags=multiple?selectionIds.flatMap(id=>{
+    const row=docs.owners.get(id)
+    if(!row || row.screen?.id!==mainMenu || row.kind==="screen")return []
+    let inherited=false,externalLock=false
+    for(let parent=row.parent;parent;parent=docs.owners.get(parent)?.parent){
+      if(authored?.editor[parent]?.["editor.lock"]){
+        inherited=true
+        if(!selectionIds.includes(parent))externalLock=true
+      }
+    }
+    return [{visible:authored?.editor[id]?.[editorVisibility]!==0,locked:locked(id),inherited,externalLock}]
+  }):[]
   const sharedKind=sharedImageOwner(docs.selected,sharedOwner?.instance?.preset)?"image":buttonSelection?"button-caption":
     supportsCaptionTypography(docs.selected,sharedOwner?.instance?.preset) || hudSelection?"caption":undefined
   const sharedOptions=Object.entries(authored?.sharedDesigns??{}).map(([id,definition])=>({id,name:definition.name,kind:definition.kind}))
@@ -1425,7 +1444,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 images={{logo:selectedImage(mainLogo,designImages)!,background:selectedImage(mainBackground,designImages)!}}
                 imageLayouts={{logo:imageLayout(mainLogo),background:imageLayout(mainBackground)}}
                 authoredImages={authoredImages}
-                backdrop={{groupOpacity:opacity(mainBackdrop),imageOpacity:opacity(mainBackground),
+                backdrop={{groupOpacity:hiddenInDesign(mainBackdrop)?0:opacity(mainBackdrop),imageOpacity:opacity(mainBackground),
                   frameOpacities:mainFrames.map(id=>imageVisible(id)?opacity(id):0),
                   frameTint,frames,backgroundTint:colourValue(mainBackdrop,"sp.backdrop.textureTint"),sample:backdropSample}}
                 highlight={highlight}
@@ -1488,7 +1507,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             activeShared?<div className="property-fields">
               <p>The Shared Design is unavailable in this revision.</p><Button size="sm" onClick={leaveShared}>This Screen</Button>
             </div> : sharedManagement || (multiple && authored && <SelectionProperties key={identity+selectionKey} count={selectionIds.length}
-              layouts={selectedLayouts} locked={selectionIds.some(id=>!authored.hierarchy.available.includes(id))} readOnly={playing||busy}
+              layouts={selectedLayouts} editorFlags={editorFlags} changeLock={value=>void edit({command:"lock",elements:selectionIds,value,expectedRevision:authored.revision})}
+              locked={selectionIds.some(id=>locked(id) || authored.hierarchy.movable.includes(id) && !authored.hierarchy.available.includes(id))} readOnly={playing||busy}
               drafts={Object.fromEntries(["layout.x","layout.y","layout.width","layout.height","transform.rotation"].map(field=>[field,docs.numericDrafts[sortedSelection[0]]?.[selectionDraftKey(field)]]))}
               remember={(field,text)=>docs.setFieldDraft(selectionDraftKey(field),text,sortedSelection[0])}
               preview={(field,value)=>setSelectionPreview(value===null?null:{identity,selection:selectionKey,field,value,revision:authored.revision})}

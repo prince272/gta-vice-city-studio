@@ -739,8 +739,9 @@ function dimensionError(id:string,axes:ReturnType<typeof imageSizeFields>,previo
   return id===mainCursor?cursorGeometryError(effective):null
 }
 
-export function SelectionProperties({count,layouts,locked,readOnly,drafts,remember,preview,validate,change}:{
+export function SelectionProperties({count,layouts,editorFlags,changeLock,locked,readOnly,drafts,remember,preview,validate,change}:{
   count:number;layouts:SelectedLayout[];locked:boolean;readOnly:boolean;drafts:Record<string,string>;
+  editorFlags:{visible:boolean;locked:boolean;inherited:boolean;externalLock:boolean}[];changeLock:(value:boolean)=>void;
   remember:(field:string,text?:string)=>void;preview:(field:string,value:number|null)=>void;
   validate:(field:string,value:number)=>string|null;change:(field:string,value?:number,target?:"baseline"|"shared")=>Promise<boolean>
 }){
@@ -749,6 +750,22 @@ export function SelectionProperties({count,layouts,locked,readOnly,drafts,rememb
   const common=layouts.length===count && layouts.length>0
   const baseline=layouts.every(item=>item.created)?"Creation":layouts.every(item=>!item.created)?"Original":"Each Baseline"
   const matches=(...labels:string[])=>labels.some(label=>label.toLowerCase().includes(query.trim().toLowerCase()))
+  const showEye=editorFlags.length===count && matches("Visibility","Editor Visibility")
+  const showLock=editorFlags.length===count && matches("Visibility","Editor Locked","Editor Locking")
+  function flag(field:"editor.visible"|"editor.lock"){
+    const lock=field==="editor.lock",label=lock?"Editor Locked":"Editor Visibility"
+    const current=editorFlags.map(item=>lock?item.locked:item.visible)
+    const mixed=current.some(value=>value!==current[0])
+    const protectedValue=(next:boolean)=>lock && editorFlags.some(item=>next?item.inherited:item.externalLock)
+    const update=(value:number)=>lock?changeLock(value===1):void change(editorVisibility,value)
+    const resetControl=!lock && current.includes(false) && <PropertyReset label="Reset Editor Visibility"
+      disabled={readOnly} reset={()=>void change(editorVisibility)}/>
+    if(mixed)return <PropertyChoice field={field} label={label} mixed value={null} disabled={readOnly} commit={update} reset={resetControl}
+      options={[{value:1,label:"On"},{value:0,label:"Off"}].map(option=>({...option,disabled:protectedValue(option.value===1),
+        reason:protectedValue(option.value===1)?"Unlock the parent before changing this selection.":undefined}))}/>
+    return <NumericSwitch field={field} label={label} value={current[0]} disabled={readOnly} commit={update} reset={resetControl}
+      problem={protectedValue(!current[0])?"Unlock the parent before changing this selection.":undefined}/>
+  }
   const position=matches("Position","Placement","Location","X","Y")
   const sizing=common && layouts.every(item=>!!item.specs["layout.width"] && !!item.specs["layout.height"]) &&
     matches("Layout","Sizing","Size","Width","Height","Content","Fixed")
@@ -827,8 +844,8 @@ export function SelectionProperties({count,layouts,locked,readOnly,drafts,rememb
       value={query} onChange={event=>setQuery(event.target.value)}/><InputGroupAddon><Search aria-hidden="true"/></InputGroupAddon></InputGroup>
       <div className="property-owner"><h2>{count} Elements Selected</h2></div></div>
     <ScrollArea className="min-h-0 flex-1"><div className="property-fields">
-      {locked && <p role="status">Unlock the selected elements and their protected hierarchy to edit.</p>}
-      {common && (position || sizing || transforms.length>0)?<FieldGroup>{position && <><PropertyChoice field="layout.placement" label="Placement" mixed={mixedMode}
+      {locked && common && position && <p role="status">Unlock the selected elements and their protected hierarchy to edit position.</p>}
+      {(common && (position || sizing || transforms.length>0)) || showEye || showLock?<FieldGroup>{common && position && <><PropertyChoice field="layout.placement" label="Placement" mixed={mixedMode}
         value={mixedMode?null:mode} disabled={disabled} commit={value=>void change("layout.placement",value)}
         options={choices.map(value=>{const reason=validate("layout.placement",value)??undefined
           return {value,label:placementLabels[value],disabled:!!reason,reason}})} reset={reset("layout.placement","Placement")}/>
@@ -858,6 +875,8 @@ export function SelectionProperties({count,layouts,locked,readOnly,drafts,rememb
           return <NumericSwitch key={field} field={field} label={label} value={first===1} disabled={disabled} origin={origin}
             commit={value=>void change(field,value)} reset={control}/>
         })}
+        {showEye && flag(editorVisibility)}
+        {showLock && flag("editor.lock")}
         </FieldGroup>:<p role="status">No matching properties</p>}
     </div></ScrollArea>
   </section>
@@ -1340,7 +1359,7 @@ export function ElementProperties({installation,owner,hierarchy,hierarchyRows,hi
   const showParent=editableOrder && matches("Identity","Parent",owner.screen?.name??"")
   const visibleIdentity=identity.filter(field=>(!frame && !editableOrder || field.id!=="core.parent") && matches("Identity",field.label,field.value))
   const showEditorLock=owner.screen?.id==="MENUPAGE_START_MENU" && owner.kind!=="screen" && matches("Visibility","Editor Locked","Editor Locking")
-  const showEditorVisibility=!!original?.[editorVisibility] && matches("Visibility","Editor Visibility")
+  const showEditorVisibility=owner.screen?.id===mainMenu && owner.kind!=="screen" && matches("Visibility","Editor Visibility")
   const showRuntimeVisibility=!cursorOwner && !!original?.[runtimeVisibility] && matches("Visibility","Runtime Visible")
   const showRuntimeEnabled=!!interaction?.row && matches("Visibility","Runtime Enabled")
   const showCondition=!!interaction?.row && matches("Visibility","Condition","Source","Menu Settled")
@@ -2182,8 +2201,11 @@ export function ElementProperties({installation,owner,hierarchy,hierarchyRows,hi
             {category==="Source" && [...frameSource,...highlightSource,...headingSource].map(({field,label,value})=><dl key={field} className="property-row" data-property-id={field}>
               <dt>{label}</dt><dd><output aria-label={label}>{value}</output></dd>
             </dl>)}
-            {category==="Visibility" && showEditorVisibility &&
-              visibilityToggle(editorVisibility,"Editor Visibility",(values[editorVisibility]??originalFields?.[editorVisibility]??1)===1)}
+            {category==="Visibility" && showEditorVisibility && <NumericSwitch field={editorVisibility} label="Editor Visibility"
+              value={values[editorVisibility]!==0} disabled={modeReadOnly}
+              commit={value=>void edit({command:"set",element:id,field:editorVisibility,value})}
+              reset={values[editorVisibility]===0 && <PropertyReset label={`Reset Editor Visibility to ${baseline}`} disabled={modeReadOnly}
+                reset={()=>void edit({command:"reset",element:id,field:editorVisibility})}/>}/>}
             {category==="Visibility" && showRuntimeVisibility &&
               visibilityToggle(runtimeVisibility,"Runtime Visible",(values[runtimeVisibility]??originalFields?.[runtimeVisibility]??1)===1)}
             {category==="Visibility" && showRuntimeEnabled &&

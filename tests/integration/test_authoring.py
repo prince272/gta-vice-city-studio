@@ -19,6 +19,51 @@ from upgrade_saved_project import upgrade_records
 
 
 class AuthoringTransactions(unittest.TestCase):
+    def test_editor_eye_retains_runtime_and_locks_across_menu_owners(self):
+        from authoring import CURSOR_OWNER, HEADING, HIGHLIGHT_OWNER, LOGO, PARENTS
+        with tempfile.TemporaryDirectory() as temp, patch("authoring.discover", return_value={"languages": []}):
+            root = Path(temp)
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            revision = 0
+            def edit(command, **fields):
+                nonlocal revision
+                result = apply(root, dict(identity="menu-eyes", revision=revision, command=command, **fields))
+                revision = result["revision"]
+                return result
+
+            group = edit("insert", parent=MAIN, preset="group")["history"][-1]["element"]
+            child = edit("insert", parent=group, preset="image")["history"][-1]["element"]
+            edit("lock", element=group, value=True)
+            edit("lock", element=LOGO, value=True)
+            before = open_record(folder,"menu-eyes")
+            for owner in [child,group,HEADING,LOGO,ROW_IDS[0],MAIN+"/backdrop",HIGHLIGHT_OWNER,CURSOR_OWNER,
+                          *[key for key in PARENTS if PARENTS[key] in (MAIN+"/backdrop",CURSOR_OWNER,HIGHLIGHT_OWNER)]]:
+                hidden = edit("set",element=owner,field="editor.visible",value=0)
+                self.assertEqual(hidden["editor"][owner]["editor.visible"],0)
+                self.assertEqual(hidden["runtimeRevision"],before["runtimeRevision"])
+                edit("undo")
+                self.assertEqual(open_record(folder,"menu-eyes")["editor"],before["editor"])
+                edit("redo")
+                edit("reset",element=owner,field="editor.visible")
+                self.assertEqual(open_record(folder,"menu-eyes")["overrides"],before["overrides"])
+            with self.assertRaisesRegex(ValueError,"Unlock"):
+                edit("set",element=child,field=X,value=55)
+            owners = [child, group, LOGO, MAIN+"/highlight/shadow"]
+            hidden = edit("set",elements=owners,expectedRevision=revision,field="editor.visible",value=0)
+            self.assertEqual(hidden["runtimeRevision"],before["runtimeRevision"])
+            for owner in owners:
+                self.assertEqual(hidden["editor"][owner]["editor.visible"],0)
+            self.assertEqual(edit("undo")["editor"],before["editor"])
+            self.assertEqual(edit("redo")["editor"],hidden["editor"])
+            with self.assertRaisesRegex(ValueError,"Unlock"):
+                edit("lock",elements=[child, LOGO],expectedRevision=revision,value=False)
+            self.assertEqual(open_record(folder,"menu-eyes")["revision"],revision)
+            unlocked = edit("lock",elements=owners,expectedRevision=revision,value=False)
+            self.assertFalse(any(unlocked["editor"][owner].get("editor.lock") for owner in owners))
+            self.assertEqual(edit("undo")["editor"],hidden["editor"])
+            self.assertEqual(open_record(folder,"menu-eyes")["overrides"],before["overrides"])
+
     def test_selection_sizing_materializes_each_owner_and_validates_locked_proportions(self):
         with tempfile.TemporaryDirectory() as temp, patch("authoring.discover", return_value={"languages": []}):
             root = Path(temp)
@@ -106,6 +151,11 @@ class AuthoringTransactions(unittest.TestCase):
                 return edit(command, elements=selected, expectedRevision=revision, field=field, **fields)
 
             before = open_record(folder, identity)
+            same = batch("set", angle, value=12.5)
+            for owner in (image,logo):
+                self.assertNotIn(angle,same["overrides"].get(owner, {}))
+                self.assertEqual(same["sharedInherited"][owner][angle],12.5)
+            edit("undo")
             after = batch("set", angle, value=-17.255)
             for owner in selected:
                 self.assertEqual(after["overrides"][owner][angle], -17.26)

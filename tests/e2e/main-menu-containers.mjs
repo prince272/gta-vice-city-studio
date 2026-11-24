@@ -219,6 +219,38 @@ async function nudgeSelected(outer){
   await act("Undo selected widths",()=>button(page,"Undo").click())
   await act("Undo selection sizing",()=>button(page,"Undo").click())
   assert.deepEqual((await lease.store()).overrides,beforeSizing.overrides)
+  await row(outer).click()
+  const heading=main+"/heading"
+  await row(heading).click({modifiers:["Control"]})
+  await panel().getByLabel("Search Properties").fill("Visibility")
+  const editorLock=panel().getByRole("switch",{name:"Editor Locked"}),eye=panel().getByRole("switch",{name:"Editor Visibility"})
+  const beforeFlags=await lease.store(),beforePaint=await designRaster(page)
+  const locked=await act("Lock the selected heading and Group",()=>editorLock.click())
+  const hidden=await act("Hide the locked selection in Design",()=>eye.click())
+  for(const id of [heading,outer]){
+    assert.equal(hidden.editor[id]["editor.visible"],0)
+    assert.equal(hidden.editor[id]["editor.lock"],true)
+    assert.equal(await row(id).getAttribute("aria-selected"),"true")
+  }
+  assert.deepEqual(hidden.overrides,beforeFlags.overrides)
+  assert.equal(hidden.runtimeRevision,beforeFlags.runtimeRevision)
+  await until(async()=>await designRaster(page)!==beforePaint,"hidden heading and Group descendants")
+  await act("Undo the selected eye change",()=>button(page,"Undo").click())
+  assert.deepEqual((await lease.store()).editor,locked.editor)
+  await until(async()=>await designRaster(page)===beforePaint,"restored heading and Group descendants")
+  await act("Undo selected locks",()=>button(page,"Undo").click())
+  assert.deepEqual((await lease.store()).editor??{},beforeFlags.editor??{})
+  const backdrop=main+"/backdrop",cursor=main+"/cursor"
+  await opened(backdrop);await opened(cursor)
+  const frame=backdrop+"/frame/left",shadow=cursor+"/shadow"
+  await row(frame).click()
+  await row(shadow).click({modifiers:["Control"]})
+  await panel().getByLabel("Search Properties").fill("Visibility")
+  const parts=await act("Hide two independently owned parts",()=>panel().getByRole("switch",{name:"Editor Visibility"}).click())
+  assert.equal(parts.editor[frame]["editor.visible"],0)
+  assert.equal(parts.editor[shadow]["editor.visible"],0)
+  await act("Reset the eye on both parts",()=>button(panel(),"Reset Editor Visibility").click())
+  assert.deepEqual((await lease.store()).editor??{},beforeFlags.editor??{})
 }
 
 async function run(){

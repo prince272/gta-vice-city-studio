@@ -257,8 +257,9 @@ function restoreDocuments(saved, screens, instances = {}) {
   const hudCatalogue=Object.fromEntries(Object.keys(hudBank.owners).map(id=>[id,{"text.size":hudBank.fontSize}]))
   const layoutOwners=new Set([...Object.keys(instances),...Object.keys(propertyCatalogue).filter(id=>
     Object.hasOwn(propertyCatalogue[id],"layout.x"))])
-  const validOwners=ids=>Array.isArray(ids) && ids.length>1 && ids.length<=layoutOwners.size &&
-    ids.every(id=>layoutOwners.has(id)) && new Set(ids).size===ids.length
+  const menuOwners=new Set([...layoutOwners,...mainMenuParts.map(part=>"MENUPAGE_START_MENU/"+part.path)])
+  const validOwners=(ids,supported)=>Array.isArray(ids) && ids.length>1 && ids.length<=supported.size &&
+    ids.every(id=>supported.has(id)) && new Set(ids).size===ids.length
   for(const [owner,fields] of Object.entries(saved?.numericDrafts??{})){
     if(!layoutOwners.has(owner) || !fields || typeof fields!=="object")continue
     for(const [key,text] of Object.entries(fields)){
@@ -266,12 +267,12 @@ function restoreDocuments(saved, screens, instances = {}) {
       if(!match || typeof text!=="string" || text.length>128)continue
       let ids
       try{ids=JSON.parse(match[1])}catch{continue}
-      if(validOwners(ids) && ids[0]===owner && JSON.stringify(ids.sort())===match[1])
+      if(validOwners(ids,layoutOwners) && ids[0]===owner && JSON.stringify(ids.sort())===match[1])
         (numericDrafts[owner]??={})[key]=text
     }
   }
   const batch=saved?.selectionBatch
-  const selectionBatch=validOwners(batch?.ids) && batch.ids.includes(batch.primary) &&
+  const selectionBatch=validOwners(batch?.ids,menuOwners) && batch.ids.includes(batch.primary) &&
     selection[active]===batch.primary?{primary:batch.primary,ids:batch.ids}:undefined
   function restoreNumberDrafts(element,fields){
     for(const field of fields){

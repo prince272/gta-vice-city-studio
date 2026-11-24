@@ -601,6 +601,7 @@ export type EditCommand = TransformCommand | {command:"image-import"} | {command
   {command:"insert";parent:string;preset:ElementPresetId;language:string;sharedDesign?:string} |
   {command:"duplicate";element:string} |
   {command:"hierarchy";elements:string[];parent:string;index:number;expectedRevision:number} |
+  {command:"lock";elements:string[];value:boolean;expectedRevision:number} |
   {command:"rename";element:string;value:string|null} | {command:"lock";element:string;value:boolean} | {
   command:"set";element:string;field:"text.face"|StateField<"text.face">;value:import("./font-resources").FontFaceId;measurement?:SizeMeasurement
 } | {

@@ -2331,7 +2331,7 @@ def verify_catalogued_record(state, identity):
             if (element not in PARENTS and not authored_instance(element) or not isinstance(values,dict)
                     or any(not (k=="core.name" and valid_name(v) or
                                 k=="editor.lock" and element!=MAIN and v is True or
-                                k==EDITOR_VISIBLE and (element in IMAGE_PARTS or element in ROW_IDS or authored_instance(element)) and type(v) is int and v==0 or
+                                k==EDITOR_VISIBLE and element.startswith(MAIN+"/") and type(v) is int and v==0 or
                                 k==ASPECT_LOCK and (element in IMAGE_LIMIT_OWNERS or authored_instance(element)) and type(v) is int and v==1)
                                for k,v in values.items())):
                 raise ValueError("Invalid saved editor property")
@@ -2572,10 +2572,11 @@ def verify_catalogued_record(state, identity):
             raise ValueError("Incomplete authoring journal entry")
         element,before,after=event["element"],event["before"],event["after"]
         scope=event.get("scope","runtime")
-        if scope == "hierarchy" or event.get("placements"):
+        if scope == "hierarchy" or event.get("placements") or event.get("editorChanges"):
             owners = event.get("owners")
             if (not isinstance(owners, list) or not owners or any(not isinstance(key, str) or
-                    not (key in (BACKDROP_OWNER, HEADING, LOGO, *ROW_IDS) or authored_instance(key)) for key in owners)
+                    not (key in (BACKDROP_OWNER, HEADING, LOGO, *ROW_IDS) or authored_instance(key)
+                         or scope == "editor" and key in PARENTS and key.startswith(MAIN+"/")) for key in owners)
                     or len(set(owners)) != len(owners)):
                 raise ValueError("Invalid hierarchy history selection.")
         for store, owner, prior, following in duplicate_changes(event):
@@ -2589,13 +2590,25 @@ def verify_catalogued_record(state, identity):
             if index < cursor:
                 at_cursor[track] = following
         related = event.get("placements", {})
-        if not isinstance(related, dict) or related and scope != "hierarchy" and not (
+        relation_scope = "runtime"
+        if "editorChanges" in event:
+            related = event["editorChanges"]
+            relation_scope = "editor"
+            if (scope != "editor" or "placements" in event or not isinstance(related, dict) or not related
+                    or element in related or owners != [element, *related]
+                    or (event.get("command"),event.get("field")) not in {
+                        ("lock","editor.lock"),("set",EDITOR_VISIBLE),("reset",EDITOR_VISIBLE)}):
+                raise ValueError("Invalid editor selection history.")
+        elif not isinstance(related, dict) or related and scope != "hierarchy" and not (
                 scope == "runtime" and (event.get("command") in ("move","rotate-selection","resize-selection") or
                     event.get("command") in ("set", "reset") and event.get("field") in SELECTION_LAYOUT_FIELDS) and element not in related
                 and owners == [element, *related]):
             raise ValueError("Invalid placement history.")
         geometry_fields = {X, Y, PLACEMENT}
         geometry_field = event.get("field")
+        if relation_scope == "editor":
+            geometry_fields = {event["field"]}
+            verify_geometry_change(before, after, geometry_fields, event["field"])
         if event.get("command") == "rotate-selection":
             geometry_field = "transform.rotation"
             geometry_fields.update((geometry_field, SHARED_BASELINE))
@@ -2614,10 +2627,10 @@ def verify_catalogued_record(state, identity):
             if not isinstance(pair, dict) or pair.keys() != {"before", "after"} or placed not in owners:
                 raise ValueError("Invalid reparented element history.")
             prior, following = pair["before"], pair["after"]
-            saved_fields(placed, prior, "runtime", historical_designs)
-            saved_fields(placed, following, "runtime", historical_designs)
+            saved_fields(placed, prior, relation_scope, historical_designs)
+            saved_fields(placed, following, relation_scope, historical_designs)
             verify_geometry_change(prior, following, geometry_fields, geometry_field)
-            placement_key = ("runtime", placed)
+            placement_key = (relation_scope, placed)
             if placement_key in end and end[placement_key] != prior:
                 raise ValueError("Inconsistent placement history.")
             at_cursor.setdefault(placement_key, prior)
@@ -2868,6 +2881,11 @@ def edit_selection(request, state, root, dictionaries):
                 continue
             before, after = edit_element({**request, "element": key, "measurement": measurements.get(key)},
                                          state, root, dictionaries)
+            if request["command"] == "set" and field in IMAGE_GEOMETRY["transform"] and SHARED_LINK in before:
+                inherited = inherited_fields(state["sharedDesigns"], before, key)
+                original = creation_defaults(before[INSTANCE]) if INSTANCE in before else state["originals"][key]
+                if before.get(field, inherited.get(field, original[field])) == after.get(field):
+                    continue
             if before != after:
                 changes[key] = dict(before=before, after=after)
         return changes
@@ -2929,6 +2947,43 @@ def transform_selection(request, state, root, dictionaries, view, roots):
     return changes
 
 
+def editor_flag_changes(request, state, field):
+    batch = "elements" in request
+    selected = request["elements"] if batch else [request.get("element")]
+    if (not isinstance(selected, list) or not selected or any(not isinstance(key,str) for key in selected)
+            or len(set(selected)) != len(selected) or batch and (
+                "element" in request or request.get("expectedRevision") != state["revision"])):
+        raise ValueError("The editor selection changed.")
+    value = request.get("value") if request["command"] != "reset" else 1
+    if field == EDITOR_VISIBLE:
+        if type(value) is not int or value not in (0, 1) or request.get("resetTarget") == "shared":
+            raise ValueError("Choose whether to show the element in Design.")
+    elif type(value) is not bool:
+        raise ValueError("Choose whether to lock the element in Design.")
+    editor = state.get("editor", {})
+    parents = hierarchy_projection(state)["parents"]
+    changes = {}
+    for key in selected:
+        if (key == MAIN or key not in PARENTS and INSTANCE not in state["overrides"].get(key, {})
+                or (batch or field == EDITOR_VISIBLE) and not key.startswith(MAIN+"/")):
+            raise ValueError("Choose a placed element for this editor property.")
+        if field == "editor.lock":
+            parent = parents.get(key, element_parent(key))
+            while parent:
+                if editor.get(parent, {}).get(field) and (value or parent not in selected):
+                    raise ValueError("Unlock the element or its owner before editing.")
+                parent = parents.get(parent, element_parent(parent))
+        before = editor.get(key, {})
+        after = dict(before)
+        if field == EDITOR_VISIBLE and value == 0 or field == "editor.lock" and value:
+            after[field] = value
+        else:
+            after.pop(field, None)
+        if before != after:
+            changes[key] = dict(before=before, after=after)
+    return changes
+
+
 def apply(root, request):
     folder = root / ".vice-city-studio"
     path = folder / "installation.json"
@@ -2967,8 +3022,17 @@ def apply(root, request):
                 raise ValueError("History command is unavailable")
             replay = history[cursor if command=="undo" else cursor-1]
             scope = replay.get("scope","runtime")
-            placements = replay.get("placements", {})
+            placements = replay.get("placements", replay.get("editorChanges", {}))
             subtree = replay.get("subtree")
+        elif command == "lock" or command in ("set", "reset") and field == EDITOR_VISIBLE:
+            scope = "editor"
+            field = "editor.lock" if command == "lock" else field
+            placements = editor_flag_changes(request, state, field)
+            if not placements:
+                return state_for_ui(state)
+            element = next(iter(placements))
+            primary = placements.pop(element)
+            before, values = primary["before"], primary["after"]
         elif (command in ("rotate-selection", "resize-selection") or command == "move" and "moves" in request
               or command in ("set", "reset") and "elements" in request):
             placements = edit_selection(request, state, root, dictionaries)
@@ -3015,7 +3079,7 @@ def apply(root, request):
             before = {}
         elif command in SHARED_COMMANDS:
             scope, element, before, values = shared_edit(request, state)
-        elif command in {"rename","lock"}:
+        elif command == "rename":
             element = request["element"]
             value = request["value"]
             if element not in PARENTS and INSTANCE not in state["overrides"].get(element, {}):
@@ -3023,32 +3087,13 @@ def apply(root, request):
             scope="editor"
             before=state.get("editor",{}).get(element,{})
             values=dict(before)
-            if command=="rename":
-                if value is not None and not valid_name(value):
-                    raise ValueError("Enter a name with 1 to 128 characters and no control characters.")
-                field,default="core.name",None
-            else:
-                if element==MAIN or type(value) is not bool:
-                    raise ValueError("Select a placed element to change its lock.")
-                field,default="editor.lock",False
-            if value is default:
+            if value is not None and not valid_name(value):
+                raise ValueError("Enter a name with 1 to 128 characters and no control characters.")
+            field="core.name"
+            if value is None:
                 values.pop(field,None)
             else:
                 values[field]=value
-        elif command in ("set", "reset") and request.get("field") == EDITOR_VISIBLE:
-            element = request["element"]
-            instance = state["overrides"].get(element, {}).get(INSTANCE)
-            preset = instance and instance["preset"]
-            if (element not in IMAGE_PARTS and preset not in ("image", "group") and not interaction_owner(element, preset)
-                    or request.get("resetTarget") == "shared"):
-                raise ValueError("This element has no Editor Visibility for the selected scope.")
-            scope = "editor"
-            before = state.get("editor", {}).get(element, {})
-            values = dict(before)
-            value = request["value"] if command == "set" else 1
-            validate_number(element, EDITOR_VISIBLE, value, preset)
-            original = creation_defaults(instance) if instance else state["originals"][element]
-            store_field(values, original, EDITOR_VISIBLE, value)
         elif command in ("set", "reset") and request.get("field") == ASPECT_LOCK:
             element = request["element"]
             field = ASPECT_LOCK
@@ -3083,7 +3128,7 @@ def apply(root, request):
             if command in ("insert", "duplicate"):
                 access_target = values[INSTANCE]["parent"]
             protection = lock_owner(access_target, state.get("editor", {}), relations)
-            if protection:
+            if protection and not (scope == "editor" and field in (EDITOR_VISIBLE, "editor.lock")):
                 raise ValueError("Unlock the element or its owner before editing.")
             if before == values:
                 if image_payload:
@@ -3095,8 +3140,8 @@ def apply(root, request):
                 event["owners"] = [request["element"]] if command == "reset" else request["elements"]
                 event["field"] = field or VISUAL_ORDER
             if placements:
-                event["placements"] = placements
-                if scope == "runtime":
+                event["editorChanges" if scope == "editor" else "placements"] = placements
+                if scope in ("runtime", "editor"):
                     event["owners"] = [element, *placements]
                     if command != "move":
                         event["field"] = field
@@ -3135,11 +3180,12 @@ def apply(root, request):
                     records.pop(key, None)
         for owner, pair in placements.items():
             placed = pair["before" if command == "undo" else "after"]
+            related_store = state["editor" if scope == "editor" else "overrides"]
             if placed:
-                state["overrides"][owner] = placed
+                related_store[owner] = placed
             else:
-                state["overrides"].pop(owner, None)
-        if placements:
+                related_store.pop(owner, None)
+        if placements and scope != "editor":
             validate_screen_layout(state["overrides"], state["originals"], layout_frames(state))
         if scope == "shared" or scope == "runtime" and (SHARED_LINK in previous or SHARED_LINK in values):
             validate_shared_links(state)
