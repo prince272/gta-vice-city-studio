@@ -34,6 +34,15 @@ try {
   let initial = await lease.store()
   const group = Object.keys(initial.overrides).find(id => initial.overrides[id]["core.instance"]?.preset === "group")
   await expand(group)
+  const backdrop=main+"/backdrop"
+  await expand(backdrop)
+  for(const id of [backdrop,backdrop+"/image",backdrop+"/frame/left"]){
+    await row(id).click()
+    await until(async()=>await row(id).getAttribute("aria-selected")==="true","selected source visual "+id)
+    const box=outlines().and(page.locator('[data-owner="'+id+'"]'))
+    const observed=await box.count()===1?await box.boundingBox():null
+    check("Selected source visual exposes its resolved outline "+id,observed?.width>0 && observed?.height>0,observed,"one nonempty visual outline")
+  }
   evidence.displayScale = await editor.displayScale()
   const sizes = []
   for (const zoom of [75, 100]) {
