@@ -52,7 +52,7 @@ import { appearanceSamples, colourHex, fieldState, headingShadowColour, imageTin
   type AppearanceField,type AppearanceSample,type AppearanceState,type ButtonColourField,type Rgba8 } from "../../core/menu-appearance"
 import {buttonAppearance,buttonArtworkSize,buttonContentSize,buttonImage,isButtonArtworkField,isButtonResource,ButtonTreatment,type ButtonArrangement,
   type ButtonEasing,type ButtonTransition} from "../../core/menu-button"
-import { mainLogo,movable,elementNumbers,lockingOwner,fitView,zoomPresets,offsetPosition,mainMenuGeometry,mainMenuSize,mainMenuHitSettings,PlacementMode,SizingMode,TextureAddress,TextureFilter,
+import { mainLogo,movable,elementNumbers,lockingOwner,fitView,zoomPresets,offsetPosition,mainMenuGeometry,mainMenuSize,mainMenuHitSettings,selectionLayoutEdit,PlacementMode,SizingMode,TextureAddress,TextureFilter,
   validInstanceName,type FieldValues,type MenuTextRow,type MovableElement,type Point,type CanvasView,type AuthoredRevision,type EditCommand,
   type SharedCaptionField,type SharedCaptionFields } from "../../core/menu-document"
 import {frameCorners,framePoints,frameTexture,frameUvFields,frameUvs,spriteUvValues,spriteUvBias,spriteUvNumbers,type FrameColourField,type FramePoint} from "../../core/menu-frame"
@@ -405,7 +405,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const designCaptions={...committedCaptions}
   if(imageDraft?.identity===identity && imageDraft.element===docs.selected)
     designImages[imageDraft.element]={...designImages[imageDraft.element],[imageDraft.field]:imageDraft.value}
-  if(typed?.identity===identity && typed.element===docs.selected && (!typed.language || typed.language===captionLanguage)){
+  if(!multiple && typed?.identity===identity && typed.element===docs.selected && (!typed.language || typed.language===captionLanguage)){
     if(typeof typed.value==="number")
       applyNumber(design,typed.element,typed.field,typed.value)
     else if(typeof typed.value==="string")
@@ -869,11 +869,11 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         ?command.value as FontFaceId:undefined
       const selectedHandle=selectedFont?await loadDesignFace(identity,selectedFont):undefined
       if(owner.current!==current) return false
-      const measuredCommand=async(command:EditCommand):Promise<EditCommand>=>{
+      const measuredCommand=async(command:EditCommand,selectionFields?:FieldValues):Promise<EditCommand>=>{
         if("element" in command && command.element && movable(command.element) &&
           (command.command==="set" || command.command==="reset" || command.command==="move" && usesAuthoredTypography(command.element,captionsFor(current.state)))){
           const element=command.element
-          const fields=designNumbers(current.state)
+          const fields=selectionFields?{...selectionFields}:designNumbers(current.state)
           const captions=captionsFor(current.state)
           const field=command.field
           const rowLayout=element!==mainHeading && usesAuthoredTypography(element,captions)
@@ -955,8 +955,11 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         command={...command,moves}
       }else if((command.command==="set" || command.command==="reset") && "elements" in command && command.elements){
         const measurements:NonNullable<typeof command.measurements>={}
+        const proposal=selectionLayoutEdit(command.elements,command.field!,command.command==="set"?command.value:undefined,
+          designNumbers(current.state),current.state.originals,current.state.hierarchy)
+        if(proposal.error)throw Error(proposal.error)
         for(const element of command.elements){
-          const measured=await measuredCommand({...command,element})
+          const measured=await measuredCommand({...command,element},proposal.fields)
           if("measurement" in measured && measured.measurement)measurements[element]=measured.measurement
         }
         command={...command,measurements}
@@ -1479,8 +1482,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               drafts={Object.fromEntries(["layout.x","layout.y"].map(field=>[field,docs.numericDrafts[sortedSelection[0]]?.[selectionDraftKey(field)]]))}
               remember={(field,text)=>docs.setFieldDraft(selectionDraftKey(field),text,sortedSelection[0])}
               preview={(field,value)=>setSelectionPreview(value===null?null:{identity,selection:selectionKey,field,value,revision:authored.revision})}
-              validate={(field,value)=>mainMenuLayoutError({...committed,...Object.fromEntries(selectionIds.map(id=>
-                [id,{...committed[id],[field]:value}]))},authored.originals,authored.hierarchy)}
+              validate={(field,value)=>selectionLayoutEdit(selectionIds,field,value,committed,authored.originals,authored.hierarchy).error}
               change={(field,value)=>edit({command:value===undefined?"reset":"set",elements:selectionIds,expectedRevision:authored.revision,field,value})}/>) || sharedOwner && <ElementProperties key={identity+"/"+docs.selected} installation={identity} owner={sharedOwner} hierarchy={authored?.hierarchy} hierarchyRows={docs.owners} hierarchyEditor={authored?.editor} revision={authored?.revision??0} previewOrder={index=>setOrderDraft(index===null?undefined:{element:docs.selected,index,revision:authored!.revision,identity})}
             game={game}
             hudSample={hudSelection}

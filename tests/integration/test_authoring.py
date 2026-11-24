@@ -14,7 +14,7 @@ from authoring import (AUTOMATIC, AUTOMATIC_Y, CONTENT, ELEMENT_BOUNDS, EXPLICIT
                        HEIGHT, HIT_AREA, INSET_BOTTOM, INSET_HIT, INSET_LEFT, INSET_RIGHT,
                        INSET_TOP, MAIN, PAD_BOTTOM, PAD_LEFT, PAD_RIGHT, PAD_TOP, PADDING,
                        PLACEMENT, ROW_IDS, SIZING, SOURCE_HIT, SOURCE_LAYOUT, WIDTH, X, Y,
-                       apply, geometry, open_record, source_originals, transaction)
+                       apply, geometry, open_record, source_originals, transaction, verify_record)
 from upgrade_saved_project import upgrade_records
 
 
@@ -43,6 +43,14 @@ class AuthoringTransactions(unittest.TestCase):
 
             path = folder / "installation.json"
             original = path.read_bytes()
+            for invalid in (
+                    dict(command="set", element=group, elements=selected, field="editor.visible", value=0),
+                    dict(command="reset", element=group, elements=selected, field="core.parent"),
+                    dict(command="set", elements=[group, group], field=X, value=10),
+                    dict(command="reset", elements=selected, field=X, resetTarget="shared")):
+                with self.assertRaises(ValueError):
+                    edit(expectedRevision=revision, **invalid)
+                self.assertEqual(path.read_bytes(), original)
             with self.assertRaisesRegex(ValueError, "calculated coordinate"):
                 change("set", Y, value=17)
             self.assertEqual(path.read_bytes(), original)
@@ -57,6 +65,15 @@ class AuthoringTransactions(unittest.TestCase):
             change("set", X, value=123.456)
             after = open_record(folder, identity)
             self.assertEqual(after["revision"], before["revision"] + 1)
+            for key in selected:
+                # Even a consistent but unrelated Y change may not hitch a
+                # ride in a multi-owner X transaction or its recoverable copy.
+                corrupted = json.loads(path.read_bytes())
+                event = corrupted["history"][-1]
+                pair = event if key == event["element"] else event["placements"][key]
+                pair["after"][Y] = corrupted["overrides"][key][Y] = 71.253881274
+                with self.assertRaisesRegex(ValueError, "unrelated property"):
+                    verify_record(corrupted, identity)
             for key in selected:
                 self.assertEqual(after["overrides"][key][X], 123.46)
                 self.assertEqual(after["overrides"][key].get(Y), before["overrides"].get(key, {}).get(Y))

@@ -2572,18 +2572,23 @@ def verify_catalogued_record(state, identity):
                     event.get("command") in ("set", "reset") and event.get("field") in (X, Y, PLACEMENT)) and element not in related
                 and owners == [element, *related]):
             raise ValueError("Invalid placement history.")
+        geometry_fields = {X, Y, PLACEMENT}
+        if event.get("command") == "rotate-selection":
+            geometry_fields.add("transform.rotation")
+        elif event.get("command") == "resize-selection":
+            geometry_fields.update((WIDTH, HEIGHT))
+        if related and scope == "runtime" and event.get("command") in ("set", "reset"):
+            if event["field"] in (X, Y):
+                geometry_fields = {event["field"], PLACEMENT}
+            if any(before.get(k) != after.get(k) for k in (before.keys() | after.keys()) - geometry_fields):
+                raise ValueError("A selection edit changed an unrelated property.")
         for placed, pair in related.items():
             if not isinstance(pair, dict) or pair.keys() != {"before", "after"} or placed not in owners:
                 raise ValueError("Invalid reparented element history.")
             prior, following = pair["before"], pair["after"]
             saved_fields(placed, prior, "runtime", historical_designs)
             saved_fields(placed, following, "runtime", historical_designs)
-            allowed = {X, Y, PLACEMENT}
-            if event.get("command") == "rotate-selection":
-                allowed.add("transform.rotation")
-            elif event.get("command") == "resize-selection":
-                allowed.update((WIDTH, HEIGHT))
-            if any(prior.get(k) != following.get(k) for k in (prior.keys() | following.keys()) - allowed):
+            if any(prior.get(k) != following.get(k) for k in (prior.keys() | following.keys()) - geometry_fields):
                 raise ValueError("Reparenting changed an unrelated property.")
             placement_key = ("runtime", placed)
             if placement_key in end and end[placement_key] != prior:
@@ -2920,6 +2925,14 @@ def apply(root, request):
             scope = replay.get("scope","runtime")
             placements = replay.get("placements", {})
             subtree = replay.get("subtree")
+        elif (command in ("rotate-selection", "resize-selection") or command == "move" and "moves" in request
+              or command in ("set", "reset") and "elements" in request):
+            placements = edit_selection(request, state, root, dictionaries)
+            if not placements:
+                return state_for_ui(state)
+            element = next(iter(placements))
+            primary = placements.pop(element)
+            before, values = primary["before"], primary["after"]
         elif command in ("image-import", "image-replace", "image-delete", "image-restore"):
             scope = "asset"
             element = new_id() if command == "image-import" else request.get("asset")
@@ -2934,7 +2947,7 @@ def apply(root, request):
             if command in ("image-import","image-replace"):
                 values,image_payload = stage(request["selected"])
             validate_asset(element, values, IMAGES)
-        elif command == "hierarchy" or command == "reset" and "elements" not in request and field in (VISUAL_PARENT, VISUAL_ORDER):
+        elif command == "hierarchy" or command == "reset" and field in (VISUAL_PARENT, VISUAL_ORDER):
             scope, element = "hierarchy", MAIN
             before, values = hierarchy_edit(state, request)
             if values != before:
@@ -3015,14 +3028,6 @@ def apply(root, request):
                 values[ASPECT_LOCK] = value
             else:
                 values.pop(ASPECT_LOCK, None)
-        elif (command in ("rotate-selection", "resize-selection") or command == "move" and "moves" in request
-              or command in ("set", "reset") and "elements" in request):
-            placements = edit_selection(request, state, root, dictionaries)
-            if not placements:
-                return state_for_ui(state)
-            element = next(iter(placements))
-            primary = placements.pop(element)
-            before, values = primary["before"], primary["after"]
         elif command in ("set","move","resize","reset","behavior"):
             element = request["element"]
             before, values = edit_element(request, state, root, dictionaries)

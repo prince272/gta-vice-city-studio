@@ -2,7 +2,7 @@ import fields from "../../resources/catalogue/main-menu-fields.json"
 import mainMenuParts from "../../resources/catalogue/main-menu-parts.json"
 import presets from "../../resources/catalogue/element-presets.json"
 import appearance from "../../resources/catalogue/main-menu-appearance.json"
-import { normalizeAuthoredNumber } from "./number-format"
+import { formatStudioNumber, normalizeAuthoredNumber } from "./number-format"
 import { frameFields, spriteUvNumbers, type FrameNumbers, type FramePoint } from "./menu-frame"
 import { backdropMotionNumbers } from "./menu-backdrop"
 import {highlightNumbers,highlightShadowNumbers,mainHighlight,mainHighlightShadow} from "./menu-highlight"
@@ -350,6 +350,33 @@ export function mainMenuLayoutError(overrides:FieldValues, originals:FieldValues
     return point.placement!==PlacementMode.Explicit && sourceLayoutPoint(id,point,hierarchy).y>maxMenuRowY
   })
   return outside ? "Keep automatic row Y within 65535 design pixels." : null
+}
+
+// Calculated axes are captured from the same pre-edit revision for every
+// owner. In particular, a preceding source row can also be in the selection.
+export function selectionLayoutEdit(owners:readonly string[],field:string,value:number|undefined,
+                                    overrides:FieldValues,originals:FieldValues,hierarchy?:MenuHierarchy){
+  const fields={...overrides}
+  for(const owner of owners){
+    if(!movable(owner) || !originals[owner])return {fields,error:"Select elements with editable positions."}
+    const next={...overrides[owner]}
+    fields[owner]=next
+    if(value===undefined){delete next[field];continue}
+    if(field==="layout.placement"){
+      const current=mainMenuGeometry(owner,overrides,originals,hierarchy)
+      for(const axis of ["x","y"] as const){
+        const key="layout."+axis
+        const writable=(mode:PlacementMode)=>mode===PlacementMode.Explicit || axis==="x" && mode===PlacementMode.AutomaticY
+        if(writable(current.placement) || !writable(value) || Object.hasOwn(next,key))continue
+        const spec=elementNumbers(owner)[key],coordinate=current[axis]
+        if(coordinate<spec.min || coordinate>spec.max)return {fields,error:
+          `Calculated ${axis.toUpperCase()} is ${formatStudioNumber(coordinate)} px. Adjust the preceding row before changing Placement.`}
+        next[key]=normalizeAuthoredNumber(coordinate)
+      }
+    }
+    next[field]=value
+  }
+  return {fields,error:mainMenuLayoutError(fields,originals,hierarchy)}
 }
 
 export function mainMenuGeometry(element:MovableElement, overrides:FieldValues, originals:FieldValues,hierarchy?:MenuHierarchy):MenuGeometry {

@@ -139,6 +139,30 @@ async function nudgeSelected(outer){
   assert.ok(await panel().getByLabel("Y",{exact:true}).isEnabled())
   await act("Reset placement to each owner's baseline",()=>button(panel(),"Reset Placement to Each Baseline").click())
   assert.ok(await panel().getByLabel("Y",{exact:true}).isDisabled())
+  await row(options).click()
+  const quit=main+"/entry/2"
+  await row(quit).click({modifiers:["Control"]})
+  await panel().getByLabel("Search Properties").fill("Location")
+  const sourceRows=await lease.store()
+  await act("Choose Automatic Y for two source menu rows",async()=>{
+    await choose.click()
+    await page.getByRole("option",{name:"Automatic Y",exact:true}).click()
+  })
+  const editableX=panel().getByLabel("X",{exact:true}),derivedY=panel().getByLabel("Y",{exact:true})
+  assert.ok(await editableX.isEditable())
+  assert.ok(await derivedY.isDisabled())
+  assert.equal(await derivedY.getAttribute("placeholder"),"Mixed")
+  const onlyX=await act("Change only X with two calculated Y coordinates",async()=>{
+    await editableX.fill("40.355")
+    await editableX.press("Enter")
+  })
+  for(const id of [options,quit]){
+    assert.equal(onlyX.overrides[id]["layout.x"],40.36)
+    assert.equal(onlyX.overrides[id]["layout.y"],sourceRows.overrides[id]?.["layout.y"])
+  }
+  await act("Undo both X changes",()=>button(page,"Undo").click())
+  await act("Undo both Automatic Y changes",()=>button(page,"Undo").click())
+  assert.deepEqual((await lease.store()).overrides,sourceRows.overrides)
 }
 
 async function run(){
