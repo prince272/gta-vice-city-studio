@@ -66,6 +66,7 @@ nav { display: flex; flex-direction: column; align-items: center; flex: 0 0 48px
 .design-surface[data-detail=true] { opacity:0; }
 .design-detail { position:absolute; pointer-events:none; max-width:none; }
 .design-surface:focus-visible + .design-detail { outline:2px solid var(--ring); outline-offset:-2px; }
+.design-alignment-guide { position:absolute; pointer-events:none; background:var(--ring); }
 .design-selection { position:absolute; pointer-events:none; outline:1px solid var(--primary); box-shadow:0 0 0 2px var(--background); }
 .design-resize-handle { position:absolute; width:8px; height:8px; transform:translate(-50%,-50%); pointer-events:auto;
   touch-action:none; border:1px solid var(--primary); background:var(--background); }

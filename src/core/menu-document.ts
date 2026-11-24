@@ -493,7 +493,7 @@ export interface DocumentWorkspace {
   selectionBatch?:{primary:string;ids:string[]}
   previewSize: keyof typeof import("../../resources/catalogue/preview-sizes.json")
 }
-export interface CanvasView {zoom:number|null;panX:number;panY:number}
+export interface CanvasView {zoom:number|null;panX:number;panY:number;smartGuides?:boolean}
 export const fitView:CanvasView={zoom:null,panX:0,panY:0}
 export const zoomPresets=[0.125,0.25,0.5,0.75,1,1.5,2,3,4,8]
 export const changeMenuAction="MENUACTION_CHANGEMENU"

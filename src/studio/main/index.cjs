@@ -219,14 +219,14 @@ expose("layout",(group,value)=>{
   persist()
 })
 function validCamera(view) {
-  return view && (view.zoom===null || Number.isFinite(view.zoom)&&view.zoom>=0.125&&view.zoom<=8) &&
+  return view && (view.smartGuides===undefined || typeof view.smartGuides==="boolean") && (view.zoom===null || Number.isFinite(view.zoom)&&view.zoom>=0.125&&view.zoom<=8) &&
     ["panX","panY"].every(key=>Number.isFinite(view[key])&&Math.abs(view[key])<=100000)
 }
 expose("camera",(session,id,view)=>{
   if (!connection || session!==connection.session || !connection.manifest.screens.some(screen=>screen.id===id) ||
       !validCamera(view)) throw new Error("Invalid document view")
   const cameras=prefs.documentViews[connection.folderId]??={}
-  cameras[id]={zoom:view.zoom,panX:view.panX,panY:view.panY}
+  cameras[id]={zoom:view.zoom,panX:view.panX,panY:view.panY,...(view.smartGuides!==undefined && {smartGuides:view.smartGuides})}
   persist()
 })
 function restoreDocuments(saved, screens, instances = {}) {

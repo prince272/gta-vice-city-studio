@@ -891,8 +891,10 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
     const {x,y}=nativePoint(row.id,row)
     return {...row,x,y}
   })
-  const selectedRow=drawnRows.find(row=>row.id===selected)
-  const selectedImage=projectedImages.find(({image})=>image.id===selected)
+  const imagesByOwner=new Map<string,typeof projectedImages[number]>(projectedImages.map(layer=>[layer.image.id,layer]))
+  const rowsByOwner=new Map<string,DesignTextRow>(drawnRows.map(row=>[row.id,row]))
+  const selectedRow=rowsByOwner.get(selected)
+  const selectedImage=imagesByOwner.get(selected)
   const logoVisible=imageLayouts.logo.visible!==false
   const selection=interactionPreview?undefined:selected===mainLogo?(logoVisible?{x,y}:undefined):selectedImage?
     (selectedImage.image.layout.visible===false?undefined:selectedImage.local):selectedRow
@@ -954,7 +956,7 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
       if(seen.has(child))continue
       seen.add(child)
       if(groupPositions.has(child)){children.push(...hierarchy.children[child]);continue}
-      const image=projectedImages.find(layer=>layer.image.id===child)
+      const image=imagesByOwner.get(child)
       if(image && image.image.layout.visible!==false){
         include(child,image.origin,image.destination,imageRectMatrix(image.origin,image.destination,image.size,image.image.layout.transform))
       }else if(child===mainLogo && logoVisible && logoSize){
@@ -963,7 +965,7 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
       }else if(child===mainHeading && headingBounds){
         include(child,{x:headingBounds.left,y:headingBounds.top},headingBounds)
       }else{
-        const row=drawnRows.find(candidate=>candidate.id===child)
+        const row=rowsByOwner.get(child)
         if(!row)continue
         const size=row.button?.layout??row.presentation?.box??extent(row.id)
         if(size)include(child,{x:preview.width/2+(row.x-320-size.width*textAlignment(row))*scaleX,
@@ -994,9 +996,9 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
         for(const child of hierarchy.children[id]){if(!movable(child))return [];pending.push(child)}
         continue
       }
-      const image=projectedImages.find(item=>item.image.id===id)
+      const image=imagesByOwner.get(id)
       const isImage=id===mainLogo || !!image
-      const row=drawnRows.find(candidate=>candidate.id===id)
+      const row=rowsByOwner.get(id)
       const caption=id===mainHeading?headingBounds:row
       if(!group && !isImage && !(resizing && caption))return []
       const dimensions=id===mainLogo?savedLogoSize:image?.image.size??(caption?extent(id):undefined)
@@ -1040,6 +1042,41 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
     setDrag({kind:"selection-transform",handle,targets,ids:[...selectionIds],revision,viewport:viewportKey,
       box:{x:corner.x,y:corner.y,width:handleBounds.width/scaleX,height:handleBounds.height/scaleY},
       pointer:event.pointerId,startX:event.clientX,startY:event.clientY,start,units,dx:0,dy:0})
+  }
+  function alignmentGuides(){
+    if(interactionPreview || view.smartGuides===false || !drag || drag.kind==="pan" || Math.max(Math.abs(drag.dx),Math.abs(drag.dy))<3)return []
+    const moving=groupBounds??boundsForSelection(selectionIds)
+    if(!moving)return []
+    const selectedOwners=new Set(selectionIds)
+    for(const id of visualOrder)if(selectedOwners.has(hierarchy.parents[id]))selectedOwners.add(id)
+    const references=[{x:0,y:0,width:preview.width,height:preview.height}]
+    for(const owner of visualOrder){
+      if(selectedOwners.has(owner) || groupPositions.has(owner))continue
+      const box=boundsForSelection([owner])
+      if(box)references.push(box)
+    }
+    const guides:{axis:"x"|"y";box:LayoutBox}[]=[]
+    const line=1/zoom
+    for(const axis of ["x","y"] as const){
+      const extent=axis==="x"?"width":"height"
+      const cross=axis==="x"?"y":"x",span=axis==="x"?"height":"width"
+      let nearest=0.51/zoom
+      let guide:LayoutBox|undefined
+      for(const reference of references){
+        for(const factor of [0,0.5,1])for(const other of [0,0.5,1]){
+          const coordinate=moving[axis]+moving[extent]*factor
+          const gap=Math.abs(coordinate-reference[axis]-reference[extent]*other)
+          if(gap>=nearest)continue
+          nearest=gap
+          const start=Math.min(reference[cross],moving[cross])
+          const length=Math.max(reference[cross]+reference[span],moving[cross]+moving[span])-start
+          guide=axis==="x"?{x:coordinate-line/2,y:start,width:line,height:length}:
+            {x:start,y:coordinate-line/2,width:length,height:line}
+        }
+      }
+      if(guide)guides.push({axis,box:guide})
+    }
+    return guides
   }
   const hitFor=(row:DesignTextRow)=>{
     const settings=hitSettings(row.id)
@@ -1591,6 +1628,8 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
         }
       }}/>
       <canvas ref={detailSurface} className="design-detail" aria-hidden="true" hidden/>
+      {alignmentGuides().map(({axis,box})=><span key={axis} aria-hidden="true" className="design-alignment-guide"
+        data-axis={axis} style={overlay("",box.x,box.y,box.width,box.height)}/>)}
       {groupBounds && <div className="design-selection" data-owner={selected} aria-hidden="true"
         style={overlay("",groupBounds.x,groupBounds.y,groupBounds.width,groupBounds.height)}>
         {!!resizeTargets.length && resizeHandles.map(([hx,hy])=><span key={hx+","+hy} className="design-resize-handle" data-resize-handle={hx+","+hy}

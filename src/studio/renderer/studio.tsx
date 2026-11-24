@@ -1300,7 +1300,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         <DropdownMenuItem disabled={!canDuplicate(docs.selected)} onClick={()=>duplicate(docs.selected)}><CopyPlus/>Duplicate</DropdownMenuItem></Menu>
       <Menu label="View" overlay={themeOverlay}><DropdownMenuSub><DropdownMenuSubTrigger><Monitor/>Theme</DropdownMenuSubTrigger>
         <DropdownMenuSubContent>{themeItems}</DropdownMenuSubContent></DropdownMenuSub>
-        <DropdownMenuItem disabled={!hasCanvas} onClick={()=>changeView(fitView)}><Scan/>Fit</DropdownMenuItem></Menu>
+        <DropdownMenuItem disabled={!hasCanvas} onClick={()=>changeView({...camera,...fitView})}><Scan/>Fit</DropdownMenuItem></Menu>
       <Menu label="Help"><DropdownMenuItem onClick={() => setInfo("Vice City Studio 0.1.0")}><AppWindow/>About</DropdownMenuItem></Menu>
       <div className="grow"/><Menu name="Theme" tooltip="Theme" overlay={themeOverlay} label={<ThemeIcon/>}>{themeItems}</Menu>
     </header>
@@ -1386,7 +1386,9 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                       }}>{(optionsActive?optionsAudioSamples:appearanceSamples).map(sample=><DropdownMenuRadioItem key={sample.id} value={sample.id} closeOnClick>
                       {sample.label}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup></DropdownMenuSubContent>
                   </DropdownMenuSub>
-                  {mainMenuDesign && <DropdownMenuGroup><DropdownMenuCheckboxItem checked={interactionPreview} closeOnClick
+                  {mainMenuDesign && <DropdownMenuGroup><DropdownMenuCheckboxItem checked={camera.smartGuides!==false} closeOnClick
+                    onCheckedChange={value=>changeView({...camera,smartGuides:value})}>Smart Guides</DropdownMenuCheckboxItem>
+                    <DropdownMenuCheckboxItem checked={interactionPreview} closeOnClick
                     onCheckedChange={value=>setInteractionPreviewFor(value?identity:"")}>Interaction Preview</DropdownMenuCheckboxItem></DropdownMenuGroup>}
                   {mainMenuDesign && <BackdropPreviewMenu {...backdropPreview}/>}
                   {mainMenuDesign && <HighlightPreviewMenu {...highlightPreview}/>}
@@ -1394,7 +1396,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 </Menu><Menu name="Zoom" label={<><ZoomIn/>{formatStudioNumber(zoom*100)}%<ChevronDown/></>}>
                   {zoomPresets.map(value=><DropdownMenuItem key={value} onClick={()=>changeView({...camera,zoom:value})}>
                     {formatStudioNumber(value*100)}%</DropdownMenuItem>)}</Menu>
-                  <Button variant="ghost" size="sm" onClick={()=>changeView(fitView)}><Scan/>Fit</Button>
+                  <Button variant="ghost" size="sm" onClick={()=>changeView({...camera,...fitView})}><Scan/>Fit</Button>
                   <Menu name="Preview Size" label={<><Monitor/>{formatStudioNumber(preview.width)} × {formatStudioNumber(preview.height)}<ChevronDown/></>}>
                     <DropdownMenuRadioGroup value={docs.previewSize} onValueChange={value=>{
                       if(value==="standard"||value==="wide") docs.setPreviewSize(value)

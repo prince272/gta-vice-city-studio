@@ -200,6 +200,16 @@ try {
     let beforeRestore=fixedRow
     if(fixedHandles===8){
       const before=await outlines().boundingBox()
+      await dragHandle(page.locator('[data-resize-handle="0,1"]:visible'),0,8)
+      const line=page.locator(".design-alignment-guide[data-axis=x]")
+      await line.waitFor()
+      const guide=await line.boundingBox(),box=await outlines().boundingBox()
+      const guideX=guide.x+guide.width/2
+      assert.ok([box.x,box.x+box.width/2,box.x+box.width].some(edge=>Math.abs(edge-guideX)<0.25))
+      await surface.press("Escape");await page.mouse.up()
+      assert.equal(await line.count(),0)
+      assert.deepEqual(await lease.store(),fixedRow)
+      check("Alignment guide follows the live caption edge or centre and clears on cancel",true,{guide,box},"same screen-space coordinate")
       const corner=page.locator('[data-resize-handle="1,1"]:visible')
       await dragHandle(corner,19,11)
       const draft=await until(async()=>{
