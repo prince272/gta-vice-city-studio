@@ -1,7 +1,7 @@
 {
   "screen": "MENUPAGE_START_MENU",
   "profile": "Emscripten / GL3 / SDL2 / OpenAL / English",
-  "specification": "d0539f9448a7c31ce41a5795ddda44c0d06838236d644d50ef01bf95126f2464",
+  "specification": "b391b08fb882c00a59f4e3009059c6eb8f5ffefa74a164957593caf39576300d",
   "historicalCoverageSpecification": "c4745b83ccf3bf8e1c01c0c73463c0e8ac6e89c47984d6f705ac86771aa44575",
   "owners": [
     {
@@ -142,199 +142,199 @@
   "fields": {
     "behavior.action": {
       "requirement": "A/field/behavior.action",
-      "line": 4112,
+      "line": 4114,
       "domain": "Resource \u00b7 one registry key per supported trigger or unset",
       "observation": "Design assignment never dispatches. A qualifying real activation dispatches once."
     },
     "behavior.target": {
       "requirement": "A/field/behavior.target",
-      "line": 4114,
+      "line": 4116,
       "domain": "Resource \u00b7 compatible stable Screen ID when action accepts it",
       "observation": "Design Open Screen resolves safely; real activation follows source state/Back routing."
     },
     "behavior.trigger": {
       "requirement": "A/field/behavior.trigger",
-      "line": 4113,
+      "line": 4115,
       "domain": "Choice \u00b7 source-supported trigger from the chosen adapter",
       "observation": "Preserves command vs value-step, selection and confirm semantics; no universal event menu."
     },
     "button.arrange": {
       "requirement": "A/field/button.arrange",
-      "line": 4249,
+      "line": 4251,
       "domain": "Choice \u00b7 Image Before Text, Image After Text, Image Above Text, Image Below Text, Overlay; image+text only",
       "observation": "Places both parts inside the common content box while retaining a single interactive target."
     },
     "button.art": {
       "requirement": "A/field/button.art",
-      "line": 4248,
+      "line": 4250,
       "domain": "Resource \u00b7 optional compatible image ID; assign part before exposing its tint",
       "observation": "Adds or substitutes the Button's own visible sprite using image.source semantics for that part."
     },
     "button.gap": {
       "requirement": "A/field/button.gap",
-      "line": 4250,
+      "line": 4252,
       "domain": "Number \u00b7 length",
       "observation": "Changes separation in the selected arrangement, with no effect on the neighboring row."
     },
     "button.treatment": {
       "requirement": "A/field/button.treatment",
-      "line": 4247,
+      "line": 4249,
       "domain": "Choice \u00b7 Transparent, Flat, Filled; directly editable",
       "observation": "Applies the background/stroke/content style without changing the Action."
     },
     "color.bottomLeft": {
       "requirement": "A/field/color.bottomLeft",
-      "line": 4235,
+      "line": 4237,
       "domain": "Colour \u00b7 RGBA8, per-vertex path only",
       "observation": "Changes gradient adjacent to this vertex. A translucent four-color rect must use an alpha-capable draw."
     },
     "color.bottomRight": {
       "requirement": "A/field/color.bottomRight",
-      "line": 4240,
+      "line": 4242,
       "domain": "Colour \u00b7 RGBA8, per-vertex path only",
       "observation": "Changes gradient adjacent to this vertex. A translucent four-color rect must use an alpha-capable draw."
     },
     "color.topLeft": {
       "requirement": "A/field/color.topLeft",
-      "line": 4225,
+      "line": 4227,
       "domain": "Colour \u00b7 RGBA8, per-vertex path only",
       "observation": "Changes gradient adjacent to this vertex. A translucent four-color rect must use an alpha-capable draw."
     },
     "color.topRight": {
       "requirement": "A/field/color.topRight",
-      "line": 4230,
+      "line": 4232,
       "domain": "Colour \u00b7 RGBA8, per-vertex path only",
       "observation": "Changes gradient adjacent to this vertex. A translucent four-color rect must use an alpha-capable draw."
     },
     "core.descriptor": {
       "requirement": "A/field/core.descriptor",
-      "line": 4085,
+      "line": 4087,
       "domain": "Read \u00b7 registered visual descriptor/preset",
       "observation": "Determines eligible rows while keeping behavior independent."
     },
     "core.id": {
       "requirement": "A/field/core.id",
-      "line": 4082,
+      "line": 4084,
       "domain": "Read \u00b7 stable nonempty string",
       "observation": "Survives rename, restyling, reparent, export and reload."
     },
     "core.name": {
       "requirement": "A/field/core.name",
-      "line": 4087,
+      "line": 4089,
       "domain": "Input \u00b7 nonblank UTF-8, 1\u2026128 Unicode scalar values, reject control characters",
       "observation": "Changes tree/inspector name, preserves in-game caption and links."
     },
     "core.order": {
       "requirement": "A/field/core.order",
-      "line": 4090,
+      "line": 4092,
       "domain": "Canonical reorder command \u00b7 integer 0\u2026sibling count\u22121",
       "observation": "Changes overlap order within permitted parent. Focus order has its own field."
     },
     "core.parent": {
       "requirement": "A/field/core.parent",
-      "line": 4089,
+      "line": 4091,
       "domain": "Canonical hierarchy command \u00b7 eligible Screen or container ID",
       "observation": "Reparent with transforms preserved; reject cycles and invalid singletons."
     },
     "core.role": {
       "requirement": "A/field/core.role",
-      "line": 4086,
+      "line": 4088,
       "domain": "Read \u00b7 role resolved from adapter and compatible binding",
       "observation": "Inspect navigation, setting, command or display ownership after changing a caption."
     },
     "core.screen": {
       "requirement": "A/field/core.screen",
-      "line": 4088,
+      "line": 4090,
       "domain": "Read \u00b7 stable Screen ID",
       "observation": "Filters context-sensitive resources, Actions and children."
     },
     "core.shared": {
       "requirement": "A/field/core.shared",
-      "line": 4091,
+      "line": 4093,
       "domain": "Resource \u00b7 compatible shared definition ID or unset",
       "observation": "Changes effective inherited fields only; detect reference cycles."
     },
     "core.source": {
       "requirement": "A/field/core.source",
-      "line": 4084,
+      "line": 4086,
       "domain": "Read \u00b7 structured reference or authored provenance",
       "observation": "Round-trip without using a line number, mutable caption or pointer as a permanent ID."
     },
     "core.type": {
       "requirement": "A/field/core.type",
-      "line": 4083,
+      "line": 4085,
       "domain": "Read \u00b7 registered discriminator",
       "observation": "A source Menu Text keeps its registered discriminator, which resolves to `ButtonElement` or a documented Button-family specialization."
     },
     "editor.lock": {
       "requirement": "A/field/editor.lock",
-      "line": 4094,
+      "line": 4096,
       "domain": "Switch \u00b7 Boolean, editor journal",
       "observation": "Blocks mutating commands; inspection and safe Open Screen remain usable."
     },
     "editor.visible": {
       "requirement": "A/field/editor.visible",
-      "line": 4093,
+      "line": 4095,
       "domain": "Switch \u00b7 Boolean, editor journal",
       "observation": "Designer eye mask affects editing view and never enters game package."
     },
     "focus.down": {
       "requirement": "A/field/focus.down",
-      "line": 4132,
+      "line": 4134,
       "domain": "Resource \u00b7 eligible neighbor ID or automatic",
       "observation": "Moves real device focus only in this direction, skips hidden/disabled peers."
     },
     "focus.eligible": {
       "requirement": "A/field/focus.eligible",
-      "line": 4108,
+      "line": 4110,
       "domain": "Switch \u00b7 Boolean, actionable roles only",
       "observation": "Keyboard/controller traversal skips ineligible targets."
     },
     "focus.initial": {
       "requirement": "A/field/focus.initial",
-      "line": 4110,
+      "line": 4112,
       "domain": "Screen-owned reference \u00b7 one eligible Element ID within the Screen or source-selected",
       "observation": "On entry/restoration choose eligible default, with source fallback if unavailable."
     },
     "focus.left": {
       "requirement": "A/field/focus.left",
-      "line": 4120,
+      "line": 4122,
       "domain": "Resource \u00b7 eligible neighbor ID or automatic",
       "observation": "Moves real device focus only in this direction, skips hidden/disabled peers."
     },
     "focus.order": {
       "requirement": "A/field/focus.order",
-      "line": 4109,
+      "line": 4111,
       "domain": "Number \u00b7 integer 0\u2026eligible peers\u22121",
       "observation": "Reorders navigation while preserving paint order; validate duplicate/reorder atomically."
     },
     "focus.right": {
       "requirement": "A/field/focus.right",
-      "line": 4124,
+      "line": 4126,
       "domain": "Resource \u00b7 eligible neighbor ID or automatic",
       "observation": "Moves real device focus only in this direction, skips hidden/disabled peers."
     },
     "focus.up": {
       "requirement": "A/field/focus.up",
-      "line": 4128,
+      "line": 4130,
       "domain": "Resource \u00b7 eligible neighbor ID or automatic",
       "observation": "Moves real device focus only in this direction, skips hidden/disabled peers."
     },
     "header.passColor": {
       "requirement": "A/field/header.passColor",
-      "line": 4191,
+      "line": 4193,
       "domain": "Colour \u00b7 RGBA8",
       "observation": "Affects dark heading copy, keeps pink foreground."
     },
     "header.passX": {
       "requirement": "A/field/header.passX",
-      "line": 4189,
+      "line": 4191,
       "domain": "Number \u00b7 coordinate",
       "observation": "Moves only second-pass text horizontally."
     },
     "header.passY": {
       "requirement": "A/field/header.passY",
-      "line": 4190,
+      "line": 4192,
       "domain": "Number \u00b7 coordinate",
       "observation": "Moves only second-pass text vertically."
     },
@@ -345,235 +345,235 @@
     },
     "image.address": {
       "requirement": "A/field/image.address",
-      "line": 4208,
+      "line": 4210,
       "domain": "Choice \u00b7 Clamp, Wrap; Wrap only on tile-safe source",
       "observation": "Affects sampling outside valid UVs. Scope per draw to protect peers using the same texture."
     },
     "image.alignX": {
       "requirement": "A/field/image.alignX",
-      "line": 4201,
+      "line": 4203,
       "domain": "Alignment \u00b7 Left, Center, Right",
       "observation": "Positions fitted/cropped content inside existing bounds."
     },
     "image.alignY": {
       "requirement": "A/field/image.alignY",
-      "line": 4202,
+      "line": 4204,
       "domain": "Alignment \u00b7 Top, Middle, Bottom",
       "observation": "Sets vertical placement independently from the element anchor."
     },
     "image.cropHeight": {
       "requirement": "A/field/image.cropHeight",
-      "line": 4206,
+      "line": 4208,
       "domain": "Number \u00b7 integer 1\u2026remaining raster height, texels",
       "observation": "Limits sampled height, reject region crossing source bounds."
     },
     "image.cropWidth": {
       "requirement": "A/field/image.cropWidth",
-      "line": 4205,
+      "line": 4207,
       "domain": "Number \u00b7 integer 1\u2026remaining raster width, texels",
       "observation": "Limits sampled source texels without rescaling the logical destination."
     },
     "image.cropX": {
       "requirement": "A/field/image.cropX",
-      "line": 4203,
+      "line": 4205,
       "domain": "Number \u00b7 integer \u22650, less than source width, source texels",
       "observation": "Offsets the source crop on X before fitting."
     },
     "image.cropY": {
       "requirement": "A/field/image.cropY",
-      "line": 4204,
+      "line": 4206,
       "domain": "Number \u00b7 integer \u22650, less than source height, source texels",
       "observation": "Offsets the source crop on Y before fitting."
     },
     "image.filter": {
       "requirement": "A/field/image.filter",
-      "line": 4209,
+      "line": 4211,
       "domain": "Choice \u00b7 Nearest, Linear for supported texture",
       "observation": "Changes magnified edge pixels; restore previous RenderWare state."
     },
     "image.fit": {
       "requirement": "A/field/image.fit",
-      "line": 4200,
+      "line": 4202,
       "domain": "Choice \u00b7 Fit, Fill/Crop, Stretch, Center, Tile when repeatable",
       "observation": "Fit contains, Fill/Crop covers and clips, Stretch scales both axes, Center preserves size, Tile repeats in bounds."
     },
     "image.mask": {
       "requirement": "A/field/image.mask",
-      "line": 4199,
+      "line": 4201,
       "domain": "Resource \u00b7 optional compatible mask ID, dimensions/mapping must match",
       "observation": "Controls alpha coverage; absent optional mask uses source alpha once."
     },
     "image.tint": {
       "requirement": "A/field/image.tint",
-      "line": 4207,
+      "line": 4209,
       "domain": "Colour \u00b7 RGBA8",
       "observation": "Modulates the texture. A text-only Reset command has no such field until real artwork is assigned."
     },
     "input.hitBounds": {
       "requirement": "A/field/input.hitBounds",
-      "line": 4111,
+      "line": 4113,
       "domain": "Choice \u00b7 Source, Element Bounds, Insets",
       "observation": "For an authored rectangle test both axes after transform. Preserve original-source row-band semantics for the **Source** Hit Area choice."
     },
     "input.insetBottom": {
       "requirement": "A/field/input.insetBottom",
-      "line": 4131,
+      "line": 4133,
       "domain": "Number \u00b7 coordinate, Insets only",
       "observation": "Positive shrinks this edge. Reject an empty interactive rect; test one point on every side."
     },
     "input.insetLeft": {
       "requirement": "A/field/input.insetLeft",
-      "line": 4119,
+      "line": 4121,
       "domain": "Number \u00b7 coordinate, Insets only",
       "observation": "Positive shrinks this edge. Reject an empty interactive rect; test one point on every side."
     },
     "input.insetRight": {
       "requirement": "A/field/input.insetRight",
-      "line": 4123,
+      "line": 4125,
       "domain": "Number \u00b7 coordinate, Insets only",
       "observation": "Positive shrinks this edge. Reject an empty interactive rect; test one point on every side."
     },
     "input.insetTop": {
       "requirement": "A/field/input.insetTop",
-      "line": 4127,
+      "line": 4129,
       "domain": "Number \u00b7 coordinate, Insets only",
       "observation": "Positive shrinks this edge. Reject an empty interactive rect; test one point on every side."
     },
     "layout.anchorX": {
       "requirement": "A/field/layout.anchorX",
-      "line": 4104,
+      "line": 4106,
       "domain": "Alignment \u00b7 Left, Center, Right",
       "observation": "Maintains the chosen reference edge as target aspect changes."
     },
     "layout.anchorY": {
       "requirement": "A/field/layout.anchorY",
-      "line": 4105,
+      "line": 4107,
       "domain": "Alignment \u00b7 Top, Middle, Bottom",
       "observation": "Resolves parent-local offset consistently in the required embedded WASM target and Gate B Web output where applicable."
     },
     "layout.aspectLock": {
       "requirement": "A/field/layout.aspectLock",
-      "line": 4106,
+      "line": 4108,
       "domain": "Switch \u00b7 Boolean, editor sizing constraint",
       "observation": "Resizing changes the second dimension in the same transaction; playback uses committed bounds."
     },
     "layout.height": {
       "requirement": "A/field/layout.height",
-      "line": 4102,
+      "line": 4104,
       "domain": "Number \u00b7 length, positive for an active hit region",
       "observation": "Content reports a measured height; Fixed edits the layout extent where supported. The ordinary Source menu band uses the active row spacing. Rectangle-based input uses the applicable height and insets."
     },
     "layout.maxHeight": {
       "requirement": "A/field/layout.maxHeight",
-      "line": 4136,
+      "line": 4138,
       "domain": "Number \u00b7 optional length; min \u2264 max",
       "observation": "Constrains height while resizing; report invalid constraints atomically."
     },
     "layout.maxWidth": {
       "requirement": "A/field/layout.maxWidth",
-      "line": 4134,
+      "line": 4136,
       "domain": "Number \u00b7 optional length; min \u2264 max",
       "observation": "Constrains width while resizing; report invalid constraints atomically."
     },
     "layout.minHeight": {
       "requirement": "A/field/layout.minHeight",
-      "line": 4135,
+      "line": 4137,
       "domain": "Number \u00b7 optional length; min \u2264 max",
       "observation": "Constrains height while resizing; report invalid constraints atomically."
     },
     "layout.minWidth": {
       "requirement": "A/field/layout.minWidth",
-      "line": 4133,
+      "line": 4135,
       "domain": "Number \u00b7 optional length; min \u2264 max",
       "observation": "Constrains width while resizing; report invalid constraints atomically."
     },
     "layout.overflow": {
       "requirement": "A/field/layout.overflow",
-      "line": 4107,
+      "line": 4109,
       "domain": "Choice \u00b7 Visible, Clip",
       "observation": "Clipping restricts draw and eligible input of children inside the viewport."
     },
     "layout.paddingBottom": {
       "requirement": "A/field/layout.paddingBottom",
-      "line": 4129,
+      "line": 4131,
       "domain": "Number \u00b7 length",
       "observation": "Moves the content boundary on this side. Preserve the outer hit rect."
     },
     "layout.paddingLeft": {
       "requirement": "A/field/layout.paddingLeft",
-      "line": 4117,
+      "line": 4119,
       "domain": "Number \u00b7 length",
       "observation": "Moves the content boundary on this side. Preserve the outer hit rect."
     },
     "layout.paddingRight": {
       "requirement": "A/field/layout.paddingRight",
-      "line": 4121,
+      "line": 4123,
       "domain": "Number \u00b7 length",
       "observation": "Moves the content boundary on this side. Preserve the outer hit rect."
     },
     "layout.paddingTop": {
       "requirement": "A/field/layout.paddingTop",
-      "line": 4125,
+      "line": 4127,
       "domain": "Number \u00b7 length",
       "observation": "Moves the content boundary on this side. Preserve the outer hit rect."
     },
     "layout.placement": {
       "requirement": "A/field/layout.placement",
-      "line": 4098,
+      "line": 4100,
       "domain": "Choice \u00b7 Automatic, Explicit, Automatic Y where supported",
       "observation": "Resolve first content from page layout, later Y from preceding row. Keep an explicit (0,0) distinct in the overlay."
     },
     "layout.sizing": {
       "requirement": "A/field/layout.sizing",
-      "line": 4103,
+      "line": 4105,
       "domain": "Choice \u00b7 Content, Fixed",
       "observation": "Content remeasures the effective asset/text; Fixed retains authored dimensions."
     },
     "layout.width": {
       "requirement": "A/field/layout.width",
-      "line": 4101,
+      "line": 4103,
       "domain": "Number \u00b7 length, positive for an active hit region",
       "observation": "Content reports a measured width; Fixed edits the layout extent where supported. Width affects input only for a width-dependent hit policy."
     },
     "layout.x": {
       "requirement": "A/field/layout.x",
-      "line": 4099,
+      "line": 4101,
       "domain": "Number \u00b7 coordinate, parent-local",
       "observation": "Moves the draw anchor in parent-local coordinates. Source row-band selection ignores horizontal extent. Rectangle-based input follows its transformed bounds; preserve focus identity."
     },
     "layout.y": {
       "requirement": "A/field/layout.y",
-      "line": 4100,
+      "line": 4102,
       "domain": "Number \u00b7 coordinate, parent-local",
       "observation": "Moves the draw anchor. A stock menu entry\u2019s vertical hit band follows its transformed row Y and scroll offset. Other elements use their registered hit policy."
     },
     "menu.borderPolicy": {
       "requirement": "A/field/menu.borderPolicy",
-      "line": 4148,
+      "line": 4150,
       "domain": "Switch \u00b7 Boolean",
       "observation": "Switches the source framing treatment where the page allows it."
     },
     "menu.lineHeight": {
       "requirement": "A/field/menu.lineHeight",
-      "line": 4145,
+      "line": 4147,
       "domain": "Number \u00b7 integer 1\u202616384, guard derived Y overflow",
       "observation": "Changes automatic row/focus spacing and Y hit bands."
     },
     "menu.startX": {
       "requirement": "A/field/menu.startX",
-      "line": 4143,
+      "line": 4145,
       "domain": "Number \u00b7 integer 0\u202665535 compatible with resolved table entry",
       "observation": "Moves only automatic first-row X for this Screen."
     },
     "menu.startY": {
       "requirement": "A/field/menu.startY",
-      "line": 4144,
+      "line": 4146,
       "domain": "Number \u00b7 integer 0\u202665535",
       "observation": "Starting automatic row uses the new Y; explicit rows retain their Y."
     },
     "menu.xMargin": {
       "requirement": "A/field/menu.xMargin",
-      "line": 4146,
+      "line": 4148,
       "domain": "Number \u00b7 integer 0\u202616384; stock 0 uses fallback 10",
       "observation": "Moves wrap boundary/right-hand value together, relative to target resolution."
     },
@@ -585,73 +585,73 @@
     },
     "polygon.bottomLeftX": {
       "requirement": "A/field/polygon.bottomLeftX",
-      "line": 4231,
+      "line": 4233,
       "domain": "Number \u00b7 coordinate",
       "observation": "Move this one base vertex; valid area and winding required. Preserve transient animation delta."
     },
     "polygon.bottomLeftY": {
       "requirement": "A/field/polygon.bottomLeftY",
-      "line": 4232,
+      "line": 4234,
       "domain": "Number \u00b7 coordinate",
       "observation": "Move this one base vertex; valid area and winding required. Preserve transient animation delta."
     },
     "polygon.bottomRightX": {
       "requirement": "A/field/polygon.bottomRightX",
-      "line": 4236,
+      "line": 4238,
       "domain": "Number \u00b7 coordinate",
       "observation": "Move this one base vertex; valid area and winding required. Preserve transient animation delta."
     },
     "polygon.bottomRightY": {
       "requirement": "A/field/polygon.bottomRightY",
-      "line": 4237,
+      "line": 4239,
       "domain": "Number \u00b7 coordinate",
       "observation": "Move this one base vertex; valid area and winding required. Preserve transient animation delta."
     },
     "polygon.order": {
       "requirement": "A/field/polygon.order",
-      "line": 4220,
+      "line": 4222,
       "domain": "Read \u00b7 four source vertices, named by source geometry",
       "observation": "Keeps point IDs stable on reload and during backdrop interpolation."
     },
     "polygon.topLeftX": {
       "requirement": "A/field/polygon.topLeftX",
-      "line": 4221,
+      "line": 4223,
       "domain": "Number \u00b7 coordinate",
       "observation": "Move this one base vertex; valid area and winding required. Preserve transient animation delta."
     },
     "polygon.topLeftY": {
       "requirement": "A/field/polygon.topLeftY",
-      "line": 4222,
+      "line": 4224,
       "domain": "Number \u00b7 coordinate",
       "observation": "Move this one base vertex; valid area and winding required. Preserve transient animation delta."
     },
     "polygon.topRightX": {
       "requirement": "A/field/polygon.topRightX",
-      "line": 4226,
+      "line": 4228,
       "domain": "Number \u00b7 coordinate",
       "observation": "Move this one base vertex; valid area and winding required. Preserve transient animation delta."
     },
     "polygon.topRightY": {
       "requirement": "A/field/polygon.topRightY",
-      "line": 4227,
+      "line": 4229,
       "domain": "Number \u00b7 coordinate",
       "observation": "Move this one base vertex; valid area and winding required. Preserve transient animation delta."
     },
     "runtime.condition": {
       "requirement": "A/field/runtime.condition",
-      "line": 4097,
+      "line": 4099,
       "domain": "Resource \u00b7 compatible registered predicate ID or unset",
       "observation": "Reevaluate when the real dependency changes; never weaken source availability."
     },
     "runtime.enabled": {
       "requirement": "A/field/runtime.enabled",
-      "line": 4096,
+      "line": 4098,
       "domain": "Switch \u00b7 Boolean permission subject to engine guards",
       "observation": "Disabled visual feedback and no dispatch even if pointer is inside."
     },
     "runtime.visible": {
       "requirement": "A/field/runtime.visible",
-      "line": 4095,
+      "line": 4097,
       "domain": "Switch \u00b7 Boolean override, subject to lifecycle",
       "observation": "Exclude hidden geometry from drawing/interaction; do not bypass required lifecycle."
     },
@@ -712,133 +712,133 @@
     },
     "sp.backdrop.fadeInterval": {
       "requirement": "A/field/sp.backdrop.fadeInterval",
-      "line": 5550,
+      "line": 5552,
       "domain": "N",
       "observation": "1\u20262000 ms; stock elapsed >30 ms or frame-count fallback. Do not retime the shared clock to produce a per-instance visual style."
     },
     "sp.backdrop.fadeStep": {
       "requirement": "A/field/sp.backdrop.fadeStep",
-      "line": 5549,
+      "line": 5551,
       "domain": "N",
       "observation": "1\u2026255; stock 20 alpha units per update. This is the source menu fade clock; a local Backdrop or Highlight Animation Style never changes it."
     },
     "sp.backdrop.frameTint": {
       "requirement": "A/field/sp.backdrop.frameTint",
-      "line": 5553,
+      "line": 5555,
       "domain": "C",
       "observation": "[0,0,0,255] on each of the left, top, bottom and right shapes, in that draw order. Generic Polygon corner overrides add to evaluated points. Authored offsets have creation default zero."
     },
     "sp.backdrop.image.texture": {
       "requirement": "A/field/sp.backdrop.image.texture",
-      "line": 5647,
+      "line": 5649,
       "domain": "`background` \u00b7 none declared",
       "observation": "All loaded standard menu backdrops. Full-screen Image child. [Frontend.cpp 143](https://github.com/origami-ltd/wasm-revc/blob/acde392e0ba582156fcf516dbaeb73b73adebb3e/src/core/Frontend.cpp#L143)"
     },
     "sp.backdrop.jitter": {
       "requirement": "A/field/sp.backdrop.jitter",
-      "line": 5551,
+      "line": 5553,
       "domain": "N",
       "observation": "0\u2026256 units; stock 40 discrete possibilities per coordinate on the default branch, 0 draws the base target. Fixed/no-invasive layouts keep their deterministic corners."
     },
     "sp.backdrop.phase": {
       "requirement": "A/field/sp.backdrop.phase",
-      "line": 5552,
+      "line": 5554,
       "domain": "R",
       "observation": "MenuTrapezoid mixes old and target float points: old+(target\u2212old)\u00d7delta/255. Draw old screen with complementary fade where selected. Preserve the original startup black surface and keep editor phase and seed private."
     },
     "sp.backdrop.textureTint": {
       "requirement": "A/field/sp.backdrop.textureTint",
-      "line": 5554,
+      "line": 5556,
       "domain": "C",
       "observation": "[255,255,255,255] via FadeIn on the transitioning background; FRONTEN1 background texture. The menu logo is a sibling image."
     },
     "sp.cursor.height": {
       "requirement": "A/field/sp.cursor.height",
-      "line": 5518,
+      "line": 5520,
       "domain": "D",
       "observation": "35 in MENU_Y."
     },
     "sp.cursor.hotX": {
       "requirement": "A/field/sp.cursor.hotX",
-      "line": 5519,
+      "line": 5521,
       "domain": "D",
       "observation": "0 from left, Studio override limited further to \u2264width."
     },
     "sp.cursor.hotY": {
       "requirement": "A/field/sp.cursor.hotY",
-      "line": 5520,
+      "line": 5522,
       "domain": "D",
       "observation": "0 from top, \u2264height."
     },
     "sp.cursor.image.texture": {
       "requirement": "A/field/sp.cursor.image.texture",
-      "line": 5649,
+      "line": 5651,
       "domain": "`mouse` \u00b7 `mousea`",
       "observation": "Visible pointer and its shadow reuse this resource within Game Cursor. [Frontend.cpp 145](https://github.com/origami-ltd/wasm-revc/blob/acde392e0ba582156fcf516dbaeb73b73adebb3e/src/core/Frontend.cpp#L145)"
     },
     "sp.cursor.shadow": {
       "requirement": "A/field/sp.cursor.shadow",
-      "line": 5524,
+      "line": 5526,
       "domain": "C",
       "observation": "[100,100,100,50]."
     },
     "sp.cursor.shadowX": {
       "requirement": "A/field/sp.cursor.shadowX",
-      "line": 5521,
+      "line": 5523,
       "domain": "L",
       "observation": "10."
     },
     "sp.cursor.shadowY": {
       "requirement": "A/field/sp.cursor.shadowY",
-      "line": 5522,
+      "line": 5524,
       "domain": "L",
       "observation": "3."
     },
     "sp.cursor.tint": {
       "requirement": "A/field/sp.cursor.tint",
-      "line": 5523,
+      "line": 5525,
       "domain": "C",
       "observation": "[255,255,255,255]."
     },
     "sp.cursor.visible": {
       "requirement": "A/field/sp.cursor.visible",
-      "line": 5525,
+      "line": 5527,
       "domain": "R",
       "observation": "m_bShowMouse and current screen; mouse movement and input-mode switches govern it and Outro hides it. m_nMousePosX/Y are int32 pixel coordinates. Subtract the authored hotspot once at render time; hits remain anchored at the OS/game pointer."
     },
     "sp.cursor.width": {
       "requirement": "A/field/sp.cursor.width",
-      "line": 5517,
+      "line": 5519,
       "domain": "D",
       "observation": "35 in MENU_X, using mouse + mousea."
     },
     "sp.highlight.binding": {
       "requirement": "A/field/sp.highlight.binding",
-      "line": 5534,
+      "line": 5536,
       "domain": "R",
       "observation": "Stable actual focus/selected option; bounds depend on measured text, alignment, optional right value, slider or slot. Full value rows use X=40\u2026600."
     },
     "sp.highlight.bottomLeft.deltaX": {
       "requirement": "A/field/sp.highlight.bottomLeft.deltaX",
-      "line": 5540,
+      "line": 5542,
       "domain": "L",
       "observation": "0 from the corresponding *visual* corner. Preserve the stock swapped bottom field order via explicit mapping. Only in Authored offsets."
     },
     "sp.highlight.bottomLeft.deltaY": {
       "requirement": "A/field/sp.highlight.bottomLeft.deltaY",
-      "line": 5541,
+      "line": 5543,
       "domain": "L",
       "observation": "0 from the corresponding *visual* corner. Preserve the stock swapped bottom field order via explicit mapping. Only in Authored offsets."
     },
     "sp.highlight.bottomRight.deltaX": {
       "requirement": "A/field/sp.highlight.bottomRight.deltaX",
-      "line": 5542,
+      "line": 5544,
       "domain": "L",
       "observation": "0 from the corresponding *visual* corner. Preserve the stock swapped bottom field order via explicit mapping. Only in Authored offsets."
     },
     "sp.highlight.bottomRight.deltaY": {
       "requirement": "A/field/sp.highlight.bottomRight.deltaY",
-      "line": 5543,
+      "line": 5545,
       "domain": "L",
       "observation": "0 from the corresponding *visual* corner. Preserve the stock swapped bottom field order via explicit mapping. Only in Authored offsets."
     },
@@ -849,13 +849,13 @@
     },
     "sp.highlight.fill": {
       "requirement": "A/field/sp.highlight.fill",
-      "line": 5533,
+      "line": 5535,
       "domain": "C",
       "observation": "[25,130,70,255]. Source draws at full menu/startup alpha, for the active selectable row during the first pass."
     },
     "sp.highlight.geometry": {
       "requirement": "A/field/sp.highlight.geometry",
-      "line": 5535,
+      "line": 5537,
       "domain": "E",
       "observation": "Studio design decision: Source (default), Authored offsets. Both follow the same selected row. Draw the stock four-point shape when overrides are absent."
     },
@@ -881,91 +881,91 @@
     },
     "sp.highlight.interval": {
       "requirement": "A/field/sp.highlight.interval",
-      "line": 5546,
+      "line": 5548,
       "domain": "N",
       "observation": "1\u20262000 ms. Stock >20 ms or fallback frame counter."
     },
     "sp.highlight.jitterX": {
       "requirement": "A/field/sp.highlight.jitterX",
-      "line": 5544,
+      "line": 5546,
       "domain": "N",
       "observation": "0\u2026128 units. Stock ten possibilities 0\u20269 with an additional outward 5. Zero selects zero jitter."
     },
     "sp.highlight.jitterY": {
       "requirement": "A/field/sp.highlight.jitterY",
-      "line": 5545,
+      "line": 5547,
       "domain": "N",
       "observation": "0\u2026128. Stock seven possibilities 0\u20266. Bottom uses row Y+22 before jitter."
     },
     "sp.highlight.phase": {
       "requirement": "A/field/sp.highlight.phase",
-      "line": 5548,
+      "line": 5550,
       "domain": "R",
       "observation": "Blend and corners change each frame; never persist random samples or intermediates."
     },
     "sp.highlight.step": {
       "requirement": "A/field/sp.highlight.step",
-      "line": 5547,
+      "line": 5549,
       "domain": "N",
       "observation": "1\u2026255. Stock +50 per tick, clamp to 255."
     },
     "sp.highlight.topLeft.deltaX": {
       "requirement": "A/field/sp.highlight.topLeft.deltaX",
-      "line": 5536,
+      "line": 5538,
       "domain": "L",
       "observation": "0 from the corresponding *visual* corner. Preserve the stock swapped bottom field order via explicit mapping. Only in Authored offsets."
     },
     "sp.highlight.topLeft.deltaY": {
       "requirement": "A/field/sp.highlight.topLeft.deltaY",
-      "line": 5537,
+      "line": 5539,
       "domain": "L",
       "observation": "0 from the corresponding *visual* corner. Preserve the stock swapped bottom field order via explicit mapping. Only in Authored offsets."
     },
     "sp.highlight.topRight.deltaX": {
       "requirement": "A/field/sp.highlight.topRight.deltaX",
-      "line": 5538,
+      "line": 5540,
       "domain": "L",
       "observation": "0 from the corresponding *visual* corner. Preserve the stock swapped bottom field order via explicit mapping. Only in Authored offsets."
     },
     "sp.highlight.topRight.deltaY": {
       "requirement": "A/field/sp.highlight.topRight.deltaY",
-      "line": 5539,
+      "line": 5541,
       "domain": "L",
       "observation": "0 from the corresponding *visual* corner. Preserve the stock swapped bottom field order via explicit mapping. Only in Authored offsets."
     },
     "sp.menu.logo.texture": {
       "requirement": "A/field/sp.menu.logo.texture",
-      "line": 5648,
+      "line": 5650,
       "domain": "`vc_logo` \u00b7 `vc_logom`",
       "observation": "Separate menu/transition logo and complementary outro draw. Preserve the distinct instance per context. [Frontend.cpp 144](https://github.com/origami-ltd/wasm-revc/blob/acde392e0ba582156fcf516dbaeb73b73adebb3e/src/core/Frontend.cpp#L144)"
     },
     "state.easing": {
       "requirement": "A/field/state.easing",
-      "line": 4253,
+      "line": 4255,
       "domain": "Choice \u00b7 Linear, Ease In-Out",
       "observation": "Affects intermediate samples only, preserve start and end values."
     },
     "state.pressScale": {
       "requirement": "A/field/state.pressScale",
-      "line": 4254,
+      "line": 4256,
       "domain": "Read \u00b7 0.97 when Small Scale Change applies",
       "observation": "Release tests use the same unmoved hit/focus bounds throughout."
     },
     "state.time": {
       "requirement": "A/field/state.time",
-      "line": 4252,
+      "line": 4254,
       "domain": "Number \u00b7 integer 0\u20261000 ms, step 1",
       "observation": "Times interpolation; zero reaches destination immediately."
     },
     "state.transition": {
       "requirement": "A/field/state.transition",
-      "line": 4251,
+      "line": 4253,
       "domain": "Choice \u00b7 Immediate, Colour Fade, Small Scale Change; eligible Button",
       "observation": "Resolves state change without adding extra activation events."
     },
     "surface.backImage": {
       "requirement": "A/field/surface.backImage",
-      "line": 4219,
+      "line": 4221,
       "domain": "Resource \u00b7 compatible image ID or unset",
       "observation": "Changes background sampler on the current component, using image fit and tint for that part."
     },
@@ -976,55 +976,55 @@
     },
     "surface.border": {
       "requirement": "A/field/surface.border",
-      "line": 4213,
+      "line": 4215,
       "domain": "Switch \u00b7 Boolean",
       "observation": "Turns this stroke on or off without erasing saved style."
     },
     "surface.borderColor": {
       "requirement": "A/field/surface.borderColor",
-      "line": 4214,
+      "line": 4216,
       "domain": "Colour \u00b7 RGBA8",
       "observation": "Changes stroke color without changing fill."
     },
     "surface.borderStyle": {
       "requirement": "A/field/surface.borderStyle",
-      "line": 4216,
+      "line": 4218,
       "domain": "Choice \u00b7 Solid, Dashed, Dotted; Custom stroke",
       "observation": "Changes stroke pattern only. Studio design defaults: dash 3 widths with 2-width gap; dot 1 width with 1-width gap."
     },
     "surface.borderWidth": {
       "requirement": "A/field/surface.borderWidth",
-      "line": 4215,
+      "line": 4217,
       "domain": "Number \u00b7 0\u2026256 units, step 0.25",
       "observation": "Rasterize an inside stroke, clip to the shape, leave authored hit bounds fixed."
     },
     "surface.color": {
       "requirement": "A/field/surface.color",
-      "line": 4211,
+      "line": 4213,
       "domain": "Colour \u00b7 RGBA8",
       "observation": "Changes surface pixels only. A zero alpha is valid and distinct from no fill. When this field paints a Button background, present it as Background Colour. For a polygon fill use Fill Colour. Text Background Colour paints the separate font background. Bind one editor to the actual surface field."
     },
     "surface.corner": {
       "requirement": "A/field/surface.corner",
-      "line": 4217,
+      "line": 4219,
       "domain": "Choice \u00b7 Square, Rounded; applicable rectangles",
       "observation": "Rounded appearance consumes radius; four-point polygon retains its own vertices."
     },
     "surface.fill": {
       "requirement": "A/field/surface.fill",
-      "line": 4210,
+      "line": 4212,
       "domain": "Choice \u00b7 Transparent, Solid, Image when supported",
       "observation": "Enables the corresponding fill consumer; structural containers have no such field."
     },
     "surface.opacity": {
       "requirement": "A/field/surface.opacity",
-      "line": 4212,
+      "line": 4214,
       "domain": "Number or Slider + Number \u00b7 factor 0\u20261, UI 0\u2026100%, step 1 percentage point",
       "observation": "Multiplies the composed visual exactly once, leaves hit bounds unchanged unless visibility separately changes."
     },
     "surface.radius": {
       "requirement": "A/field/surface.radius",
-      "line": 4218,
+      "line": 4220,
       "domain": "Number \u00b7 0\u2026half the shorter side, units",
       "observation": "Rounds only eligible corners; validate again after resize."
     },
@@ -1050,193 +1050,193 @@
     },
     "text.align": {
       "requirement": "A/field/text.align",
-      "line": 4172,
+      "line": 4174,
       "domain": "Alignment \u00b7 Left, Center, Right, Justified where CFont supports it",
       "observation": "Maps one semantic choice to consistent CFont flags and wrap function; never writes the font enum into m_Align."
     },
     "text.background": {
       "requirement": "A/field/text.background",
-      "line": 4182,
+      "line": 4184,
       "domain": "Switch \u00b7 Boolean",
       "observation": "Enables the measured text background."
     },
     "text.backgroundColor": {
       "requirement": "A/field/text.backgroundColor",
-      "line": 4183,
+      "line": 4185,
       "domain": "Colour \u00b7 RGBA8",
       "observation": "Changes measured background color only while enabled."
     },
     "text.backgroundOnly": {
       "requirement": "A/field/text.backgroundOnly",
-      "line": 4184,
+      "line": 4186,
       "domain": "Switch \u00b7 Boolean",
       "observation": "Changes background extent when background is enabled."
     },
     "text.charSpace": {
       "requirement": "A/field/text.charSpace",
-      "line": 4169,
+      "line": 4171,
       "domain": "Number \u00b7 \u221264\u2026256 units, step 0.1",
       "observation": "Adjusts inter-glyph advance; clamp resulting layout safely, preserve glyph order."
     },
     "text.color": {
       "requirement": "A/field/text.color",
-      "line": 4177,
+      "line": 4179,
       "domain": "Colour \u00b7 RGBA8",
       "observation": "Changes selected run and its faded alpha. A neighbor sharing the same atlas keeps its color."
     },
     "text.face": {
       "requirement": "A/field/text.face",
-      "line": 4162,
+      "line": 4164,
       "domain": "Searchable Studio-bundled faces, with family, style, weight and sample. Stable reference to the exact face",
       "observation": "Drives FreeType/HarfBuzz layout, drawing and hit regions. Show missing faces and glyphs without substituting a different font. Honor explicit instance and Shared Design choices."
     },
     "text.fallback": {
       "requirement": "A/field/text.fallback",
-      "line": 4160,
+      "line": 4162,
       "domain": "Input/Textarea \u00b7 optional literal with same byte limit",
       "observation": "Use the declared caption text for recoverable text lookups. Missing required font resources and unsupported glyphs remain diagnostic."
     },
     "text.font": {
       "requirement": "A/field/text.font",
-      "line": 4161,
+      "line": 4163,
       "domain": "**Read-only legacy source/reset provenance**, mapped Bank=0, Standard=1, Heading=2 (int16); **not** a second editable font selector",
       "observation": "Chooses the baseline licensed stock-inspired family/face and layout defaults **for migration/reset only**; adapted runtime glyphs never come from `font1`/`font2` TXD textures."
     },
     "text.formatted": {
       "requirement": "A/field/text.formatted",
-      "line": 4159,
+      "line": 4161,
       "domain": "Textarea \u00b7 0\u20264096 UTF-8 bytes, closed supported tokens and declared parameter signature",
       "observation": "Color/glyph/newline uses same bounded parser in measure and render; reject unknown/incomplete formatted tokens on publish."
     },
     "text.key": {
       "requirement": "A/field/text.key",
-      "line": 4158,
+      "line": 4160,
       "domain": "Stock or Studio GXT key. Stock field char[8]; at most seven ASCII characters for a new key",
       "observation": "Resolves through active Language. A Studio key persists across translations, names and face changes."
     },
     "text.lineHeight": {
       "requirement": "A/field/text.lineHeight",
-      "line": 4170,
+      "line": 4172,
       "domain": "Number \u00b7 positive length or use face metrics",
       "observation": "Changes distance between consecutive baselines."
     },
     "text.lineSpace": {
       "requirement": "A/field/text.lineSpace",
-      "line": 4171,
+      "line": 4173,
       "domain": "Number \u00b7 \u221264\u2026256 units, step 0.1",
       "observation": "Adds to nominal/explicit line height; require positive resulting baseline distance."
     },
     "text.literal": {
       "requirement": "A/field/text.literal",
-      "line": 4157,
+      "line": 4159,
       "domain": "Input or Textarea \u00b7 UTF-8, 0\u20264096 encoded bytes, bounded staging",
       "observation": "Draws literal glyphs; a tilde stays literal."
     },
     "text.mode": {
       "requirement": "A/field/text.mode",
-      "line": 4156,
+      "line": 4158,
       "domain": "Choice \u00b7 Literal Text, Game Text Resource, Formatted Text, Data Binding where supported",
       "observation": "Chooses safe interpretation for both measurement and draw."
     },
     "text.outlineColor": {
       "requirement": "A/field/text.outlineColor",
-      "line": 4188,
+      "line": 4190,
       "domain": "Colour \u00b7 RGBA8, outline enabled",
       "observation": "Colors outline pixels without changing the glyph fill."
     },
     "text.outlineWidth": {
       "requirement": "A/field/text.outlineWidth",
-      "line": 4187,
+      "line": 4189,
       "domain": "Number \u00b7 0\u202616 units, step 0.25, directly editable",
       "observation": "Changes glyph outline thickness, with same clipping and compatible glyph coverage."
     },
     "text.proportional": {
       "requirement": "A/field/text.proportional",
-      "line": 4178,
+      "line": 4180,
       "domain": "Switch \u00b7 Boolean",
       "observation": "Changes character advance and measured bounds."
     },
     "text.scaleX": {
       "requirement": "A/field/text.scaleX",
-      "line": 4164,
+      "line": 4166,
       "domain": "Number \u00b7 float 0.01\u202616, step 0.01",
       "observation": "Changes glyph width and measured focus geometry independently of Y."
     },
     "text.scaleY": {
       "requirement": "A/field/text.scaleY",
-      "line": 4165,
+      "line": 4167,
       "domain": "Number \u00b7 float 0.01\u202616, step 0.01",
       "observation": "Changes glyph height independently of X."
     },
     "text.shadowColor": {
       "requirement": "A/field/text.shadowColor",
-      "line": 4186,
+      "line": 4188,
       "domain": "Colour \u00b7 RGBA8",
       "observation": "Colors the enabled shadow; preserve its separate alpha."
     },
     "text.shadowOffset": {
       "requirement": "A/field/text.shadowOffset",
-      "line": 4185,
+      "line": 4187,
       "domain": "Number \u00b7 integer 0\u202664, logical offset for stock CFont int16",
       "observation": "Moves CFont shadow independently of heading\u2019s second pass."
     },
     "text.size": {
       "requirement": "A/field/text.size",
-      "line": 4166,
+      "line": 4168,
       "domain": "NumberField \u00b7 **every compatible text-bearing instance**, 1\u20261024 positive design pixels, step 0.25",
       "observation": "Changes measured scalable text, wrapping and interactive hit regions; persist/Undo/Redo/publish without a WebAssembly rebuild."
     },
     "text.slant": {
       "requirement": "A/field/text.slant",
-      "line": 4179,
+      "line": 4181,
       "domain": "Number \u00b7 \u22124\u20264, step 0.01, CFont float",
       "observation": "Tilts the glyph around the two slant-reference coordinates."
     },
     "text.slantRefX": {
       "requirement": "A/field/text.slantRefX",
-      "line": 4180,
+      "line": 4182,
       "domain": "Number \u00b7 coordinate",
       "observation": "Changes horizontal slant reference, only meaningful for nonzero slant."
     },
     "text.slantRefY": {
       "requirement": "A/field/text.slantRefY",
-      "line": 4181,
+      "line": 4183,
       "domain": "Number \u00b7 coordinate",
       "observation": "Changes vertical reference used by the font renderer."
     },
     "text.style": {
       "requirement": "A/field/text.style",
-      "line": 4168,
+      "line": 4170,
       "domain": "Choice \u00b7 Normal, Italic where a matching authorized face/style exists",
       "observation": "Uses actual packaged italic face when available, preserving source slant separately."
     },
     "text.weight": {
       "requirement": "A/field/text.weight",
-      "line": 4167,
+      "line": 4169,
       "domain": "Choice \u00b7 only weights/variable-axis values supported by the selected licensed face",
       "observation": "Selects a real available face/axis, never synthetic unverified browser bold; refreshes metrics and cached glyphs."
     },
     "text.wrapCenter": {
       "requirement": "A/field/text.wrapCenter",
-      "line": 4175,
+      "line": 4177,
       "domain": "Number \u00b7 length, centered only",
       "observation": "Constrains total centered line span."
     },
     "text.wrapLeftPath": {
       "requirement": "A/field/text.wrapLeftPath",
-      "line": 4174,
+      "line": 4176,
       "domain": "Number \u00b7 coordinate, left/justified text only",
       "observation": "Right boundary of left-to-right layout, transformed to actual screen space."
     },
     "text.wrapRightPath": {
       "requirement": "A/field/text.wrapRightPath",
-      "line": 4176,
+      "line": 4178,
       "domain": "Number \u00b7 coordinate, right-aligned only",
       "observation": "Left boundary of a right-anchored run; a different measurement from centered width."
     },
     "text.wrapRule": {
       "requirement": "A/field/text.wrapRule",
-      "line": 4173,
+      "line": 4175,
       "domain": "Choice \u00b7 No Wrap, Wrap, Ellipsis. Ellipsis needs implemented glyph clipping/metrics",
       "observation": "Uses shared glyph measurement before clipping; preserve source multiline prompts."
     },
@@ -1257,49 +1257,49 @@
     },
     "uv.bottomLeftU": {
       "requirement": "A/field/uv.bottomLeftU",
-      "line": 4233,
+      "line": 4235,
       "domain": "Number \u00b7 normalised 0\u20261 for atlas/Clamp, \u221232\u202632 for tile-safe Wrap, step 0.01",
       "observation": "Changes just this corner\u2019s sampling; use the sprite\u2019s vertex order, texture crop and agreed sampler."
     },
     "uv.bottomLeftV": {
       "requirement": "A/field/uv.bottomLeftV",
-      "line": 4234,
+      "line": 4236,
       "domain": "Number \u00b7 normalised 0\u20261 for atlas/Clamp, \u221232\u202632 for tile-safe Wrap, step 0.01",
       "observation": "Changes just this corner\u2019s sampling; use the sprite\u2019s vertex order, texture crop and agreed sampler."
     },
     "uv.bottomRightU": {
       "requirement": "A/field/uv.bottomRightU",
-      "line": 4238,
+      "line": 4240,
       "domain": "Number \u00b7 normalised 0\u20261 for atlas/Clamp, \u221232\u202632 for tile-safe Wrap, step 0.01",
       "observation": "Changes just this corner\u2019s sampling; use the sprite\u2019s vertex order, texture crop and agreed sampler."
     },
     "uv.bottomRightV": {
       "requirement": "A/field/uv.bottomRightV",
-      "line": 4239,
+      "line": 4241,
       "domain": "Number \u00b7 normalised 0\u20261 for atlas/Clamp, \u221232\u202632 for tile-safe Wrap, step 0.01",
       "observation": "Changes just this corner\u2019s sampling; use the sprite\u2019s vertex order, texture crop and agreed sampler."
     },
     "uv.topLeftU": {
       "requirement": "A/field/uv.topLeftU",
-      "line": 4223,
+      "line": 4225,
       "domain": "Number \u00b7 normalised 0\u20261 for atlas/Clamp, \u221232\u202632 for tile-safe Wrap, step 0.01",
       "observation": "Changes just this corner\u2019s sampling; use the sprite\u2019s vertex order, texture crop and agreed sampler."
     },
     "uv.topLeftV": {
       "requirement": "A/field/uv.topLeftV",
-      "line": 4224,
+      "line": 4226,
       "domain": "Number \u00b7 normalised 0\u20261 for atlas/Clamp, \u221232\u202632 for tile-safe Wrap, step 0.01",
       "observation": "Changes just this corner\u2019s sampling; use the sprite\u2019s vertex order, texture crop and agreed sampler."
     },
     "uv.topRightU": {
       "requirement": "A/field/uv.topRightU",
-      "line": 4228,
+      "line": 4230,
       "domain": "Number \u00b7 normalised 0\u20261 for atlas/Clamp, \u221232\u202632 for tile-safe Wrap, step 0.01",
       "observation": "Changes just this corner\u2019s sampling; use the sprite\u2019s vertex order, texture crop and agreed sampler."
     },
     "uv.topRightV": {
       "requirement": "A/field/uv.topRightV",
-      "line": 4229,
+      "line": 4231,
       "domain": "Number \u00b7 normalised 0\u20261 for atlas/Clamp, \u221232\u202632 for tile-safe Wrap, step 0.01",
       "observation": "Changes just this corner\u2019s sampling; use the sprite\u2019s vertex order, texture crop and agreed sampler."
     }
@@ -1892,7 +1892,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Passed",
+      "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -1904,13 +1904,13 @@
         "designEffect": "Reparent with transforms preserved; reject cycles and invalid singletons."
       },
       "editorJourney": {
-        "outcome": "Passed",
-        "verified": [
-          "The source backdrop stays on Main Menu when Groups exist"
-        ],
-        "pending": []
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Inspect the fixed Screen parent with an available Group."
+        ]
       },
-      "validatedDevelopmentEvidence": true
+      "validatedDevelopmentEvidence": false
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -2044,12 +2044,52 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "editor",
+        "reset": "Reset to Original at this owner and field",
+        "calculatedIn": [],
+        "recordedOriginal": 1,
+        "editableWhen": "Writable source owner in stopped Design",
+        "control": "Switch",
+        "immediate": true,
+        "options": [
+          "On",
+          "Off"
+        ],
+        "default": "On",
+        "designEffect": "Suppress Design paint and canvas selection. Persist in the editor journal."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "control",
+          "design",
+          "effective-value",
+          "reopen",
+          "scoped-reset",
+          "setter",
+          "sibling-preserved",
+          "single-commit",
+          "undo-redo"
+        ],
+        "optionsExercised": [],
+        "optionsListed": [],
+        "optionsPending": [
+          "Off",
+          "On"
+        ],
+        "listingPending": [
+          "Off",
+          "On"
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -2507,12 +2547,52 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this owner and field",
+        "calculatedIn": [],
+        "recordedOriginal": 1,
+        "editableWhen": "Writable source owner in stopped Design",
+        "control": "Switch",
+        "immediate": true,
+        "options": [
+          "On",
+          "Off"
+        ],
+        "default": "On",
+        "designEffect": "Suppress the selected part's paint without changing its lifecycle."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "control",
+          "design",
+          "effective-value",
+          "reopen",
+          "scoped-reset",
+          "setter",
+          "sibling-preserved",
+          "single-commit",
+          "undo-redo"
+        ],
+        "optionsExercised": [],
+        "optionsListed": [],
+        "optionsPending": [
+          "Off",
+          "On"
+        ],
+        "listingPending": [
+          "Off",
+          "On"
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -20143,7 +20223,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Partial",
+      "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -20155,15 +20235,13 @@
         "designEffect": "Reparent with transforms preserved; reject cycles and invalid singletons."
       },
       "editorJourney": {
-        "outcome": "Partial",
-        "verified": [
-          "The nested logo kept its raster, bounds, picking, dimensions and independent focus at 75 percent"
-        ],
+        "outcome": "Pending",
+        "verified": [],
         "pending": [
-          "Verify all remaining compatible parents, edit scopes and rejected destinations."
+          "Exercise compatible Container/Group insertion and transformed reparenting."
         ]
       },
-      "validatedDevelopmentEvidence": true
+      "validatedDevelopmentEvidence": false
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -24819,12 +24897,52 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "editor",
+        "reset": "Reset to Original at this owner and field",
+        "calculatedIn": [],
+        "recordedOriginal": 1,
+        "editableWhen": "Writable source owner in stopped Design",
+        "control": "Switch",
+        "immediate": true,
+        "options": [
+          "On",
+          "Off"
+        ],
+        "default": "On",
+        "designEffect": "Suppress Design paint and canvas selection. Persist in the editor journal."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "control",
+          "design",
+          "effective-value",
+          "reopen",
+          "scoped-reset",
+          "setter",
+          "sibling-preserved",
+          "single-commit",
+          "undo-redo"
+        ],
+        "optionsExercised": [],
+        "optionsListed": [],
+        "optionsPending": [
+          "Off",
+          "On"
+        ],
+        "listingPending": [
+          "Off",
+          "On"
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -26182,12 +26300,52 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this owner and field",
+        "calculatedIn": [],
+        "recordedOriginal": 1,
+        "editableWhen": "Writable source owner in stopped Design",
+        "control": "Switch",
+        "immediate": true,
+        "options": [
+          "On",
+          "Off"
+        ],
+        "default": "On",
+        "designEffect": "Suppress the selected part's paint without changing its lifecycle."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "control",
+          "design",
+          "effective-value",
+          "reopen",
+          "scoped-reset",
+          "setter",
+          "sibling-preserved",
+          "single-commit",
+          "undo-redo"
+        ],
+        "optionsExercised": [],
+        "optionsListed": [],
+        "optionsPending": [
+          "Off",
+          "On"
+        ],
+        "listingPending": [
+          "Off",
+          "On"
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -28948,12 +29106,52 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "editor",
+        "reset": "Reset to Original at this owner and field",
+        "calculatedIn": [],
+        "recordedOriginal": 1,
+        "editableWhen": "Writable source owner in stopped Design",
+        "control": "Switch",
+        "immediate": true,
+        "options": [
+          "On",
+          "Off"
+        ],
+        "default": "On",
+        "designEffect": "Suppress Design paint and canvas selection. Persist in the editor journal."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "control",
+          "design",
+          "effective-value",
+          "reopen",
+          "scoped-reset",
+          "setter",
+          "sibling-preserved",
+          "single-commit",
+          "undo-redo"
+        ],
+        "optionsExercised": [],
+        "optionsListed": [],
+        "optionsPending": [
+          "Off",
+          "On"
+        ],
+        "listingPending": [
+          "Off",
+          "On"
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -29186,12 +29384,52 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this owner and field",
+        "calculatedIn": [],
+        "recordedOriginal": 1,
+        "editableWhen": "Writable source owner in stopped Design",
+        "control": "Switch",
+        "immediate": true,
+        "options": [
+          "On",
+          "Off"
+        ],
+        "default": "On",
+        "designEffect": "Suppress the selected part's paint without changing its lifecycle."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "control",
+          "design",
+          "effective-value",
+          "reopen",
+          "scoped-reset",
+          "setter",
+          "sibling-preserved",
+          "single-commit",
+          "undo-redo"
+        ],
+        "optionsExercised": [],
+        "optionsListed": [],
+        "optionsPending": [
+          "Off",
+          "On"
+        ],
+        "listingPending": [
+          "Off",
+          "On"
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -31604,12 +31842,52 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "editor",
+        "reset": "Reset to Original at this owner and field",
+        "calculatedIn": [],
+        "recordedOriginal": 1,
+        "editableWhen": "Writable source owner in stopped Design",
+        "control": "Switch",
+        "immediate": true,
+        "options": [
+          "On",
+          "Off"
+        ],
+        "default": "On",
+        "designEffect": "Suppress Design paint and canvas selection. Persist in the editor journal."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "control",
+          "design",
+          "effective-value",
+          "reopen",
+          "scoped-reset",
+          "setter",
+          "sibling-preserved",
+          "single-commit",
+          "undo-redo"
+        ],
+        "optionsExercised": [],
+        "optionsListed": [],
+        "optionsPending": [
+          "Off",
+          "On"
+        ],
+        "listingPending": [
+          "Off",
+          "On"
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -31701,12 +31979,52 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "instance",
+        "reset": "Reset to Original at this owner and field",
+        "calculatedIn": [],
+        "recordedOriginal": 1,
+        "editableWhen": "Writable source owner in stopped Design",
+        "control": "Switch",
+        "immediate": true,
+        "options": [
+          "On",
+          "Off"
+        ],
+        "default": "On",
+        "designEffect": "Suppress the selected part's paint without changing its lifecycle."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "control",
+          "design",
+          "effective-value",
+          "reopen",
+          "scoped-reset",
+          "setter",
+          "sibling-preserved",
+          "single-commit",
+          "undo-redo"
+        ],
+        "optionsExercised": [],
+        "optionsListed": [],
+        "optionsPending": [
+          "Off",
+          "On"
+        ],
+        "listingPending": [
+          "Off",
+          "On"
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -32143,12 +32461,52 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Not Applicable",
       "runtimeVerification": "Not Applicable",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "editor",
+        "reset": "Reset to Original at this owner and field",
+        "calculatedIn": [],
+        "recordedOriginal": 1,
+        "editableWhen": "Writable source owner in stopped Design",
+        "control": "Switch",
+        "immediate": true,
+        "options": [
+          "On",
+          "Off"
+        ],
+        "default": "On",
+        "designEffect": "Suppress Design paint and canvas selection. Persist in the editor journal."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "control",
+          "design",
+          "effective-value",
+          "reopen",
+          "scoped-reset",
+          "setter",
+          "sibling-preserved",
+          "single-commit",
+          "undo-redo"
+        ],
+        "optionsExercised": [],
+        "optionsListed": [],
+        "optionsPending": [
+          "Off",
+          "On"
+        ],
+        "listingPending": [
+          "Off",
+          "On"
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -32524,24 +32882,26 @@
       "observedEdit": null,
       "contract": {
         "scope": "instance",
-        "default": 1,
+        "reset": "Reset to Original at this owner and field",
         "calculatedIn": [],
-        "reset": "Reset to Original at this instance and field",
-        "editableWhen": "Selected, writable Cursor owner or part in stopped Design",
-        "designEffect": "Paint the cursor without changing the host pointer or row input.",
+        "recordedOriginal": 1,
+        "editableWhen": "Writable source owner in stopped Design",
         "control": "Switch",
-        "unit": null
+        "immediate": true,
+        "options": [
+          "On",
+          "Off"
+        ],
+        "default": "On",
+        "designEffect": "Suppress the selected part's paint without changing its lifecycle."
       },
       "editorJourney": {
         "outcome": "Pending",
         "verified": [],
         "pending": [
-          "cancel",
           "control",
           "design",
           "effective-value",
-          "invalid-recovery",
-          "preview",
           "reopen",
           "scoped-reset",
           "setter",
@@ -32551,8 +32911,14 @@
         ],
         "optionsExercised": [],
         "optionsListed": [],
-        "optionsPending": [],
-        "listingPending": []
+        "optionsPending": [
+          "Off",
+          "On"
+        ],
+        "listingPending": [
+          "Off",
+          "On"
+        ]
       },
       "validatedDevelopmentEvidence": false
     },
@@ -37708,7 +38074,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Partial",
+      "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -37720,15 +38086,13 @@
         "designEffect": "Reparent with transforms preserved; reject cycles and invalid singletons."
       },
       "editorJourney": {
-        "outcome": "Partial",
-        "verified": [
-          "Reopen and scoped Parent Reset preserved the other child, game identities and navigation"
-        ],
+        "outcome": "Pending",
+        "verified": [],
         "pending": [
-          "Verify all remaining compatible parents, edit scopes and rejected destinations."
+          "Exercise compatible Container/Group insertion and transformed reparenting."
         ]
       },
-      "validatedDevelopmentEvidence": true
+      "validatedDevelopmentEvidence": false
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -78800,13 +79164,13 @@
     },
     "registeredNumericConsumers": 302,
     "preInventoryConsumers": 13,
-    "workingConsumers": 1255,
-    "editorVerified": 1,
-    "editorPartiallyVerified": 2,
+    "workingConsumers": 1264,
+    "editorVerified": 0,
+    "editorPartiallyVerified": 0,
     "runtimeVerified": 0,
     "editorNameConsumers": 17,
     "currentlyProvenReadouts": 0,
-    "observedWithValidEvidence": 3,
+    "observedWithValidEvidence": 0,
     "independentlyObservedNumericEdits": 10
   },
   "numericEvidence": {
@@ -78924,10 +79288,10 @@
     "current": false
   },
   "containerEvidence": {
-    "path": "out/test-runs/editor-only/e63a7ea9f29c4d4c89a488d3b8548762/main-menu-containers/main-menu-containers.json",
-    "candidate": "9cc57983b5d537145c78f737ec55141ec7267c64259d3277c2eabad2529c57e2",
-    "sha256": "a3a486339b26f4fe74758bf8e3df399a9bd875bb4c3de6da5a3d670564e9b83f",
-    "current": true
+    "path": null,
+    "candidate": null,
+    "sha256": null,
+    "current": false
   },
   "highlightEvidence": {
     "path": null,

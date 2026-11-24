@@ -9,16 +9,16 @@
     },
     ".git": {
       "policy": "protected version history",
-      "files": 4638,
-      "logical": 77839125,
-      "uniqueAllocated": 84111248,
+      "files": 4664,
+      "logical": 78014783,
+      "uniqueAllocated": 84322680,
       "skipped": []
     },
     ".vs": {
       "policy": "existing IDE metadata, ownership deferred",
       "files": 26,
-      "logical": 328749206,
-      "uniqueAllocated": 328819944,
+      "logical": 328755246,
+      "uniqueAllocated": 328824040,
       "skipped": []
     },
     "engine/revc": {
@@ -73,7 +73,7 @@
     "out/studio-build": {
       "policy": "Studio dependencies and build",
       "files": 9,
-      "logical": 1592846,
+      "logical": 1594695,
       "uniqueAllocated": 1606896,
       "skipped": []
     }
@@ -200,8 +200,8 @@
       "skipped": []
     }
   },
-  "freeBytes": 780036804608,
-  "tempFreeBytes": 780036804608,
+  "freeBytes": 780602404864,
+  "tempFreeBytes": 780602404864,
   "capacityEstimateBytes": 17179869184,
   "reserveBytes": 8589934592,
   "estimateBasis": "Conservative initial aggregate ceiling for one SDK, dependency set and Release build; refine from measured peaks.",
