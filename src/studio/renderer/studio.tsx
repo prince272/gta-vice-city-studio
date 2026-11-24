@@ -150,6 +150,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const previewImageResize=useCallback((element?:MovableElement,box?:LayoutBox)=>{
     setImageResizeDraft(previous=>element && box?{identity,element,box}:previous?.identity===identity?undefined:previous)
   },[identity])
+  const [motionDraft,setMotionDraft]=useState<{identity:string;revision:number;positions:Record<string,{x:number;y:number}>}>()
+  const previewMotion=useCallback((revision:number,positions?:Record<string,{x:number;y:number}>)=>{
+    setMotionDraft(positions?{identity,revision,positions}:undefined)
+  },[identity])
   const [transformDraft,setTransformDraft]=useState<{identity:string;revision:number;fields:FieldValues}>()
   const previewTransform=useCallback((revision:number,fields?:FieldValues)=>{
     setTransformDraft(fields?{identity,revision,fields}:undefined)
@@ -410,8 +414,9 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       designAppearance[typed.element]={...designAppearance[typed.element],[typed.field]:typed.value}
   }
   const resizeDraft=imageResizeDraft?.element===docs.selected && imageResizeDraft.identity===identity?imageResizeDraft.box:undefined
+  const motionPositions=motionDraft?.identity===identity && motionDraft.revision===authored?.revision?motionDraft.positions:undefined
   const selectedGeometry=originals && movable(docs.selected)?{
-    ...mainMenuGeometry(docs.selected,gestureFields?design:committed,originals,authored?.hierarchy),...(resizeDraft && {x:resizeDraft.x,y:resizeDraft.y}),
+    ...mainMenuGeometry(docs.selected,gestureFields?design:committed,originals,authored?.hierarchy),...motionPositions?.[docs.selected],...(resizeDraft && {x:resizeDraft.x,y:resizeDraft.y}),
   }:undefined
   const originalGeometry=originals && movable(docs.selected)?mainMenuGeometry(docs.selected,{},originals):undefined
   const logo=originals && mainMenuGeometry(mainLogo,design,originals,authored?.hierarchy)
@@ -1159,7 +1164,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const selectedLayouts=selectionIds.flatMap(id=>{
     if(!authored || !originals?.[id] || !movable(id))return []
     const specs=elementNumbers(id,authored.instances[id]?.preset)
-    return specs["layout.x"] && specs["layout.y"]?[{geometry:mainMenuGeometry(id,committed,originals,authored.hierarchy),
+    return specs["layout.x"] && specs["layout.y"]?[{geometry:{...mainMenuGeometry(id,gestureFields?design:committed,originals,authored.hierarchy),...motionPositions?.[id]},
       specs,original:originals[id],overrides:authored.overrides[id]??{},created:!!authored.instances[id]}]:[]
   })
   const selectionDraftKey=(field:string)=>`${field}@${selectionKey}`
@@ -1429,7 +1434,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 move={async(element,position)=>{await edit({command:"move",element,position})}}
                 moveSelection={async(elements,moves,expectedRevision)=>{await edit({command:"move",elements,moves,expectedRevision})}}
                 resizeImage={async (element,box)=>{await edit({command:"resize",element,box})}}
-                previewImageResize={previewImageResize} previewTransform={previewTransform}
+                previewImageResize={previewImageResize} previewTransform={previewTransform} previewMotion={previewMotion}
                 commitTransform={async command=>{await edit(command)}}
                 logoAspectLocked={paintValue(mainLogo,aspectLock)===1}
                 logoMinimumSize={cornerRadius(mainLogo)*2}

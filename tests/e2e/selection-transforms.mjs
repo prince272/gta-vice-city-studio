@@ -62,7 +62,7 @@ try {
   }))
   check("Group plus Start Game shows one outer union", boxes.length === 1 && matches(boxes[0],union), boxes, union)
   assert.deepEqual(await lease.store(),initial)
-  if (await page.getByRole("button",{name:"Rotate selection"}).count() === 0) await single(logo)
+  await single(logo)
   if (await page.getByRole("button",{name:"Rotate selection"}).count()) {
     const panel=page.getByRole("region",{name:"Selected properties"})
     const surface=page.locator("canvas.design-surface")
@@ -153,6 +153,26 @@ try {
     await single(copy)
     assert.deepEqual((await lease.store()).overrides,pairUndo.overrides)
     check("Two selected nested images rotate, resize, undo and reopen",true,{pair,revision:pairUndo.revision},"both owners in each transaction")
+    const cdp=await page.context().newCDPSession(page)
+    try {
+      const viewport=await page.evaluate(()=>({width:innerWidth,height:innerHeight}))
+      for(const dpr of [1,1.5]){
+        await cdp.send("Emulation.setDeviceMetricsOverride",{...viewport,mobile:false,deviceScaleFactor:dpr})
+        const observed=await page.evaluate(()=>devicePixelRatio)
+        assert.equal(observed,dpr)
+        for(const zoom of [12.5,25,50,75,100,150,200,300,400,800]){
+          await chooseZoom(page,zoom)
+          const dimensions=await handles().evaluateAll(nodes=>nodes.map(node=>{
+            const {width,height}=node.getBoundingClientRect()
+            return {width,height}
+          }))
+          check("Rotated image handles at renderer DPR "+observed+" and zoom "+zoom,
+            dimensions.length===8 && dimensions.every(b=>Math.abs(b.width-8)<0.1 && Math.abs(b.height-8)<0.1),
+            dimensions,"eight 8 × 8 CSS pixel squares")
+        }
+      }
+    } finally {await cdp.send("Emulation.clearDeviceMetricsOverride");await cdp.detach()}
+
   }
   evidence.outcome = evidence.checks.every(item => item.passed) ? "Passed" : "Failed"
 } catch (error) {

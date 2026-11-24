@@ -696,7 +696,7 @@ function drawInCaptionBox(targets:CanvasRenderingContext2D[],box:{left:number;to
 }
 
 export function DesignCanvas({selectionIds,moveSelection,identity,revision,hierarchy,groupFields,groupOriginals,visualOrder,x:sourceX,y:sourceY,logoOpacity,logoAnchorX,logoAnchorY,images,imageLayouts,backdrop,highlight,measureHighlight,inspectHighlight,
-  authoredImages,cursor,samplePointer,heading,previousScreen,dictionary,english,resolveRows,extent,paddingFor,hitSettings,lineHeight,select,navigate,view,zoom,preview,selected,nudge,changeView,move,resizeImage,previewImageResize,previewTransform,commitTransform,logoAspectLocked,logoMinimumSize,logoSizeBounds,locked,
+  authoredImages,cursor,samplePointer,heading,previousScreen,dictionary,english,resolveRows,extent,paddingFor,hitSettings,lineHeight,select,navigate,view,zoom,preview,selected,nudge,changeView,move,resizeImage,previewImageResize,previewTransform,previewMotion,commitTransform,logoAspectLocked,logoMinimumSize,logoSizeBounds,locked,
   interactionPreview,eligibleFocus,preferredFocus,initialFocus,neighbors,canActivate,focusLabel}:{identity:string;revision:number;hierarchy:import("../../core/menu-document").MenuHierarchy;groupFields:import("../../core/menu-document").FieldValues;groupOriginals:import("../../core/menu-document").FieldValues;visualOrder:readonly string[];x:number;y:number;logoOpacity:number;
   backdrop:BackdropAppearance;
   highlight?:HighlightAppearance;
@@ -728,6 +728,7 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
   canActivate:(id:string)=>boolean;
   focusLabel:(id:string)=>string|undefined;
   select:(id:string)=>void;view:CanvasView;zoom:number;changeView:(view:CanvasView)=>void;
+  previewMotion:(revision:number,positions?:Record<string,Point>)=>void;
   previewTransform:(revision:number,fields?:FieldValues)=>void;commitTransform:(command:TransformCommand)=>Promise<void>;
   resizeImage:(element:MovableElement,box:LayoutBox)=>Promise<void>;
   previewImageResize:(element?:MovableElement,box?:LayoutBox)=>void;
@@ -749,11 +750,12 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
   const [error,setError] = useState("")
   const [drag,setDrag]=useState<Gesture|null>(null)
   function clearDrag(){
+    if(drag && drag.kind!=="pan")previewMotion(revision)
     if(drag?.kind==="selection-transform")previewTransform(drag.revision)
     if(drag?.kind==="image-resize")previewImageResize()
     setDrag(null)
   }
-  useEffect(()=>()=>{previewImageResize();previewTransform(-1)},[previewImageResize,previewTransform])
+  useEffect(()=>()=>{previewImageResize();previewTransform(-1);previewMotion(-1)},[previewImageResize,previewTransform,previewMotion])
   const held=useRef<KeyGesture|null>(null)
   const [keyPreview,setKeyPreview]=useState<KeyGesture|null>(null)
   const [pendingKeys,setPendingKeys]=useState<KeyGesture[]>([])
@@ -900,6 +902,7 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
     (movable(selected) && selected!==mainHeading?extent(selected):undefined)
   const selectionTransform=selected===mainLogo?imageLayouts.logo.transform:selectedImage?.image.layout.transform
   const selectionMatrix=imageTransformMatrix({x:0,y:0},{width:scaleX,height:scaleY},selectionTransform)
+  const selectionAxes=linear(layerFrames.get(selected)??new DOMMatrix()).multiply(selectionMatrix??new DOMMatrix())
   const resizeSize=selected===mainLogo?savedLogoSize:selectedImage?.image.size
   const resizeProjection=selectedImage?.projection??logoProjection
   const showResize=movable(selected) && resizeSize?.sizing===SizingMode.Fixed &&
@@ -934,12 +937,14 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
   // Groups have no surface. Their selection bounds enclose descendant
   // geometry; an empty Group exposes only its editor origin handle.
   function boundsForSelection(ids:readonly string[]){
-    const points:Point[]=[]
+    let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity
     function include(owner:string,origin:Point,size:Extent,shape?:DOMMatrix){
       const frame=layerFrames.get(owner)
       for(const x of [origin.x,origin.x+size.width])for(const y of [origin.y,origin.y+size.height]){
         const local=shape?.transformPoint({x,y})??{x,y}
-        points.push(frame?.transformPoint(local)??local)
+        const point=frame?.transformPoint(local)??local
+        left=Math.min(left,point.x);top=Math.min(top,point.y)
+        right=Math.max(right,point.x);bottom=Math.max(bottom,point.y)
       }
     }
     const children=[...ids]
@@ -965,15 +970,13 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
           y:(row.y+(row.button?.top??row.presentation?.top??0))*scaleY},{width:size.width*scaleX,height:size.height*scaleY})
       }
     }
-    if(!points.length){
+    if(left===Infinity){
       if(ids.length!==1 || !groupWorld.has(ids[0]) || hierarchy.children[ids[0]]?.length)return
       const origin=spaceToPixels.multiply(groupWorld.get(ids[0])!).transformPoint({x:0,y:0})
       const edge=12/zoom
       return {x:origin.x-edge/2,y:origin.y-edge/2,width:edge,height:edge}
     }
-    const xs=points.map(p=>p.x),ys=points.map(p=>p.y)
-    const left=Math.min(...xs),top=Math.min(...ys)
-    return {x:left,y:top,width:Math.max(...xs)-left,height:Math.max(...ys)-top}
+    return {x:left,y:top,width:right-left,height:bottom-top}
   }
   const aggregate=selectionIds.length>1 || groupPositions.has(selected)
   const groupBounds=interactionPreview || !aggregate?undefined:boundsForSelection(selectionIds)
@@ -1478,6 +1481,10 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
             previewTransform(revision,fields)
           }
           if(next.kind==="image-resize")previewImageResize(next.element,resizeBox(next))
+          else if(next.kind!=="selection-transform" && next.kind!=="pan"){
+            const ids=next.selection?.roots??[next.kind]
+            previewMotion(revision,Object.fromEntries(ids.map(id=>[id,position(id,next)])))
+          }
           setDrag(next)
         }
       }}
@@ -1582,10 +1589,10 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
       {!aggregate && selection && layout && <div className="design-selection" data-owner={selected} aria-hidden="true" style={overlay(selected,selectionLeft,
         selectionOrigin?.y??(selection.y+(selectedRow?.button?.top??selectedRow?.presentation?.top??0))*scaleY,layout.width*scaleX,layout.height*scaleY,selectionMatrix)}>{showResize && resizeHandles.map(handle=>{
         const [hx,hy]=handle
-        const direction=selectionMatrix?.transformPoint({x:hx,y:hy})??{x:hx,y:hy}
+        const direction=selectionAxes.transformPoint({x:hx,y:hy})
         const cursor=resizeCursors[(Math.round(Math.atan2(direction.y,direction.x)*4/Math.PI)+8)%4]
         return <span className="design-resize-handle" key={handle.join(",")} data-resize-handle={handle.join(",")}
-          style={{left:`${50*(hx+1)}%`,top:`${50*(hy+1)}%`,cursor}}
+          style={{left:`${50*(hx+1)}%`,top:`${50*(hy+1)}%`,cursor,transform:`translate(-50%,-50%) ${selectionAxes.inverse()}`}}
           onPointerDown={event=>{
             const canvas=surface.current
             if(event.button!==0 || !canvas || !movable(selected) || drag || committing.current || held.current || pendingKeys.length) return
