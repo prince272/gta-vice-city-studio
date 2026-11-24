@@ -6,7 +6,8 @@ import {button,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stopp
 const output=process.argv[2],profile=path.join(path.dirname(output),"containers-profile")
 const evidence={outcome:"Failed",checks:[],gameplaySessionsStarted:null}
 const focusedNudge=process.argv.includes("--selection-nudge")
-const lease=privateAuthoringLease(output,focusedNudge?"selection-nudge":"main-menu-containers"),editor=stoppedEditor(evidence)
+const focusedActions=process.argv.includes("--selection-actions")
+const lease=privateAuthoringLease(output,focusedNudge || focusedActions?"selection-nudge":"main-menu-containers"),editor=stoppedEditor(evidence)
 const main="MENUPAGE_START_MENU",logo=main+"/image/vc_logo",start=main+"/entry/0",options=main+"/entry/1"
 let page
 const row=id=>page.locator('[data-instance-id="'+id+'"]')
@@ -253,8 +254,64 @@ async function nudgeSelected(outer){
   assert.deepEqual((await lease.store()).editor??{},beforeFlags.editor??{})
 }
 
+async function selectedActions(){
+  await opened(main)
+  await page.getByLabel("Search Elements",{exact:true}).fill("")
+  const actions=()=>page.getByRole("region",{name:"Selected actions"})
+  const copies=[]
+  const {children={}}=(await lease.store()).hierarchy?.[main]??{}
+  for(const child of [start,options]){
+    const parents=[]
+    let id=child
+    for(let parent; (parent=Object.keys(children).find(key=>children[key].includes(id))); id=parent)parents.unshift(parent)
+    for(const parent of parents)await opened(parent)
+  }
+  for(const id of [start,options]){
+    await row(id).click()
+    const next=await act("Duplicate the source entry for Action editing",()=>row(id).press("Control+d"))
+    copies.push(next.history[next.cursor-1].element)
+  }
+  const before=await lease.store()
+  await row(copies[0]).click()
+  await row(copies[1]).click({modifiers:["Control"]})
+  await page.getByRole("tab",{name:"Actions",exact:true}).click()
+  const target=()=>actions().getByRole("combobox",{name:"Target Screen",exact:true})
+  const action=()=>actions().getByRole("combobox",{name:"Action",exact:true})
+  await until(async()=>await target().innerText()==="Mixed","independent target bindings show Mixed")
+  assert.ok(await button(actions(),"Open Assigned Screen").isDisabled())
+  await action().click()
+  const cleared=await act("Unassign both copied source Actions",()=>page.getByRole("option",{name:"Unassigned",exact:true}).click())
+  for(const id of copies)assert.equal(cleared.overrides[id]["behavior.target"],undefined)
+  const chooseBefore=await lease.journal()
+  await action().click()
+  await page.getByRole("option",{name:"Change Menu",exact:true}).click()
+  assert.deepEqual(await lease.journal(),chooseBefore)
+  await target().click()
+  const assigned=await act("Assign the selected copies to Options",()=>page.getByRole("option",{name:"Options",exact:true}).click())
+  for(const id of copies)assert.equal(assigned.overrides[id]["behavior.target"],"MENUPAGE_OPTIONS")
+  await act("Undo the two target bindings",()=>button(page,"Undo").click())
+  assert.deepEqual((await lease.store()).overrides,cleared.overrides)
+  await act("Redo the two target bindings",()=>button(page,"Redo").click())
+  const stored=await lease.journal()
+  await editor.close()
+  await connect()
+  await page.getByRole("tab",{name:"Actions",exact:true}).click()
+  assert.deepEqual(await lease.journal(),stored)
+  for(const id of copies)assert.equal(await row(id).getAttribute("aria-selected"),"true")
+  await until(async()=>await target().innerText()==="Options","restored common target")
+  const reset=await act("Restore each original target from its creation binding",()=>button(actions(),"Reset Action to Creation Defaults").click())
+  assert.deepEqual(reset.overrides,before.overrides)
+  assert.equal(await target().innerText(),"Mixed")
+  await row(start).click({modifiers:["Control"]})
+  assert.equal(await action().count(),0)
+  assert.equal(await target().count(),0)
+  assert.equal(await actions().locator('[data-property-id="behavior.target"] dd').innerText(),"Mixed")
+  note("Source and authored selection retained mixed read-only bindings",{copies})
+}
+
 async function run(){
   await connect()
+  if(focusedActions)return selectedActions()
   if(focusedNudge){
     const state=await lease.store()
     const group=Object.keys(state.overrides).find(id=>state.overrides[id]["core.instance"]?.preset==="group")
@@ -434,6 +491,7 @@ async function run(){
   assert.ok(geometry.indent<(geometry.level-1)*geometry.step)
   assert.ok(geometry.nameWidth>=42 && geometry.scrollWidth<=geometry.width+1,JSON.stringify(geometry))
   note("Deep Group preserved the accessible path, name space and logical level within the viewport",geometry)
+  await selectedActions()
 
 }
 try{

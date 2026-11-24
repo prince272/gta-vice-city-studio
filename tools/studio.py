@@ -395,6 +395,7 @@ if __name__ == "__main__":
     diagnostics = {
         "placement-publication": ("main-menu-placement", "--publication-diagnostic"),
         "selection-nudge": ("main-menu-containers", "--selection-nudge"),
+        "selection-actions": ("main-menu-containers", "--selection-actions"),
         "heading-duplicate": ("main-menu-heading", "--heading-duplicate"),
     }
     sub.add_parser("diagnose").add_argument("interaction", choices=diagnostics)

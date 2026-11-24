@@ -73,6 +73,7 @@ EDITOR_AREAS = {
         "field/core.parent", "field/layout.x", "field/layout.y", "field/layout.width", "field/layout.height",
         "case/MENU-07", "case/THMB-10", "case/ELTREE-06", "case/KBD-07")),
     "main-menu-containers": ("tests/e2e/main-menu-containers.mjs", (
+        "field/behavior.action", "field/behavior.trigger", "field/behavior.target",
         "field/core.parent", "field/core.order", "field/layout.x", "field/layout.y", "field/layout.placement",
         "field/layout.sizing", "field/layout.width", "field/layout.height", "field/editor.visible", "field/editor.lock",
         "case/PROP-UX-03", "case/PROP-UX-07",
