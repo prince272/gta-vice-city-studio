@@ -152,7 +152,8 @@ export function lockedDimensionEdit(owner:string,field:string,value:number,value
 export const elementPresets = presets
 export type ElementPresetId=keyof typeof elementPresets
 export type InstanceId=`${typeof mainMenu}/instance/${string}`
-export type AuthoredInstance={parent:string;source?:string;screen?:string;preset:ElementPresetId;name:string}
+export type AuthoredInstance={parent:string;source?:string;screen?:string;preset:ElementPresetId;name:string;
+  explicitSizeLimits?:readonly (keyof typeof imageSizeLimits)[]}
 export type AuthoredInstances=Record<string,AuthoredInstance>
 export type AffineFrame=readonly [number,number,number,number,number,number]
 export type MenuHierarchy={
@@ -211,6 +212,7 @@ const imageGeometry=appearance.imageGeometry
 const {["surface.border"]:border,["surface.strokePosition"]:strokePosition,
   ["surface.borderStyle"]:borderStyle,["surface.borderWidth"]:borderWidth}=appearance.frames.numbers
 const imagePartNumbers={...imageGeometry.transform,...imageGeometry.visibility}
+const visibilityNumber={[runtimeVisibility]:imageGeometry.visibility[runtimeVisibility]}
 const imageAppearanceNumbers={...imagePartNumbers,...imageGeometry.overflow,...imageGeometry.rectangleAppearance,...spriteUvNumbers,
   "surface.border":border,"surface.strokePosition":strokePosition,"surface.borderStyle":borderStyle,"surface.borderWidth":borderWidth}
 // Menu order is the stable entry slot, independent of inventory/JSON key order.
@@ -259,7 +261,7 @@ const presetNumbers=Object.fromEntries((Object.keys(presets) as ElementPresetId[
   id==="group"?{...Object.fromEntries(Object.entries(sourceNumbers[mainLogo]??{}).filter(([field])=>field==="layout.x" || field==="layout.y")), ...imageGeometry.transform,...imageGeometry.visibility}:
   id==="image"?{...sourceNumbers[mainLogo],...imageAppearanceNumbers,...imageGeometry.aspectLock,...imageGeometry.logoAnchors,...imageSizeLimits}:
   {...Object.fromEntries(Object.entries(fields["MENUPAGE_START_MENU/entry/0"])
-    .filter(([field])=>Object.hasOwn(presets[id].defaults,field))),...captionTypographyNumbers,
+    .filter(([field])=>Object.hasOwn(presets[id].defaults,field))),...captionTypographyNumbers,...visibilityNumber,
     ...(presets[id].type==="ButtonElement"?{...interactionNumbers,...buttonNumbers}:{})}]))
 export function elementNumbers(id:MovableElement,preset?:ElementPresetId):Record<string,NumberSpec>
 export function elementNumbers(id:string,preset?:ElementPresetId):Record<string,NumberSpec>|undefined
@@ -267,9 +269,10 @@ export function elementNumbers(id:string,preset:ElementPresetId="text"):Record<s
   if (hudBankOwner(id)) return {"text.size":hudBankFontSize}
   if (authoredInstance(id)) return presetNumbers[preset]
   if (Object.hasOwn(frameFields,id)) return {...sourceNumbers[id],...frameFields[id],...imagePartNumbers}
-  if (id===mainBackdrop) return {...sourceNumbers[id],...backdropMotionNumbers}
-  if (id===mainHighlight) return highlightNumbers
-  if (id===mainHighlightShadow) return highlightShadowNumbers
+  if (id===mainBackdrop) return {...sourceNumbers[id],...backdropMotionNumbers,...visibilityNumber}
+  if (id===mainHeading) return {...sourceNumbers[id],...visibilityNumber}
+  if (id===mainHighlight) return {...highlightNumbers,...visibilityNumber}
+  if (id===mainHighlightShadow) return {...highlightShadowNumbers,...visibilityNumber}
   if (id===mainCursor) return {...cursorNumbers,...imageGeometry.aspectLock,...imageSizeLimits}
   if (id===mainCursorSprite) return {...cursorSpriteNumbers,...imageAppearanceNumbers}
   if (id===mainCursorShadow) return {...cursorShadowNumbers,...imagePartNumbers}
@@ -358,11 +361,14 @@ export function selectionLayoutEdit(owners:readonly string[],field:string,value:
                                     overrides:FieldValues,originals:FieldValues,hierarchy?:MenuHierarchy){
   const fields={...overrides}
   for(const owner of owners){
-    if(!movable(owner) || !originals[owner])return {fields,error:"Select elements with editable positions."}
+    if(!originals[owner])return {fields,error:"Select elements with editable properties."}
+    if(!movable(owner) && (!(field in imageSizeLimits || field in imageGeometry.transform || field===imageOverflow || field===runtimeVisibility) ||
+        !Object.hasOwn(elementNumbers(owner)??{},field)))return {fields,error:"This property is unavailable for part of the selection."}
     const next={...overrides[owner]}
     fields[owner]=next
     if(value===undefined){delete next[field];continue}
     if(field==="layout.placement"){
+      if(!movable(owner))return {fields,error:"Select elements with editable positions."}
       const current=mainMenuGeometry(owner,overrides,originals,hierarchy)
       for(const axis of ["x","y"] as const){
         const key="layout."+axis

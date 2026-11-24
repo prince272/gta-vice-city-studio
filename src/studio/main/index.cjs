@@ -261,13 +261,13 @@ function restoreDocuments(saved, screens, instances = {}) {
   const validOwners=(ids,supported)=>Array.isArray(ids) && ids.length>1 && ids.length<=supported.size &&
     ids.every(id=>supported.has(id)) && new Set(ids).size===ids.length
   for(const [owner,fields] of Object.entries(saved?.numericDrafts??{})){
-    if(!layoutOwners.has(owner) || !fields || typeof fields!=="object")continue
+    if(!menuOwners.has(owner) || !fields || typeof fields!=="object")continue
     for(const [key,text] of Object.entries(fields)){
-      const match=key.match(/^(?:layout\.(?:x|y|width|height|padding(?:Left|Top|Right|Bottom))|input\.inset(?:Left|Top|Right|Bottom)|transform\.rotation)@(\[.*\])$/)
+      const match=key.match(/^(?:layout\.(?:x|y|width|height|(?:min|max)(?:Width|Height)|padding(?:Left|Top|Right|Bottom))|input\.inset(?:Left|Top|Right|Bottom)|transform\.rotation)@(\[.*\])$/)
       if(!match || typeof text!=="string" || text.length>128)continue
       let ids
       try{ids=JSON.parse(match[1])}catch{continue}
-      if(validOwners(ids,layoutOwners) && ids[0]===owner && JSON.stringify(ids.sort())===match[1])
+      if(validOwners(ids,menuOwners) && ids[0]===owner && JSON.stringify(ids.sort())===match[1])
         (numericDrafts[owner]??={})[key]=text
     }
   }

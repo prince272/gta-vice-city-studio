@@ -396,6 +396,10 @@ if __name__ == "__main__":
         "placement-publication": ("main-menu-placement", "--publication-diagnostic"),
         "selection-nudge": ("main-menu-containers", "--selection-nudge"),
         "selection-actions": ("main-menu-containers", "--selection-actions"),
+        "selection-layout": ("main-menu-containers", "--selection-layout"),
+        "selection-limits": ("main-menu-containers", "--selection-limits"),
+        "selection-visibility": ("main-menu-containers", "--selection-visibility"),
+        "logo-flip": ("main-menu-image-geometry", "--logo-flip"),
         "heading-duplicate": ("main-menu-heading", "--heading-duplicate"),
     }
     sub.add_parser("diagnose").add_argument("interaction", choices=diagnostics)

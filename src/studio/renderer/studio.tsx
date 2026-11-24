@@ -31,7 +31,7 @@ import {History} from "./history"
 import { formatStudioNumber,normalizeAuthoredNumber } from "../../core/number-format"
 import { authoredInstance, mainMenuInteractionOwner, hasButtonArtwork, mainHeading, mainBackdrop, mainBackground, mainFrames, mainMenuPadding,
   hitAreaError, hitInsetFields, paddingFields, surfaceOpacity, textureAddress, textureFilter, imageFit, imageAlignX, imageAlignY, imageCrop, imageCropError, ImageFit,
-  stockImageLayout, supportsCaptionTypography, imageTransformFor, imageOverflow, aspectLock, lockedDimensionEdit, imageSizeBounds,
+  stockImageLayout, supportsCaptionTypography, imageTransformFor, imageOverflow, aspectLock, lockedDimensionEdit, imageSizeBounds, imageSizeLimits,
   surfaceCorner, surfaceRadius, layoutAnchorX, layoutAnchorY, LayoutAnchor, editorVisibility, runtimeVisibility, sharedImageOwner,
   mainMenu, mainMenuRowPermission, interactionReferences, previewFocusOrder, initialMenuFocus, focusOrder, focusInitial, runtimeCondition,
   focusDirections, settledMenuCondition, mainMenuLayout, mainMenuLayoutError, defaultMenuTextMargin,
@@ -438,8 +438,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   function hiddenInDesign(id:string){
     let owner:string|undefined=id
     while(owner){
-      if(paintValue(owner,editorVisibility)===0 || authored?.instances[owner]?.preset==="group" &&
-          paintValue(owner,runtimeVisibility)===0)return true
+      if(paintValue(owner,editorVisibility)===0 || paintValue(owner,runtimeVisibility)===0)return true
       owner=docs.owners.get(owner)?.parent
     }
     return false
@@ -967,7 +966,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           if("measurement" in measured && measured.measurement)moves[element]={position,measurement:measured.measurement}
         }
         command={...command,moves}
-      }else if((command.command==="set" || command.command==="reset") && command.field!==editorVisibility && command.field!=="behavior.action" && "elements" in command && command.elements){
+      }else if((command.command==="set" || command.command==="reset") && command.field!==editorVisibility && command.field!==aspectLock && command.field!=="behavior.action" && "elements" in command && command.elements){
         const measurements:NonNullable<typeof command.measurements>={}
         const proposal=selectionLayoutEdit(command.elements,command.field!,command.command==="set"?command.value:undefined,
           designNumbers(current.state),current.state.originals,current.state.hierarchy)
@@ -1179,19 +1178,24 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   },[authored,orderDraft,identity,docs.selected])
   const sharedOwner=docs.selectedOwner
   const selectedLayouts=selectionIds.flatMap(id=>{
-    if(!multiple || !authored || !originals?.[id] || !movable(id))return []
+    if(!multiple || !authored || !originals?.[id])return []
     const specs=elementNumbers(id,authored.instances[id]?.preset)
+    if(!specs)return []
     const inspected=gestureFields?design:committed
-    const size=specs["layout.width"]?extent(id,inspected,committedCaptions,sampleFor(id)):undefined
-    return specs["layout.x"] && specs["layout.y"]?[{geometry:{...mainMenuGeometry(id,inspected,originals,authored.hierarchy),...motionPositions?.[id]},
+    const size=movable(id) && specs["layout.width"]?extent(id,inspected,committedCaptions,sampleFor(id)):undefined
+    const geometry=movable(id) && specs["layout.x"] && specs["layout.y"]?
+      {...mainMenuGeometry(id,inspected,originals,authored.hierarchy),...motionPositions?.[id]}:undefined
+    return [{geometry,
       id,specs,original:originals[id],overrides:authored.overrides[id]??{},effective:{...originals[id],...inspected[id]},
-      size,contentSize:size?.sizing===SizingMode.Fixed?extent(id,{...inspected,[id]:{...inspected[id],"layout.sizing":SizingMode.Content}},
+      size,contentSize:movable(id) && size?.sizing===SizingMode.Fixed?extent(id,{...inspected,[id]:{...inspected[id],"layout.sizing":SizingMode.Content}},
         committedCaptions,sampleFor(id)):size,
       minimumSize:cornerRadius(id)*2,imageAxes:imageSizeFields(id,authored.instances[id]?.preset),
       sourceHit:mainMenuInteractionOwner(authored.instances[id]?.source??id),
-      hit:mainMenuInteractionOwner(id,authored.instances[id]?.preset)?mainMenuHitSettings(id,inspected,originals):undefined,
+      explicitSizeLimits:authored.instances[id]?.explicitSizeLimits,
+      interaction:rowInteraction.get(id),
+      hit:movable(id) && mainMenuInteractionOwner(id,authored.instances[id]?.preset)?mainMenuHitSettings(id,inspected,originals):undefined,
       sharedImage:authored.sharedDesigns[authored.sharedLinks[id]]?.kind==="image",inherited:authored.sharedInherited[id]??{},
-      pinned:authored.sharedBaseline[id]??[],created:!!authored.instances[id]}]:[]
+      pinned:authored.sharedBaseline[id]??[],created:!!authored.instances[id]}]
   })
   const selectionDraftKey=(field:string)=>`${field}@${selectionKey}`
   const editorFlags=multiple?selectionIds.flatMap(id=>{
@@ -1518,7 +1522,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               layouts={selectedLayouts} editorFlags={editorFlags} changeLock={value=>void edit({command:"lock",elements:selectionIds,value,expectedRevision:authored.revision})}
               locked={selectionIds.some(id=>locked(id) || authored.hierarchy.movable.includes(id) && !authored.hierarchy.available.includes(id))} readOnly={playing||busy}
               drafts={Object.fromEntries(["layout.x","layout.y","layout.width","layout.height","transform.rotation",...Object.values(paddingFields),
-                ...Object.values(hitInsetFields)].map(field=>[field,docs.numericDrafts[sortedSelection[0]]?.[selectionDraftKey(field)]]))}
+                ...Object.values(hitInsetFields),...Object.keys(imageSizeLimits)].map(field=>[field,docs.numericDrafts[sortedSelection[0]]?.[selectionDraftKey(field)]]))}
               remember={(field,text)=>docs.setFieldDraft(selectionDraftKey(field),text,sortedSelection[0])}
               preview={(field,value)=>setSelectionPreview(value===null?null:{identity,selection:selectionKey,field,value,revision:authored.revision})}
               validate={(field,value)=>{

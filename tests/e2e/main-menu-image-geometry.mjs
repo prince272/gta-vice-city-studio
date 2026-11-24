@@ -58,7 +58,7 @@ async function select(id) {
 
 async function control(field,label=labels[field]) {
   await search().fill(label)
-  const node=property(field).getByLabel(label,{exact:true})
+  const node=property(field).getByLabel(label,{exact:true}).and(page.locator(':not([aria-hidden="true"])'))
   await node.waitFor()
   return node
 }
@@ -900,10 +900,7 @@ async function surfaces(){
   }
 }
 
-try {
-  assert.equal(process.platform,"win32")
-  await launch()
-  baseline=await lease.store()
+async function completeGeometry(){
   await transforms()
   assert.deepEqual((await lease.store()).overrides,baseline.overrides)
   await clipping()
@@ -918,6 +915,18 @@ try {
   await imageVisibility()
   assert.deepEqual((await lease.store()).overrides,baseline.overrides)
   assert.deepEqual((await lease.store()).editor,baseline.editor??{})
+}
+
+try {
+  assert.equal(process.platform,"win32")
+  await launch()
+  baseline=await lease.store()
+  if(process.argv.includes("--logo-flip")){
+    await select(logo)
+    const {edited}=await draftRotation(logo)
+    await toggle(logo,flipX)
+    await changed(edited,"horizontal flip paints the rotated source logo")
+  }else await completeGeometry()
   await editor.close()
   assert.equal(evidence.gameplaySessionsStarted,0)
   evidence.outcome="Passed"

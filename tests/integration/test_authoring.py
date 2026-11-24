@@ -114,6 +114,174 @@ class AuthoringTransactions(unittest.TestCase):
                 batch("set", HEIGHT, value=100)
             self.assertEqual(original["revision"], 0)
 
+    def test_selected_image_constraints_reset_to_each_creation_or_source_limit(self):
+        from authoring import LOGO
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            (root / "TEXT").mkdir()
+            identity = "selected-size-limits"
+            revision = 0
+
+            def edit(command, **fields):
+                nonlocal revision
+                result = apply(root, dict(command=command, revision=revision, identity=identity, **fields))
+                revision = result["revision"]
+                return result
+
+            field = "layout.minWidth"
+            edit("set", element=LOGO, field=field, value=31.125)
+            copy = edit("duplicate", element=LOGO)["history"][-1]["element"]
+            edit("reset", element=LOGO, field=field)
+            selected = [LOGO, copy]
+
+            def batch(command, field, **fields):
+                return edit(command, elements=selected, expectedRevision=revision, field=field, **fields)
+
+            initial = open_record(folder, identity)
+            for axis in ("Width", "Height"):
+                maximum = "layout.max" + axis
+                minimum = "layout.min" + axis
+                edit("set", element=copy, field=maximum, value=90)
+                before = (folder / "installation.json").read_bytes()
+                with self.assertRaisesRegex(ValueError, "at most Max"):
+                    batch("set", minimum, value=91)
+                self.assertEqual((folder / "installation.json").read_bytes(), before)
+                batch("set", maximum, value=110)
+                changed = batch("set", minimum, value=52.125)
+                for owner in selected:
+                    self.assertEqual(changed["overrides"][owner][minimum], 52.13)
+                    self.assertEqual(changed["overrides"][owner][maximum], 110)
+                before = (folder / "installation.json").read_bytes()
+                with self.assertRaisesRegex(ValueError, "size limits"):
+                    batch("set", "layout." + axis.lower(), value=40)
+                self.assertEqual((folder / "installation.json").read_bytes(), before)
+                batch("reset", minimum)
+                reset = open_record(folder, identity)
+                for owner in selected:
+                    self.assertNotIn(minimum, reset["overrides"][owner])
+                    self.assertEqual(reset["overrides"][owner][maximum], 110)
+                edit("undo")
+                self.assertEqual(open_record(folder, identity)["overrides"][copy][minimum], 52.13)
+                edit("redo")
+                self.assertEqual(open_record(folder, identity)["overrides"], reset["overrides"])
+                batch("reset", maximum)
+            self.assertEqual(open_record(folder, identity)["overrides"], initial["overrides"])
+            self.assertEqual(initial["overrides"][copy]["core.instance"]["creation"][field], 31.13)
+            defined = batch("set", field, value=0)
+            for owner in selected:
+                self.assertEqual(defined["overrides"][owner][field], 0)
+            self.assertEqual(batch("set", field, value=0)["revision"], defined["revision"])
+            duplicate = edit("duplicate", element=copy)["history"][-1]["element"]
+            nested = edit("duplicate", element=duplicate)["history"][-1]["element"]
+            for owner in (duplicate, nested):
+                self.assertEqual(open_record(folder, identity)["overrides"][owner]["core.instance"]["explicitSizeLimits"], [field])
+                edit("set", element=owner, field=field, value=14)
+                reset = edit("reset", element=owner, field=field)
+                self.assertNotIn(field, reset["overrides"].get(owner, {}))
+                self.assertEqual(reset["instances"][owner]["explicitSizeLimits"], [field])
+            batch("reset", field)
+            selected.append(ROW_IDS[0])
+            previous = open_record(folder, identity)
+            with self.assertRaisesRegex(ValueError, "unavailable"):
+                batch("set", field, value=50)
+            self.assertEqual(open_record(folder, identity), previous)
+
+    def test_owned_image_parts_use_the_common_selection_property_scope(self):
+        from authoring import ASPECT_LOCK, CURSOR_OWNER, CURSOR_SHADOW, CURSOR_SPRITE, LOGO
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            identity = "image-part-selection"
+            revision = 0
+            def edit(command, **fields):
+                nonlocal revision
+                state = apply(root, dict(identity=identity, revision=revision, command=command, **fields))
+                revision = state["revision"]
+                return state
+
+            def batch(command, owners, field, **fields):
+                return edit(command, elements=owners, expectedRevision=revision, field=field, **fields)
+
+            owners = [CURSOR_OWNER, LOGO]
+            changed = batch("set", owners, "layout.minWidth", value=15)
+            raw = open_record(folder, identity)
+            for owner in owners:
+                self.assertEqual(raw["overrides"][owner]["layout.minWidth"], 15)
+            before_lock = changed["runtimeRevision"]
+            locked = batch("set", owners, ASPECT_LOCK, value=1)
+            self.assertEqual(locked["runtimeRevision"], before_lock)
+            self.assertTrue(all(locked["editor"][owner][ASPECT_LOCK] == 1 for owner in owners))
+            edit("undo")
+            self.assertEqual(open_record(folder, identity).get("editor", {}), raw.get("editor", {}))
+            self.assertEqual(edit("redo")["editor"], locked["editor"])
+            reset = batch("reset", owners, ASPECT_LOCK)
+            self.assertEqual(reset["runtimeRevision"], before_lock)
+            edit("lock", element=CURSOR_OWNER, value=True)
+            previous = open_record(folder, identity)
+            with self.assertRaisesRegex(ValueError, "Unlock"):
+                batch("set", [LOGO, CURSOR_OWNER], ASPECT_LOCK, value=1)
+            with self.assertRaisesRegex(ValueError, "locked"):
+                batch("set", [LOGO, CURSOR_SPRITE], "transform.rotation", value=35)
+            self.assertEqual(open_record(folder, identity), previous)
+            edit("lock", element=CURSOR_OWNER, value=False)
+            parts = [CURSOR_SPRITE, CURSOR_SHADOW, MAIN + "/backdrop/frame/left", LOGO]
+            for field, value in (("transform.rotation", 16.125), ("transform.flipX", 1), ("transform.flipY", 1)):
+                changed = batch("set", parts, field, value=value)
+                self.assertTrue(all(changed["overrides"][part][field] == (16.13 if field=="transform.rotation" else 1)
+                                    for part in parts))
+                batch("reset", parts, field)
+                self.assertTrue(all(field not in open_record(folder, identity)["overrides"].get(part, {}) for part in parts))
+            visible = batch("set", [LOGO, CURSOR_SPRITE], "layout.overflow", value=0)
+            self.assertEqual(visible["overrides"][CURSOR_SPRITE]["layout.overflow"], 0)
+            self.assertEqual(visible["overrides"][LOGO]["layout.overflow"], 0)
+
+    def test_selected_runtime_visibility_and_button_permissions_keep_editor_and_bindings(self):
+        from authoring import BACKDROP_OWNER, FOCUSABLE, HEADING, HIGHLIGHT_SHADOW, RUNTIME_ENABLED, RUNTIME_VISIBLE
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            (root / "TEXT").mkdir()
+            (root / "TEXT/american.gxt").write_bytes(authored_main({"FEP_STG": "Start Game"}))
+            revision = 0
+            identity = "visibility-selection"
+            def edit(command, **fields):
+                nonlocal revision
+                result = apply(root, dict(command=command, identity=identity, revision=revision, **fields))
+                revision = result["revision"]
+                return result
+
+            text = edit("insert", parent=MAIN, preset="text")["history"][-1]["element"]
+            button = edit("insert", parent=MAIN, preset="button")["history"][-1]["element"]
+            owners = [HEADING, text, BACKDROP_OWNER, HIGHLIGHT_OWNER, HIGHLIGHT_SHADOW, ROW_IDS[0], button]
+            def batch(command, field, **fields):
+                return edit(command, field=field, elements=owners, expectedRevision=revision, **fields)
+            initial = open_record(folder, identity)
+            hidden = batch("set", RUNTIME_VISIBLE, value=0)
+            self.assertEqual(hidden["runtimeRevision"], hidden["revision"])
+            self.assertTrue(all(hidden["overrides"][key][RUNTIME_VISIBLE] == 0 for key in owners))
+            self.assertEqual(hidden["editor"], initial.get("editor", {}))
+            edit("undo")
+            self.assertEqual(open_record(folder, identity)["overrides"], initial["overrides"])
+            self.assertEqual(edit("redo")["overrides"], hidden["overrides"])
+            batch("reset", RUNTIME_VISIBLE)
+            self.assertEqual(open_record(folder, identity)["overrides"], initial["overrides"])
+            owners = [ROW_IDS[0], button]
+            for field in (RUNTIME_ENABLED, FOCUSABLE):
+                previous = (folder / "installation.json").read_bytes()
+                with self.assertRaisesRegex(ValueError, "Assign an Action"):
+                    batch("set", field, value=0)
+                self.assertEqual((folder / "installation.json").read_bytes(), previous)
+            assigned = edit("behavior", element=button, target="MENUPAGE_OPTIONS")
+            for field in (RUNTIME_ENABLED, FOCUSABLE):
+                saved = batch("set", field, value=0)
+                self.assertTrue(all(saved["overrides"][key][field] == 0 for key in owners))
+                self.assertEqual(saved["bindings"], assigned["bindings"])
+                self.assertEqual(batch("reset", field)["overrides"], assigned["overrides"])
+
     def test_selection_transform_edits_preserve_linked_scopes(self):
         with tempfile.TemporaryDirectory() as temp, patch("authoring.discover", return_value={"languages": []}):
             root = Path(temp)

@@ -196,7 +196,10 @@ INSETS = (INSET_LEFT, INSET_TOP, INSET_RIGHT, INSET_BOTTOM)
 PAD_LEFT, PAD_TOP, PAD_RIGHT, PAD_BOTTOM = (
     "layout.paddingLeft", "layout.paddingTop", "layout.paddingRight", "layout.paddingBottom")
 PADDING = (PAD_LEFT, PAD_TOP, PAD_RIGHT, PAD_BOTTOM)
-SELECTION_LAYOUT_FIELDS = {X, Y, PLACEMENT, SIZING, WIDTH, HEIGHT, HIT_AREA, *INSETS, *PADDING, *IMAGE_GEOMETRY["transform"]}
+IMAGE_SELECTION_FIELDS = {*IMAGE_SIZE_LIMITS, *IMAGE_GEOMETRY["transform"], *IMAGE_GEOMETRY["overflow"],
+                          *IMAGE_GEOMETRY["logoAnchors"], RUNTIME_VISIBLE}
+SELECTION_LAYOUT_FIELDS = {X, Y, PLACEMENT, SIZING, WIDTH, HEIGHT, HIT_AREA, *INSETS, *PADDING, *IMAGE_SELECTION_FIELDS,
+                           RUNTIME_ENABLED, FOCUSABLE}
 FONT_SIZE = "text.size"
 FONT_FACE = "text.face"
 CAPTION_WRAP_BOUNDS = ("text.wrapLeftPath", "text.wrapCenter", "text.wrapRightPath")
@@ -217,6 +220,7 @@ CAPTION_PRESET_NUMBERS = {
 }
 CAPTION_PRESET_DEFAULTS = {
     **{field: spec["original"] for field, spec in CAPTION_PRESET_NUMBERS.items()},
+    RUNTIME_VISIBLE: IMAGE_GEOMETRY["visibility"][RUNTIME_VISIBLE]["original"],
     **CAPTION_EFFECT_COLOURS, "text.align": 1, "text.scaleY": 1, "text.shadowOffset": 2,
 }
 FONT_STATES = tuple(state["id"] for state in APPEARANCE["states"])
@@ -240,11 +244,14 @@ SOURCE_LAYOUT = {field: spec["original"] for field, spec in FIELDS[MAIN].items()
 PARENTS={MAIN:None, **{entry["id"]:MAIN for entry in MENU["entries"]}}
 PARENTS.update({element: HUD_CAPTIONS["screen"]["id"] for element in HUD_CAPTIONS["owners"]})
 for part in json.loads((CATALOGUE / "main-menu-parts.json").read_text()):
-    PARENTS[MAIN+"/"+part["path"]]=MAIN+"/"+part["parent"] if part["parent"] else MAIN
+    owner = MAIN + "/" + part["path"]
+    PARENTS[owner] = MAIN + "/" + part["parent"] if part["parent"] else MAIN
+    FIELDS[owner].setdefault(RUNTIME_VISIBLE, IMAGE_GEOMETRY["visibility"][RUNTIME_VISIBLE])
 PRESET_NUMBERS = {preset: {**{field: spec for field, spec in FIELDS[ROW_IDS[0]].items()
                              if field in descriptor["defaults"]}, **CAPTION_PRESET_NUMBERS}
                   for preset, descriptor in PRESETS.items()}
 PRESET_NUMBERS["image"] = FIELDS[LOGO]
+PRESET_NUMBERS["text"][RUNTIME_VISIBLE] = IMAGE_GEOMETRY["visibility"][RUNTIME_VISIBLE]
 PRESET_NUMBERS["group"] = {**{axis: FIELDS[LOGO][axis] for axis in (X, Y)}, PLACEMENT: {"choices": [EXPLICIT]},
                            **APPEARANCE["imageGeometry"]["transform"], **APPEARANCE["imageGeometry"]["visibility"]}
 IMAGE_CREATION = {
@@ -1228,6 +1235,7 @@ def validate_authored_caption(caption):
 def create_instance(request, state, inventory, occupied, *, hierarchy=None, copies=None, root_copy=True):
     binding = {}
     source_owner = None
+    explicit_limits = []
     if request["command"] == "insert":
         parent = request.get("parent")
         preset = request.get("preset")
@@ -1307,6 +1315,9 @@ def create_instance(request, state, inventory, occupied, *, hierarchy=None, copi
                 limit = CAPTION_PRESET_NUMBERS[edge]["max"]
                 creation[edge] = min(limit, creation[edge] + (creation[X] - source_x))
         elif preset == "image":
+            explicit_limits = [field for field, spec in IMAGE_SIZE_LIMITS.items()
+                               if creation[field] == spec["original"] and
+                               (field in existing or field in metadata.get("explicitSizeLimits", ()))]
             _, crop = crop_baseline(source, existing, creation_defaults(metadata))
             creation.update({field: existing.get(field, crop[field]) for field in IMAGE_CROP_FIELDS})
         name = state.get("editor", {}).get(source, {}).get("core.name", metadata["name"])
@@ -1323,6 +1334,8 @@ def create_instance(request, state, inventory, occupied, *, hierarchy=None, copi
             if isinstance(creation.get(field), str):
                 creation[field] = copies.get(creation[field], creation[field])
     metadata = dict(parent=parent, preset=preset, name=name, creation=creation, caption=deepcopy(caption), modes=modes)
+    if explicit_limits:
+        metadata["explicitSizeLimits"] = explicit_limits
     anchor = CURSOR_OWNER if preset == "image" else LOGO
     metadata["order"] = siblings.index(anchor) if anchor in siblings else len(siblings)
     if source_owner is not None:
@@ -1850,6 +1863,16 @@ def runtime_edit(request, before, overrides, originals, aspect_locked=False, fra
                 if not 0 <= request["value"] <= 1:
                     raise ValueError("Clamp requires all texture coordinates to be between 0 and 1.")
         request = {**request, "value": authored_number(element, field, request["value"], preset)}
+        if field in IMAGE_SIZE_LIMITS:
+            # An explicit zero minimum (or the maximum supported length) is
+            # an authored constraint even when it equals the implicit range.
+            explicit_baseline = (original[field] != IMAGE_SIZE_LIMITS[field]["original"] or
+                                 field in before.get(INSTANCE, {}).get("explicitSizeLimits", ()))
+            if request["value"] == original[field] and explicit_baseline:
+                values.pop(field, None)
+            else:
+                values[field] = request["value"]
+            return values
     if X not in specs:
         if command == "reset" and field is None:
             return {}
@@ -2205,7 +2228,7 @@ def state_for_ui(state):
                 sharedInherited={element: inherited_fields(definitions, state["overrides"][element], element) for element in shared_links},
                 sharedBaseline={element: state["overrides"][element].get(SHARED_BASELINE, []) for element in shared_links},
                 instances={element: dict(parent=hierarchy["parents"][element],screen=MAIN,preset=item["preset"],name=item["name"],
-                                         **({"source": item["source"]} if "source" in item else {}))
+                                         **{k: item[k] for k in ("source", "explicitSizeLimits") if k in item})
                            for element, item in instances.items()},
                 language=state.get("project",{}).get(GAME,{}).get(LANGUAGE,DEFAULT_LANGUAGE),
                 overrides=project(state["overrides"], geometry), originals=project(originals, geometry),
@@ -2280,7 +2303,7 @@ def verify_catalogued_record(state, identity):
 
     def creation_fields(element, item, caption):
         required = {"parent", "preset", "name", "creation", "caption", "modes"}
-        if (not isinstance(item, dict) or not required <= item.keys() <= required | {"binding", "order", "source"}
+        if (not isinstance(item, dict) or not required <= item.keys() <= required | {"binding", "order", "source", "explicitSizeLimits"}
                 or not isinstance(item["preset"], str) or item["preset"] not in PRESETS
                 or item["parent"] != MAIN and not authored_instance(item["parent"])
                 or "order" in item and (type(item["order"]) is not int or item["order"] < 0)
@@ -2292,6 +2315,13 @@ def verify_catalogued_record(state, identity):
                                       or item["preset"] == "image" and source_owner == LOGO):
             raise ValueError("Invalid source identity for the copied element.")
         baseline = item["creation"]
+        if "explicitSizeLimits" in item:
+            limits = item["explicitSizeLimits"]
+            if (item["preset"] != "image" or not isinstance(baseline, dict) or not isinstance(limits, list)
+                    or any(not isinstance(k, str) or k not in IMAGE_SIZE_LIMITS or
+                           baseline.get(k) != IMAGE_SIZE_LIMITS[k]["original"] for k in limits)
+                    or len(set(limits)) != len(limits)):
+                raise ValueError("Invalid explicit size limits in the image creation baseline.")
         defaults = PRESETS[item["preset"]]["defaults"].keys()
         if item["preset"] == "group":
             if (not isinstance(baseline, dict) or baseline.keys() != defaults or
@@ -2596,7 +2626,10 @@ def verify_catalogued_record(state, identity):
             owners = event.get("owners")
             if (not isinstance(owners, list) or not owners or any(not isinstance(key, str) or
                     not (key in (BACKDROP_OWNER, HEADING, LOGO, *ROW_IDS) or authored_instance(key)
-                         or scope == "editor" and key in PARENTS and key.startswith(MAIN+"/")) for key in owners)
+                         or scope == "editor" and key in PARENTS and key.startswith(MAIN+"/")
+                         or scope == "runtime" and event.get("command") in ("set", "reset") and
+                         key in PARENTS and key.startswith(MAIN+"/") and event.get("field") in IMAGE_SELECTION_FIELDS
+                         and event["field"] in FIELDS[key]) for key in owners)
                     or len(set(owners)) != len(owners)):
                 raise ValueError("Invalid hierarchy history selection.")
         for store, owner, prior, following in duplicate_changes(event):
@@ -2623,7 +2656,8 @@ def verify_catalogued_record(state, identity):
             if (scope != "editor" or "placements" in event or not isinstance(related, dict) or not related
                     or element in related or owners != [element, *related]
                     or (event.get("command"),event.get("field")) not in {
-                        ("lock","editor.lock"),("set",EDITOR_VISIBLE),("reset",EDITOR_VISIBLE)}):
+                        ("lock","editor.lock"),("set",EDITOR_VISIBLE),("reset",EDITOR_VISIBLE),
+                        ("set",ASPECT_LOCK),("reset",ASPECT_LOCK)}):
                 raise ValueError("Invalid editor selection history.")
         elif not isinstance(related, dict) or related and scope != "hierarchy" and not (
                 scope == "runtime" and (event.get("command") in ("move","rotate-selection","resize-selection") or
@@ -2647,9 +2681,9 @@ def verify_catalogued_record(state, identity):
                 geometry_fields = {event["field"], PLACEMENT}
             elif event["field"] in (WIDTH, HEIGHT, SIZING):
                 geometry_fields = {WIDTH, HEIGHT, SIZING} if event["field"] == SIZING else {WIDTH, HEIGHT}
-            elif event["field"] in IMAGE_GEOMETRY["transform"]:
+            elif event["field"] in SHARED_IMAGE_FIELDS:
                 geometry_fields = {event["field"], SHARED_BASELINE}
-            elif event["field"] in (HIT_AREA, *INSETS, *PADDING):
+            elif event["field"] in SELECTION_LAYOUT_FIELDS:
                 geometry_fields = {event["field"]}
         if related and scope == "runtime":
             verify_changed_fields(before, after, geometry_fields, geometry_field)
@@ -2882,10 +2916,17 @@ def selection_roots(request, state):
             and request.get("expectedRevision") == state["revision"]
             and not lock_owner(selected[0], state.get("editor", {}), view["parents"])):
         return view, set(selected)
+    available = set(view["available"])
+    field = request.get("field")
+    if request["command"] in ("set", "reset") and field in IMAGE_SELECTION_FIELDS:
+        available.update(key for key in PARENTS if key.startswith(MAIN+"/") and key not in view["movable"] and field in FIELDS.get(key, {})
+                         and not lock_owner(key, state.get("editor", {}), view["parents"]))
     if (request.get("expectedRevision") != state["revision"] or not isinstance(selected, list)
-            or not selected or any(not isinstance(key, str) or key not in view["available"] for key in selected)
+            or not selected or any(not isinstance(key, str) or key not in available for key in selected)
             or len(set(selected)) != len(selected)):
         raise ValueError("The selection changed or contains a locked element.")
+    if request["command"] in ("set", "reset", "behavior"):
+        return view, set(selected)
     roots = set(selected)
     for key in selected:
         parent = view["parents"][key]
@@ -2907,12 +2948,12 @@ def edit_selection(request, state, root, dictionaries):
         if field == ACTION and not (request["command"] == "reset" or request["command"] == "behavior" and "target" in request):
             raise ValueError("Choose an Action and Target Screen.")
         measurements = request.get("measurements", {})
-        if (field not in SELECTION_LAYOUT_FIELDS | {ACTION} or BACKDROP_OWNER in selected or
+        if (field not in SELECTION_LAYOUT_FIELDS | {ACTION} or BACKDROP_OWNER in selected and field != RUNTIME_VISIBLE or
                 not isinstance(measurements, dict) or measurements.keys() - set(selected)):
             raise ValueError("Choose a common position or transform property.")
         changes = {}
         for key in selected:
-            if field in (HIT_AREA, *INSETS, *PADDING):
+            if field in (HIT_AREA, *INSETS, *PADDING, RUNTIME_VISIBLE, RUNTIME_ENABLED, FOCUSABLE) or field in IMAGE_SIZE_LIMITS or field in IMAGE_GEOMETRY["logoAnchors"]:
                 item = state["overrides"].get(key, {}).get(INSTANCE)
                 original = creation_defaults(item) if item else state["originals"][key]
                 if field not in original:
@@ -2921,7 +2962,7 @@ def edit_selection(request, state, root, dictionaries):
                 preset = state["overrides"].get(key, {}).get(INSTANCE, {}).get("preset")
                 if WIDTH not in numeric_fields(key, preset):
                     raise ValueError("This selection contains an element without editable sizing.")
-            if field in IMAGE_GEOMETRY["transform"]:
+            if field in IMAGE_GEOMETRY["transform"] or field in IMAGE_GEOMETRY["overflow"]:
                 preset = state["overrides"].get(key, {}).get(INSTANCE, {}).get("preset")
                 if field not in numeric_fields(key, preset):
                     raise ValueError("This selection contains an element without that transform.")
@@ -2932,7 +2973,7 @@ def edit_selection(request, state, root, dictionaries):
                 continue
             before, after = edit_element({**request, "element": key, "measurement": measurements.get(key)},
                                          state, root, dictionaries)
-            if request["command"] == "set" and field in IMAGE_GEOMETRY["transform"] and SHARED_LINK in before:
+            if request["command"] == "set" and field in SHARED_IMAGE_FIELDS and SHARED_LINK in before:
                 inherited = inherited_fields(state["sharedDesigns"], before, key)
                 original = creation_defaults(before[INSTANCE]) if INSTANCE in before else state["originals"][key]
                 if before.get(field, inherited.get(field, original[field])) == after.get(field):
@@ -3010,11 +3051,11 @@ def editor_flag_changes(request, state, field):
             or len(set(selected)) != len(selected) or batch and (
                 "element" in request or request.get("expectedRevision") != state["revision"])):
         raise ValueError("The editor selection changed.")
-    value = request.get("value") if request["command"] != "reset" else 1
+    value = request.get("value") if request["command"] != "reset" else int(field == EDITOR_VISIBLE)
     if field == EDITOR_VISIBLE:
         if type(value) is not int or value not in (0, 1) or request.get("resetTarget") == "shared":
             raise ValueError("Choose whether to show the element in Design.")
-    elif type(value) is not bool:
+    elif field == "editor.lock" and type(value) is not bool:
         raise ValueError("Choose whether to lock the element in Design.")
     editor = state.get("editor", {})
     parents = hierarchy_projection(state)["parents"]
@@ -3031,7 +3072,24 @@ def editor_flag_changes(request, state, field):
                 parent = parents.get(parent, element_parent(parent))
         before = editor.get(key, {})
         after = dict(before)
-        if field == EDITOR_VISIBLE and value == 0 or field == "editor.lock" and value:
+        if field == ASPECT_LOCK:
+            local = state["overrides"].get(key, {})
+            instance = local.get(INSTANCE)
+            preset = instance and instance["preset"]
+            if key not in IMAGE_LIMIT_OWNERS and preset != "image" or request.get("resetTarget") == "shared":
+                raise ValueError("This element has no applicable aspect lock for the selected scope.")
+            if lock_owner(key, editor, parents):
+                raise ValueError("Unlock the element or its owner before editing.")
+            validate_number(key, field, value, preset)
+            if value == 1:
+                original = creation_defaults(instance) if instance else state["originals"][key]
+                current = {**original, **local}
+                if key != CURSOR_OWNER and current[SIZING] != FIXED:
+                    raise ValueError("Select Fixed sizing on the image before locking proportions.")
+                axes = ("sp.cursor.width", "sp.cursor.height") if key == CURSOR_OWNER else (WIDTH, HEIGHT)
+                if any(current[axis] <= 0 for axis in axes):
+                    raise ValueError("Locked proportions require positive dimensions.")
+        if field == EDITOR_VISIBLE and value == 0 or field in ("editor.lock", ASPECT_LOCK) and value:
             after[field] = value
         else:
             after.pop(field, None)
@@ -3080,7 +3138,7 @@ def apply(root, request):
             scope = replay.get("scope","runtime")
             placements = replay.get("placements", replay.get("editorChanges", replay.get("bindingChanges", {})))
             subtree = replay.get("subtree")
-        elif command == "lock" or command in ("set", "reset") and field == EDITOR_VISIBLE:
+        elif command == "lock" or command in ("set", "reset") and field in (EDITOR_VISIBLE, ASPECT_LOCK):
             scope = "editor"
             field = "editor.lock" if command == "lock" else field
             placements = editor_flag_changes(request, state, field)
@@ -3152,29 +3210,6 @@ def apply(root, request):
                 values.pop(field,None)
             else:
                 values[field]=value
-        elif command in ("set", "reset") and request.get("field") == ASPECT_LOCK:
-            element = request["element"]
-            field = ASPECT_LOCK
-            instance = state["overrides"].get(element, {}).get(INSTANCE)
-            preset = instance and instance["preset"]
-            if element not in IMAGE_LIMIT_OWNERS and preset != "image" or request.get("resetTarget") == "shared":
-                raise ValueError("This element has no applicable aspect lock for the selected scope.")
-            scope = "editor"
-            before = state.get("editor", {}).get(element, {})
-            values = dict(before)
-            value = request["value"] if command == "set" else 0
-            validate_number(element, ASPECT_LOCK, value, preset)
-            if value == 1:
-                dimensions = ("sp.cursor.width", "sp.cursor.height") if element == CURSOR_OWNER else (WIDTH, HEIGHT)
-                original = creation_defaults(instance) if instance else state["originals"][element]
-                current = {**original, **state["overrides"].get(element, {})}
-                if element != CURSOR_OWNER and current[SIZING] != FIXED:
-                    raise ValueError("Select Fixed sizing on the image before locking proportions.")
-                if any(current[axis] <= 0 for axis in dimensions):
-                    raise ValueError("Locked proportions require positive dimensions.")
-                values[ASPECT_LOCK] = value
-            else:
-                values.pop(ASPECT_LOCK, None)
         elif command in ("set","move","resize","reset","behavior"):
             element = request["element"]
             before, values = edit_element(request, state, root, dictionaries)

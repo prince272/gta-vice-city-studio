@@ -132,18 +132,19 @@ const anchorChoices={
 } as const
 
 function AnchorStrip({field,label,value,disabled,commit,reset}:{
-  field:keyof typeof anchorChoices;label:string;value:number;disabled:boolean;commit:(value:number)=>void;reset:ReactNode;
+  field:keyof typeof anchorChoices;label:string;value:number|null;disabled:boolean;commit:(value:number)=>void;reset:ReactNode;
 }){
   const labelId=useId()
   return <Field data-property-id={field} className="min-w-0 gap-1">
     <span id={labelId} className="text-xs">{label}</span>
     <div className="flex items-center gap-1">
-      <ToggleGroup aria-labelledby={labelId} value={value===LayoutAnchor.Source?[]:[String(value)]} disabled={disabled}
+      <ToggleGroup aria-labelledby={labelId} value={value===null || value===LayoutAnchor.Source?[]:[String(value)]} disabled={disabled}
         onValueChange={next=>{if(next.length)commit(Number(next[0]))}} className="flex items-center gap-0.5">
         {anchorChoices[field].map(({label,Icon},index)=><Toggle key={label} value={String(index)} aria-label={label} title={label}
           render={<Button type="button" size="icon-xs" variant="outline"
             className="aria-pressed:bg-accent aria-pressed:text-accent-foreground"/>}><Icon/></Toggle>)}
       </ToggleGroup>
+      {value===null && <span className="text-xs text-muted-foreground">Mixed</span>}
       {reset}
     </div>
   </Field>
@@ -719,7 +720,7 @@ function CaptionText({field,label,value,stored,partial,disabled,validate,preview
 
 export interface SelectedLayout {
   id:string
-  geometry:MenuGeometry
+  geometry?:MenuGeometry
   specs:Record<string,NumberSpec>
   overrides:Record<string,number>
   original:Record<string,number>
@@ -728,10 +729,12 @@ export interface SelectedLayout {
   inherited:SharedValues
   pinned:readonly string[]
   created:boolean
+  explicitSizeLimits?:readonly (keyof typeof imageSizeLimits)[]
   size?:LayoutSize
   contentSize?:LayoutSize
   hit?:RowHitSettings
   sourceHit:boolean
+  interaction?:{bound:boolean;enabled:boolean;focusable:boolean}
   minimumSize:number
   imageAxes?:ReturnType<typeof imageSizeFields>
 }
@@ -756,6 +759,25 @@ function dimensionError(id:string,axes:ReturnType<typeof imageSizeFields>,previo
   return id===mainCursor?cursorGeometryError(effective):null
 }
 
+const sizeLimitGroups=(["min","max"] as const).map(kind=>({
+  kind,label:kind==="min"?"Minimum Size":"Maximum Size",
+  fields:imageLimitFields.map(item=>({field:item[kind],axis:item.axis,label:`${kind==="min"?"Min":"Max"} ${item.label}`}))
+}))
+
+function sizeLimitValue(field:keyof typeof imageSizeLimits,values:Record<string,number>,original?:Record<string,number>,
+                        explicit?:readonly (keyof typeof imageSizeLimits)[]){
+  const baseline=original?.[field]
+  return values[field]??(baseline===imageSizeLimits[field].original && !explicit?.includes(field)?null:baseline??null)
+}
+
+function sizeLimitError(values:Record<string,number>,field:string,value:number){
+  const limits=imageSizeBounds({...values,[field]:value})
+  for(const {axis,label} of imageLimitFields){
+    if(limits.min[axis]>limits.max[axis])return `Min ${label} must be at most Max ${label}.`
+  }
+  return null
+}
+
 export function SelectionProperties({count,layouts,editorFlags,changeLock,locked,readOnly,drafts,remember,preview,validate,change}:{
   count:number;layouts:SelectedLayout[];locked:boolean;readOnly:boolean;drafts:Record<string,string>;
   editorFlags:{visible:boolean;locked:boolean;inherited:boolean;externalLock:boolean}[];changeLock:(value:boolean)=>void;
@@ -765,6 +787,7 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
   const [query,setQuery]=useState("")
   const [paddingOpen,setPaddingOpen]=useState(false)
   const [insetsOpen,setInsetsOpen]=useState(false)
+  const [openLimits,setOpenLimits]=useState({min:false,max:false})
   const disabled=locked||readOnly
   const common=layouts.length===count && layouts.length>0
   const baseline=layouts.every(item=>item.created)?"Creation":layouts.every(item=>!item.created)?"Original":"Each Baseline"
@@ -783,7 +806,7 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
     return <NumericSwitch field={field} label={label} value={mixed?null:current[0]} mixedNext={next} disabled={readOnly}
       commit={update} reset={resetControl} problem={protectedValue(next)?"Unlock the parent before changing this selection.":undefined}/>
   }
-  const position=matches("Position","Placement","Location","X","Y")
+  const position=common && layouts.every(item=>item.geometry) && matches("Position","Placement","Location","X","Y")
   const sizing=common && layouts.every(item=>!!item.specs["layout.width"] && !!item.specs["layout.height"]) &&
     matches("Layout","Sizing","Size","Width","Height","Content","Fixed")
   function sizingProblem(mode:SizingMode){
@@ -811,7 +834,7 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
   function reset(field:string,label:string,eligible=true){
     const local=layouts.some(item=>Object.hasOwn(item.overrides,field) || item.pinned.includes(field))
     const inherited=layouts.some(item=>Object.hasOwn(item.inherited,field))
-    const changed=field==="layout.placement"?layouts.some(item=>item.geometry.placement!==item.original[field]):local || inherited
+    const changed=field==="layout.placement"?layouts.some(item=>item.geometry?.placement!==item.original[field]):local || inherited
     async function restore(target:"baseline"|"shared"){
       if(await change(field,undefined,target)){remember(field);preview(field,null)}
     }
@@ -828,10 +851,10 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
   function axis(name:"x"|"y"|"width"|"height"){
     const field="layout."+name,label=name[0].toUpperCase()+name.slice(1)
     const dimension=name==="width" || name==="height"
-    const values=layouts.map(item=>dimension?item.size?.[name]:item.geometry[name])
+    const values=layouts.map(item=>dimension?item.size?.[name]:item.geometry?.[name])
     const first=values[0],mixed=values.some(value=>value!==first)
     const writable=layouts.every(item=>dimension?item.effective["layout.sizing"]===SizingMode.Fixed:
-      item.geometry.placement===PlacementMode.Explicit || name==="x" && item.geometry.placement===PlacementMode.AutomaticY)
+      item.geometry?.placement===PlacementMode.Explicit || name==="x" && item.geometry?.placement===PlacementMode.AutomaticY)
     const problem=dimension?"Choose Fixed sizing to edit this dimension.":"Calculated for part of the selection. Change Placement to edit."
     return <PropertyNumberField field={field} label={label} marker={label[0]} mixed={mixed} value={mixed?null:first??null}
       disabled={disabled||!writable} partial={drafts[field]} remember={text=>remember(field,text)}
@@ -853,22 +876,61 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
       commit={async value=>{if(!await change(field,value))remember(field,String(value))}}
       resetControl={reset(field,(dimension?"Size ":"Location ")+label,writable)}/>
   }
-  const mode=common?layouts[0].geometry.placement:null
-  const mixedMode=layouts.some(item=>item.geometry.placement!==mode)
-  const choices=common?layouts[0].geometry.choices.filter(choice=>layouts.every(item=>item.geometry.choices.includes(choice))):[]
+  const mode=layouts[0]?.geometry?.placement??null
+  const mixedMode=layouts.some(item=>item.geometry?.placement!==mode)
+  const choices=layouts[0]?.geometry?.choices.filter(choice=>layouts.every(item=>item.geometry?.choices.includes(choice)))??[]
+  const anchors=([layoutAnchorX,layoutAnchorY] as const).filter(field=>common && layouts.every(item=>item.specs[field]) &&
+    matches("Position",field===layoutAnchorX?"Horizontal Anchor":"Vertical Anchor",...anchorChoices[field].map(choice=>choice.label)))
+  const overflow=common && layouts.every(item=>item.specs[imageOverflow]) && matches("Layout","Overflow","Clip","Visible")
+  const permissions=([
+    [runtimeVisibility,"Runtime Visible","Visibility"],[runtimeEnabled,"Runtime Enabled","Visibility"],[focusable,"Focusable","Navigation"],
+  ] as const).filter(([field,label,group])=>common && matches(group,label) &&
+    layouts.every(item=>item.specs[field] && (field===runtimeVisibility || !!item.interaction)))
+  const imageSizeControls=common && layouts.every(item=>item.imageAxes && (item.id===mainCursor || item.effective["layout.sizing"]===SizingMode.Fixed))
+  const lockAspect=imageSizeControls && matches("Layout","Lock Aspect Ratio")
+  function commonValue(field:string){
+    const first=layouts[0].effective[field]
+    return layouts.every(item=>item.effective[field]===first)?first:null
+  }
   const padding=common && layouts.every(item=>Object.hasOwn(item.original,paddingFields.left)) &&
     matches("Layout","Padding",...insetOrder.map(edge=>"Padding "+insetNames[edge]))
   const hit=common && layouts.every(item=>item.hit) && matches("Layout","Hit Area","Source","Element Bounds","Insets",
     ...insetOrder.map(edge=>"Hit Inset "+insetNames[edge]))
   const hitMode=common?layouts[0].hit?.mode:undefined
   const mixedHit=layouts.some(item=>item.hit?.mode!==hitMode)
+  const limits=imageSizeControls && layouts.every(item=>item.specs["layout.minWidth"])
+    ?sizeLimitGroups.filter(group=>matches("Layout","Size Limits",group.label,...group.fields.map(item=>item.label))):[]
+  function limitGroup({kind,label,fields}:typeof sizeLimitGroups[number]){
+    const cells=fields.map(item=>{
+      const values=layouts.map(owner=>sizeLimitValue(item.field,owner.overrides,owner.original,owner.explicitSizeLimits))
+      return {...item,value:values[0],mixed:values.some(value=>value!==values[0])}
+    })
+    const summary=cells.every(cell=>!cell.mixed && cell.value===null)?"Unset":cells.map(({axis,mixed,value})=>
+      `${axis==="width"?"W":"H"} ${mixed?"Mixed":value===null?"Unset":formatStudioNumber(value)+" px"}`).join(" · ")
+    return <CompoundProperty key={kind} label={label} summary={summary} search={query.trim()} open={openLimits[kind]}
+      setOpen={open=>setOpenLimits(before=>({...before,[kind]:open}))}>
+      <div className="property-axes">{cells.map(({field,label,value,mixed})=><PropertyNumberField key={field} field={field}
+        label={label} caption={label} value={mixed?null:value} mixed={mixed} disabled={disabled} spec={imageSizeLimits[field]}
+        presentation={designPixels} partial={drafts[field]} remember={text=>remember(field,text)} preview={value=>preview(field,value)}
+        validate={value=>{
+          for(const owner of layouts){
+            const error=sizeLimitError(owner.effective,field,value)
+            if(error)return error
+          }
+          return null
+        }}
+        commit={async value=>{if(!await change(field,value))remember(field,String(value))}} resetControl={reset(field,label)}/>)}</div>
+    </CompoundProperty>
+  }
   function edges(label:"Padding"|"Hit Insets",fields:typeof paddingFields|typeof hitInsetFields,open:boolean,setOpen:(value:boolean)=>void){
     const names=insetOrder.map(edge=>label==="Padding"?"Padding "+insetNames[edge]:"Hit Inset "+insetNames[edge])
     const cells=insetOrder.map((edge,index)=>{
       const field=fields[edge],first=layouts[0].effective[field]
       return {edge,field,name:names[index],first,mixed:layouts.some(item=>item.effective[field]!==first)}
     })
-    const summary=cells.map(({edge,first,mixed})=>insetNames[edge][0]+" "+(mixed?"Mixed":formatStudioNumber(first))).join(" · ")+" px"
+    const summary=cells.some(cell=>cell.mixed)
+      ?cells.map(({edge,first,mixed})=>insetNames[edge][0]+" "+(mixed?"Mixed":formatStudioNumber(first))).join(" · ")+" px"
+      :insetSummary({left:cells[0].first,top:cells[1].first,right:cells[2].first,bottom:cells[3].first})
     return <CompoundProperty label={label} summary={summary} search={matches(label,...names)?query.trim():""} open={open} setOpen={setOpen}>
       {cells.map(({field,name,first,mixed})=><PropertyNumberField key={field} field={field} label={name} value={mixed?null:first}
         mixed={mixed} disabled={disabled} spec={layouts[0].specs[field]} presentation={designPixels} partial={drafts[field]}
@@ -882,7 +944,13 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
       <div className="property-owner"><h2>{count} Elements Selected</h2></div></div>
     <ScrollArea className="min-h-0 flex-1"><div className="property-fields">
       {locked && common && position && <p role="status">Unlock the selected elements and their protected hierarchy to edit position.</p>}
-      {(common && (position || sizing || padding || hit || transforms.length>0)) || showEye || showLock?<FieldGroup>{common && position && <><PropertyChoice field="layout.placement" label="Placement" mixed={mixedMode}
+      {position || sizing || padding || hit || overflow || lockAspect || permissions.length>0 || anchors.length>0 || limits.length>0 || transforms.length>0 || showEye || showLock?<FieldGroup>
+        {anchors.map(field=>{
+          const label=field===layoutAnchorX?"Horizontal Anchor":"Vertical Anchor"
+          return <AnchorStrip key={field} field={field} label={label} value={commonValue(field)} disabled={disabled}
+            commit={value=>void change(field,value)} reset={reset(field,label)}/>
+        })}
+        {position && <><PropertyChoice field="layout.placement" label="Placement" mixed={mixedMode}
         value={mixedMode?null:mode} disabled={disabled} commit={value=>void change("layout.placement",value)}
         options={choices.map(value=>{const reason=validate("layout.placement",value)??undefined
           return {value,label:placementLabels[value],disabled:!!reason,reason}})} reset={reset("layout.placement","Placement")}/>
@@ -897,13 +965,23 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
             commit={value=>void change("layout.sizing",value)} reset={reset("layout.sizing","Sizing")}/>
           <FieldSet><FieldLegend variant="label">Size</FieldLegend><div className="property-axes">{axis("width")}{axis("height")}</div></FieldSet>
         </>}
-        {padding && edges("Padding",paddingFields,paddingOpen,setPaddingOpen)}
+        {lockAspect && <NumericSwitch field={aspectLock} label="Lock Aspect Ratio" disabled={disabled}
+          value={commonValue(aspectLock)===null?null:commonValue(aspectLock)===1}
+          problem={commonValue(aspectLock)!==1 && layouts.some(item=>item.imageAxes?.some(axis=>item.effective[axis]<=0))
+            ?"Locked proportions require positive dimensions.":undefined}
+          commit={value=>void change(aspectLock,value)} reset={layouts.some(item=>item.effective[aspectLock]===1) &&
+            <PropertyReset label={`Reset Lock Aspect Ratio to ${baseline}`} disabled={disabled} reset={()=>void change(aspectLock)}/>}/>}
         {hit && <PropertyChoice field="input.hitBounds" label="Hit Area" mixed={mixedHit} value={mixedHit?null:hitMode??null}
           disabled={disabled} options={[{value:HitArea.Source,label:"Source"},{value:HitArea.ElementBounds,label:"Element Bounds"},
             {value:HitArea.Insets,label:"Insets"}].filter(option=>option.value!==HitArea.Source || layouts.every(item=>item.sourceHit))
             .map(option=>{const reason=validate("input.hitBounds",option.value)??undefined;return {...option,disabled:!!reason,reason}})}
           commit={value=>void change("input.hitBounds",value)} reset={reset("input.hitBounds","Hit Area")}/>}
         {hit && !mixedHit && hitMode===HitArea.Insets && edges("Hit Insets",hitInsetFields,insetsOpen,setInsetsOpen)}
+        {padding && edges("Padding",paddingFields,paddingOpen,setPaddingOpen)}
+        {overflow && <PropertyChoice field={imageOverflow} label="Overflow" value={commonValue(imageOverflow)} mixed={commonValue(imageOverflow)===null}
+          options={[{value:ImageOverflow.Visible,label:"Visible"},{value:ImageOverflow.Clip,label:"Clip"}]}
+          disabled={disabled} commit={value=>void change(imageOverflow,value)} reset={reset(imageOverflow,"Overflow")}/>}
+        {limits.map(limitGroup)}
         {transforms.map(([field,label])=>{
           const first=layouts[0].effective[field],mixed=layouts.some(item=>item.effective[field]!==first)
           const origins=new Set(layouts.map(item=>Object.hasOwn(item.inherited,field)?"Shared Design":
@@ -916,6 +994,15 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
             commit={async value=>{if(!await change(field,value))remember(field,String(value))}}/>
           return <NumericSwitch key={field} field={field} label={label} value={mixed?null:first===1} disabled={disabled} origin={origin}
             commit={value=>void change(field,value)} reset={control}/>
+        })}
+        {permissions.map(([field,label])=>{
+          const unbound=field!==runtimeVisibility && layouts.some(item=>!item.interaction?.bound)
+          const enabled=layouts.map(item=>field===runtimeVisibility?item.effective[field]!==0:
+            !!item.interaction?.bound && (field===focusable?item.interaction.focusable:item.interaction.enabled))
+          const mixed=enabled.some(value=>value!==enabled[0])
+          return <NumericSwitch key={field} label={label} field={field} value={mixed?null:enabled[0]} disabled={disabled}
+            problem={unbound?"Assign an Action to each selected button before editing interaction.":undefined}
+            commit={value=>void change(field,value)} reset={reset(field,label,!unbound)}/>
         })}
         {showEye && flag(editorVisibility)}
         {showLock && flag("editor.lock")}
@@ -1254,12 +1341,7 @@ export function ElementProperties({installation,owner,hierarchy,hierarchyRows,hi
   const showFlipY=!!original?.[imageFlipY] && matches("Position","Flip Vertically","Flip Y")
   const showOverflow=!!original?.[imageOverflow] && matches("Layout","Overflow","Clip Content","Visible")
   const sizeLimits=(cursorOwner || sizing?.mode===SizingMode.Fixed) && original?.["layout.minWidth"]
-    ?(["min","max"] as const).flatMap(kind=>{
-      const label=kind==="min"?"Minimum Size":"Maximum Size"
-      const fields=imageLimitFields.map(item=>({field:item[kind],axis:item.axis,
-        label:`${kind==="min"?"Min":"Max"} ${item.label}`}))
-      return matches("Layout","Size Limits",label,...fields.map(item=>item.label))?[{kind,label,fields}]:[]
-    }):[]
+    ?sizeLimitGroups.filter(group=>matches("Layout","Size Limits",group.label,...group.fields.map(item=>item.label))):[]
   const ownedSize=id===mainBackground?{width:640,height:448}:
     cursorSprite || cursorShadow?cursorReadout?.size:undefined
   const showOwnedSize=ownedSize && matches("Layout","Size","Width","Height")
@@ -1628,15 +1710,10 @@ export function ElementProperties({installation,owner,hierarchy,hierarchyRows,hi
       original!,minimumSize,field,value)
   }
   function validateSizeLimit(field:string,value:number){
-    const limits=imageSizeBounds({...originalFields,...values,[field]:value})
-    for(const {axis,label} of imageLimitFields){
-      if(limits.min[axis]>limits.max[axis])return `Min ${label} must be at most Max ${label}.`
-    }
-    return null
+    return sizeLimitError({...originalFields,...values},field,value)
   }
   function authoredSizeLimit(field:keyof typeof imageSizeLimits){
-    const value=values[field]??originalFields?.[field]
-    return value===imageSizeLimits[field].original?null:value??null
+    return sizeLimitValue(field,values,originalFields,owner.instance?.explicitSizeLimits)
   }
   function aspectControl(){
     const enabled=(values[aspectLock]??originalFields?.[aspectLock])===1

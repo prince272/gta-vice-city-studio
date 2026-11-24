@@ -852,8 +852,8 @@ def inventory():
                     if scope == "instance" and state == "normal":
                         if image_part:
                             geometry_spec = image_geometry["transform"].get(field)
-                            if field == "runtime.visible":
-                                geometry_spec = image_geometry["visibility"][field]
+                        if part and id_ not in entries and field == "runtime.visible":
+                            geometry_spec = image_geometry["visibility"][field]
                         if part in {"image/vc_logo","backdrop/image","cursor/sprite"}:
                             geometry_spec = geometry_spec or image_geometry["overflow"].get(field) or sprite_uvs.get(field)
                         if part == "image/vc_logo":
@@ -862,7 +862,7 @@ def inventory():
                             geometry_spec = geometry_spec or image_geometry["sizeLimits"].get(field)
                     if scope == "editor" and part in {"image/vc_logo","cursor"}:
                         geometry_spec = image_geometry["aspectLock"].get(field)
-                    if scope == "editor" and image_part and field == "editor.visible":
+                    if scope == "editor" and part and id_ not in entries and field == "editor.visible":
                         geometry_spec = image_geometry["visibility"][field]
                     cursor_readout = id_ == cursor_catalogue["owner"] and field in {"sp.cursor.visible", pointer_position, pointer_owner}
                     registered_numeric = (supported and field not in HEADING_TYPOGRAPHY_OPTIONS
