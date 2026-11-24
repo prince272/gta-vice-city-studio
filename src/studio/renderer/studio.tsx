@@ -341,6 +341,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const committed=designNumbers(authored)
   const originals=authored?.originals
   const imageOriginals=authored?.imageOriginals
+  const isHeading=(id:string)=>id===mainHeading || authored?.instances[id]?.source===mainHeading
   const isAuthoredImage=(element:string)=>authored?.instances[element]?.preset==="image"
   const committedCaptions=captionsFor(authored)
   const committedAppearance={...authored?.appearanceOverrides}
@@ -599,7 +600,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const face=fontStatus(id)
     return typeof face==="number"?face:id?null:undefined
   }
-  const rowSelection=movable(docs.selected) && docs.selected!==mainLogo && docs.selected!==mainHeading && authored?.instances[docs.selected]?.preset!=="group" && !isAuthoredImage(docs.selected)
+  const rowSelection=movable(docs.selected) && docs.selected!==mainLogo && !isHeading(docs.selected) && authored?.instances[docs.selected]?.preset!=="group" && !isAuthoredImage(docs.selected)
     ?docs.selected:undefined
   const buttonSelection=rowSelection && mainMenuInteractionOwner(rowSelection,authored?.instances[rowSelection]?.preset)?rowSelection:undefined
   const activeSample=appearanceSample?.identity===identity && appearanceSample.element===buttonSelection?appearanceSample.sample:"normal"
@@ -636,12 +637,12 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const coverageText=!playing && (!selectedFaceId || typeof selectedFontStatus==="number")
     ?(standardKey?resolveCaption({"text.key":standardKey},dictionary,english):selectedCaption)?.lines.flat().map(run=>run.text).join(""):undefined
   const glyphCoverage=useDesignGlyphCoverage(identity,coverageText,
-    hudSelection?"bank":standardHeading || docs.selected===mainHeading?"heading":authoredInstance(docs.selected)?"newCaption":"row",exactFont(docs.selected))
+    hudSelection?"bank":standardHeading || isHeading(docs.selected)?"heading":authoredInstance(docs.selected)?"newCaption":"row",exactFont(docs.selected))
   const faceRecovery=typeof selectedFontStatus==="string"?unavailableAssignedFace:undefined
   function usesAuthoredTypography(element:string,captions:Record<string,CaptionValues>):element is CaptionTypographyOwner {
     const original=authored?.captionOriginals[element]
     return supportsCaptionTypography(element,authored?.instances[element]?.preset) && !!original &&
-      usesAuthoredCaptionTypography(original,captions[element],authoredInstance(element))
+      usesAuthoredCaptionTypography(original,captions[element],authoredInstance(element),isHeading(element)?docs.screen?.titleKey:undefined)
   }
   function textLayout(element:MovableElement,fields:FieldValues,
                       captions:Record<string,CaptionValues>,anchorX:number):TextLayout|undefined {
@@ -649,7 +650,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const {left,right}=mainMenuPadding(element,fields,originals)
     const values=fields[element], source=originals[element]
     const fixed=(values?.["layout.sizing"]??source["layout.sizing"])===SizingMode.Fixed
-    const menuCoordinates=element!==mainHeading
+    const menuCoordinates=!isHeading(element)
     const typography=captionTypography(values,source)
     // Centered source captions and the source heading use their own width
     // rules. Authored wrapping text can inherit the screen's edge constraint.
@@ -694,7 +695,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       return {width:raster?.width??0,height:raster?.height??0,originalWidth:source["layout.width"],originalHeight:source["layout.height"]}
     }
     if(!content?.measure)return
-    const heading=element===mainHeading
+    const heading=isHeading(element)
     const role=heading?"heading":authoredInstance(element)?"newCaption":"row"
     const originalSize=source[textSize]??defaultMenuFontSize
     const face=font?font.id:resolvedFace(element,sample)
@@ -739,32 +740,38 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const source=authored?.appearanceOriginals[element]?.[textColour]
     return source && colourHex(sampleTextColour(source,designAppearance[element],sample))
   }
-  const headingColour=paintColour(mainHeading)
-  const headingShadow=colourValue(mainHeading,headingShadowColour)
-  const heading=mainMenuDesign && !hiddenInDesign(mainHeading) && headingColour && headingShadow && originals?(()=>{
+  function headingDraw(element:MovableElement){
+    const headingColour=paintColour(element)
+    const headingShadow=colourValue(element,headingShadowColour)
+    if(element===mainLogo || !mainMenuDesign || hiddenInDesign(element) || !headingColour || !headingShadow || !originals)return
     const value=(field:typeof textSize|typeof headingShadowX|typeof headingShadowY|"text.scaleX"|"text.scaleY")=>
-      paintValue(mainHeading,field)??headingNumberFields[field].original
-    const lines=caption(mainHeading,designCaptions[mainHeading]).lines
-    const size=value(textSize),scale=value("text.scaleX"),verticalScale=value("text.scaleY"),face=exactFont(mainHeading)
-    const position=mainMenuGeometry(mainHeading,design,originals,authored?.hierarchy)
-    const typography=textLayout(mainHeading,design,designCaptions,sourceLayoutPoint(mainHeading,position,authored?.hierarchy).x)
-    const effects=typography && captionEffects(mainHeading)
+      paintValue(element,field)??headingNumberFields[field].original
+    const lines=caption(element,designCaptions[element]).lines
+    const size=value(textSize),scale=value("text.scaleX"),verticalScale=value("text.scaleY"),face=exactFont(element)
+    const position=mainMenuGeometry(element,design,originals,authored?.hierarchy)
+    const typography=textLayout(element,design,designCaptions,sourceLayoutPoint(element,position,authored?.hierarchy).x)
+    const effects=typography && captionEffects(element)
     function measureAt(anchorX:number) {
       const options=typography && {...typography,anchorX}
       const measured=content?.measure?.(lines,"heading",size,face,scale,verticalScale,options)
-      const box=measured && originals?mainMenuSize(mainHeading,design,originals,measured):undefined
+      const box=measured && originals?mainMenuSize(element,design,originals,measured):undefined
       return {extent:measured,box}
     }
     return {caption:lines,colour:headingColour,size,scale,face,
       paint:{verticalScale,typography,...effects,shadow:{x:value(headingShadowX),y:value(headingShadowY),colour:colourHex(headingShadow)}},
       measureAt,position,
-      padding:mainMenuPadding(mainHeading,design,originals)}
-  })():undefined
-  const paddedSelection=docs.selected===mainHeading?mainHeading:rowSelection
+      padding:mainMenuPadding(element,design,originals)}
+  }
+  const headings=new Map([mainHeading,...Object.keys(authored?.instances??{}).filter(isHeading)].filter(movable).flatMap(id=>{
+    const draw=headingDraw(id)
+    return draw?[[id,draw] as const]:[]
+  }))
+  const paddedSelection=movable(docs.selected) && docs.selected!==mainLogo && isHeading(docs.selected)?docs.selected:rowSelection
   const hit=buttonSelection && originals?mainMenuHitSettings(buttonSelection,committed,originals):undefined
   const hitPreview=rowSelection && originals?mainMenuHitSettings(rowSelection,design,originals):undefined
   const sourceFields=originals?.[docs.selected]
-  const headingPreviewSize=docs.selected===mainHeading?heading?.measureAt(heading.position.x):undefined
+  const inspectedHeading=movable(docs.selected)?headings.get(docs.selected):undefined
+  const headingPreviewSize=inspectedHeading?.measureAt(inspectedHeading.position.x)
   const rowPreviewSize=rowSelection && usesAuthoredTypography(rowSelection,designCaptions)?
     extent(rowSelection,design,designCaptions,activeSample):undefined
   const imagePreviewSize=selectedSize?.sizing===SizingMode.Content && movable(docs.selected) &&
@@ -799,7 +806,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const ids=[...docs.screen?.entries.map(entry=>entry.id)??[],
       ...Object.entries(authored?.instances??{}).filter(([,item])=>(item.screen??item.parent)===docs.active && item.preset!=="group").map(([id])=>id)]
     for(const id of ids){
-      if(!movable(id) || id===mainLogo || id===mainHeading || isAuthoredImage(id)) continue
+      if(!movable(id) || id===mainLogo || id===mainHeading || isHeading(id) || isAuthoredImage(id)) continue
       const interaction=rowInteraction.get(id)
       if(hiddenInDesign(id) || interaction && !interaction.shown)continue
       const {x,y}=mainMenuGeometry(id,fields,originals,authored?.hierarchy)
@@ -883,7 +890,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           const fields=selectionFields?{...selectionFields}:designNumbers(current.state)
           const captions=captionsFor(current.state)
           const field=command.field
-          const rowLayout=element!==mainHeading && usesAuthoredTypography(element,captions)
+          const rowLayout=!isHeading(element) && usesAuthoredTypography(element,captions)
           const layoutField=field && rowLayout && (field==="layout.placement" || field==="layout.x" || field==="layout.sizing" ||
             field==="layout.width" || field.startsWith("layout.padding") || captionTypographyFields.some(key=>key===field))
           if(field && (field==="text.scaleX" || field==="text.scaleY" || field===textSize || sizeState || layoutField ||
@@ -1455,7 +1462,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                   return width===undefined?undefined:width*row.scale
                 }}
                 inspectHighlight={inspectHighlight}
-                heading={heading} dictionary={dictionary} english={english}
+                headings={headings} dictionary={dictionary} english={english}
                 previousScreen={docs.screens.find(screen=>screen.id===previousCaptionScreen)}
                 resolveRows={resolveRows} extent={element=>extent(element,design,designCaptions,sampleFor(element))} locked={id=>locked(id) || authored?.instances[id]?.preset==="group" && !authored.hierarchy.available.includes(id)}
                 paddingFor={element=>mainMenuPadding(element,design,originals!)}

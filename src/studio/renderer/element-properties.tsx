@@ -1058,7 +1058,9 @@ export function ElementProperties({installation,owner,hierarchy,hierarchyRows,hi
   const [openSizeLimits,setOpenSizeLimits]=useState({min:false,max:false})
   const search=useRef<HTMLInputElement>(null)
   const normalized=query.trim().toLowerCase()
-  const original=elementNumbers(id,owner.instance?.preset)
+  const headingInstance=owner.instance?.source===mainHeading
+  const headingOwner=id===mainHeading || headingInstance
+  const original=headingInstance?elementNumbers(mainHeading):elementNumbers(id,owner.instance?.preset)
   const button=!!appearance?.hasStates
   const artworkEligible=hasButtonArtwork(owner.instance?.preset)
   const buttonNumber=(field:ButtonNumberField,sample:AppearanceSample="normal",fallback=buttonNumbers[field].original)=>
@@ -1148,13 +1150,13 @@ export function ElementProperties({installation,owner,hierarchy,hierarchyRows,hi
   const showFontSize=fontSizeSpec && fontSize!==undefined && matches("Typography","Font Size")
   const roleLabel=owner.hudCaption?"Source Font Role":"Vice City Style Preset"
   const showFontFamily=fontSizeSpec && matches("Typography","Font Family",roleLabel)
-  const fontRole:FontRole|undefined=owner.hudCaption?"Bank":id===mainHeading?"Heading":owner.instance?undefined:"Standard"
+  const fontRole:FontRole|undefined=owner.hudCaption?"Bank":headingOwner?"Heading":owner.instance?undefined:"Standard"
   const defaultRole=fontRole??"Heading"
   const roleFace=fonts?.faces.find(face=>originalFace?face.id===originalFace:matchesRoleFace(defaultRole,face))
   const defaultFace=roleFace?`${roleFace.family} ${roleFace.style}`:originalFace?"Unavailable font":
     `${defaultFontLabels[defaultRole]} unavailable`
   const showFontScale=scale && scaleValue!==undefined && matches("Typography","Horizontal Font Scale")
-  const headingOffsets=id===mainHeading?[[headingShadowX,"Heading Shadow X"],[headingShadowY,"Heading Shadow Y"]] as const:[]
+  const headingOffsets=headingOwner?[[headingShadowX,"Heading Shadow X"],[headingShadowY,"Heading Shadow Y"]] as const:[]
   const visibleHeadingOffsets=headingOffsets.filter(([,label])=>matches("Effects",label))
   const originalHeadingShadow=appearance?.originals[headingShadowColour]
   const showHeadingShadow=originalHeadingShadow && matches("Effects","Heading Shadow Colour")
@@ -1227,8 +1229,8 @@ export function ElementProperties({installation,owner,hierarchy,hierarchyRows,hi
   const captionMode=captionValues?.["text.mode"]??"gxt"
   const captionOwner=supportsCaptionTypography(id,owner.instance?.preset)
   const authoredText=captionOwner && !!captionFields &&
-    usesAuthoredCaptionTypography(captionFields.original,captionFields.values,!!owner.instance)
-  const showVerticalScale=verticalScale && (id===mainHeading || authoredText) && matches("Typography","Vertical Font Scale")
+    usesAuthoredCaptionTypography(captionFields.original,captionFields.values,!!owner.instance,headingOwner?owner.screen?.titleKey:undefined)
+  const showVerticalScale=verticalScale && (headingOwner || authoredText) && matches("Typography","Vertical Font Scale")
   const getTypography=(field:TypographyField)=>typographyValue(field,values,originalFields)
   const exactCaptionFace=authoredText?(fontFace?fonts?.faces.find(face=>face.id===fontFace):roleFace):undefined
   const fontVariants=exactCaptionFace && fonts?[

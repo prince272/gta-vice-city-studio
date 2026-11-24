@@ -25,7 +25,7 @@ class AuthoredDictionary(unittest.TestCase):
             folder = root / ".vice-city-studio"
             folder.mkdir()
             (root / "TEXT").mkdir()
-            stock = {"FEP_STG": "Start Game"}
+            stock = {"FEP_STG": "Start Game", "FEM_MM": "Main Menu"}
             for lang in ("american", "french"):
                 (root / "TEXT" / (lang + ".gxt")).write_bytes(authored_main(stock))
             revision = 0
@@ -48,10 +48,15 @@ class AuthoredDictionary(unittest.TestCase):
             edit("set", element=inner, field="transform.rotation", value=25)
             edit("hierarchy", elements=[LOGO], parent=inner, index=0, expectedRevision=revision)
             edit("hierarchy", elements=[ROW_IDS[0]], parent=inner, index=2, expectedRevision=revision)
+            edit("hierarchy", elements=[HEADING], parent=inner, index=3, expectedRevision=revision)
+            edit("set", element=HEADING, field="header.passY", value=-5.125)
+            edit("set", element=HEADING, field="header.passColor", value=[50, 60, 75, 193])
             edit("set", element=LOGO, field="editor.visible", value=0)
             edit("language", value="french")
             with patch("authoring.verified_english", return_value=(None, stock)):
                 edit("set", element=text, field="text.literal", value="Café", language="french")
+                edit("set", element=HEADING, field="text.mode", value="literal", language="french")
+                edit("set", element=HEADING, field="text.literal", value="Menu principal", language="french")
             original = open_record(folder, "copy")
             dictionaries = {lang: published(lang) for lang in ("american", "french")}
             edit("lock", element=text, value=True)
@@ -71,7 +76,7 @@ class AuthoredDictionary(unittest.TestCase):
             ui = edit("duplicate", element=group)
             copied = ui["history"][-1]["element"]
             copy_inner, = ui["hierarchy"]["children"][copied]
-            image, caption, row = ui["hierarchy"]["children"][copy_inner]
+            image, caption, row, title = ui["hierarchy"]["children"][copy_inner]
             after = open_record(folder, "copy")
             self.assertEqual(after["revision"], before["revision"] + 1)
             self.assertEqual(ui["hierarchy"]["frames"][image], ui["hierarchy"]["frames"][LOGO])
@@ -85,8 +90,18 @@ class AuthoredDictionary(unittest.TestCase):
             copy_key = after["overrides"][caption][TEXT_CAPTION]["key"]
             old_key = original["overrides"][text][TEXT_CAPTION]["key"]
             self.assertNotEqual(copy_key, old_key)
+            title_record = after["overrides"][title]
+            title_key = title_record[TEXT_CAPTION]["key"]
+            source_key = original["overrides"][HEADING][TEXT_CAPTION]["key"]
+            self.assertNotEqual(title_key, source_key)
+            self.assertEqual(title_record["core.instance"]["source"], HEADING)
+            self.assertEqual(ui["captionOriginals"][title]["text.key"], "FEM_MM")
+            self.assertEqual(ui["originals"][title]["header.passY"], -5.13)
+            self.assertEqual(ui["appearanceOriginals"][title]["header.passColor"], [50, 60, 75, 193])
             for lang in dictionaries:
                 expected = {**dictionaries[lang], copy_key: dictionaries[lang][old_key]}
+                if source_key in dictionaries[lang]:
+                    expected[title_key] = dictionaries[lang][source_key]
                 if lang == "french":
                     expected[row_key] = stock["FEP_STG"]
                 self.assertEqual(published(lang), expected)
@@ -101,6 +116,13 @@ class AuthoredDictionary(unittest.TestCase):
             for store in ("overrides", "editor", "hierarchy"):
                 self.assertEqual(reopened[store], after[store])
             self.assertEqual(published("french")[copy_key], "Café")
+            self.assertEqual(published("french")[title_key], "Menu principal")
+            edit("set", element=title, field="header.passX", value=-3.755)
+            self.assertEqual(edit("reset", element=title, field="header.passX")["originals"][title]["header.passX"], -7)
+            repeated = edit("duplicate", element=title)
+            title_copy = repeated["history"][-1]["element"]
+            self.assertEqual(repeated["instances"][title_copy]["source"], HEADING)
+            self.assertNotEqual(repeated["localizedCaptions"][title_copy]["key"], title_key)
 
     def test_main_uses_sorted_keys_and_byte_offsets(self):
         strings = {"Z000003": "", "Z000002": "Café\u00a0– 雪", "Z000001": "😀 ~n~ Menu"}

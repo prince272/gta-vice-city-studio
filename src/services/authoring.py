@@ -64,6 +64,7 @@ FOCUS_REFERENCES = {DEFAULT_FOCUS, *FOCUS_DIRECTIONS}
 INTERACTION_FIELDS = {FOCUS_ORDER, "runtime.condition", *FOCUS_REFERENCES, RUNTIME_ENABLED, FOCUSABLE}
 TEXT_COLOUR = APPEARANCE["baseField"]
 HEADING_SHADOW_COLOUR = "header.passColor"
+HEADING_OFFSETS = {"header.passX", "header.passY"}
 CAPTION_EFFECT_COLOURS = APPEARANCE["heading"]["captionColours"]
 IMAGE_TINT = APPEARANCE["imageTint"]["field"]
 BACKDROP_OWNER = APPEARANCE["backdrop"]["owner"]
@@ -795,7 +796,7 @@ def hierarchy_projection(state):
                 blocked.add(ancestor)
                 ancestor = effective_parents.get(ancestor)
     available = [key for key in movable if key not in blocked and not lock_owner(key, editor, parents)]
-    copyable = set(available) & {LOGO, *ROW_IDS, *instances}
+    copyable = set(available) & {LOGO, *CAPTION_KEYS, *instances}
     for key in reversed(preorder):
         if key not in copyable:
             copyable.discard(parents[key])
@@ -1260,22 +1261,29 @@ def create_instance(request, state, inventory, occupied, *, hierarchy=None, copi
             original[IMAGE_SOURCE] = stock[image_source_field(source)]
             metadata = dict(preset="image", name="Vice City Logo", creation=original)
             existing[IMAGE_SOURCE] = existing.get(image_source_field(source), original[IMAGE_SOURCE])
-        if source in ROW_IDS:
-            entry = MENU["entries"][ROW_IDS.index(source)]
+        if source in CAPTION_KEYS:
             stock = state["originals"][source]
-            preset = "menu-text-button"
+            preset = "text" if source == HEADING else "menu-text-button"
             defaults = creation_defaults(dict(preset=preset, creation=PRESETS[preset]["defaults"]))
             original = {field: stock.get(field, value) for field, value in defaults.items()}
+            if source == HEADING:
+                original.update({field: stock[field] for field in HEADING_OFFSETS | {HEADING_SHADOW_COLOUR}})
             _, x, y = geometry(source, state["overrides"], state["originals"], layout_frames(state))
             existing.update({X: x, Y: y, PLACEMENT: EXPLICIT})
             language = active_caption_language(state, inventory)
             active = next(item for item in inventory["languages"] if item["normalizedId"] == language)
-            name = active["strings"].get(entry["captionKey"], entry["captionKey"])
+            key = existing.get(TEXT_KEY, stock[TEXT_KEY])
+            english = next((item["strings"] for item in inventory["languages"]
+                            if item["normalizedId"] == DEFAULT_LANGUAGE), {})
+            wording = active["strings"].get(key, english.get(key, existing.get(TEXT_FALLBACK) or key))
+            name = "Main Menu Heading" if source == HEADING else active["strings"].get(CAPTION_KEYS[source], CAPTION_KEYS[source])
             metadata = dict(preset=preset, name=name, creation=original)
-            existing.update({ACTION: entry["action"], TRIGGER: "activate", TARGET: entry["target"]})
+            if source in ROW_IDS:
+                entry = MENU["entries"][ROW_IDS.index(source)]
+                existing.update({ACTION: entry["action"], TRIGGER: "activate", TARGET: entry["target"]})
             if TEXT_CAPTION not in existing:
-                existing[TEXT_CAPTION] = dict(original=dict(language=language, field=TEXT_LITERAL, value=name),
-                    translations={language: dict(field=TEXT_LITERAL, values={TEXT_LITERAL: name})})
+                existing[TEXT_CAPTION] = dict(original=dict(language=language, field=TEXT_LITERAL, value=wording),
+                    translations={language: dict(field=TEXT_LITERAL, values={TEXT_LITERAL: wording})})
         if not metadata or lock_owner(source, state.get("editor", {})):
             raise ValueError("Select an unlocked authored element to duplicate.")
         hierarchy = hierarchy or hierarchy_projection(state)
@@ -1948,6 +1956,8 @@ def uses_authored_caption_typography(values, original, state):
     if mode in CAPTION_CONTENT:
         return True
     key = values.get(TEXT_KEY, original[TEXT_KEY])
+    if values.get(INSTANCE, {}).get("source") == HEADING:
+        return mode == "gxt" and bool(key) and key != CAPTION_KEYS[HEADING]
     return mode == "gxt" and (INSTANCE in values or bool(key) and key != original[TEXT_KEY])
 
 
@@ -1962,7 +1972,7 @@ def validate_caption_typography(request, before, values, overrides, originals, s
     element = request["element"]
     original = originals[element]
     authored_only = field in CAPTION_TYPOGRAPHY or field in CAPTION_EFFECT_DEPENDENCIES or (
-        element != HEADING and field == "text.scaleY")
+        element != HEADING and before.get(INSTANCE, {}).get("source") != HEADING and field == "text.scaleY")
     if request["command"] == "set" and authored_only:
         if not uses_authored_caption_typography(before, original, state):
             raise ValueError("Choose Literal Text, Formatted Text, or an authored Game Text Resource assignment.")
@@ -2275,6 +2285,7 @@ def verify_catalogued_record(state, identity):
             raise ValueError("Invalid saved element placement.")
         source_owner = item.get("source")
         if "source" in item and not (item["preset"] == "menu-text-button" and source_owner in ROW_IDS
+                                      or item["preset"] == "text" and source_owner == HEADING
                                       or item["preset"] == "image" and source_owner == LOGO):
             raise ValueError("Invalid source identity for the copied element.")
         baseline = item["creation"]
@@ -2297,8 +2308,10 @@ def verify_catalogued_record(state, identity):
             return
         interaction = (BUTTON_INTERACTION_DEFAULTS.keys() | FOCUS_DIRECTIONS | {CURSOR_CONDITION} |
                        BUTTON_DEFAULTS.keys() | BUTTON_DERIVED | BUTTON_STATE_BASE.keys()) if menu_button(item["preset"]) else set()
+        heading_fields = HEADING_OFFSETS | {HEADING_SHADOW_COLOUR} if source_owner == HEADING else set()
         if (not isinstance(baseline, dict) or
-                not defaults - {FONT_SIZE} <= baseline.keys() <= defaults | {FONT_FACE} | STATE_FONT_FIELDS | CAPTION_PRESET_DEFAULTS.keys() | interaction):
+                not (defaults - {FONT_SIZE}) | heading_fields <= baseline.keys()
+                <= defaults | {FONT_FACE} | STATE_FONT_FIELDS | CAPTION_PRESET_DEFAULTS.keys() | interaction | heading_fields):
             raise ValueError("Invalid element creation defaults.")
         fields(element, {key: value for key, value in baseline.items() if key != TEXT_KEY or value}, "runtime",
                preset=item["preset"], snapshot=True, source_owner=source_owner)
@@ -2396,6 +2409,10 @@ def verify_catalogued_record(state, identity):
                     validate_button_resource(value)
                 else:
                     validate_appearance_field(element, key, value, preset)
+            elif source_owner == HEADING and key in HEADING_OFFSETS:
+                validate_number(HEADING, key, value)
+            elif source_owner == HEADING and key == HEADING_SHADOW_COLOUR:
+                validate_appearance_field(HEADING, key, value)
             elif key in APPEARANCE_FIELDS:
                 validate_appearance_field(element, key, value, preset)
             elif key == FRAME_TEXTURE:
@@ -2766,6 +2783,15 @@ def edit_element(request, state, root, dictionaries):
             raise ValueError("This element has no editable caption.")
         _, english = verified_english(root)
         values = caption_edit(request, before, original, english, state, dictionaries)
+    elif instance and instance.get("source") == HEADING and field in HEADING_OFFSETS | {HEADING_SHADOW_COLOUR}:
+        if field == HEADING_SHADOW_COLOUR:
+            values = appearance_edit({**request, "element": HEADING}, before, original)
+        else:
+            values = dict(before)
+            if command == "set":
+                store_field(values, original, field, authored_number(HEADING, field, request["value"]))
+            else:
+                values.pop(field, None)
     elif is_appearance:
         values = appearance_edit(request, before, original)
     elif is_font_edit:

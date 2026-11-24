@@ -50,11 +50,11 @@ export const captionTypographyFields = [
 ] as const
 export const captionTypographyNumbers = Object.fromEntries(captionTypographyFields.map(field=>[field,headingNumberFields[field]]))
 
-export function usesAuthoredCaptionTypography(original:CaptionValues, values?:CaptionValues, instance=false) {
+export function usesAuthoredCaptionTypography(original:CaptionValues, values?:CaptionValues, instance=false,sourceKey?:string) {
   const mode=values?.["text.mode"]??original["text.mode"]
   if(mode==="literal" || mode==="formatted")return true
   const key=values?.["text.key"]??original["text.key"]
-  return mode==="gxt" && (instance || !!key && key!==original["text.key"])
+  return mode==="gxt" && (sourceKey?!!key && key!==sourceKey:instance || !!key && key!==original["text.key"])
 }
 
 export function typographyValue(field:TypographyField, values?:Record<string,number>, originals?:Record<string,number>) {
