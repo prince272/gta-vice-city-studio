@@ -185,8 +185,8 @@ CAPTION_FORMAT = json.loads((CATALOGUE / "menu-caption-format.json").read_text()
 CAPTION_TOKENS = {*CAPTION_FORMAT["colours"], CAPTION_FORMAT["lineBreak"], CAPTION_FORMAT["resetColour"]}
 PLACEMENT, X, Y = "layout.placement", "layout.x", "layout.y"
 AUTOMATIC, EXPLICIT, AUTOMATIC_Y = 0, 1, 2
-SELECTION_LAYOUT_FIELDS = {X, Y, PLACEMENT, *IMAGE_GEOMETRY["transform"]}
 SIZING, WIDTH, HEIGHT = "layout.sizing", "layout.width", "layout.height"
+SELECTION_LAYOUT_FIELDS = {X, Y, PLACEMENT, SIZING, WIDTH, HEIGHT, *IMAGE_GEOMETRY["transform"]}
 CONTENT, FIXED = 0, 1
 HIT_AREA = "input.hitBounds"
 SOURCE_HIT, ELEMENT_BOUNDS, INSET_HIT = 0, 1, 2
@@ -2171,7 +2171,10 @@ def state_for_ui(state):
             changed = sorted({*changed, event["field"]} - {TEXT_CAPTION})
         if TEXT_LANGUAGE_MODES in changed:
             changed = sorted({*changed, TEXT_MODE} - {TEXT_LANGUAGE_MODES})
-        entries.append(dict(element=event.get("owners",[event["element"]])[0],command=event.get("command","set"),
+        owners = event.get("owners", [event["element"]])
+        if len(owners) > 1 and event.get("scope") == "runtime" and event.get("field") in SELECTION_LAYOUT_FIELDS:
+            changed = [event["field"]]
+        entries.append(dict(element=owners[0], owners=owners, command=event.get("command","set"),
             fields=changed, resetTarget=event.get("resetTarget"),
             revision=event.get("revision"),time=event.get("time"),applied=index<cursor))
     instances = {element: values[INSTANCE] for element, values in state["overrides"].items() if INSTANCE in values}
@@ -2601,6 +2604,8 @@ def verify_catalogued_record(state, identity):
         if related and scope == "runtime" and event.get("command") in ("set", "reset"):
             if event["field"] in (X, Y):
                 geometry_fields = {event["field"], PLACEMENT}
+            elif event["field"] in (WIDTH, HEIGHT, SIZING):
+                geometry_fields = {WIDTH, HEIGHT, SIZING} if event["field"] == SIZING else {WIDTH, HEIGHT}
             elif event["field"] in IMAGE_GEOMETRY["transform"]:
                 geometry_fields = {event["field"], SHARED_BASELINE}
         if related and scope == "runtime":
@@ -2848,6 +2853,10 @@ def edit_selection(request, state, root, dictionaries):
             raise ValueError("Choose a common position or transform property.")
         changes = {}
         for key in selected:
+            if field in (WIDTH, HEIGHT, SIZING):
+                preset = state["overrides"].get(key, {}).get(INSTANCE, {}).get("preset")
+                if WIDTH not in numeric_fields(key, preset):
+                    raise ValueError("This selection contains an element without editable sizing.")
             if field in IMAGE_GEOMETRY["transform"]:
                 preset = state["overrides"].get(key, {}).get(INSTANCE, {}).get("preset")
                 if field not in numeric_fields(key, preset):

@@ -190,6 +190,35 @@ async function nudgeSelected(outer){
   await act("Undo common flip choice",()=>button(page,"Undo").click())
   await act("Undo initial Group flip",()=>button(page,"Undo").click())
   assert.deepEqual((await lease.store()).overrides,originalTransforms.overrides)
+  await row(logo).click()
+  await row(start).click({modifiers:["Control"]})
+  await panel().getByLabel("Search Properties").fill("Size")
+  const sizeMode=panel().getByRole("combobox",{name:"Sizing",exact:true})
+  assert.equal((await sizeMode.innerText()).trim(),"Mixed")
+  const width=panel().getByLabel("Width",{exact:true})
+  assert.ok(await width.isDisabled())
+  const beforeSizing=await lease.store()
+  const fixed=await act("Choose Fixed for the logo and Start Game",async()=>{
+    await sizeMode.click()
+    await page.getByRole("option",{name:"Fixed",exact:true}).click()
+  })
+  assert.ok(await width.isEditable())
+  const sized=await act("Set both visual widths",async()=>{
+    await width.fill("138.125")
+    await width.press("Enter")
+  })
+  for(const id of [start,logo]){
+    assert.equal(sized.overrides[id]["layout.width"],138.13)
+    assert.equal(sized.overrides[id]?.["layout.height"],fixed.overrides[id]?.["layout.height"])
+  }
+  await act("Reset widths to independent recorded baselines",()=>button(panel(),"Reset Size Width to Original").click())
+  const widthsReset=await lease.store()
+  for(const id of [start,logo])assert.equal(widthsReset.overrides[id]?.["layout.width"],undefined)
+  await act("Undo selected width Reset",()=>button(page,"Undo").click())
+  assert.deepEqual((await lease.store()).overrides,sized.overrides)
+  await act("Undo selected widths",()=>button(page,"Undo").click())
+  await act("Undo selection sizing",()=>button(page,"Undo").click())
+  assert.deepEqual((await lease.store()).overrides,beforeSizing.overrides)
 }
 
 async function run(){

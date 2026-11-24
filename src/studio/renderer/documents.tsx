@@ -65,7 +65,7 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
     const unfinished=editableOwners.find(id=>numericDrafts[id])
     if(unfinished){
       const first=Object.keys(numericDrafts[unfinished])[0]
-      const batchKey=first.match(/^(?:layout\.[xy]|transform\.rotation)@(\[.*\])$/)
+      const batchKey=first.match(/^(?:layout\.(?:x|y|width|height)|transform\.rotation)@(\[.*\])$/)
       setSelectionBatch(batchKey?{primary:unfinished,ids:JSON.parse(batchKey[1])}:undefined)
       if(unfinished!==selected){
         open(owner)

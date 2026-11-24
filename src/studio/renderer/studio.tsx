@@ -52,7 +52,7 @@ import { appearanceSamples, colourHex, fieldState, headingShadowColour, imageTin
   type AppearanceField,type AppearanceSample,type AppearanceState,type ButtonColourField,type Rgba8 } from "../../core/menu-appearance"
 import {buttonAppearance,buttonArtworkSize,buttonContentSize,buttonImage,isButtonArtworkField,isButtonResource,ButtonTreatment,type ButtonArrangement,
   type ButtonEasing,type ButtonTransition} from "../../core/menu-button"
-import { mainLogo,movable,elementNumbers,lockingOwner,fitView,zoomPresets,offsetPosition,mainMenuGeometry,mainMenuSize,mainMenuHitSettings,selectionLayoutEdit,PlacementMode,SizingMode,TextureAddress,TextureFilter,
+import { mainLogo,movable,elementNumbers,imageSizeFields,lockingOwner,fitView,zoomPresets,offsetPosition,mainMenuGeometry,mainMenuSize,mainMenuHitSettings,selectionLayoutEdit,PlacementMode,SizingMode,TextureAddress,TextureFilter,
   validInstanceName,type FieldValues,type MenuTextRow,type MovableElement,type Point,type CanvasView,type AuthoredRevision,type EditCommand,
   type SharedCaptionField,type SharedCaptionFields } from "../../core/menu-document"
 import {frameCorners,framePoints,frameTexture,frameUvFields,frameUvs,spriteUvValues,spriteUvBias,spriteUvNumbers,type FrameColourField,type FramePoint} from "../../core/menu-frame"
@@ -1165,11 +1165,16 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   },[authored,orderDraft,identity,docs.selected])
   const sharedOwner=docs.selectedOwner
   const selectedLayouts=selectionIds.flatMap(id=>{
-    if(!authored || !originals?.[id] || !movable(id))return []
+    if(!multiple || !authored || !originals?.[id] || !movable(id))return []
     const specs=elementNumbers(id,authored.instances[id]?.preset)
     const inspected=gestureFields?design:committed
+    const size=specs["layout.width"]?extent(id,inspected,committedCaptions,sampleFor(id)):undefined
     return specs["layout.x"] && specs["layout.y"]?[{geometry:{...mainMenuGeometry(id,inspected,originals,authored.hierarchy),...motionPositions?.[id]},
-      specs,original:originals[id],overrides:authored.overrides[id]??{},effective:{...originals[id],...inspected[id]},
+      id,specs,original:originals[id],overrides:authored.overrides[id]??{},effective:{...originals[id],...inspected[id]},
+      size,contentSize:size?.sizing===SizingMode.Fixed?extent(id,{...inspected,[id]:{...inspected[id],"layout.sizing":SizingMode.Content}},
+        committedCaptions,sampleFor(id)):size,
+      minimumSize:cornerRadius(id)*2,imageAxes:imageSizeFields(id,authored.instances[id]?.preset),
+      hit:specs["input.hitBounds"]?mainMenuHitSettings(id,inspected,originals):undefined,
       sharedImage:authored.sharedDesigns[authored.sharedLinks[id]]?.kind==="image",inherited:authored.sharedInherited[id]??{},
       pinned:authored.sharedBaseline[id]??[],created:!!authored.instances[id]}]:[]
   })
@@ -1484,7 +1489,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               <p>The Shared Design is unavailable in this revision.</p><Button size="sm" onClick={leaveShared}>This Screen</Button>
             </div> : sharedManagement || (multiple && authored && <SelectionProperties key={identity+selectionKey} count={selectionIds.length}
               layouts={selectedLayouts} locked={selectionIds.some(id=>!authored.hierarchy.available.includes(id))} readOnly={playing||busy}
-              drafts={Object.fromEntries(["layout.x","layout.y","transform.rotation"].map(field=>[field,docs.numericDrafts[sortedSelection[0]]?.[selectionDraftKey(field)]]))}
+              drafts={Object.fromEntries(["layout.x","layout.y","layout.width","layout.height","transform.rotation"].map(field=>[field,docs.numericDrafts[sortedSelection[0]]?.[selectionDraftKey(field)]]))}
               remember={(field,text)=>docs.setFieldDraft(selectionDraftKey(field),text,sortedSelection[0])}
               preview={(field,value)=>setSelectionPreview(value===null?null:{identity,selection:selectionKey,field,value,revision:authored.revision})}
               validate={(field,value)=>selectionLayoutEdit(selectionIds,field,value,committed,authored.originals,authored.hierarchy).error}

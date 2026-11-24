@@ -19,6 +19,55 @@ from upgrade_saved_project import upgrade_records
 
 
 class AuthoringTransactions(unittest.TestCase):
+    def test_selection_sizing_materializes_each_owner_and_validates_locked_proportions(self):
+        with tempfile.TemporaryDirectory() as temp, patch("authoring.discover", return_value={"languages": []}):
+            root = Path(temp)
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            revision = 0
+            selected = [MAIN+"/image/vc_logo", *ROW_IDS[:2]]
+            logo, first, second = selected
+
+            def edit(command, **request):
+                nonlocal revision
+                saved = apply(root, dict(command=command, revision=revision, identity="size-selection", **request))
+                revision = saved["revision"]
+                return saved
+
+            def batch(command, field, **request):
+                return edit(command, elements=selected, field=field, expectedRevision=revision, **request)
+
+            original = open_record(folder, "size-selection")
+            before = (folder/"installation.json").read_bytes()
+            metrics = {row:dict(width=27.246+i, height=33.456, originalWidth=29.412345678+i,
+                                originalHeight=31.2356879) for i, row in enumerate((first, second))}
+            with self.assertRaisesRegex(ValueError, "measure"):
+                batch("set", SIZING, value=FIXED, measurements={first: metrics[first]})
+            self.assertEqual((folder/"installation.json").read_bytes(), before)
+            fixed = batch("set", SIZING, value=FIXED, measurements=metrics)
+            for row in (first, second):
+                self.assertEqual(fixed["originals"][row][WIDTH], metrics[row]["originalWidth"])
+                self.assertEqual(fixed["overrides"][row][WIDTH], round(metrics[row]["width"], 2))
+            edit("set", element=logo, field="layout.aspectLock", value=1)
+            locked = open_record(folder, "size-selection")
+            sized = batch("set", WIDTH, value=82.125)
+            for owner in selected:
+                self.assertEqual(sized["overrides"][owner][WIDTH], 82.13)
+            self.assertEqual(sized["overrides"][logo][HEIGHT], 82.13)
+            for row in (first, second):
+                self.assertEqual(sized["overrides"][row][HEIGHT], locked["overrides"][row][HEIGHT])
+            edit("undo")
+            self.assertEqual(open_record(folder, "size-selection")["overrides"], locked["overrides"])
+            edit("redo")
+            reset = batch("reset", WIDTH)
+            for row in (first, second):
+                self.assertNotIn(WIDTH, reset["overrides"][row])
+                self.assertEqual(reset["originals"][row][WIDTH], metrics[row]["originalWidth"])
+            batch("reset", SIZING)
+            with self.assertRaisesRegex(ValueError, "measured dimension"):
+                batch("set", HEIGHT, value=100)
+            self.assertEqual(original["revision"], 0)
+
     def test_selection_transform_edits_preserve_linked_scopes(self):
         with tempfile.TemporaryDirectory() as temp, patch("authoring.discover", return_value={"languages": []}):
             root = Path(temp)

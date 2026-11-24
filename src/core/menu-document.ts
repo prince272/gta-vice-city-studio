@@ -557,7 +557,7 @@ export interface AuthoredRevision {
   stateFontOriginals:AuthoredRevision["stateFontOverrides"]
   bindings:NavigationBindings
   bindingOriginals:NavigationBindings
-  history:{element:string;command:string;fields:string[];revision:number|null;time:string|null;applied:boolean;resetTarget?:string|null}[]
+  history:{element:string;owners?:string[];command:string;fields:string[];revision:number|null;time:string|null;applied:boolean;resetTarget?:string|null}[]
 }
 export type SharedCaptionField="text.size"|"text.face"|StateField<"text.size">|StateField<"text.face">|SharedButtonField
 export type SharedCaptionFields=Partial<Record<"text.size"|StateField<"text.size">|ButtonNumberField|ButtonStateNumber,number> &

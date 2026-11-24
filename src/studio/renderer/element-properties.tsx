@@ -702,6 +702,7 @@ function CaptionText({field,label,value,stored,partial,disabled,validate,preview
 }
 
 export interface SelectedLayout {
+  id:string
   geometry:MenuGeometry
   specs:Record<string,NumberSpec>
   overrides:Record<string,number>
@@ -711,6 +712,31 @@ export interface SelectedLayout {
   inherited:SharedValues
   pinned:readonly string[]
   created:boolean
+  size?:LayoutSize
+  contentSize?:LayoutSize
+  hit?:RowHitSettings
+  minimumSize:number
+  imageAxes?:ReturnType<typeof imageSizeFields>
+}
+
+function dimensionError(id:string,axes:ReturnType<typeof imageSizeFields>,previous:Record<string,number>,
+                        specs:Record<string,NumberSpec>,minimumSize:number,field:string,value:number){
+  const effective={...previous,[field]:value}
+  const peer=lockedDimensionEdit(id,field,value,previous)
+  if(peer){
+    if(normalizeAuthoredNumber(peer.value)<=0)return "Locked proportions require positive dimensions."
+    if(peer.value<specs[peer.field].min || peer.value>specs[peer.field].max)
+      return "The proportional dimension must stay within its allowed range."
+    effective[peer.field]=normalizeAuthoredNumber(peer.value)
+  }
+  if(minimumSize>0 && axes?.some(axis=>effective[axis]<minimumSize))return "Corner Radius must fit within half the shorter side."
+  const limits=imageSizeBounds(effective)
+  for(const [index,{axis,label}] of imageLimitFields.entries()){
+    const key=axes?.[index]
+    if(key && effective[key]!==previous[key] && (effective[key]<limits.min[axis] || effective[key]>limits.max[axis]))
+      return `${label} must fit within its size limits.`
+  }
+  return id===mainCursor?cursorGeometryError(effective):null
 }
 
 export function SelectionProperties({count,layouts,locked,readOnly,drafts,remember,preview,validate,change}:{
@@ -724,6 +750,27 @@ export function SelectionProperties({count,layouts,locked,readOnly,drafts,rememb
   const baseline=layouts.every(item=>item.created)?"Creation":layouts.every(item=>!item.created)?"Original":"Each Baseline"
   const matches=(...labels:string[])=>labels.some(label=>label.toLowerCase().includes(query.trim().toLowerCase()))
   const position=matches("Position","Placement","Location","X","Y")
+  const sizing=common && layouts.every(item=>!!item.specs["layout.width"] && !!item.specs["layout.height"]) &&
+    matches("Layout","Sizing","Size","Width","Height","Content","Fixed")
+  function sizingProblem(mode:SizingMode){
+    for(const item of layouts){
+      if(item.effective["layout.sizing"]===mode)continue
+      const capture=!item.created && !item.imageAxes && !Object.hasOwn(item.overrides,"layout.width") && !Object.hasOwn(item.overrides,"layout.height")
+      const size=mode===SizingMode.Content?item.contentSize:capture?item.size:{
+        width:item.effective["layout.width"],height:item.effective["layout.height"]}
+      if(!size || !Number.isFinite(size.width) || !Number.isFinite(size.height))return "Wait for Design to measure the selected elements."
+      for(const axis of ["width","height"] as const){
+        const spec=item.specs["layout."+axis]
+        if(mode===SizingMode.Fixed && (size[axis]<spec.min || size[axis]>spec.max))return "Reduce the content size or padding to fit the supported Fixed dimensions."
+      }
+      if(Math.min(size.width,size.height)<item.minimumSize)return "Corner Radius must fit within half the shorter side."
+      if(item.hit){
+        const problem=hitAreaError(item.hit.mode,size,item.hit.insets)
+        if(problem)return problem
+      }
+    }
+    return null
+  }
   const transforms=([
     [imageRotation,"Rotation"],[imageFlipX,"Flip Horizontally"],[imageFlipY,"Flip Vertically"],
   ] as const).filter(([field,label])=>common && matches("Position",label) && layouts.every(item=>!!item.specs[field]))
@@ -744,19 +791,33 @@ export function SelectionProperties({count,layouts,locked,readOnly,drafts,rememb
       </DropdownMenuGroup></DropdownMenuContent></DropdownMenu>
     return <PropertyReset label={`Reset ${label} to ${baseline}`} disabled={disabled||!eligible} reset={()=>void restore("baseline")}/>
   }
-  function axis(name:"x"|"y"){
-    const field="layout."+name,label=name.toUpperCase()
-    const first=layouts[0].geometry[name]
-    const mixed=layouts.some(item=>item.geometry[name]!==first)
-    const writable=layouts.every(({geometry})=>geometry.placement===PlacementMode.Explicit ||
-      name==="x" && geometry.placement===PlacementMode.AutomaticY)
-    return <PropertyNumberField field={field} label={label} marker={label} mixed={mixed} value={mixed?null:first}
+  function axis(name:"x"|"y"|"width"|"height"){
+    const field="layout."+name,label=name[0].toUpperCase()+name.slice(1)
+    const dimension=name==="width" || name==="height"
+    const values=layouts.map(item=>dimension?item.size?.[name]:item.geometry[name])
+    const first=values[0],mixed=values.some(value=>value!==first)
+    const writable=layouts.every(item=>dimension?item.effective["layout.sizing"]===SizingMode.Fixed:
+      item.geometry.placement===PlacementMode.Explicit || name==="x" && item.geometry.placement===PlacementMode.AutomaticY)
+    const problem=dimension?"Choose Fixed sizing to edit this dimension.":"Calculated for part of the selection. Change Placement to edit."
+    return <PropertyNumberField field={field} label={label} marker={label[0]} mixed={mixed} value={mixed?null:first??null}
       disabled={disabled||!writable} partial={drafts[field]} remember={text=>remember(field,text)}
-      presentation={{...designPixels,description:writable?"Design pixels":"Calculated for part of the selection. Change Placement to edit."}}
+      presentation={{...designPixels,description:writable?"Design pixels":problem}}
       spec={{min:Math.max(...layouts.map(item=>item.specs[field].min)),max:Math.min(...layouts.map(item=>item.specs[field].max))}}
-      validate={value=>validate(field,value)} preview={value=>preview(field,value)}
+      validate={value=>{
+        if(dimension)for(const item of layouts){
+          const error=dimensionError(item.id,item.imageAxes,item.effective,item.specs,item.minimumSize,field,value)
+          if(error)return error
+          if(item.hit && item.size){
+            const size={...item.size,[name]:value}
+            if(Math.min(size.width,size.height)<item.minimumSize)return "Corner Radius must fit within half the shorter side."
+            const hitProblem=hitAreaError(item.hit.mode,size,item.hit.insets)
+            if(hitProblem)return hitProblem
+          }
+        }
+        return validate(field,value)
+      }} preview={value=>preview(field,value)}
       commit={async value=>{if(!await change(field,value))remember(field,String(value))}}
-      resetControl={reset(field,"Location "+label,writable)}/>
+      resetControl={reset(field,(dimension?"Size ":"Location ")+label,writable)}/>
   }
   const mode=common?layouts[0].geometry.placement:null
   const mixedMode=layouts.some(item=>item.geometry.placement!==mode)
@@ -767,11 +828,21 @@ export function SelectionProperties({count,layouts,locked,readOnly,drafts,rememb
       <div className="property-owner"><h2>{count} Elements Selected</h2></div></div>
     <ScrollArea className="min-h-0 flex-1"><div className="property-fields">
       {locked && <p role="status">Unlock the selected elements and their protected hierarchy to edit.</p>}
-      {common && (position || transforms.length>0)?<FieldGroup>{position && <><PropertyChoice field="layout.placement" label="Placement" mixed={mixedMode}
+      {common && (position || sizing || transforms.length>0)?<FieldGroup>{position && <><PropertyChoice field="layout.placement" label="Placement" mixed={mixedMode}
         value={mixedMode?null:mode} disabled={disabled} commit={value=>void change("layout.placement",value)}
         options={choices.map(value=>{const reason=validate("layout.placement",value)??undefined
           return {value,label:placementLabels[value],disabled:!!reason,reason}})} reset={reset("layout.placement","Placement")}/>
         <FieldSet><FieldLegend variant="label">Location</FieldLegend><div className="property-axes">{axis("x")}{axis("y")}</div></FieldSet></>}
+        {sizing && <>
+          <PropertyChoice field="layout.sizing" label="Sizing" disabled={disabled} mixed={layouts.some(item=>item.effective["layout.sizing"]!==layouts[0].effective["layout.sizing"])}
+            value={layouts.every(item=>item.effective["layout.sizing"]===layouts[0].effective["layout.sizing"])?layouts[0].effective["layout.sizing"]:null}
+            options={[{value:SizingMode.Content,label:"Content"},{value:SizingMode.Fixed,label:"Fixed"}].map(option=>{
+              const reason=sizingProblem(option.value)??undefined
+              return {...option,disabled:!!reason,reason}
+            })}
+            commit={value=>void change("layout.sizing",value)} reset={reset("layout.sizing","Sizing")}/>
+          <FieldSet><FieldLegend variant="label">Size</FieldLegend><div className="property-axes">{axis("width")}{axis("height")}</div></FieldSet>
+        </>}
         {transforms.map(([field,label])=>{
           const first=layouts[0].effective[field],mixed=layouts.some(item=>item.effective[field]!==first)
           const origins=new Set(layouts.map(item=>Object.hasOwn(item.inherited,field)?"Shared Design":
@@ -1490,26 +1561,8 @@ export function ElementProperties({installation,owner,hierarchy,hierarchyRows,hi
     </CompoundProperty>
   }
   function validateImageDimension(field:string,value:number){
-    const effective={...originalFields,...values}
-    const peer=lockedDimensionEdit(id,field,value,effective)
-    if(peer){
-      if(normalizeAuthoredNumber(peer.value)<=0) return "Locked proportions require positive dimensions."
-      const spec=original![peer.field]
-      if(peer.value<spec.min || peer.value>spec.max)
-        return "The proportional dimension must stay within its allowed range."
-      effective[peer.field]=normalizeAuthoredNumber(peer.value)
-    }
-    effective[field]=value
-    const axes=imageSizeFields(id,owner.instance?.preset)
-    if(minimumSize>0 && axes?.some(axis=>effective[axis]<minimumSize)) return radiusError
-    const limits=imageSizeBounds(effective)
-    const previous={...originalFields,...values}
-    for(const [index,{axis,label}] of imageLimitFields.entries()){
-      const key=axes?.[index]
-      if(key && effective[key]!==previous[key] && (effective[key]<limits.min[axis] || effective[key]>limits.max[axis]))
-        return `${label} must fit within its size limits.`
-    }
-    return cursorOwner?cursorGeometryError(effective):null
+    return dimensionError(id,imageSizeFields(id,owner.instance?.preset),{...originalFields,...values},
+      original!,minimumSize,field,value)
   }
   function validateSizeLimit(field:string,value:number){
     const limits=imageSizeBounds({...originalFields,...values,[field]:value})
