@@ -9,16 +9,16 @@
     },
     ".git": {
       "policy": "protected version history",
-      "files": 4433,
-      "logical": 76590721,
-      "uniqueAllocated": 82569232,
+      "files": 4638,
+      "logical": 77839125,
+      "uniqueAllocated": 84111248,
       "skipped": []
     },
     ".vs": {
       "policy": "existing IDE metadata, ownership deferred",
       "files": 26,
-      "logical": 328729237,
-      "uniqueAllocated": 328799464,
+      "logical": 328749206,
+      "uniqueAllocated": 328819944,
       "skipped": []
     },
     "engine/revc": {
@@ -65,16 +65,16 @@
     },
     "out/test-runs": {
       "policy": "isolated test profile and evidence",
-      "files": 61869,
-      "logical": 7266621635,
-      "uniqueAllocated": 7301811320,
+      "files": 62661,
+      "logical": 7349245040,
+      "uniqueAllocated": 7384842880,
       "skipped": []
     },
     "out/studio-build": {
       "policy": "Studio dependencies and build",
       "files": 9,
-      "logical": 1578028,
-      "uniqueAllocated": 1590512,
+      "logical": 1592846,
+      "uniqueAllocated": 1606896,
       "skipped": []
     }
   },
@@ -200,8 +200,8 @@
       "skipped": []
     }
   },
-  "freeBytes": 780345204736,
-  "tempFreeBytes": 780345204736,
+  "freeBytes": 780036804608,
+  "tempFreeBytes": 780036804608,
   "capacityEstimateBytes": 17179869184,
   "reserveBytes": 8589934592,
   "estimateBasis": "Conservative initial aggregate ceiling for one SDK, dependency set and Release build; refine from measured peaks.",
