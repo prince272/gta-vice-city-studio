@@ -1,20 +1,25 @@
 {
-  "scope": "main-menu-selection-transforms",
-  "candidate": "7cd5e045d7bd30bc103891734eebff2525ccc5368c0eaef4af95116153ee255f",
+  "scope": "editor-areas",
+  "candidate": "35fcfad36b4f84d40ba4a3ec1a9498a5c5d2992e7086b384ec4f053020de175e",
   "specification": "b391b08fb882c00a59f4e3009059c6eb8f5ffefa74a164957593caf39576300d",
   "planned": [
-    "main-menu-selection-transforms"
+    "main-menu-selection-transforms",
+    "main-menu-containers",
+    "main-menu-sizing",
+    "main-menu-hierarchy",
+    "main-menu-interaction",
+    "main-menu-source"
   ],
   "checks": {
     "main-menu-selection-transforms": {
-      "outcome": "Failed",
-      "candidate": "7cd5e045d7bd30bc103891734eebff2525ccc5368c0eaef4af95116153ee255f",
+      "outcome": "Passed",
+      "candidate": "35fcfad36b4f84d40ba4a3ec1a9498a5c5d2992e7086b384ec4f053020de175e",
       "specification": "b391b08fb882c00a59f4e3009059c6eb8f5ffefa74a164957593caf39576300d",
-      "dependencies": "a8d4b2b9d4c94fc0c8766da442386cc2d7bdc6a49a3173e8ff385b48a8cbef37",
+      "dependencies": "3fb0170dbe2055cf65e4920dbfbde5d3f390a412d58cc898fd03a4844cc5282a",
       "script": "tests/e2e/selection-transforms.mjs",
-      "evidence": "out/test-runs/editor-only/90297c49e34a4b4b8ee6c8dae3efce0b/main-menu-selection-transforms/main-menu-selection-transforms.json",
-      "exitCode": 1,
-      "seconds": 59.068,
+      "evidence": "out/test-runs/editor-only/b8fb59e4aec54a1cbfdb37eeef5ff8ae/main-menu-selection-transforms/main-menu-selection-transforms.json",
+      "exitCode": 0,
+      "seconds": 60.217,
       "gameplaySessionsStarted": 0,
       "playerBefore": {
         "directory": "GTA Vice City User Files",
@@ -28,20 +33,145 @@
         "entries": 0,
         "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
       },
-      "sha256": "80cf3d4c522080f9bf3e806249b7b1c57efcdeab55f3523b1748b092ea41b69e",
+      "sha256": "bd752668ef1449f4abfd1456174d73598d8a2daf1587ecf624e19f650c78d462",
+      "captures": {}
+    },
+    "main-menu-containers": {
+      "outcome": "Passed",
+      "candidate": "35fcfad36b4f84d40ba4a3ec1a9498a5c5d2992e7086b384ec4f053020de175e",
+      "specification": "b391b08fb882c00a59f4e3009059c6eb8f5ffefa74a164957593caf39576300d",
+      "dependencies": "bc1f2244169f8b7b95b1e09db2aff8bf447d6dc04e3cb0bbe4fbf9ded00cb17d",
+      "script": "tests/e2e/main-menu-containers.mjs",
+      "evidence": "out/test-runs/editor-only/b8fb59e4aec54a1cbfdb37eeef5ff8ae/main-menu-containers/main-menu-containers.json",
+      "exitCode": 0,
+      "seconds": 103.909,
+      "gameplaySessionsStarted": 0,
+      "playerBefore": {
+        "directory": "GTA Vice City User Files",
+        "existed": true,
+        "entries": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "playerAfter": {
+        "directory": "GTA Vice City User Files",
+        "existed": true,
+        "entries": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sha256": "249826fe03119d3e9c18251826de36800e1106139b5635a8f81771ded177506f",
+      "captures": {}
+    },
+    "main-menu-sizing": {
+      "outcome": "Passed",
+      "candidate": "35fcfad36b4f84d40ba4a3ec1a9498a5c5d2992e7086b384ec4f053020de175e",
+      "specification": "b391b08fb882c00a59f4e3009059c6eb8f5ffefa74a164957593caf39576300d",
+      "dependencies": "686491ead4ffb36ecbbf7f416c87b80b0721e479d5e6b0328a293d6ca02c097a",
+      "script": "tests/e2e/main-menu-sizing.mjs",
+      "evidence": "out/test-runs/editor-only/b8fb59e4aec54a1cbfdb37eeef5ff8ae/main-menu-sizing/main-menu-sizing.json",
+      "exitCode": 0,
+      "seconds": 240.821,
+      "gameplaySessionsStarted": 0,
+      "playerBefore": {
+        "directory": "GTA Vice City User Files",
+        "existed": true,
+        "entries": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "playerAfter": {
+        "directory": "GTA Vice City User Files",
+        "existed": true,
+        "entries": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sha256": "e9a8e4d96ba71be25961671dce9ba5f963ce7679c20038d58c6adeace83bfc4c",
+      "captures": {}
+    },
+    "main-menu-hierarchy": {
+      "outcome": "Passed",
+      "candidate": "35fcfad36b4f84d40ba4a3ec1a9498a5c5d2992e7086b384ec4f053020de175e",
+      "specification": "b391b08fb882c00a59f4e3009059c6eb8f5ffefa74a164957593caf39576300d",
+      "dependencies": "30fbe060976556112cd13e971e515be805d8842cb9ec5442df3c0d4f0005960d",
+      "script": "tests/e2e/main-menu-hierarchy.mjs",
+      "evidence": "out/test-runs/editor-only/b8fb59e4aec54a1cbfdb37eeef5ff8ae/main-menu-hierarchy/main-menu-hierarchy.json",
+      "exitCode": 0,
+      "seconds": 55.813,
+      "gameplaySessionsStarted": 0,
+      "playerBefore": {
+        "directory": "GTA Vice City User Files",
+        "existed": true,
+        "entries": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "playerAfter": {
+        "directory": "GTA Vice City User Files",
+        "existed": true,
+        "entries": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sha256": "ffcf5c57b088bdc364b5d5db66e6903a487afe5ade14774e3d88026e84b2eb7b",
+      "captures": {}
+    },
+    "main-menu-interaction": {
+      "outcome": "Passed",
+      "candidate": "35fcfad36b4f84d40ba4a3ec1a9498a5c5d2992e7086b384ec4f053020de175e",
+      "specification": "b391b08fb882c00a59f4e3009059c6eb8f5ffefa74a164957593caf39576300d",
+      "dependencies": "965643cc92d3fb4bdfa58813bf7de58ad4d79b409dfdb9b3a444e5f50e8ca820",
+      "script": "tests/e2e/main-menu-interaction.mjs",
+      "evidence": "out/test-runs/editor-only/b8fb59e4aec54a1cbfdb37eeef5ff8ae/main-menu-interaction/main-menu-interaction.json",
+      "exitCode": 0,
+      "seconds": 169.237,
+      "gameplaySessionsStarted": 0,
+      "playerBefore": {
+        "directory": "GTA Vice City User Files",
+        "existed": true,
+        "entries": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "playerAfter": {
+        "directory": "GTA Vice City User Files",
+        "existed": true,
+        "entries": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sha256": "78a0c75cf0049aec4e8d52c7eeb090abce2f1b092b52c5387128733bfc6d7695",
+      "captures": {}
+    },
+    "main-menu-source": {
+      "outcome": "Passed",
+      "candidate": "35fcfad36b4f84d40ba4a3ec1a9498a5c5d2992e7086b384ec4f053020de175e",
+      "specification": "b391b08fb882c00a59f4e3009059c6eb8f5ffefa74a164957593caf39576300d",
+      "dependencies": "765f6d812bdc13f18959109b3b24177328cdb60e197ad930ebe1f7f912642d98",
+      "script": "tests/e2e/main-menu-source.mjs",
+      "evidence": "out/test-runs/editor-only/b8fb59e4aec54a1cbfdb37eeef5ff8ae/main-menu-source/main-menu-source.json",
+      "exitCode": 0,
+      "seconds": 31.369,
+      "gameplaySessionsStarted": 0,
+      "playerBefore": {
+        "directory": "GTA Vice City User Files",
+        "existed": true,
+        "entries": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "playerAfter": {
+        "directory": "GTA Vice City User Files",
+        "existed": true,
+        "entries": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "sha256": "ccacc2554b6e6d395315b012d99a82587b854fc6aca139341af97f10de54762c",
       "captures": {}
     }
   },
   "focusedChecks": {
     "main-menu-hierarchy": {
       "outcome": "Passed",
-      "candidate": "53a1f85e40a36be4fe0ce4f17ea30a7a80d643652cdac4dfff5dc20d6aeb8abc",
-      "specification": "d0539f9448a7c31ce41a5795ddda44c0d06838236d644d50ef01bf95126f2464",
-      "dependencies": "70b5b1f0bb9e1f3eb10c82863ab3eff45cd2ac30b6d40b51c24c0169c11b2ee7",
+      "candidate": "35fcfad36b4f84d40ba4a3ec1a9498a5c5d2992e7086b384ec4f053020de175e",
+      "specification": "b391b08fb882c00a59f4e3009059c6eb8f5ffefa74a164957593caf39576300d",
+      "dependencies": "30fbe060976556112cd13e971e515be805d8842cb9ec5442df3c0d4f0005960d",
       "script": "tests/e2e/main-menu-hierarchy.mjs",
-      "evidence": "out/test-runs/editor-only/b5e0f79dc3b742239e44ed513f0c1093/main-menu-hierarchy/main-menu-hierarchy.json",
+      "evidence": "out/test-runs/editor-only/b8fb59e4aec54a1cbfdb37eeef5ff8ae/main-menu-hierarchy/main-menu-hierarchy.json",
       "exitCode": 0,
-      "seconds": 46.769,
+      "seconds": 55.813,
       "gameplaySessionsStarted": 0,
       "playerBefore": {
         "directory": "GTA Vice City User Files",
@@ -55,18 +185,18 @@
         "entries": 0,
         "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
       },
-      "sha256": "156979da55426e8adb7f08ee95e9d7bef62b7ffd127c9f9ea5b9a3cb84a2a222",
+      "sha256": "ffcf5c57b088bdc364b5d5db66e6903a487afe5ade14774e3d88026e84b2eb7b",
       "captures": {}
     },
     "main-menu-source": {
       "outcome": "Passed",
-      "candidate": "87493f32df89c31b3f6c78de165854799df4378e653a9f62bdf5188a28ba1151",
-      "specification": "d0539f9448a7c31ce41a5795ddda44c0d06838236d644d50ef01bf95126f2464",
-      "dependencies": "3fbfd3c900cf1396b766d96762a7fc3a390ec8c46f145bd064459ac4e6b9882d",
+      "candidate": "35fcfad36b4f84d40ba4a3ec1a9498a5c5d2992e7086b384ec4f053020de175e",
+      "specification": "b391b08fb882c00a59f4e3009059c6eb8f5ffefa74a164957593caf39576300d",
+      "dependencies": "765f6d812bdc13f18959109b3b24177328cdb60e197ad930ebe1f7f912642d98",
       "script": "tests/e2e/main-menu-source.mjs",
-      "evidence": "out/test-runs/editor-only/24ee56c4448342cca6115701d6d006e1/main-menu-source/main-menu-source.json",
+      "evidence": "out/test-runs/editor-only/b8fb59e4aec54a1cbfdb37eeef5ff8ae/main-menu-source/main-menu-source.json",
       "exitCode": 0,
-      "seconds": 22.521,
+      "seconds": 31.369,
       "gameplaySessionsStarted": 0,
       "playerBefore": {
         "directory": "GTA Vice City User Files",
@@ -80,7 +210,7 @@
         "entries": 0,
         "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
       },
-      "sha256": "58748ac06363f287c3282ac074c684837dc832b3b190ea545662d0b5f82d4c83",
+      "sha256": "ccacc2554b6e6d395315b012d99a82587b854fc6aca139341af97f10de54762c",
       "captures": {}
     },
     "game-language": {
@@ -135,13 +265,13 @@
     },
     "main-menu-containers": {
       "outcome": "Passed",
-      "candidate": "453bd5b0ea0b65ff0c33a1fb9b719543b67bbf0964749577062faf08311e119b",
+      "candidate": "35fcfad36b4f84d40ba4a3ec1a9498a5c5d2992e7086b384ec4f053020de175e",
       "specification": "b391b08fb882c00a59f4e3009059c6eb8f5ffefa74a164957593caf39576300d",
-      "dependencies": "952f56d566d688299064128b6c7d4032f6a5cb0df3620e5b44b59f6360f570ac",
+      "dependencies": "bc1f2244169f8b7b95b1e09db2aff8bf447d6dc04e3cb0bbe4fbf9ded00cb17d",
       "script": "tests/e2e/main-menu-containers.mjs",
-      "evidence": "out/test-runs/editor-only/4c53ad5631274969a5b4b5a3ec1d466d/main-menu-containers/main-menu-containers.json",
+      "evidence": "out/test-runs/editor-only/b8fb59e4aec54a1cbfdb37eeef5ff8ae/main-menu-containers/main-menu-containers.json",
       "exitCode": 0,
-      "seconds": 100.866,
+      "seconds": 103.909,
       "gameplaySessionsStarted": 0,
       "playerBefore": {
         "directory": "GTA Vice City User Files",
@@ -155,18 +285,18 @@
         "entries": 0,
         "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
       },
-      "sha256": "087821b9c92871de2f2ec2d79c2a3ddc3ecb3c404fdf73afdee92d59c69fcb83",
+      "sha256": "249826fe03119d3e9c18251826de36800e1106139b5635a8f81771ded177506f",
       "captures": {}
     },
     "main-menu-sizing": {
       "outcome": "Passed",
-      "candidate": "c504fabe3854225b55827ac85f270a7aa110676fdffe784626486e34f62f4e40",
-      "specification": "d0539f9448a7c31ce41a5795ddda44c0d06838236d644d50ef01bf95126f2464",
-      "dependencies": "573328079fa82cfa8f6d9070940cf3f2402dd75c4aedf6b850b5e5d06f07b60f",
+      "candidate": "35fcfad36b4f84d40ba4a3ec1a9498a5c5d2992e7086b384ec4f053020de175e",
+      "specification": "b391b08fb882c00a59f4e3009059c6eb8f5ffefa74a164957593caf39576300d",
+      "dependencies": "686491ead4ffb36ecbbf7f416c87b80b0721e479d5e6b0328a293d6ca02c097a",
       "script": "tests/e2e/main-menu-sizing.mjs",
-      "evidence": "out/test-runs/editor-only/ec8fac50888345bc8404805fe19b70b0/main-menu-sizing/main-menu-sizing.json",
+      "evidence": "out/test-runs/editor-only/b8fb59e4aec54a1cbfdb37eeef5ff8ae/main-menu-sizing/main-menu-sizing.json",
       "exitCode": 0,
-      "seconds": 185.723,
+      "seconds": 240.821,
       "gameplaySessionsStarted": 0,
       "playerBefore": {
         "directory": "GTA Vice City User Files",
@@ -180,7 +310,7 @@
         "entries": 0,
         "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
       },
-      "sha256": "c721ce7d56f885a0175343dea7ec7a29dd27cdc544a1bec7dabf69868c349301",
+      "sha256": "e9a8e4d96ba71be25961671dce9ba5f963ce7679c20038d58c6adeace83bfc4c",
       "captures": {}
     },
     "main-menu-image-layout": {
@@ -243,13 +373,13 @@
     },
     "main-menu-interaction": {
       "outcome": "Passed",
-      "candidate": "c504fabe3854225b55827ac85f270a7aa110676fdffe784626486e34f62f4e40",
-      "specification": "d0539f9448a7c31ce41a5795ddda44c0d06838236d644d50ef01bf95126f2464",
-      "dependencies": "0f21a90c258b0f7d91a68e725e7bcb2f9b347da288c1cda97b925d814f9171c3",
+      "candidate": "35fcfad36b4f84d40ba4a3ec1a9498a5c5d2992e7086b384ec4f053020de175e",
+      "specification": "b391b08fb882c00a59f4e3009059c6eb8f5ffefa74a164957593caf39576300d",
+      "dependencies": "965643cc92d3fb4bdfa58813bf7de58ad4d79b409dfdb9b3a444e5f50e8ca820",
       "script": "tests/e2e/main-menu-interaction.mjs",
-      "evidence": "out/test-runs/editor-only/ec8fac50888345bc8404805fe19b70b0/main-menu-interaction/main-menu-interaction.json",
+      "evidence": "out/test-runs/editor-only/b8fb59e4aec54a1cbfdb37eeef5ff8ae/main-menu-interaction/main-menu-interaction.json",
       "exitCode": 0,
-      "seconds": 139.903,
+      "seconds": 169.237,
       "gameplaySessionsStarted": 0,
       "playerBefore": {
         "directory": "GTA Vice City User Files",
@@ -263,7 +393,7 @@
         "entries": 0,
         "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
       },
-      "sha256": "0082bdb52870494d0a4cdaabcadab0fc76d6b1fe37ce93c892ce3653fa8708a5",
+      "sha256": "78a0c75cf0049aec4e8d52c7eeb090abce2f1b092b52c5387128733bfc6d7695",
       "captures": {}
     },
     "authored-caption-typography": {
@@ -419,14 +549,14 @@
       "captures": {}
     },
     "main-menu-selection-transforms": {
-      "outcome": "Failed",
-      "candidate": "7cd5e045d7bd30bc103891734eebff2525ccc5368c0eaef4af95116153ee255f",
+      "outcome": "Passed",
+      "candidate": "35fcfad36b4f84d40ba4a3ec1a9498a5c5d2992e7086b384ec4f053020de175e",
       "specification": "b391b08fb882c00a59f4e3009059c6eb8f5ffefa74a164957593caf39576300d",
-      "dependencies": "a8d4b2b9d4c94fc0c8766da442386cc2d7bdc6a49a3173e8ff385b48a8cbef37",
+      "dependencies": "3fb0170dbe2055cf65e4920dbfbde5d3f390a412d58cc898fd03a4844cc5282a",
       "script": "tests/e2e/selection-transforms.mjs",
-      "evidence": "out/test-runs/editor-only/90297c49e34a4b4b8ee6c8dae3efce0b/main-menu-selection-transforms/main-menu-selection-transforms.json",
-      "exitCode": 1,
-      "seconds": 59.068,
+      "evidence": "out/test-runs/editor-only/b8fb59e4aec54a1cbfdb37eeef5ff8ae/main-menu-selection-transforms/main-menu-selection-transforms.json",
+      "exitCode": 0,
+      "seconds": 60.217,
       "gameplaySessionsStarted": 0,
       "playerBefore": {
         "directory": "GTA Vice City User Files",
@@ -440,7 +570,7 @@
         "entries": 0,
         "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
       },
-      "sha256": "80cf3d4c522080f9bf3e806249b7b1c57efcdeab55f3523b1748b092ea41b69e",
+      "sha256": "bd752668ef1449f4abfd1456174d73598d8a2daf1587ecf624e19f650c78d462",
       "captures": {}
     },
     "main-menu-image-geometry": {
@@ -499,15 +629,15 @@
   },
   "editorAcceptance": "Incomplete",
   "build": {
-    "inputs": "449f7aedc10e2698d20f0b38487732f3ff9109d5aa981edae6b382ffe9a670ff",
-    "compiled": "9979a43fa72bc022bebb87819574ad5b459d06d9c6cc0c9bda56e06aac9d40fd",
+    "inputs": "075e0ee672cacaec457a246228d17cbf4032707c516a476fa2a840b933852217",
+    "compiled": "c1423827622ed551dbcff0c5c96b015e2fe598a77c02660162a2801a150ba883",
     "renderer": {
-      "inputs": "bfa3a3a2ea3ebb13422d87b15fd6e80e8c25f6b9689c7b41c702ccd617f1c222",
-      "compiled": "7beb0d881b8d1edee5d1f7eb046642e4ebd5520c9ace59eedab81af5d5f93a08"
+      "inputs": "6eca0c07c897d6fe71033a2b732476d10ea14569cb9e0ae3764e50254d58e1df",
+      "compiled": "2eed04b3e8351bbfd361f396b3b90343d5a29cf8ec9204a1a0273a15737e862c"
     }
   },
   "candidateStable": true,
-  "finalCandidate": "7cd5e045d7bd30bc103891734eebff2525ccc5368c0eaef4af95116153ee255f",
+  "finalCandidate": "35fcfad36b4f84d40ba4a3ec1a9498a5c5d2992e7086b384ec4f053020de175e",
   "missingEditorAreas": [
     "authored-caption-typography",
     "authored-row-typography",
@@ -522,7 +652,6 @@
     "main-menu-backdrop-opacity",
     "main-menu-backdrop-tints",
     "main-menu-button",
-    "main-menu-containers",
     "main-menu-cursor",
     "main-menu-font-family",
     "main-menu-font-size",
@@ -530,7 +659,6 @@
     "main-menu-heading",
     "main-menu-heading-resource-typography",
     "main-menu-heading-typography",
-    "main-menu-hierarchy",
     "main-menu-highlight",
     "main-menu-hit-area",
     "main-menu-image-geometry",
@@ -538,16 +666,12 @@
     "main-menu-image-resources",
     "main-menu-image-tint",
     "main-menu-imported-images",
-    "main-menu-interaction",
     "main-menu-layout",
     "main-menu-logo-appearance",
     "main-menu-padding",
     "main-menu-placement",
     "main-menu-preview-state",
     "main-menu-resource-typography",
-    "main-menu-selection-transforms",
-    "main-menu-sizing",
-    "main-menu-source",
     "main-menu-state-typography",
     "main-menu-text",
     "number-format",
