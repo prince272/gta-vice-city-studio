@@ -731,6 +731,7 @@ export interface SelectedLayout {
   size?:LayoutSize
   contentSize?:LayoutSize
   hit?:RowHitSettings
+  sourceHit:boolean
   minimumSize:number
   imageAxes?:ReturnType<typeof imageSizeFields>
 }
@@ -762,6 +763,8 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
   validate:(field:string,value:number)=>string|null;change:(field:string,value?:number,target?:"baseline"|"shared")=>Promise<boolean>
 }){
   const [query,setQuery]=useState("")
+  const [paddingOpen,setPaddingOpen]=useState(false)
+  const [insetsOpen,setInsetsOpen]=useState(false)
   const disabled=locked||readOnly
   const common=layouts.length===count && layouts.length>0
   const baseline=layouts.every(item=>item.created)?"Creation":layouts.every(item=>!item.created)?"Original":"Each Baseline"
@@ -853,13 +856,33 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
   const mode=common?layouts[0].geometry.placement:null
   const mixedMode=layouts.some(item=>item.geometry.placement!==mode)
   const choices=common?layouts[0].geometry.choices.filter(choice=>layouts.every(item=>item.geometry.choices.includes(choice))):[]
+  const padding=common && layouts.every(item=>Object.hasOwn(item.original,paddingFields.left)) &&
+    matches("Layout","Padding",...insetOrder.map(edge=>"Padding "+insetNames[edge]))
+  const hit=common && layouts.every(item=>item.hit) && matches("Layout","Hit Area","Source","Element Bounds","Insets",
+    ...insetOrder.map(edge=>"Hit Inset "+insetNames[edge]))
+  const hitMode=common?layouts[0].hit?.mode:undefined
+  const mixedHit=layouts.some(item=>item.hit?.mode!==hitMode)
+  function edges(label:"Padding"|"Hit Insets",fields:typeof paddingFields|typeof hitInsetFields,open:boolean,setOpen:(value:boolean)=>void){
+    const names=insetOrder.map(edge=>label==="Padding"?"Padding "+insetNames[edge]:"Hit Inset "+insetNames[edge])
+    const cells=insetOrder.map((edge,index)=>{
+      const field=fields[edge],first=layouts[0].effective[field]
+      return {edge,field,name:names[index],first,mixed:layouts.some(item=>item.effective[field]!==first)}
+    })
+    const summary=cells.map(({edge,first,mixed})=>insetNames[edge][0]+" "+(mixed?"Mixed":formatStudioNumber(first))).join(" · ")+" px"
+    return <CompoundProperty label={label} summary={summary} search={matches(label,...names)?query.trim():""} open={open} setOpen={setOpen}>
+      {cells.map(({field,name,first,mixed})=><PropertyNumberField key={field} field={field} label={name} value={mixed?null:first}
+        mixed={mixed} disabled={disabled} spec={layouts[0].specs[field]} presentation={designPixels} partial={drafts[field]}
+        remember={text=>remember(field,text)} validate={value=>validate(field,value)} preview={value=>preview(field,value)}
+        commit={async value=>{if(!await change(field,value))remember(field,String(value))}} resetControl={reset(field,name)}/>)}
+    </CompoundProperty>
+  }
   return <section className="properties-panel" aria-label="Selected properties">
     <div className="property-header"><InputGroup><InputGroupInput aria-label="Search Properties" placeholder="Search Properties"
       value={query} onChange={event=>setQuery(event.target.value)}/><InputGroupAddon><Search aria-hidden="true"/></InputGroupAddon></InputGroup>
       <div className="property-owner"><h2>{count} Elements Selected</h2></div></div>
     <ScrollArea className="min-h-0 flex-1"><div className="property-fields">
       {locked && common && position && <p role="status">Unlock the selected elements and their protected hierarchy to edit position.</p>}
-      {(common && (position || sizing || transforms.length>0)) || showEye || showLock?<FieldGroup>{common && position && <><PropertyChoice field="layout.placement" label="Placement" mixed={mixedMode}
+      {(common && (position || sizing || padding || hit || transforms.length>0)) || showEye || showLock?<FieldGroup>{common && position && <><PropertyChoice field="layout.placement" label="Placement" mixed={mixedMode}
         value={mixedMode?null:mode} disabled={disabled} commit={value=>void change("layout.placement",value)}
         options={choices.map(value=>{const reason=validate("layout.placement",value)??undefined
           return {value,label:placementLabels[value],disabled:!!reason,reason}})} reset={reset("layout.placement","Placement")}/>
@@ -874,6 +897,13 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
             commit={value=>void change("layout.sizing",value)} reset={reset("layout.sizing","Sizing")}/>
           <FieldSet><FieldLegend variant="label">Size</FieldLegend><div className="property-axes">{axis("width")}{axis("height")}</div></FieldSet>
         </>}
+        {padding && edges("Padding",paddingFields,paddingOpen,setPaddingOpen)}
+        {hit && <PropertyChoice field="input.hitBounds" label="Hit Area" mixed={mixedHit} value={mixedHit?null:hitMode??null}
+          disabled={disabled} options={[{value:HitArea.Source,label:"Source"},{value:HitArea.ElementBounds,label:"Element Bounds"},
+            {value:HitArea.Insets,label:"Insets"}].filter(option=>option.value!==HitArea.Source || layouts.every(item=>item.sourceHit))
+            .map(option=>{const reason=validate("input.hitBounds",option.value)??undefined;return {...option,disabled:!!reason,reason}})}
+          commit={value=>void change("input.hitBounds",value)} reset={reset("input.hitBounds","Hit Area")}/>}
+        {hit && !mixedHit && hitMode===HitArea.Insets && edges("Hit Insets",hitInsetFields,insetsOpen,setInsetsOpen)}
         {transforms.map(([field,label])=>{
           const first=layouts[0].effective[field],mixed=layouts.some(item=>item.effective[field]!==first)
           const origins=new Set(layouts.map(item=>Object.hasOwn(item.inherited,field)?"Shared Design":

@@ -187,7 +187,6 @@ CAPTION_TOKENS = {*CAPTION_FORMAT["colours"], CAPTION_FORMAT["lineBreak"], CAPTI
 PLACEMENT, X, Y = "layout.placement", "layout.x", "layout.y"
 AUTOMATIC, EXPLICIT, AUTOMATIC_Y = 0, 1, 2
 SIZING, WIDTH, HEIGHT = "layout.sizing", "layout.width", "layout.height"
-SELECTION_LAYOUT_FIELDS = {X, Y, PLACEMENT, SIZING, WIDTH, HEIGHT, *IMAGE_GEOMETRY["transform"]}
 CONTENT, FIXED = 0, 1
 HIT_AREA = "input.hitBounds"
 SOURCE_HIT, ELEMENT_BOUNDS, INSET_HIT = 0, 1, 2
@@ -197,6 +196,7 @@ INSETS = (INSET_LEFT, INSET_TOP, INSET_RIGHT, INSET_BOTTOM)
 PAD_LEFT, PAD_TOP, PAD_RIGHT, PAD_BOTTOM = (
     "layout.paddingLeft", "layout.paddingTop", "layout.paddingRight", "layout.paddingBottom")
 PADDING = (PAD_LEFT, PAD_TOP, PAD_RIGHT, PAD_BOTTOM)
+SELECTION_LAYOUT_FIELDS = {X, Y, PLACEMENT, SIZING, WIDTH, HEIGHT, HIT_AREA, *INSETS, *PADDING, *IMAGE_GEOMETRY["transform"]}
 FONT_SIZE = "text.size"
 FONT_FACE = "text.face"
 CAPTION_WRAP_BOUNDS = ("text.wrapLeftPath", "text.wrapCenter", "text.wrapRightPath")
@@ -2649,6 +2649,8 @@ def verify_catalogued_record(state, identity):
                 geometry_fields = {WIDTH, HEIGHT, SIZING} if event["field"] == SIZING else {WIDTH, HEIGHT}
             elif event["field"] in IMAGE_GEOMETRY["transform"]:
                 geometry_fields = {event["field"], SHARED_BASELINE}
+            elif event["field"] in (HIT_AREA, *INSETS, *PADDING):
+                geometry_fields = {event["field"]}
         if related and scope == "runtime":
             verify_changed_fields(before, after, geometry_fields, geometry_field)
         for placed, pair in related.items():
@@ -2910,6 +2912,11 @@ def edit_selection(request, state, root, dictionaries):
             raise ValueError("Choose a common position or transform property.")
         changes = {}
         for key in selected:
+            if field in (HIT_AREA, *INSETS, *PADDING):
+                item = state["overrides"].get(key, {}).get(INSTANCE)
+                original = creation_defaults(item) if item else state["originals"][key]
+                if field not in original:
+                    raise ValueError("This property is unavailable for part of the selection.")
             if field in (WIDTH, HEIGHT, SIZING):
                 preset = state["overrides"].get(key, {}).get(INSTANCE, {}).get("preset")
                 if WIDTH not in numeric_fields(key, preset):

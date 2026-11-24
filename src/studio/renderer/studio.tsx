@@ -30,7 +30,7 @@ import { FontAssets } from "./font-assets"
 import {History} from "./history"
 import { formatStudioNumber,normalizeAuthoredNumber } from "../../core/number-format"
 import { authoredInstance, mainMenuInteractionOwner, hasButtonArtwork, mainHeading, mainBackdrop, mainBackground, mainFrames, mainMenuPadding,
-  hitAreaError, surfaceOpacity, textureAddress, textureFilter, imageFit, imageAlignX, imageAlignY, imageCrop, imageCropError, ImageFit,
+  hitAreaError, hitInsetFields, paddingFields, surfaceOpacity, textureAddress, textureFilter, imageFit, imageAlignX, imageAlignY, imageCrop, imageCropError, ImageFit,
   stockImageLayout, supportsCaptionTypography, imageTransformFor, imageOverflow, aspectLock, lockedDimensionEdit, imageSizeBounds,
   surfaceCorner, surfaceRadius, layoutAnchorX, layoutAnchorY, LayoutAnchor, editorVisibility, runtimeVisibility, sharedImageOwner,
   mainMenu, mainMenuRowPermission, interactionReferences, previewFocusOrder, initialMenuFocus, focusOrder, focusInitial, runtimeCondition,
@@ -1188,7 +1188,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       size,contentSize:size?.sizing===SizingMode.Fixed?extent(id,{...inspected,[id]:{...inspected[id],"layout.sizing":SizingMode.Content}},
         committedCaptions,sampleFor(id)):size,
       minimumSize:cornerRadius(id)*2,imageAxes:imageSizeFields(id,authored.instances[id]?.preset),
-      hit:specs["input.hitBounds"]?mainMenuHitSettings(id,inspected,originals):undefined,
+      sourceHit:mainMenuInteractionOwner(authored.instances[id]?.source??id),
+      hit:mainMenuInteractionOwner(id,authored.instances[id]?.preset)?mainMenuHitSettings(id,inspected,originals):undefined,
       sharedImage:authored.sharedDesigns[authored.sharedLinks[id]]?.kind==="image",inherited:authored.sharedInherited[id]??{},
       pinned:authored.sharedBaseline[id]??[],created:!!authored.instances[id]}]:[]
   })
@@ -1516,10 +1517,21 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             </div> : sharedManagement || (multiple && authored && <SelectionProperties key={identity+selectionKey} count={selectionIds.length}
               layouts={selectedLayouts} editorFlags={editorFlags} changeLock={value=>void edit({command:"lock",elements:selectionIds,value,expectedRevision:authored.revision})}
               locked={selectionIds.some(id=>locked(id) || authored.hierarchy.movable.includes(id) && !authored.hierarchy.available.includes(id))} readOnly={playing||busy}
-              drafts={Object.fromEntries(["layout.x","layout.y","layout.width","layout.height","transform.rotation"].map(field=>[field,docs.numericDrafts[sortedSelection[0]]?.[selectionDraftKey(field)]]))}
+              drafts={Object.fromEntries(["layout.x","layout.y","layout.width","layout.height","transform.rotation",...Object.values(paddingFields),
+                ...Object.values(hitInsetFields)].map(field=>[field,docs.numericDrafts[sortedSelection[0]]?.[selectionDraftKey(field)]]))}
               remember={(field,text)=>docs.setFieldDraft(selectionDraftKey(field),text,sortedSelection[0])}
               preview={(field,value)=>setSelectionPreview(value===null?null:{identity,selection:selectionKey,field,value,revision:authored.revision})}
-              validate={(field,value)=>selectionLayoutEdit(selectionIds,field,value,committed,authored.originals,authored.hierarchy).error}
+              validate={(field,value)=>{
+                const proposed=selectionLayoutEdit(selectionIds,field,value,committed,authored.originals,authored.hierarchy)
+                if(proposed.error || !(field.startsWith("layout.padding") || field.startsWith("input.")))return proposed.error
+                for(const item of selectedLayouts){
+                  if(!item.hit || !movable(item.id))continue
+                  const hit=mainMenuHitSettings(item.id,proposed.fields,authored.originals)
+                  const error=hitAreaError(hit.mode,extent(item.id,proposed.fields,committedCaptions),hit.insets)
+                  if(error)return error
+                }
+                return null
+              }}
               change={(field,value,resetTarget)=>edit({command:value===undefined?"reset":"set",elements:selectionIds,expectedRevision:authored.revision,field,value,resetTarget})}/>) || sharedOwner && <ElementProperties key={identity+"/"+docs.selected} installation={identity} owner={sharedOwner} hierarchy={authored?.hierarchy} hierarchyRows={docs.owners} hierarchyEditor={authored?.editor} revision={authored?.revision??0} previewOrder={index=>setOrderDraft(index===null?undefined:{element:docs.selected,index,revision:authored!.revision,identity})}
             game={game}
             hudSample={hudSelection}

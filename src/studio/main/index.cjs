@@ -263,7 +263,7 @@ function restoreDocuments(saved, screens, instances = {}) {
   for(const [owner,fields] of Object.entries(saved?.numericDrafts??{})){
     if(!layoutOwners.has(owner) || !fields || typeof fields!=="object")continue
     for(const [key,text] of Object.entries(fields)){
-      const match=key.match(/^(?:layout\.(?:x|y|width|height)|transform\.rotation)@(\[.*\])$/)
+      const match=key.match(/^(?:layout\.(?:x|y|width|height|padding(?:Left|Top|Right|Bottom))|input\.inset(?:Left|Top|Right|Bottom)|transform\.rotation)@(\[.*\])$/)
       if(!match || typeof text!=="string" || text.length>128)continue
       let ids
       try{ids=JSON.parse(match[1])}catch{continue}
