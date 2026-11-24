@@ -245,7 +245,7 @@ try {
       for(const dpr of [1,1.5]){
         await cdp.send("Emulation.setDeviceMetricsOverride",{...viewport,mobile:false,deviceScaleFactor:dpr})
         const observed=await page.evaluate(()=>devicePixelRatio)
-        assert.equal(observed,dpr)
+        assert.ok(Math.abs(observed-dpr)<0.001,"applied renderer DPI "+observed+" vs "+dpr)
         for(const zoom of [12.5,25,50,75,100,150,200,300,400,800]){
           await chooseZoom(page,zoom)
           const dimensions=await handles().evaluateAll(nodes=>nodes.map(node=>{

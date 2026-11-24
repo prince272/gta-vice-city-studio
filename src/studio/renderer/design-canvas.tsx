@@ -867,7 +867,8 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
     const frame=hierarchy.frames[gesture.element]
     if(!frame)return box
     const local=new DOMMatrix([...frame]).transformPoint(box)
-    return {...box,x:normalizeAuthoredNumber(local.x),y:normalizeAuthoredNumber(local.y)}
+    return {...box,x:Math.abs(local.x-gesture.box.x)<1e-8?gesture.box.x:normalizeAuthoredNumber(local.x),
+      y:Math.abs(local.y-gesture.box.y)<1e-8?gesture.box.y:normalizeAuthoredNumber(local.y)}
   }
   const resizeOwner=drag?.kind==="image-resize"?drag.element:undefined
   const resized=drag?.kind==="image-resize"?resizeBox(drag):undefined
@@ -1651,7 +1652,7 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
             firstClick.current=null
             const bounds=canvas.getBoundingClientRect()
             setDrag({kind:"image-resize",element:selected,pointer:event.pointerId,handle,startX:event.clientX,startY:event.clientY,dx:0,dy:0,
-              box:{...(selectedImage?.local??{x,y}),width:resizeSize.width,height:resizeSize.height},viewport:viewportKey,
+              box:{...basePosition(selected),width:resizeSize.width,height:resizeSize.height},viewport:viewportKey,
               scaleX:scaleX*bounds.width/preview.width,scaleY:scaleY*bounds.height/preview.height,
               anchorScale:{x:scaleX/resizeProjection.x.scale,y:scaleY/resizeProjection.y.scale},
               transform:selectionTransform,aspectLocked:selectedImage?.image.aspectLocked??logoAspectLocked,
