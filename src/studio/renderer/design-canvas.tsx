@@ -6,7 +6,7 @@ import {TextWrap,alignmentFraction} from "../../core/caption-typography"
 import {defaultFontLabels,matchesRoleFace,type FontFaceId,type FontRole} from "../../core/font-resources"
 import {hudBankFit,hudBankSlant} from "../../core/hud-bank-captions"
 import {drawMenuImage,imageRectMatrix,imageTransformMatrix,resizeImageBox,transformImageQuad,type PaintContext,type ResizeAxis} from "../../designer/menu-image"
-import {rowContentBox,stockImageLayout,logoViewProjection,LayoutAnchor,ImageOverflow,type ImageSurface,type FieldValues,type TransformCommand,type SelectionTransform,type ImageLayout,type ImageTransform,type LayoutBox,type BoxEdges,type ImageSizeBounds} from "../../core/menu-document"
+import {elementNumbers,PlacementMode,rowContentBox,stockImageLayout,logoViewProjection,LayoutAnchor,ImageOverflow,type ImageSurface,type FieldValues,type TransformCommand,type SelectionTransform,type ImageLayout,type ImageTransform,type LayoutBox,type BoxEdges,type ImageSizeBounds} from "../../core/menu-document"
 import {arrangeButtonContent,buttonAppearance,buttonTransitionPhase,ButtonTransition,type ButtonArrangement,type ButtonEasing} from "../../core/menu-button"
 import {hasStandardMenuPreview,standardMenuLineHeight,standardMenuRows} from "../../core/standard-menu-preview"
 import {formatStudioNumber,normalizeAuthoredNumber} from "../../core/number-format"
@@ -579,7 +579,7 @@ type ResizeGesture=PointerDelta & {kind:"image-resize";element:MovableElement;po
   transform?:ImageTransform;aspectLocked:boolean;minimumSize:number;limits:ImageSizeBounds}
 type MoveSelection={ids:string[];roots:MovableElement[];revision:number}
 type TransformTarget={
-  id:MovableElement;position:Point;center:Point;angle:number;reflected:boolean
+  id:MovableElement;position:Point;placement:number;center:Point;angle:number;reflected:boolean
   toPosition:DOMMatrix;sizeOffset:DOMMatrix
   size?:Extent;limits?:ImageSizeBounds;minimum:number;uniform:boolean
 }
@@ -978,7 +978,8 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
     }
     return {x:left,y:top,width:right-left,height:bottom-top}
   }
-  const aggregate=selectionIds.length>1 || groupPositions.has(selected)
+  const fixedCaption=(selectedRow || selected===mainHeading && headingBounds) && movable(selected) && extent(selected)?.sizing===SizingMode.Fixed
+  const aggregate=selectionIds.length>1 || groupPositions.has(selected) || fixedCaption
   const groupBounds=interactionPreview || !aggregate?undefined:boundsForSelection(selectionIds)
   const handleBounds=groupBounds??(!interactionPreview && (selectedImage || selected===mainLogo)?boundsForSelection([selected]):undefined)
   const transformRoots=handleBounds && selectionIds.every(id=>movable(id) && !locked(id) && hierarchy.available.includes(id))?
@@ -994,24 +995,32 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
         continue
       }
       const image=projectedImages.find(item=>item.image.id===id)
-      if(!group && !image && id!==mainLogo)return []
-      const size=id===mainLogo?logoSize:image?.size
-      const transform=id===mainLogo?imageLayouts.logo.transform:image?.image.layout.transform
-      if(!group && (image?.image.layout.visible===false || id===mainLogo && !logoVisible || !size?.width || !size.height))return []
-      if(resizing && (id===mainLogo?savedLogoSize:image?.image.size)?.sizing!==SizingMode.Fixed)return []
+      const isImage=id===mainLogo || !!image
+      const row=drawnRows.find(candidate=>candidate.id===id)
+      const caption=id===mainHeading?headingBounds:row
+      if(!group && !isImage && !(resizing && caption))return []
+      const dimensions=id===mainLogo?savedLogoSize:image?.image.size??(caption?extent(id):undefined)
+      if(!group && (image?.image.layout.visible===false || id===mainLogo && !logoVisible || !dimensions?.width || !dimensions.height))return []
+      if(resizing && dimensions?.sizing!==SizingMode.Fixed)return []
       const projection=image?.projection??logoProjection
       const basis=layerFrames.get(id)??new DOMMatrix()
       const frame=linear(new DOMMatrix(hierarchy.frames[id]?[...hierarchy.frames[id]]:undefined))
-      const nativeScale=group?{x:scaleX,y:scaleY}:{x:projection.x.scale,y:projection.y.scale}
+      const nativeScale=isImage?{x:projection.x.scale,y:projection.y.scale}:{x:id===mainHeading?preview.width/640:scaleX,y:scaleY}
       const local=frame.scale(1/nativeScale.x,1/nativeScale.y)
-      const origin=image?.origin??logoOrigin
-      const center=group?groupWorld.get(id)!.transformPoint({x:0,y:0}):pixelsToSpace.multiply(basis).transformPoint({
-        x:origin.x+size!.width*scaleX/2,y:origin.y+size!.height*scaleY/2})
+      const visual=group?undefined:boundsForSelection([id])
+      if(!group && !visual)return []
+      const center=group?groupWorld.get(id)!.transformPoint({x:0,y:0}):pixelsToSpace.transformPoint({
+        x:visual!.x+visual!.width/2,y:visual!.y+visual!.height/2})
+      const transform=id===mainLogo?imageLayouts.logo.transform:image?.image.layout.transform
       const angle=group?(groupFields[id]?.["transform.rotation"]??groupOriginals[id]["transform.rotation"]):transform?.rotation??0
-      targets.push({id,position:basePosition(id),center,angle,reflected:basis.a*basis.d-basis.b*basis.c<0,size,
-        toPosition:local.multiply(linear(basis.inverse())).scale(scaleX,scaleY),sizeOffset:local.scale(scaleX,scaleY),
-        uniform:!!(angle%180 || Math.abs(basis.b)>1e-9 || Math.abs(basis.c)>1e-9 || (image?.image.aspectLocked??logoAspectLocked)),
-        limits:image?.image.bounds??logoSizeBounds,minimum:image?.image.minimumSize??logoMinimumSize})
+      const alignment=isImage?0:id===mainHeading?headingAlignment:textAlignment(row)
+      const specs=elementNumbers(id)
+      const limits=group?undefined:isImage?image?.image.bounds??logoSizeBounds:{min:{width:specs["layout.width"].min,height:specs["layout.height"].min},
+        max:{width:specs["layout.width"].max,height:specs["layout.height"].max}}
+      targets.push({id,position:basePosition(id),placement:groupFields[id]?.["layout.placement"]??groupOriginals[id]["layout.placement"],center,angle,reflected:basis.a*basis.d-basis.b*basis.c<0,size:dimensions,
+        toPosition:local.multiply(linear(basis.inverse())).scale(scaleX,scaleY),sizeOffset:local.scale(scaleX*(1-2*alignment),scaleY),
+        uniform:!!(angle%180 || Math.abs(basis.b)>1e-9 || Math.abs(basis.c)>1e-9 || isImage && (image?.image.aspectLocked??logoAspectLocked)),
+        limits,minimum:isImage?image?.image.minimumSize??logoMinimumSize:0})
     }
     return targets
   }
@@ -1474,8 +1483,12 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
           const next={...drag,dx,dy}
           if(next.kind==="selection-transform" && next.viewport===viewportKey && next.revision===revision && Math.max(Math.abs(dx),Math.abs(dy))>=3){
             const fields:FieldValues={}
-            for(const [id,edit] of Object.entries(transformAt(next).transforms)){
-              fields[id]={"layout.x":edit.x,"layout.y":edit.y,...("rotation" in edit?
+            const {transforms}=transformAt(next)
+            for(const {id,position:origin,placement} of next.targets){
+              const edit=transforms[id]
+              const explicit=placement===PlacementMode.Automatic && (origin.x!==edit.x || origin.y!==edit.y) ||
+                placement===PlacementMode.AutomaticY && origin.y!==edit.y
+              fields[id]={...(explicit && {"layout.placement":PlacementMode.Explicit}),"layout.x":edit.x,"layout.y":edit.y,...("rotation" in edit?
                 {"transform.rotation":edit.rotation}:{"layout.width":edit.width,"layout.height":edit.height})}
             }
             previewTransform(revision,fields)
@@ -1557,7 +1570,7 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
         if(groupBounds && movable(selected) && !event.altKey){
           const rect=event.currentTarget.getBoundingClientRect()
           const x=(event.clientX-rect.left)*preview.width/rect.width,y=(event.clientY-rect.top)*preview.height/rect.height
-          if(x>=groupBounds.x && x<=groupBounds.x+groupBounds.width && y>=groupBounds.y && y<=groupBounds.y+groupBounds.height){
+          if((!fixedCaption || selectionIds.length>1) && x>=groupBounds.x && x<=groupBounds.x+groupBounds.width && y>=groupBounds.y && y<=groupBounds.y+groupBounds.height){
             if(!locked(selected))begin(selected)
             return
           }

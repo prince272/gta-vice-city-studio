@@ -197,8 +197,30 @@ try {
     const fixedRow=await persisted(unlocked)
     const fixedHandles=await handles().count()
     check("Fixed source row exposes eight resize handles",fixedHandles===8,fixedHandles,8)
+    let beforeRestore=fixedRow
+    if(fixedHandles===8){
+      const before=await outlines().boundingBox()
+      const corner=page.locator('[data-resize-handle="1,1"]:visible')
+      await dragHandle(corner,19,11)
+      const draft=await until(async()=>{
+        const box=await outlines().boundingBox()
+        return box.width>before.width+8 && box
+      },"row visual resize")
+      assert.ok(Math.abs(draft.x-before.x)<0.25 && Math.abs(draft.y-before.y)<0.25)
+      assert.deepEqual(await lease.store(),fixedRow)
+      await page.mouse.up()
+      const changed=await persisted(fixedRow)
+      assert.ok(changed.overrides[start]["layout.width"]>fixedRow.overrides[start]["layout.width"])
+      for(const field of ["text.face","text.size","text.scaleX","text.scaleY","input.hitBounds","behavior.action"]){
+        assert.deepEqual(changed.overrides[start][field],fixedRow.overrides[start][field])
+      }
+      await button(page,"Undo").click()
+      beforeRestore=await persisted(changed)
+      assert.deepEqual(beforeRestore.overrides,fixedRow.overrides)
+      check("Fixed row resizes its layout and preserves its caption and input policy",true,draft,"opposite corner retained")
+    }
     await button(page,"Undo").click()
-    const restored=await persisted(fixedRow)
+    const restored=await persisted(beforeRestore)
     assert.deepEqual(restored.overrides,pairUndo.overrides)
     await editor.close()
     page=await editor.launch(path.join(path.dirname(output),"selection-profile"))

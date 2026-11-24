@@ -187,6 +187,36 @@ class AuthoringTransactions(unittest.TestCase):
             edit("redo")
             self.assertEqual(open_record(folder, identity)["overrides"], after["overrides"])
 
+    def test_fixed_caption_resize_preserves_input_policy_and_typography(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            identity = "caption-box"
+            revision = 0
+
+            def edit(command, **fields):
+                nonlocal revision
+                state = apply(root, dict(identity=identity, revision=revision, command=command, **fields))
+                revision = state["revision"]
+                return state
+
+            row = ROW_IDS[0]
+            edit("set", element=row, field=SIZING, value=FIXED,
+                 measurement=dict(width=80, height=12, originalWidth=80, originalHeight=12))
+            before = open_record(folder, identity)
+            _, x, y = geometry(row, before["overrides"], before["originals"])
+            box = dict(x=x+10, y=y, width=100, height=12)
+            edit("resize-selection", elements=[row], expectedRevision=revision, transforms={row:box})
+            resized = open_record(folder, identity)
+            self.assertEqual(resized["overrides"][row][WIDTH], 100)
+            self.assertEqual(resized["overrides"][row][X], x+10)
+            changed = {k for k in set(before["overrides"][row]) | set(resized["overrides"][row])
+                       if before["overrides"][row].get(k) != resized["overrides"][row].get(k)}
+            self.assertLessEqual(changed, {X, Y, PLACEMENT, WIDTH, HEIGHT})
+            edit("undo")
+            self.assertEqual(open_record(folder, identity)["overrides"], before["overrides"])
+
     def test_transform_selection_preserves_hierarchy_and_commits_once(self):
         with tempfile.TemporaryDirectory() as temp, patch("authoring.discover", return_value={"languages": []}):
             root = Path(temp)

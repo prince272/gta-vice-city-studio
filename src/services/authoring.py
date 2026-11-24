@@ -1791,12 +1791,19 @@ def runtime_edit(request, before, overrides, originals, aspect_locked=False, fra
     image = element in IMAGE_OWNERS or preset == "image"
     specs = numeric_fields(element, preset)
     if command == "resize":
-        if not free_image or before.get(SIZING, original.get(SIZING)) != FIXED:
-            raise ValueError("Select Fixed sizing on an image before resizing.")
+        caption = element in CONTENT_SIZED or preset in ("text", "button", "menu-text-button")
+        if not (free_image or caption) or before.get(SIZING, original.get(SIZING)) != FIXED:
+            raise ValueError("Select Fixed sizing before resizing this element.")
         box = request.get("box")
         if not isinstance(box, dict) or set(box) != {"x", "y", "width", "height"}:
             raise ValueError("Resizing requires a complete position and size.")
-        for key in ("x", "y", "width", "height"):
+        axes = ("x", "y", "width", "height")
+        if caption:
+            position = dict(x=box["x"], y=box["y"])
+            values = runtime_edit(dict(command="move", element=element, position=position), before,
+                                  overrides, originals, aspect_locked, frames)
+            axes = ("width", "height")
+        for key in axes:
             axis = "layout." + key
             value = box[key]
             if value != values.get(axis, original[axis]):
@@ -2797,7 +2804,7 @@ def edit_element(request, state, root, dictionaries):
         raise ValueError("Choose Authored Offsets to edit the highlight corners.")
     has_hit_area = HIT_AREA in original
     authored_layout = has_hit_area and caption_owner and uses_authored_caption_typography(values, original, state)
-    affects_hit_area = (field in HIT_DEPENDENCIES or is_font_edit or is_caption or field in {BUTTON_ART, BUTTON_ARRANGE, BUTTON_GAP}
+    affects_hit_area = (command == "resize" or field in HIT_DEPENDENCIES or is_font_edit or is_caption or field in {BUTTON_ART, BUTTON_ARRANGE, BUTTON_GAP}
                         or BUTTON_STATE_BASE.get(field) == BUTTON_ART
                         or authored_layout and (field in CAPTION_LAYOUT_FIELDS or field == "text.scaleY"
                             or (command == "move" or field in (X, PLACEMENT)) and values.get("text.wrapRule", original["text.wrapRule"])))
@@ -2875,7 +2882,8 @@ def transform_selection(request, state, root, dictionaries, view, roots):
         preset = state["overrides"].get(key, {}).get(INSTANCE, {}).get("preset")
         if resizing and preset == "group":
             pending.extend(view["children"][key])
-        elif key == LOGO or preset == "image" or not resizing and preset == "group":
+        elif (key == LOGO or preset == "image" or not resizing and preset == "group"
+              or resizing and (key in CONTENT_SIZED or preset in ("text", "button", "menu-text-button"))):
             targets.add(key)
         else:
             raise ValueError("The selection contains an incompatible transform target.")
