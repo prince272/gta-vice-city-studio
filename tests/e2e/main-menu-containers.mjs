@@ -7,7 +7,8 @@ const output=process.argv[2],profile=path.join(path.dirname(output),"containers-
 const evidence={outcome:"Failed",checks:[],gameplaySessionsStarted:null}
 const focusedNudge=process.argv.includes("--selection-nudge")
 const focusedActions=process.argv.includes("--selection-actions")
-const lease=privateAuthoringLease(output,focusedNudge || focusedActions?"selection-nudge":"main-menu-containers"),editor=stoppedEditor(evidence)
+const focusedParent=process.argv.includes("--parent-reset")
+const lease=privateAuthoringLease(output,focusedParent?"parent-reset":focusedNudge || focusedActions?"selection-nudge":"main-menu-containers"),editor=stoppedEditor(evidence)
 const main="MENUPAGE_START_MENU",logo=main+"/image/vc_logo",start=main+"/entry/0",options=main+"/entry/1"
 let page
 const row=id=>page.locator('[data-instance-id="'+id+'"]')
@@ -364,10 +365,19 @@ async function selectedRowLayout(){
   await act("Redo selected inset Reset after reconnect",()=>button(page,"Redo").click())
   assert.deepEqual((await lease.store()).overrides,inset.overrides)
   await search().fill("Sizing")
-  await act("Choose Fixed for the selected rows",async()=>{
+  const fixed=await act("Choose Fixed for the selected rows",async()=>{
     await field("Sizing").click()
     await page.getByRole("option",{name:"Fixed",exact:true}).click()
   })
+  const expectedOriginals=structuredClone(initial.originals)
+  for(const owner of owners){
+    for(const axis of ["layout.width","layout.height"]){
+      const measured=fixed.originals[owner][axis]
+      assert.ok(Number.isFinite(measured) && measured>0)
+      expectedOriginals[owner][axis]??=measured
+    }
+  }
+  assert.deepEqual(fixed.originals,expectedOriginals)
   async function commonNumber(label,value){
     await search().fill(label)
     return act("Set selected "+label,async()=>{await field(label).fill(value);await field(label).press("Enter")})
@@ -394,7 +404,9 @@ async function selectedRowLayout(){
   await commonNumber("Padding Right","16")
   await until(()=>contentMatches(8,136),"shared preview follows the committed right edge")
   while((await lease.store()).cursor>initial.cursor)await act("Undo selected layout fixture",()=>button(page,"Undo").click())
-  assert.deepEqual((await lease.store()).overrides,initial.overrides)
+  const restored=await lease.store()
+  assert.deepEqual(restored.overrides,initial.overrides)
+  assert.deepEqual(restored.originals,expectedOriginals)
   await until(async()=>await designRaster(page)===stock,"Undo restores both original row captions")
   note("Selected stock rows preserved independent padding and inset edges",{owners})
 }
@@ -516,6 +528,18 @@ async function selectedVisibility(){
 
 async function run(){
   await connect()
+  if(focusedParent){
+    const before=await lease.store()
+    const group=Object.keys(before.overrides).find(id=>before.overrides[id]["core.instance"]?.preset==="group")
+    assert.ok(before.hierarchy[main].children[group].includes(start))
+    await opened(group)
+    await inspect(start,"Parent")
+    const after=await act("Reset the measured source row Parent to Original",()=>button(panel(),"Reset Parent to Original").click())
+    assert.deepEqual(after.originals,before.originals)
+    assert.ok(!after.hierarchy?.[main]?.children[group]?.includes(start))
+    assert.ok((await parentField().innerText()).includes("Main Menu"))
+    return
+  }
   if(process.argv.includes("--selection-layout"))return selectedRowLayout()
   if(process.argv.includes("--selection-limits"))return selectedSizeLimits()
   if(process.argv.includes("--selection-visibility"))return selectedVisibility()
@@ -526,10 +550,11 @@ async function run(){
     assert.equal(state.overrides[group]["layout.x"],123.46)
     return nudgeSelected(group)
   }
-  const initial=await lease.store(),traversal=await readFocus()
+  const traversal=await readFocus()
   await selectedRowLayout()
   await selectedSizeLimits()
   await selectedVisibility()
+  const initial=await lease.store()
   const outer=await createGroup(main)
   await numeric(outer,"X","123.456")
   await numeric(outer,"Y",55)

@@ -1177,6 +1177,15 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     return hierarchyPaintOrder(authored.hierarchy,preview?.element,preview?.index)
   },[authored,orderDraft,identity,docs.selected])
   const sharedOwner=docs.selectedOwner
+  function imageSampling(element:string) {
+    const selection=selectedImage(element,committedImages)
+    const fill=committed[element]?.["surface.fill"]??originals?.[element]?.["surface.fill"]
+    if(!selection && fill!==2)return undefined
+    const backing=({...imageOriginals?.[element],...committedImages[element]})[frameTexture] as ImageId|null|undefined
+    const tileError=!selection || !imageRepeatable(selection)?imageTileError:
+      fill===2 && backing && !frontendImages[backing].repeatable?"Tile requires a repeatable Background Image.":null
+    return {tileError}
+  }
   const selectedLayouts=selectionIds.flatMap(id=>{
     if(!multiple || !authored || !originals?.[id])return []
     const specs=elementNumbers(id,authored.instances[id]?.preset)
@@ -1193,7 +1202,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       size,contentSize:movable(id) && size?.sizing===SizingMode.Fixed?extent(id,{...inspected,[id]:{...inspected[id],"layout.sizing":SizingMode.Content}},
         committedCaptions,sampleFor(id)):size,
       minimumSize:cornerRadius(id)*2,imageAxes:imageSizeFields(id,authored.instances[id]?.preset),
-      sourceHit:mainMenuInteractionOwner(authored.instances[id]?.source??id),
+      sourceHit:mainMenuInteractionOwner(authored.instances[id]?.source??id),sampling:specs[imageFit]?imageSampling(id):undefined,
       explicitSizeLimits:authored.instances[id]?.explicitSizeLimits,
       interaction:rowInteraction.get(id),
       hit:movable(id) && mainMenuInteractionOwner(id,authored.instances[id]?.preset)?mainMenuHitSettings(id,inspected,originals):undefined,
@@ -1220,6 +1229,17 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const chosenDefinition=choice?authored?.sharedDesigns[choice]:undefined
   const isManaging=sharedManager===docs.selected
   const sharedUses=activeShared?Object.entries(authored?.sharedLinks??{}).filter(([,id])=>id===activeShared).map(([element])=>element):[]
+  function sharedTileError() {
+    if(!authored || sharedDefinition?.kind!=="image")return null
+    const fields=sharedDefinition.fields
+    if(fields["image.mask"] || fields["image.source"] && !frontendImages[fields["image.source"]].repeatable)return imageTileError
+    for(const element of sharedUses){
+      if(Object.hasOwn(authored.overrides[element]??{},imageFit) || authored.sharedBaseline[element]?.includes(imageFit))continue
+      const sampling=imageSampling(element)
+      if(!sampling || sampling.tileError)return element+" · "+(sampling?.tileError??imageTileError)
+    }
+    return null
+  }
   function resourceError(element:string,field:ImageResourceField,value:ImageId|MaskId|null,revealSource=false) {
     const baseline=imageOriginals?.[element]
     const values={...committedImages[element],[field]:value}
@@ -1241,6 +1261,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   function sharedResourceError(field:"image.source"|"image.mask",value:ImageId|MaskId|null) {
     if(!authored || sharedDefinition?.kind!=="image")return null
     const definition={...sharedDefinition.fields,[field]:value}
+    if(definition[imageFit]===ImageFit.Tile && (definition["image.mask"] ||
+        definition["image.source"] && !frontendImages[definition["image.source"]].repeatable))return imageTileError
     if(definition["image.source"] && definition["image.mask"]){
       const error=imageMaskError(definition["image.source"],definition["image.mask"])
       if(error)return error
@@ -1509,7 +1531,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         </ResizablePanel>
         <ResizableHandle aria-label="Resize Properties pane"/><ResizablePanel id="inspector" defaultSize="24%" minSize="16%"><Pane label="Inspector" names={["Properties","Actions"]}
           selection={{value:inspector,change:setInspector,disabled:activeShared?"Actions":undefined}} content={{
-          Properties: activeShared && sharedDefinition?<SharedDesignProperties sample={sharedSample} setSample={setSharedSample} resourceError={sharedResourceError} key={identity+"/"+activeShared}
+          Properties: activeShared && sharedDefinition?<SharedDesignProperties sample={sharedSample} setSample={setSharedSample} resourceError={sharedResourceError} tileError={sharedTileError()} key={identity+"/"+activeShared}
             design={activeShared} definition={sharedDefinition} installation={identity}
             fonts={fontCatalogue?.session===identity?fontCatalogue.faces:undefined} disabled={sharedScopeDisabled} edit={edit}
             leave={hasCanvas?undefined:leaveShared}

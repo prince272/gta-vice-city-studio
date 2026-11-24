@@ -1058,6 +1058,94 @@ class AuthoringTransactions(unittest.TestCase):
                 stored = open_record(folder, identity)
             self.assertEqual(stored["revision"], revision)
 
+    def test_shared_image_fit_alignment_and_repeatability_across_instance_scopes(self):
+        logo = MAIN + "/image/vc_logo"
+        backdrop = MAIN + "/backdrop/image"
+        identity = "shared-image-layout"
+        with tempfile.TemporaryDirectory() as tmp, patch("authoring.discover", return_value={"languages": []}):
+            root = Path(tmp).resolve()
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            journal = folder / "installation.json"
+            revision = 0
+
+            def edit(command, **fields):
+                nonlocal revision
+                ui = apply(root, dict(identity=identity, revision=revision, command=command, **fields))
+                self.assertEqual(ui["revision"], revision + 1)
+                revision = ui["revision"]
+                return ui
+
+            def rejected(message, command, **fields):
+                before = journal.read_bytes()
+                with self.assertRaisesRegex(ValueError, message):
+                    edit(command, **fields)
+                self.assertEqual(journal.read_bytes(), before)
+
+            design, = edit("shared-create", element=backdrop, value="Image Layout")["sharedDesigns"]
+            def shared(field, value):
+                return edit("shared-set", design=design, field=field, value=value)
+
+            rejected("Stretch", "shared-set", design=design, field="image.alignY", value=0)
+            shared("image.fit", 4)
+            rejected("repeatable", "shared-set", design=design, field="image.mask", value="FRONTEN1/vc_logom")
+            rejected("repeatable", "shared-set", design=design, field="image.source", value="FRONTEN1/vc_logo")
+            edit("shared-apply", element=backdrop, design=design)
+            rejected("repeatable", "shared-apply", element=logo, design=design)
+            rejected("repeatable", "insert", parent=MAIN, preset="image", sharedDesign=design)
+            shared("image.fit", 3)
+            edit("shared-apply", element=logo, design=design)
+            placed, = edit("insert", parent=MAIN, preset="image", sharedDesign=design)["instances"]
+            shared("image.alignY", 2)
+            ui = shared("image.alignX", 0)
+            for owner in (backdrop, logo, placed):
+                self.assertEqual(ui["sharedInherited"][owner]["image.alignX"], 0)
+                self.assertEqual(ui["sharedInherited"][owner]["image.alignY"], 2)
+            for owner in (logo, placed):
+                edit("reset", element=owner, field="image.fit", resetTarget="baseline")
+                rejected("Stretch", "set", element=owner, field="image.alignX", value=2)
+            tiled = shared("image.fit", 4)
+            for owner in (logo, placed):
+                self.assertEqual(tiled["overrides"][owner]["image.fit"], 0)
+                rejected("repeatable", "reset", element=owner, field="image.fit", resetTarget="shared")
+            self.assertEqual(edit("undo")["sharedDesigns"][design]["fields"]["image.fit"], 3)
+            self.assertEqual(edit("redo")["sharedInherited"][backdrop]["image.fit"], 4)
+            shared("image.fit", 1)
+            edit("reset", element=logo, field="image.fit", resetTarget="shared")
+            pair = [backdrop, logo]
+            def select(command, field, **options):
+                return edit(command, elements=pair, expectedRevision=revision, field=field, **options)
+
+            rejected("repeatable", "set", elements=pair, expectedRevision=revision, field="image.fit", value=4)
+            rejected("Assign a source", "set", elements=[backdrop, placed], expectedRevision=revision, field="image.fit", value=2)
+            selection = select("set", "image.fit", value=2)
+            self.assertEqual(selection["history"][-1]["owners"], pair)
+            for field, value in [("image.alignX", 2), ("image.alignY", 0), ("image.filter", 0)]:
+                selected = select("set", field, value=value)
+                self.assertEqual([selected["overrides"][owner][field] for owner in pair], [value, value])
+                select("reset", field, resetTarget="shared")
+            select("reset", "image.fit", resetTarget="baseline")
+            rejected("Stretch", "set", elements=pair, expectedRevision=revision, field="image.alignY", value=2)
+            select("reset", "image.fit", resetTarget="shared")
+            self.assertEqual(edit("undo")["overrides"][backdrop]["image.fit"], 0)
+            self.assertEqual(edit("redo")["sharedInherited"][logo]["image.fit"], 1)
+            sprite = MAIN+"/cursor/sprite"
+            selected = edit("set", elements=[backdrop, sprite], expectedRevision=revision, field="image.fit", value=3)
+            self.assertEqual(selected["overrides"][sprite]["image.fit"], 3)
+            edit("undo")
+            edit("set", element=logo, field="image.alignX", value=2)
+            edit("shared-reset", design=design, field="image.alignX")
+            detached = edit("shared-detach", element=logo)
+            self.assertEqual(detached["overrides"][logo]["image.fit"], 1)
+            self.assertEqual(detached["overrides"][logo]["image.alignX"], 2)
+            self.assertEqual(detached["overrides"][logo]["image.alignY"], 2)
+            self.assertEqual(open_record(folder, identity)["revision"], revision)
+            journal.write_bytes(b'{"interrupted"')
+            recovered = open_record(folder, identity)
+            self.assertEqual(recovered["revision"], revision - 1)
+            self.assertEqual(recovered["overrides"][logo]["core.shared"], design)
+            self.assertEqual(recovered["overrides"][placed]["image.fit"], 0)
+
     def test_windows_sharing_error_retries_only_the_atomic_journal_replace(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve()

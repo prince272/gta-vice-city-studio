@@ -4,7 +4,8 @@ import path from "node:path"
 import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2]
-const lease=privateAuthoringLease(output,"shared-image-design")
+const focusedLayout=process.argv.includes("--shared-image-layout")
+const lease=privateAuthoringLease(output,focusedLayout?"shared-image-layout":"shared-image-design")
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
 const editor=stoppedEditor(evidence)
 const logo="MENUPAGE_START_MENU/image/vc_logo"
@@ -82,19 +83,19 @@ async function insert(name){
   return id
 }
 
-async function resetRotation(label){
-  await button(page,"Reset Rotation").click()
+async function resetScope(property,label){
+  await button(page,`Reset ${property}`).click()
   await page.getByRole("menuitem",{name:label,exact:true}).click()
 }
 
 async function sharedEffects(design,linked){
   await select(linked)
-  await search().fill("Image Fit")
   const fitted=await raster()
-  await transaction("Set Center fit for the overflow check","set",()=>selectChoice("Image Fit","Center"))
-  await search().fill("")
-  const source=await changed(fitted,"Center fit changes the linked Image")
   await button(page,"Edit Shared").click()
+  const fit=await transaction("Center the artwork of both inheritors","shared-set",()=>selectChoice("Image Fit","Center"))
+  assert.equal(fit.sharedDesigns[design].fields["image.fit"],3)
+  assert.equal(fit.overrides[linked]["image.fit"],undefined)
+  const source=await changed(fitted,"Shared Center fit changes Design")
   async function treatment(label,field,value,apply){
     const changedStyle=await transaction(`Edit shared ${label}`,"shared-set",apply)
     assert.deepEqual(changedStyle.sharedDesigns[design].fields[field],value)
@@ -106,6 +107,19 @@ async function sharedEffects(design,linked){
     await transaction(`Redo shared ${label} reset`,"shared-reset",()=>button(page,"Redo").click())
     await same(source,`Redo restores the shared ${label} baseline`)
   }
+  await treatment("Horizontal Alignment","image.alignX",0,()=>selectChoice("Horizontal Alignment","Left"))
+  await treatment("Vertical Alignment","image.alignY",2,()=>selectChoice("Vertical Alignment","Bottom"))
+  await transaction("Reset both image destinations","shared-reset",()=>button(page,"Reset Image Fit to Creation Defaults").click())
+  await same(fitted,"Shared Fit reset restores both destinations")
+  assert.equal(await page.getByRole("combobox",{name:"Horizontal Alignment",exact:true}).isDisabled(),true)
+  await leave()
+  await search().fill("Image Fit")
+  await transaction("Set Center fit for the overflow check","set",()=>selectChoice("Image Fit","Center"))
+  await search().fill("")
+  await changed(fitted,"Center fit changes the linked Image")
+  await button(page,"Edit Shared").click()
+  await transaction("Center the logo while retaining the local Center fit","shared-set",()=>selectChoice("Image Fit","Center"))
+  await same(source,"Both Center fits reproduce their shared pixels")
   await treatment("Opacity","surface.opacity",0.64,async()=>{
     await field("Opacity").fill("64")
     await field("Opacity").press("Enter")
@@ -124,11 +138,46 @@ async function sharedEffects(design,linked){
   })
   await leave()
   await search().fill("Image Fit")
-  await transaction("Restore the linked Image's creation fit","reset",()=>button(page,"Reset Image Fit to Creation Defaults").click())
+  const original=await transaction("Restore the linked Image's creation fit","reset",()=>resetScope("Image Fit","Reset to Creation Defaults"))
+  assert.equal(original.overrides[linked]["image.fit"],0)
+  await changed(source,"Restoring Stretch on the linked Image changes its raster")
+  await transaction("Restore the inherited Center fit","reset",()=>resetScope("Image Fit","Reset to Shared"))
+  await same(source,"Inherited Center restores both destinations")
+  await search().fill("")
+  await button(page,"Edit Shared").click()
+  await transaction("Restore the definition's creation fit","shared-reset",()=>button(page,"Reset Image Fit to Creation Defaults").click())
+  await same(fitted,"Clearing the shared Fit restores both original rasters")
+  await leave()
+  await select(logo)
+  await search().fill("Image Fit")
+  await transaction("Override only the source logo Fit","set",()=>selectChoice("Image Fit","Fit"))
+  await tree(linked).click({modifiers:["Control"]})
+  await search().fill("Image Layout")
+  const control=label=>properties().getByRole("combobox",{name:label,exact:true})
+  await until(async()=>(await control("Image Fit").innerText()).includes("Mixed"),"Mixed local and inherited Fit")
+  assert.equal(await control("Horizontal Alignment").isDisabled(),true)
+  await control("Image Fit").press("Enter")
+  assert.equal(await page.getByRole("option",{name:"Tile",exact:true}).isDisabled(),true)
+  await control("Image Fit").press("Escape")
+  const both=await transaction("Set the two selected images to Center","set",()=>selectChoice("Image Fit","Center"))
+  assert.deepEqual(new Set(both.history[both.cursor-1].owners),new Set([logo,linked]))
+  await same(source,"The selection reproduces both Center rasters")
+  await transaction("Align both selected images to Left","set",()=>selectChoice("Horizontal Alignment","Left"))
+  const aligned=await changed(source,"Shared selection alignment changes the raster")
+  const saved=await lease.journal()
+  await editor.close()
+  await launch()
+  await same(aligned,"Selected image alignment survives reopening")
+  assert.deepEqual(await lease.journal(),saved)
+  await search().fill("Image Layout")
+  await transaction("Return selected alignment to Shared","reset",()=>resetScope("Horizontal Alignment","Reset to Shared"))
+  await same(source,"Both sources recover their inherited alignment")
+  await transaction("Return selected fitting to Shared","reset",()=>resetScope("Image Fit","Reset to Shared"))
+  await same(fitted,"Both sources recover their inherited Fit")
+  await select(linked)
 }
 
-try {
-  await launch()
+async function journey(){
   await select(logo)
   const baseline=await lease.store()
   const baselinePixels=await raster()
@@ -186,12 +235,12 @@ try {
     assert.equal(local.overrides[owner][rotation],37)
     assert.equal(local.overrides[owner===logo?linked:logo][rotation],undefined)
     const localPixels=await changed(preview,"The instance override affects its paint")
-    await transaction(`Reset to the instance baseline on ${owner}`,"reset",()=>resetRotation(baselineTarget))
+    await transaction(`Reset to the instance baseline on ${owner}`,"reset",()=>resetScope("Rotation",baselineTarget))
     await until(async()=>await field("Rotation").inputValue()==="0","Captured instance rotation")
     await transaction("Undo the instance baseline reset","reset",()=>button(page,"Undo").click(),-1)
     await same(localPixels,"Undo restores the instance paint")
     await transaction("Redo the instance baseline reset","reset",()=>button(page,"Redo").click())
-    await transaction("Reveal the shared rotation","reset",()=>resetRotation("Reset to Shared"))
+    await transaction("Reveal the shared rotation","reset",()=>resetScope("Rotation","Reset to Shared"))
     await same(preview,"Reset to Shared restores both inherited results")
   }
 
@@ -244,6 +293,15 @@ try {
   await until(async()=>await manager.inputValue()==="Artwork Style Copy","Management selects the new copy")
   await transaction("Delete the unused copy","shared-delete",()=>button(page,"Delete Shared Design").click())
   assert.deepEqual((await lease.store()).overrides["MENUPAGE_START_MENU/entry/1"],baseline.overrides["MENUPAGE_START_MENU/entry/1"])
+}
+
+try {
+  await launch()
+  if(focusedLayout){
+    const before=await lease.store(),[design]=Object.keys(before.sharedDesigns)
+    const linked=Object.keys(before.overrides).find(id=>before.overrides[id]["core.instance"]?.preset==="image")
+    await sharedEffects(design,linked)
+  }else await journey()
   await editor.close()
   assert.equal(evidence.gameplaySessionsStarted,0)
   evidence.outcome="Passed"

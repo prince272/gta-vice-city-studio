@@ -155,6 +155,8 @@ def lease(parent, scenario):
                                   "authored-caption-typography": lambda: ({}, []),
                                   "shared-caption-typography": lambda: ({}, []),
                                   "shared-image-design": lambda: ({}, []),
+                                  "shared-image-layout": lambda: ({}, []),
+                                  "parent-reset": lambda: ({}, []),
                                   "authored-row-typography": lambda: ({}, []),
                                   "main-menu-highlight": seed_language,
                                   "main-menu-cursor": seed_language,
@@ -231,10 +233,33 @@ def lease(parent, scenario):
                     for command in (dict(command="move", position=dict(x=320, y=160)),
                                     dict(command="set", field="text.color", value=colour)):
                         revision = apply(root, dict(identity=base, revision=revision, element=owner, **command))["revision"]
-            if scenario == "selection-nudge":
+            if scenario in {"selection-nudge", "parent-reset", "shared-image-layout"}:
                 def change(command, **fields):
                     return apply(root, dict(command=command, identity=base, revision=current["revision"], **fields))
                 current = state
+            if scenario == "parent-reset":
+                rows = [MAIN+"/entry/0", MAIN+"/entry/1"]
+                measurements = {owner: dict(width=width, originalWidth=width,
+                                             height=11.199999643961588, originalHeight=11.199999643961588)
+                                for owner, width in zip(rows, [81.8738671875, 51.89189208984375])}
+                current = change("set", field="layout.sizing", value=1, elements=rows, measurements=measurements,
+                                 expectedRevision=current["revision"])
+                current = change("undo")
+                current = change("insert", parent=MAIN, preset="group")
+                group = current["history"][-1]["element"]
+                current = change("hierarchy", elements=rows[:1], parent=group, index=0,
+                                 expectedRevision=current["revision"])
+            if scenario == "shared-image-layout":
+                logo = MAIN + "/image/vc_logo"
+                current = change("shared-create", element=logo, value="Artwork Style")
+                design, = current["sharedDesigns"]
+                current = change("shared-apply", element=logo, design=design)
+                current = change("insert", parent=MAIN, preset="image", sharedDesign=design)
+                image = current["history"][-1]["element"]
+                current = change("set", element=image, field="image.source", value="FRONTEN1/background",
+                                 imageDictionary=digest(root / "models/fronten1.txd"))
+                current = change("shared-set", design=design, field="transform.rotation", value=123.456)
+            if scenario == "selection-nudge":
                 current = change("insert", parent=MAIN, preset="group")
                 owner = current["history"][-1]["element"]
                 current = change("set", element=owner, field="layout.x", value=123.456)

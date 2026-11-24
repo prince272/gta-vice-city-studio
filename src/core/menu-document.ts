@@ -362,7 +362,8 @@ export function selectionLayoutEdit(owners:readonly string[],field:string,value:
   const fields={...overrides}
   for(const owner of owners){
     if(!originals[owner])return {fields,error:"Select elements with editable properties."}
-    if(!movable(owner) && (!(field in imageSizeLimits || field in imageGeometry.transform || field===imageOverflow || field===runtimeVisibility) ||
+    if(!movable(owner) && (!(field in imageSizeLimits || field in imageGeometry.transform || field===imageOverflow || field===runtimeVisibility ||
+        field===imageFit || field===imageAlignX || field===imageAlignY || field===textureFilter) ||
         !Object.hasOwn(elementNumbers(owner)??{},field)))return {fields,error:"This property is unavailable for part of the selection."}
     const next={...overrides[owner]}
     fields[owner]=next

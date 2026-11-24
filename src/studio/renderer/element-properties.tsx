@@ -203,11 +203,12 @@ export function SharedDesignPicker({items,value,select,disabled,label="Shared De
   </Field>
 }
 
-export function SharedDesignProperties({design,definition,installation,fonts,disabled,edit,preview,uses,leave,resourceError,sample,setSample}:{
+export function SharedDesignProperties({design,definition,installation,fonts,disabled,edit,preview,uses,leave,resourceError,tileError,sample,setSample}:{
   design:string;definition:SharedDesign;installation:string;fonts?:readonly StudioFontFace[];
   disabled:boolean;edit:(command:EditCommand)=>Promise<boolean>;
   sample:AppearanceSample;setSample:(sample:AppearanceSample)=>void;
   resourceError:(field:"image.source"|"image.mask",value:ResourceValue)=>string|null;
+  tileError:string|null;
   preview:(field:string,value:number|Rgba8|ImageId|MaskId|null|undefined)=>void;uses:ReactNode;leave?:()=>void;
 }){
   const nameId=useId()
@@ -335,6 +336,15 @@ export function SharedDesignProperties({design,definition,installation,fonts,dis
           if(field===imageTint)return <PropertyColour key={field} field={field} label={label}
             value={definition.fields[field]??[255,255,255,255]} origin="Shared Design" disabled={disabled}
             drafts={drafts} setDraft={remember} reset={resetControl} commit={commit} preview={previewValue}/>
+          if(field===imageFit)return <PropertyChoice key={field} field={field} label={label} value={definition.fields[field]??null} placeholder="Instance Value"
+            disabled={disabled} options={repeatableImageFitOptions.map(option=>option.value===ImageFit.Tile && tileError?
+              {...option,disabled:true,reason:tileError}:option)} commit={commit} reset={resetControl}/>
+          if(field===imageAlignX || field===imageAlignY){
+            const alignment=imageAlignmentFields.find(item=>item.field===field)!
+            return <PropertyChoice key={field} field={field} label={label} value={definition.fields[field]??null} placeholder="Instance Value"
+              disabled={disabled||definition.fields[imageFit]===ImageFit.Stretch} options={alignment.options.map((label,value)=>({label,value}))}
+              commit={commit} reset={resetControl}/>
+          }
           const spec=elementNumbers(mainLogo)[field], value=definition.fields[field]??spec.original!
           if(field===imageFlipX || field===imageFlipY)return <NumericSwitch key={field} field={field} label={label}
             value={value===1} disabled={disabled} commit={commit} reset={resetControl}/>
@@ -501,7 +511,7 @@ function PropertyNumberField({label,marker,caption,value,spec,step=1,commit,part
 
 type Choice<T> = {value:T;label:string;disabled?:boolean;reason?:string;filename?:string}
 
-function PropertyChoice<T extends number|string>({field,label,value,options,disabled,commit,reset,origin,mixed}:{field:string;label:string;value:T|null;origin?:string;mixed?:boolean;
+function PropertyChoice<T extends number|string>({field,label,value,options,disabled,commit,reset,origin,mixed,placeholder="Unavailable"}:{field:string;label:string;value:T|null;origin?:string;mixed?:boolean;placeholder?:string;
   options:Choice<T>[];disabled:boolean;commit:(value:T)=>void;reset:ReactNode}) {
   const id=useId()
   const blocked=[...new Set(options.filter(option=>option.disabled && option.reason).map(option=>option.reason))]
@@ -511,7 +521,7 @@ function PropertyChoice<T extends number|string>({field,label,value,options,disa
       <Select<T> value={value} items={options} disabled={disabled||options.length===0||options.length===1 && value!==null}
         onValueChange={next=>{if(next!==null && next!==value)commit(next)}}>
         <SelectTrigger id={id} aria-label={label} aria-describedby={blocked.length?id+"-reason":undefined}
-          size="sm" className="min-w-0 flex-1"><SelectValue placeholder={mixed?"Mixed":"Unavailable"}/></SelectTrigger>
+          size="sm" className="min-w-0 flex-1"><SelectValue placeholder={mixed?"Mixed":placeholder}/></SelectTrigger>
         <SelectContent><SelectGroup>{options.map(option=>
           <SelectItem key={option.value} value={option.value} disabled={option.disabled}
             title={option.reason??option.filename} aria-description={option.reason??option.filename}>{option.label}</SelectItem>)}</SelectGroup></SelectContent>
@@ -736,6 +746,7 @@ export interface SelectedLayout {
   contentSize?:LayoutSize
   hit?:RowHitSettings
   sourceHit:boolean
+  sampling?:{tileError:string|null}
   interaction?:{bound:boolean;enabled:boolean;focusable:boolean}
   minimumSize:number
   imageAxes?:ReturnType<typeof imageSizeFields>
@@ -895,6 +906,20 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
     const first=layouts[0].effective[field]
     return layouts.every(item=>item.effective[field]===first)?first:null
   }
+  function selectionOrigin(field:string){
+    return [...new Set(layouts.map(item=>Object.hasOwn(item.inherited,field)?"Shared Design":
+      Object.hasOwn(item.overrides,field) || item.pinned.includes(field)?"Instance Override":item.created?"Creation":"Original"))].join(" · ")
+  }
+  const sampled=common && layouts.every(item=>item.sampling)
+  const tileError=layouts.find(item=>item.sampling?.tileError)?.sampling?.tileError
+  const sampleChoices=sampled?[
+    {field:imageFit,label:"Image Fit",category:"Image Layout",options:repeatableImageFitOptions.map(option=>
+      option.value===ImageFit.Tile && tileError?{...option,disabled:true,reason:tileError}:option),disabled:false},
+    ...imageAlignmentFields.map(item=>({...item,category:"Image Layout",options:item.options.map((label,value)=>({label,value})),
+      disabled:layouts.some(owner=>owner.effective[imageFit]===ImageFit.Stretch)})),
+    {field:textureFilter,label:"Texture Filter",category:"Appearance",options:[
+      {value:TextureFilter.Nearest,label:"Nearest"},{value:TextureFilter.Linear,label:"Linear"}],disabled:false},
+  ].filter(item=>matches(item.category,item.label,...item.options.map(option=>option.label))):[]
   const padding=common && layouts.every(item=>Object.hasOwn(item.original,paddingFields.left)) &&
     matches("Layout","Padding",...insetOrder.map(edge=>"Padding "+insetNames[edge]))
   const hit=common && layouts.every(item=>item.hit) && matches("Layout","Hit Area","Source","Element Bounds","Insets",
@@ -957,7 +982,7 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
       <div className="property-owner"><h2>{count} Elements Selected</h2></div></div>
     <ScrollArea className="min-h-0 flex-1"><div className="property-fields">
       {locked && common && position && <p role="status">Unlock the selected elements and their protected hierarchy to edit position.</p>}
-      {position || sizing || padding || hit || overflow || lockAspect || permissions.length>0 || anchors.length>0 || limits.length>0 || transforms.length>0 || showEye || showLock?<FieldGroup>
+      {position || sizing || padding || hit || overflow || lockAspect || permissions.length>0 || anchors.length>0 || limits.length>0 || transforms.length>0 || sampleChoices.length>0 || showEye || showLock?<FieldGroup>
         {anchors.map(field=>{
           const label=field===layoutAnchorX?"Horizontal Anchor":"Vertical Anchor"
           return <AnchorStrip key={field} field={field} label={label} value={commonValue(field)} disabled={disabled}
@@ -995,11 +1020,12 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
           options={[{value:ImageOverflow.Visible,label:"Visible"},{value:ImageOverflow.Clip,label:"Clip"}]}
           disabled={disabled} commit={value=>void change(imageOverflow,value)} reset={reset(imageOverflow,"Overflow")}/>}
         {limits.map(limitGroup)}
+        {sampleChoices.map(item=><PropertyChoice key={item.field} field={item.field} label={item.label}
+          value={commonValue(item.field)} mixed={commonValue(item.field)===null} options={item.options} origin={selectionOrigin(item.field)}
+          disabled={disabled||item.disabled} commit={value=>void change(item.field,value)} reset={reset(item.field,item.label)}/>)}
         {transforms.map(([field,label])=>{
           const first=layouts[0].effective[field],mixed=layouts.some(item=>item.effective[field]!==first)
-          const origins=new Set(layouts.map(item=>Object.hasOwn(item.inherited,field)?"Shared Design":
-            Object.hasOwn(item.overrides,field) || item.pinned.includes(field)?"Instance Override":item.created?"Creation":"Original"))
-          const origin=[...origins].join(" · ")
+          const origin=selectionOrigin(field)
           const control=reset(field,label)
           if(field===imageRotation)return <PropertyNumberField key={field} field={field} label={label} mixed={mixed} value={mixed?null:first}
             spec={layouts[0].specs[field]} presentation={degrees} disabled={disabled} origin={origin} resetControl={control}
@@ -2134,11 +2160,11 @@ export function ElementProperties({installation,owner,hierarchy,hierarchyRows,hi
             </FieldGroup>}
             {category==="Image Layout" && <FieldGroup className="gap-2">
               {showImageFit && <PropertyChoice field={imageFit} label="Image Fit" value={fitValue} disabled={readOnly}
-                options={fittingOptions} commit={set(imageFit)} reset={resetField(imageFit,"Image Fit")}/>}
+                options={fittingOptions} origin={imageValueOrigin(imageFit)} commit={set(imageFit)} reset={resetField(imageFit,"Image Fit")}/>}
               {showImageAlignment && imageAlignment.map(({field,label,options})=><PropertyChoice key={field} field={field}
                 label={label} value={values[field]??originalFields?.[field]??ImageAlignment.Center}
                 options={options.map((label,value)=>({label,value}))} commit={set(field)}
-                disabled={readOnly || fitValue===ImageFit.Stretch} reset={resetField(field,label)}/>)}
+                disabled={readOnly || fitValue===ImageFit.Stretch} origin={imageValueOrigin(field)} reset={resetField(field,label)}/>)}
               {crop && original && cropGroups.map(({label,axes})=>{
                 const origin=label==="Crop Origin"
                 const displayed=cropPreview??crop

@@ -107,6 +107,9 @@
     "sharedFields": {
       "image.source": "Source Image",
       "image.mask": "Mask",
+      "image.fit": "Image Fit",
+      "image.alignX": "Horizontal Alignment",
+      "image.alignY": "Vertical Alignment",
       "surface.opacity": "Opacity",
       "image.filter": "Texture Filter",
       "image.tint": "Image Tint",

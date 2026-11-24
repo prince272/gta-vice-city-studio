@@ -197,7 +197,7 @@ PAD_LEFT, PAD_TOP, PAD_RIGHT, PAD_BOTTOM = (
     "layout.paddingLeft", "layout.paddingTop", "layout.paddingRight", "layout.paddingBottom")
 PADDING = (PAD_LEFT, PAD_TOP, PAD_RIGHT, PAD_BOTTOM)
 IMAGE_SELECTION_FIELDS = {*IMAGE_SIZE_LIMITS, *IMAGE_GEOMETRY["transform"], *IMAGE_GEOMETRY["overflow"],
-                          *IMAGE_GEOMETRY["logoAnchors"], RUNTIME_VISIBLE}
+                          *IMAGE_GEOMETRY["logoAnchors"], IMAGE_FIT, *IMAGE_ALIGNMENT_FIELDS, TEXTURE_FILTER, RUNTIME_VISIBLE}
 SELECTION_LAYOUT_FIELDS = {X, Y, PLACEMENT, SIZING, WIDTH, HEIGHT, HIT_AREA, *INSETS, *PADDING, *IMAGE_SELECTION_FIELDS,
                            RUNTIME_ENABLED, FOCUSABLE}
 FONT_SIZE = "text.size"
@@ -480,8 +480,10 @@ def validate_shared_definition(element, definition):
             raise ValueError("Unsupported Shared Design property.")
         for field, value in values.items():
             shared_value(definition["kind"], field, value)
-        if definition["kind"] == "image" and values.get(IMAGE_SOURCE) and values.get(MASK_FIELD):
-            resolve_image("",values,{IMAGE_SOURCE:None,MASK_FIELD:None})
+        if definition["kind"] == "image":
+            resource = resolve_image("", values, {IMAGE_SOURCE: None, MASK_FIELD: None}) if values.get(IMAGE_SOURCE) else None
+            if values.get(IMAGE_FIT) == IMAGE_TILE and (values.get(MASK_FIELD) or resource and not resource["repeatable"]):
+                raise ValueError("Tile requires a repeatable image without a mask.")
 
 
 def validate_shared_links(state):
@@ -571,6 +573,9 @@ def shared_edit(request, state):
     else:
         if field not in shared_fields(before["kind"]):
             raise ValueError("This Shared Design does not support that property.")
+        if (command == "shared-set" and field in IMAGE_ALIGNMENT_FIELDS and
+                before["fields"].get(IMAGE_FIT) == IMAGE_STRETCH):
+            raise ValueError("Choose a fitting mode other than Stretch before editing image alignment.")
         if command == "shared-set" and before["kind"]=="image" and field==IMAGE_SOURCE and request.get("value") is None:
             values["fields"].pop(field,None)
         elif command == "shared-set":
@@ -2791,6 +2796,9 @@ def edit_element(request, state, root, dictionaries):
     shared_key = IMAGE_SOURCE if kind == "image" and field == image_source_field(element) else field
     linked_field = SHARED_LINK in before and shared_key in shared_fields(kind)
     if linked_field and command in ("set", "reset"):
+        if (command == "set" and field in IMAGE_ALIGNMENT_FIELDS and
+                before.get(IMAGE_FIT, inherited.get(IMAGE_FIT, original[IMAGE_FIT])) == IMAGE_STRETCH):
+            raise ValueError("Choose a fitting mode other than Stretch before editing image alignment.")
         button_style = kind == "button-caption" and field in SHARED_BUTTON_FIELDS
         if button_style:
             validate_button_field(element, field, instance and instance["preset"])
@@ -2953,6 +2961,15 @@ def edit_selection(request, state, root, dictionaries):
             raise ValueError("Choose a common position or transform property.")
         changes = {}
         for key in selected:
+            if field in (IMAGE_FIT, *IMAGE_ALIGNMENT_FIELDS, TEXTURE_FILTER):
+                local = state["overrides"].get(key, {})
+                preset = local.get(INSTANCE, {}).get("preset")
+                if key not in IMAGE_OWNERS and preset != "image":
+                    raise ValueError("Select images with compatible sampling properties.")
+                original = creation_defaults(local[INSTANCE]) if preset else state["originals"][key]
+                effective = {**inherited_fields(state.get("sharedDesigns", {}), local, key), **local}
+                if not resolve_image(key, effective, original) and effective.get("surface.fill", original["surface.fill"]) != 2:
+                    raise ValueError("Assign a source or Background Image to each selected image.")
             if field in (HIT_AREA, *INSETS, *PADDING, RUNTIME_VISIBLE, RUNTIME_ENABLED, FOCUSABLE) or field in IMAGE_SIZE_LIMITS or field in IMAGE_GEOMETRY["logoAnchors"]:
                 item = state["overrides"].get(key, {}).get(INSTANCE)
                 original = creation_defaults(item) if item else state["originals"][key]
