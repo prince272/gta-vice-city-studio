@@ -725,6 +725,8 @@ export interface SelectedLayout {
   overrides:Record<string,number>
   original:Record<string,number>
   effective:Record<string,number>
+  previewValues:Record<string,number>
+  previewSize?:LayoutSize
   sharedImage:boolean
   inherited:SharedValues
   pinned:readonly string[]
@@ -787,6 +789,7 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
   const [query,setQuery]=useState("")
   const [paddingOpen,setPaddingOpen]=useState(false)
   const [insetsOpen,setInsetsOpen]=useState(false)
+  const [focusedEdge,setFocusedEdge]=useState<string|null>(null)
   const [openLimits,setOpenLimits]=useState({min:false,max:false})
   const disabled=locked||readOnly
   const common=layouts.length===count && layouts.length>0
@@ -928,14 +931,24 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
       const field=fields[edge],first=layouts[0].effective[field]
       return {edge,field,name:names[index],first,mixed:layouts.some(item=>item.effective[field]!==first)}
     })
-    const summary=cells.some(cell=>cell.mixed)
-      ?cells.map(({edge,first,mixed})=>insetNames[edge][0]+" "+(mixed?"Mixed":formatStudioNumber(first))).join(" · ")+" px"
-      :insetSummary({left:cells[0].first,top:cells[1].first,right:cells[2].first,bottom:cells[3].first})
-    return <CompoundProperty label={label} summary={summary} search={matches(label,...names)?query.trim():""} open={open} setOpen={setOpen}>
-      {cells.map(({field,name,first,mixed})=><PropertyNumberField key={field} field={field} label={name} value={mixed?null:first}
+    const first=layouts[0].previewValues
+    const edges:BoxEdges={left:first[fields.left],top:first[fields.top],right:first[fields.right],bottom:first[fields.bottom]}
+    const mixedEdges=insetOrder.filter(edge=>layouts.some(item=>item.previewValues[fields[edge]]!==edges[edge]))
+    const summary=mixedEdges.length?insetOrder.map(edge=>insetNames[edge][0]+" "+
+      (mixedEdges.includes(edge)?"Mixed":formatStudioNumber(edges[edge]))).join(" · ")+" px":insetSummary(edges)
+    const size=layouts[0].previewSize
+    const mixedBox=layouts.some(item=>item.previewSize?.width!==size?.width || item.previewSize?.height!==size?.height)
+    const focused=insetOrder.find(edge=>fields[edge]===focusedEdge)??null
+    const diagram=layouts.some(item=>!item.previewSize)?<span role="status">Size unavailable</span>:
+      mixedEdges.length || mixedBox?<span role="status" aria-label={label+" preview"}>Mixed</span>:
+      label==="Padding"?<PaddingPreview size={size} edges={edges} focused={focused}/>:
+      <HitRegionPreview size={size} settings={{mode:HitArea.Insets,insets:edges}} focused={focused}/>
+    return <CompoundProperty label={label} summary={summary} search={matches(label,...names)?query.trim():""} open={open} setOpen={setOpen} preview={diagram}>
+      {cells.map(({edge,field,name,first,mixed})=><div key={field} className="min-w-0" onFocus={()=>setFocusedEdge(field)} onBlur={()=>setFocusedEdge(null)}>
+        <PropertyNumberField field={field} label={name} caption={insetNames[edge]} value={mixed?null:first}
         mixed={mixed} disabled={disabled} spec={layouts[0].specs[field]} presentation={designPixels} partial={drafts[field]}
         remember={text=>remember(field,text)} validate={value=>validate(field,value)} preview={value=>preview(field,value)}
-        commit={async value=>{if(!await change(field,value))remember(field,String(value))}} resetControl={reset(field,name)}/>)}
+        commit={async value=>{if(!await change(field,value))remember(field,String(value))}} resetControl={reset(field,name)}/></div>)}
     </CompoundProperty>
   }
   return <section className="properties-panel" aria-label="Selected properties">

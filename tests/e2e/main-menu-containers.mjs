@@ -323,6 +323,7 @@ async function selectedRowLayout(){
   await row(options).click({modifiers:["Control"]})
   await search().fill("Padding")
   assert.equal(await field("Padding Left").getAttribute("placeholder"),"Mixed")
+  await panel().getByRole("status",{name:"Padding preview"}).waitFor()
   const before=await lease.store(),beforeRaster=await designRaster(page)
   await field("Padding Top").fill("6.125")
   await until(async()=>await designRaster(page)!==beforeRaster,"selected rows preview their top padding")
@@ -362,6 +363,36 @@ async function selectedRowLayout(){
   assert.deepEqual(await lease.journal(),saved)
   await act("Redo selected inset Reset after reconnect",()=>button(page,"Redo").click())
   assert.deepEqual((await lease.store()).overrides,inset.overrides)
+  await search().fill("Sizing")
+  await act("Choose Fixed for the selected rows",async()=>{
+    await field("Sizing").click()
+    await page.getByRole("option",{name:"Fixed",exact:true}).click()
+  })
+  async function commonNumber(label,value){
+    await search().fill(label)
+    return act("Set selected "+label,async()=>{await field(label).fill(value);await field(label).press("Enter")})
+  }
+  await commonNumber("Width","160")
+  await commonNumber("Height","32")
+  await commonNumber("Padding Left","8")
+  await commonNumber("Padding Right","12")
+  const diagram=panel().getByRole("img",{name:/Padding between outer bounds and content box/})
+  async function contentMatches(left,width){
+    const outer=await diagram.locator(".visual-bounds").boundingBox()
+    const inner=await diagram.locator(".content-bounds").boundingBox()
+    if(!outer || !inner)return false
+    const scale=outer.width/160
+    return Math.abs((inner.x-outer.x)/scale-left)<0.1 && Math.abs(inner.width/scale-width)<0.1
+  }
+  await until(()=>contentMatches(8,140),"selected 160 px rows show 140 px content")
+  const beforeRight=await lease.journal()
+  await field("Padding Right").fill("16")
+  await until(()=>contentMatches(8,136),"both boxes scale together during right padding preview")
+  assert.deepEqual(await lease.journal(),beforeRight)
+  await field("Padding Right").press("Escape")
+  await until(()=>contentMatches(8,140),"cancel restores both preview boxes")
+  await commonNumber("Padding Right","16")
+  await until(()=>contentMatches(8,136),"shared preview follows the committed right edge")
   while((await lease.store()).cursor>initial.cursor)await act("Undo selected layout fixture",()=>button(page,"Undo").click())
   assert.deepEqual((await lease.store()).overrides,initial.overrides)
   await until(async()=>await designRaster(page)===stock,"Undo restores both original row captions")

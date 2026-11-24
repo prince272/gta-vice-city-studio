@@ -1183,10 +1183,13 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     if(!specs)return []
     const inspected=gestureFields?design:committed
     const size=movable(id) && specs["layout.width"]?extent(id,inspected,committedCaptions,sampleFor(id)):undefined
+    const previewSize=movable(id) && specs["layout.width"] && inspected[id]!==design[id]?
+      extent(id,design,committedCaptions,sampleFor(id)):size
     const geometry=movable(id) && specs["layout.x"] && specs["layout.y"]?
       {...mainMenuGeometry(id,inspected,originals,authored.hierarchy),...motionPositions?.[id]}:undefined
     return [{geometry,
       id,specs,original:originals[id],overrides:authored.overrides[id]??{},effective:{...originals[id],...inspected[id]},
+      previewValues:{...originals[id],...design[id]},previewSize,
       size,contentSize:movable(id) && size?.sizing===SizingMode.Fixed?extent(id,{...inspected,[id]:{...inspected[id],"layout.sizing":SizingMode.Content}},
         committedCaptions,sampleFor(id)):size,
       minimumSize:cornerRadius(id)*2,imageAxes:imageSizeFields(id,authored.instances[id]?.preset),
