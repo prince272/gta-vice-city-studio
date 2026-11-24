@@ -172,11 +172,10 @@ async function nudgeSelected(outer){
   await act("Flip the Group horizontally",()=>panel().getByRole("switch",{name:"Flip Horizontally"}).click())
   await row(logo).click({modifiers:["Control"]})
   await panel().getByLabel("Search Properties").fill("Flip Horizontally")
-  const flip=panel().getByRole("combobox",{name:"Flip Horizontally"})
-  assert.equal((await flip.innerText()).trim(),"Mixed")
-  await act("Choose Off for mixed horizontal flips",async()=>{
-    await flip.click();await page.getByRole("option",{name:"Off",exact:true}).click()
-  })
+  const flip=panel().getByRole("checkbox",{name:"Flip Horizontally"})
+  assert.equal(await flip.getAttribute("aria-checked"),"mixed")
+  await act("Resolve mixed horizontal flips with Space",()=>flip.press("Space"))
+  assert.equal(await panel().getByRole("switch",{name:"Flip Horizontally"}).getAttribute("aria-checked"),"true")
   await panel().getByLabel("Search Properties").fill("Rotation")
   const angle=panel().getByLabel("Rotation",{exact:true})
   const turned=await act("Set both selected local rotations",async()=>{

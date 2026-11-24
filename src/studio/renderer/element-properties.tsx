@@ -2,7 +2,8 @@ import {eligibleHierarchyParent,hierarchyAncestors,type EditorProperties as Hier
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical,
   AlignStartHorizontal, AlignStartVertical, AppWindow, RotateCcw, Search, X } from "lucide-react"
-import { Switch } from "@base-ui/react/switch"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Switch } from "@/components/ui/switch"
 import { Toggle } from "@base-ui/react/toggle"
 import { ToggleGroup } from "@base-ui/react/toggle-group"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
@@ -158,16 +159,23 @@ function PropertyReset({label,disabled,reset}:{label:string;disabled:boolean;res
   </Tooltip>
 }
 
-function NumericSwitch({field,label,value,disabled,problem,commit,reset,origin}:{field:string;label:string;value:boolean;
+function NumericSwitch({field,label,value,mixedNext=true,disabled,problem,commit,reset,origin}:{field:string;label:string;value:boolean|null;mixedNext?:boolean;
   disabled:boolean;problem?:string|null;commit:(value:number)=>void;reset:ReactNode;origin?:string}) {
-  const issueId=useId()
+  const id=useId(),issueId=id+"-issue"
+  const restoreFocus=useRef(false)
+  useLayoutEffect(()=>{
+    if(restoreFocus.current && value!==null){
+      if(document.activeElement===document.body)document.getElementById(id)?.focus()
+      restoreFocus.current=false
+    }
+  },[id,value])
+  const props={id,"aria-label":label,"aria-describedby":problem?issueId:undefined,disabled:disabled||!!problem}
   return <Field className="property-row" data-property-id={field}>
-    <span>{label}</span><div className="property-value-action">
-      <Switch.Root aria-label={label} aria-describedby={problem?issueId:undefined} checked={value} disabled={disabled || !!problem}
-        onCheckedChange={checked=>commit(Number(checked))}
-        className="inline-flex h-5 w-9 items-center rounded-full bg-muted-foreground p-0.5 data-checked:bg-primary disabled:opacity-60">
-        <Switch.Thumb className="size-4 rounded-full bg-background transition-transform data-checked:translate-x-4"/>
-      </Switch.Root>
+    <FieldLabel htmlFor={id}>{label}</FieldLabel><div className="property-value-action">
+      {value===null?<><Checkbox {...props} checked={!mixedNext} indeterminate onCheckedChange={()=>{
+        restoreFocus.current=document.activeElement?.id===id
+        commit(Number(mixedNext))
+      }}/><span>Mixed</span></>:<Switch {...props} checked={value} onCheckedChange={checked=>commit(Number(checked))}/>}
       {reset}
     </div>
     {problem && <FieldDescription id={issueId}>{problem}</FieldDescription>}
@@ -768,11 +776,9 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
     const update=(value:number)=>lock?changeLock(value===1):void change(editorVisibility,value)
     const resetControl=!lock && current.includes(false) && <PropertyReset label="Reset Editor Visibility"
       disabled={readOnly} reset={()=>void change(editorVisibility)}/>
-    if(mixed)return <PropertyChoice field={field} label={label} mixed value={null} disabled={readOnly} commit={update} reset={resetControl}
-      options={[{value:1,label:"On"},{value:0,label:"Off"}].map(option=>({...option,disabled:protectedValue(option.value===1),
-        reason:protectedValue(option.value===1)?"Unlock the parent before changing this selection.":undefined}))}/>
-    return <NumericSwitch field={field} label={label} value={current[0]} disabled={readOnly} commit={update} reset={resetControl}
-      problem={protectedValue(!current[0])?"Unlock the parent before changing this selection.":undefined}/>
+    const next=mixed?!protectedValue(true):!current[0]
+    return <NumericSwitch field={field} label={label} value={mixed?null:current[0]} mixedNext={next} disabled={readOnly}
+      commit={update} reset={resetControl} problem={protectedValue(next)?"Unlock the parent before changing this selection.":undefined}/>
   }
   const position=matches("Position","Placement","Location","X","Y")
   const sizing=common && layouts.every(item=>!!item.specs["layout.width"] && !!item.specs["layout.height"]) &&
@@ -878,9 +884,7 @@ export function SelectionProperties({count,layouts,editorFlags,changeLock,locked
             spec={layouts[0].specs[field]} presentation={degrees} disabled={disabled} origin={origin} resetControl={control}
             partial={drafts[field]} remember={text=>remember(field,text)} preview={value=>preview(field,value)}
             commit={async value=>{if(!await change(field,value))remember(field,String(value))}}/>
-          if(mixed)return <PropertyChoice key={field} field={field} label={label} value={null} mixed options={[{value:1,label:"On"},{value:0,label:"Off"}]}
-            disabled={disabled} origin={origin} commit={value=>void change(field,value)} reset={control}/>
-          return <NumericSwitch key={field} field={field} label={label} value={first===1} disabled={disabled} origin={origin}
+          return <NumericSwitch key={field} field={field} label={label} value={mixed?null:first===1} disabled={disabled} origin={origin}
             commit={value=>void change(field,value)} reset={control}/>
         })}
         {showEye && flag(editorVisibility)}
@@ -2226,11 +2230,9 @@ export function ElementProperties({installation,owner,hierarchy,hierarchyRows,hi
               commit={value=>void edit({command:"set",element:id,field:runtimeCondition,value:value==="source"?null:value})}
               reset={resetField(runtimeCondition,"Condition",Object.hasOwn(interaction!.local??{},runtimeCondition))}/>}
             {category==="Visibility" && showEditorLock && <div className="property-row" data-property-id="editor.lock">
-              <span>Editor Locked</span><Switch.Root aria-label="Editor Locked" checked={locked} disabled={modeReadOnly||inheritedLock}
-                onCheckedChange={value=>edit({command:"lock",element:id,value})}
-                className="inline-flex h-5 w-9 items-center rounded-full bg-muted-foreground p-0.5 data-checked:bg-primary disabled:opacity-60">
-                <Switch.Thumb className="size-4 rounded-full bg-background transition-transform data-checked:translate-x-4"/>
-              </Switch.Root>{inheritedLock && <span className="text-xs text-muted-foreground">Locked by owner</span>}
+              <span>Editor Locked</span><Switch aria-label="Editor Locked" checked={locked} disabled={modeReadOnly||inheritedLock}
+                onCheckedChange={value=>void edit({command:"lock",element:id,value})}/>
+              {inheritedLock && <span className="text-xs text-muted-foreground">Locked by owner</span>}
             </div>}
             {category==="Navigation" && <>
               {showFocus && visibilityToggle(focusable,"Focusable",interaction!.row!.bound && interaction!.row!.focusable,bindingProblem)}
