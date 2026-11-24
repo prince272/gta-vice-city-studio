@@ -24,7 +24,7 @@ import {CursorPreviewMenu,type CursorSample} from "./cursor-preview"
 import {cursorWidth,cursorHeight,cursorHotspotX,cursorHotspotY,cursorShadowX,cursorShadowY,cursorTint,
   cursorShadowTint,cursorVisible,cursorCondition,settledCursorCondition,mainCursor,mainCursorSprite,mainCursorShadow,
   type CursorAppearance} from "../../core/menu-cursor"
-import { ElementActions, ElementProperties, GameLanguageProperty, SharedDesignProperties, SharedDesignPicker } from "./element-properties"
+import { ElementActions, ElementProperties, GameLanguageProperty, SelectionProperties, SharedDesignProperties, SharedDesignPicker } from "./element-properties"
 import { ImageAssets } from "./image-assets"
 import { FontAssets } from "./font-assets"
 import {History} from "./history"
@@ -52,7 +52,7 @@ import { appearanceSamples, colourHex, fieldState, headingShadowColour, imageTin
   type AppearanceField,type AppearanceSample,type AppearanceState,type ButtonColourField,type Rgba8 } from "../../core/menu-appearance"
 import {buttonAppearance,buttonArtworkSize,buttonContentSize,buttonImage,isButtonArtworkField,isButtonResource,ButtonTreatment,type ButtonArrangement,
   type ButtonEasing,type ButtonTransition} from "../../core/menu-button"
-import { mainLogo,movable,lockingOwner,fitView,zoomPresets,offsetPosition,mainMenuGeometry,mainMenuSize,mainMenuHitSettings,PlacementMode,SizingMode,TextureAddress,TextureFilter,
+import { mainLogo,movable,elementNumbers,lockingOwner,fitView,zoomPresets,offsetPosition,mainMenuGeometry,mainMenuSize,mainMenuHitSettings,PlacementMode,SizingMode,TextureAddress,TextureFilter,
   validInstanceName,type FieldValues,type MenuTextRow,type MovableElement,type Point,type CanvasView,type AuthoredRevision,type EditCommand,
   type SharedCaptionField,type SharedCaptionFields } from "../../core/menu-document"
 import {frameCorners,framePoints,frameTexture,frameUvFields,frameUvs,spriteUvValues,spriteUvBias,spriteUvNumbers,type FrameColourField,type FramePoint} from "../../core/menu-frame"
@@ -145,13 +145,11 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const activeFolder=useRef("")
   const dialogLease=useRef<string|null>(null)
   const [name, setName] = useState("")
-  const [selectionBatch,setSelectionBatch]=useState<{primary:string;ids:string[]}>()
   const [identity,setIdentity] = useState("")
   const [imageResizeDraft,setImageResizeDraft]=useState<{identity:string;element:MovableElement;box:LayoutBox}>()
   const previewImageResize=useCallback((element?:MovableElement,box?:LayoutBox)=>{
     setImageResizeDraft(previous=>element && box?{identity,element,box}:previous?.identity===identity?undefined:previous)
   },[identity])
-  useEffect(()=>setSelectionBatch(undefined),[identity])
   const [authored,setAuthored] = useState<AuthoredRevision|null>(null)
   const [playing, setPlaying] = useState(false)
   const [fontCatalogue,setFontCatalogue]=useState<{session:string;faces:StudioFontFace[];error?:string}>()
@@ -228,6 +226,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     return choices
   },[english,localized])
   const docs = useDocuments(identity,setMessage,()=>pendingEdit.current,authored?.editor,localized,authored?.instances,authored?.bindings,authored?.hierarchy)
+  const {selectionBatch,setSelectionBatch}=docs
   const locked=(element:string)=>!!lockingOwner(element,authored?.editor,authored?.hierarchy)
   const preview=previewSizes[docs.previewSize]
   const [busy, setBusy] = useState(false)
@@ -291,6 +290,12 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     window.studio.camera(identity,docs.active,view).catch(e=>setMessage(String(e)))
   }
   const [typed,setTyped]=useState<{identity:string;element:string;field:string;value:number|string|Rgba8;language?:string}|null>(null)
+  const selectionIds=selectionBatch?.primary===docs.selected?selectionBatch.ids:[docs.selected]
+  const multiple=selectionIds.length>1
+  const sortedSelection=[...selectionIds].sort()
+  const selectionKey=JSON.stringify(sortedSelection)
+  const [selectionPreview,setSelectionPreview]=useState<{identity:string;selection:string;field:string;value:number;revision:number}|null>(null)
+  useEffect(()=>setSelectionPreview(null),[identity,selectionKey,playing,authored?.revision])
   const [savingFields,setSavingFields]=useState<(Omit<NonNullable<typeof typed>,"value"> & {value:number|string|Rgba8|null})[]>([])
   const [imageDraft,setImageDraft]=useState<{identity:string;element:string;field:ImageResourceField;value:ImageId|MaskId|null}>()
   useEffect(()=>setTyped(null),[identity,docs.selected,map,playing,captionLanguage])
@@ -362,6 +367,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       committedAppearance[pending.element]={...committedAppearance[pending.element],[pending.field]:pending.value}
   }
   const design={...committed}
+  if(selectionPreview && selectionPreview.identity===identity && selectionPreview.selection===selectionKey &&
+      selectionPreview.revision===authored?.revision && !playing){
+    for(const element of selectionIds)applyNumber(design,element,selectionPreview.field,selectionPreview.value)
+  }
   const designAppearance={...committedAppearance}
   const designImages={...committedImages}
   if(sharedDraft && sharedDraft.design===activeShared && authored){
@@ -933,6 +942,13 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           if("measurement" in measured && measured.measurement)moves[element]={position,measurement:measured.measurement}
         }
         command={...command,moves}
+      }else if((command.command==="set" || command.command==="reset") && "elements" in command && command.elements){
+        const measurements:NonNullable<typeof command.measurements>={}
+        for(const element of command.elements){
+          const measured=await measuredCommand({...command,element})
+          if("measurement" in measured && measured.measurement)measurements[element]=measured.measurement
+        }
+        command={...command,measurements}
       }else command=await measuredCommand(command)
       if(owner.current!==current)return false
       const next=await window.studio.edit({...command,identity,revision:current.state.revision})
@@ -1134,6 +1150,13 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     return hierarchyPaintOrder(authored.hierarchy,preview?.element,preview?.index)
   },[authored,orderDraft,identity,docs.selected])
   const sharedOwner=docs.selectedOwner
+  const selectedLayouts=selectionIds.flatMap(id=>{
+    if(!authored || !originals?.[id] || !movable(id))return []
+    const specs=elementNumbers(id,authored.instances[id]?.preset)
+    return specs["layout.x"] && specs["layout.y"]?[{geometry:mainMenuGeometry(id,committed,originals,authored.hierarchy),
+      specs,original:originals[id],overrides:authored.overrides[id]??{},created:!!authored.instances[id]}]:[]
+  })
+  const selectionDraftKey=(field:string)=>`${field}@${selectionKey}`
   const sharedKind=sharedImageOwner(docs.selected,sharedOwner?.instance?.preset)?"image":buttonSelection?"button-caption":
     supportsCaptionTypography(docs.selected,sharedOwner?.instance?.preset) || hudSelection?"caption":undefined
   const sharedOptions=Object.entries(authored?.sharedDesigns??{}).map(([id,definition])=>({id,name:definition.name,kind:definition.kind}))
@@ -1396,7 +1419,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 hitSettings={element=>mainMenuHitSettings(element,design,originals!)}
                 lineHeight={screenLayout!.spacing}
                 view={camera} zoom={zoom} preview={preview} changeView={changeView} selected={docs.selected} nudge={nudge}
-                selectionIds={selectionBatch?.primary===docs.selected?selectionBatch.ids:[docs.selected]}
+                selectionIds={selectionIds}
                 move={async(element,position)=>{await edit({command:"move",element,position})}}
                 moveSelection={async(elements,moves,expectedRevision)=>{await edit({command:"move",elements,moves,expectedRevision})}}
                 resizeImage={async (element,box)=>{await edit({command:"resize",element,box})}}
@@ -1439,7 +1462,14 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             })}</ul>:<p className="text-xs text-muted-foreground">{sharedDefinition.kind==="image"?"No images use this design.":"No captions use this design."}</p>}</>}/> :
             activeShared?<div className="property-fields">
               <p>The Shared Design is unavailable in this revision.</p><Button size="sm" onClick={leaveShared}>This Screen</Button>
-            </div> : sharedManagement || sharedOwner && <ElementProperties key={identity+"/"+docs.selected} installation={identity} owner={sharedOwner} hierarchy={authored?.hierarchy} hierarchyRows={docs.owners} hierarchyEditor={authored?.editor} revision={authored?.revision??0} previewOrder={index=>setOrderDraft(index===null?undefined:{element:docs.selected,index,revision:authored!.revision,identity})}
+            </div> : sharedManagement || (multiple && authored && <SelectionProperties key={identity+selectionKey} count={selectionIds.length}
+              layouts={selectedLayouts} locked={selectionIds.some(id=>!authored.hierarchy.available.includes(id))} readOnly={playing||busy}
+              drafts={Object.fromEntries(["layout.x","layout.y"].map(field=>[field,docs.numericDrafts[sortedSelection[0]]?.[selectionDraftKey(field)]]))}
+              remember={(field,text)=>docs.setFieldDraft(selectionDraftKey(field),text,sortedSelection[0])}
+              preview={(field,value)=>setSelectionPreview(value===null?null:{identity,selection:selectionKey,field,value,revision:authored.revision})}
+              validate={(field,value)=>mainMenuLayoutError({...committed,...Object.fromEntries(selectionIds.map(id=>
+                [id,{...committed[id],[field]:value}]))},authored.originals,authored.hierarchy)}
+              change={(field,value)=>edit({command:value===undefined?"reset":"set",elements:selectionIds,expectedRevision:authored.revision,field,value})}/>) || sharedOwner && <ElementProperties key={identity+"/"+docs.selected} installation={identity} owner={sharedOwner} hierarchy={authored?.hierarchy} hierarchyRows={docs.owners} hierarchyEditor={authored?.editor} revision={authored?.revision??0} previewOrder={index=>setOrderDraft(index===null?undefined:{element:docs.selected,index,revision:authored!.revision,identity})}
             game={game}
             hudSample={hudSelection}
             fonts={fontCatalogue?.session===identity?fontCatalogue:undefined}

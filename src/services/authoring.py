@@ -2568,7 +2568,8 @@ def verify_catalogued_record(state, identity):
                 at_cursor[track] = following
         related = event.get("placements", {})
         if not isinstance(related, dict) or related and scope != "hierarchy" and not (
-                scope == "runtime" and event.get("command") == "move" and element not in related
+                scope == "runtime" and (event.get("command") == "move" or
+                    event.get("command") in ("set", "reset") and event.get("field") in (X, Y, PLACEMENT)) and element not in related
                 and owners == [element, *related]):
             raise ValueError("Invalid placement history.")
         for placed, pair in related.items():
@@ -2784,14 +2785,34 @@ def edit_element(request, state, root, dictionaries):
     return before, values
 
 
-def move_selection(request, state, root, dictionaries):
+def edit_selection(request, state, root, dictionaries):
     view = hierarchy_projection(state)
-    moves = request["moves"]
     selected = request.get("elements")
     if (request.get("expectedRevision") != state["revision"] or not isinstance(selected, list)
-            or not selected or any(key not in view["available"] for key in selected)
-            or len(set(selected)) != len(selected) or not isinstance(moves, dict)):
+            or not selected or any(not isinstance(key, str) or key not in view["available"] for key in selected)
+            or len(set(selected)) != len(selected)):
         raise ValueError("The selection changed or contains a locked element.")
+    if request["command"] != "move":
+        field = request.get("field")
+        measurements = request.get("measurements", {})
+        if (field not in (X, Y, PLACEMENT) or BACKDROP_OWNER in selected or
+                not isinstance(measurements, dict) or measurements.keys() - set(selected)):
+            raise ValueError("Choose a common Location or Placement property.")
+        changes = {}
+        for key in selected:
+            if field == PLACEMENT and placement_choices(key) == (EXPLICIT,):
+                if request.get("resetTarget") == "shared" or request["command"] == "set" and (
+                        type(request.get("value")) is not int or request["value"] != EXPLICIT):
+                    raise ValueError("This selection requires Explicit placement.")
+                continue
+            before, after = edit_element({**request, "element": key, "measurement": measurements.get(key)},
+                                         state, root, dictionaries)
+            if before != after:
+                changes[key] = dict(before=before, after=after)
+        return changes
+    moves = request.get("moves")
+    if not isinstance(moves, dict):
+        raise ValueError("Supply a destination for every selected root.")
     roots = set(selected)
     for key in selected:
         parent = view["parents"][key]
@@ -2867,7 +2888,7 @@ def apply(root, request):
             if command in ("image-import","image-replace"):
                 values,image_payload = stage(request["selected"])
             validate_asset(element, values, IMAGES)
-        elif command == "hierarchy" or command == "reset" and field in (VISUAL_PARENT, VISUAL_ORDER):
+        elif command == "hierarchy" or command == "reset" and "elements" not in request and field in (VISUAL_PARENT, VISUAL_ORDER):
             scope, element = "hierarchy", MAIN
             before, values = hierarchy_edit(state, request)
             if values != before:
@@ -2948,8 +2969,8 @@ def apply(root, request):
                 values[ASPECT_LOCK] = value
             else:
                 values.pop(ASPECT_LOCK, None)
-        elif command == "move" and "moves" in request:
-            placements = move_selection(request, state, root, dictionaries)
+        elif command == "move" and "moves" in request or command in ("set", "reset") and "elements" in request:
+            placements = edit_selection(request, state, root, dictionaries)
             if not placements:
                 return state_for_ui(state)
             element = next(iter(placements))
@@ -2981,6 +3002,8 @@ def apply(root, request):
                 event["placements"] = placements
                 if scope == "runtime":
                     event["owners"] = [element, *placements]
+                    if command != "move":
+                        event["field"] = field
             if command in ("set", "reset") and field in TRANSLATABLE_FIELDS | {TEXT_MODE}:
                 event.update(field=field,language=state.get("project", {}).get(GAME, {}).get(LANGUAGE, DEFAULT_LANGUAGE))
             if command == "reset" and request.get("resetTarget") == "shared":

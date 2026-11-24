@@ -19,6 +19,60 @@ from upgrade_saved_project import upgrade_records
 
 
 class AuthoringTransactions(unittest.TestCase):
+    def test_selection_properties_preserve_baselines_and_recover_together(self):
+        with tempfile.TemporaryDirectory() as temp, patch("authoring.discover", return_value={"languages": []}):
+            root = Path(temp)
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            identity = "selection-properties"
+            revision = 0
+
+            def edit(command, **fields):
+                nonlocal revision
+                saved = apply(root, dict(identity=identity, revision=revision, command=command, **fields))
+                revision = saved["revision"]
+                return saved
+
+            group = edit("insert", parent=MAIN, preset="group")["history"][-1]["element"]
+            child = edit("insert", parent=group, preset="image")["history"][-1]["element"]
+            row = ROW_IDS[1]
+            selected = [group, row]
+
+            def change(command, field, **fields):
+                return edit(command, elements=selected, expectedRevision=revision, field=field, **fields)
+
+            path = folder / "installation.json"
+            original = path.read_bytes()
+            with self.assertRaisesRegex(ValueError, "calculated coordinate"):
+                change("set", Y, value=17)
+            self.assertEqual(path.read_bytes(), original)
+            change("set", PLACEMENT, value=EXPLICIT)
+            edit("lock", element=child, value=True)
+            protected = path.read_bytes()
+            with self.assertRaisesRegex(ValueError, "locked"):
+                change("set", X, value=2)
+            self.assertEqual(path.read_bytes(), protected)
+            edit("lock", element=child, value=False)
+            before = open_record(folder, identity)
+            change("set", X, value=123.456)
+            after = open_record(folder, identity)
+            self.assertEqual(after["revision"], before["revision"] + 1)
+            for key in selected:
+                self.assertEqual(after["overrides"][key][X], 123.46)
+                self.assertEqual(after["overrides"][key].get(Y), before["overrides"].get(key, {}).get(Y))
+            change("set", X, value=123.46)
+            self.assertEqual(revision, after["revision"])
+            change("reset", X)
+            reset = open_record(folder, identity)
+            for key in selected:
+                self.assertNotIn(X, reset["overrides"].get(key, {}))
+            edit("undo")
+            self.assertEqual(open_record(folder, identity)["overrides"], after["overrides"])
+            edit("redo")
+            self.assertEqual(open_record(folder, identity)["overrides"], reset["overrides"])
+            path.write_bytes(b"{")
+            self.assertEqual(open_record(folder, identity)["overrides"], after["overrides"])
+
     def test_multi_root_motion_commits_once_and_rejects_partial_moves(self):
         with tempfile.TemporaryDirectory() as temp, patch("authoring.discover", return_value={"languages": []}):
             root = Path(temp)

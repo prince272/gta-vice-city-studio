@@ -20,10 +20,11 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
   const [selection,setSelection] = useState<Record<string,string>>({})
   const [elementsExpanded,setElementsExpanded]=useState<string[]>([])
   const [numericDrafts,setNumericDrafts]=useState<DocumentWorkspace["numericDrafts"]>({})
+  const [selectionBatch,setSelectionBatch]=useState<DocumentWorkspace["selectionBatch"]>()
   const [previewSize,setPreviewSize]=useState<DocumentWorkspace["previewSize"]>("standard")
   useEffect(()=>{
-    if(identity) window.studio.documentWorkspace(identity,{tabs,active,selection,elementsExpanded,numericDrafts,previewSize}).catch(e=>report(String(e)))
-  },[identity,tabs,active,selection,elementsExpanded,numericDrafts,previewSize,report])
+    if(identity) window.studio.documentWorkspace(identity,{tabs,active,selection,selectionBatch,elementsExpanded,numericDrafts,previewSize}).catch(e=>report(String(e)))
+  },[identity,tabs,active,selection,selectionBatch,elementsExpanded,numericDrafts,previewSize,report])
   const screen = screens.find(s=>s.id === active)
   const owners=useMemo(()=>documentRows(screens,"",editor,instances,hierarchy),[screens,editor,instances,hierarchy])
   const selected = owners.has(selection[active]) ? selection[active] : active
@@ -63,6 +64,9 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
     if(owner==="MENUPAGE_START_MENU") editableOwners.push(mainLogo,mainHeading)
     const unfinished=editableOwners.find(id=>numericDrafts[id])
     if(unfinished){
+      const first=Object.keys(numericDrafts[unfinished])[0]
+      const batchKey=first.match(/^layout\.[xy]@(\[.*\])$/)
+      setSelectionBatch(batchKey?{primary:unfinished,ids:JSON.parse(batchKey[1])}:undefined)
       if(unfinished!==selected){
         open(owner)
         setSelection(previous=>({...previous,[owner]:unfinished}))
@@ -83,21 +87,23 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
     setScreens(list); setTabs(workspace.tabs); setActive(workspace.active); setSelection(workspace.selection)
     setElementsExpanded(workspace.elementsExpanded)
     setNumericDrafts(workspace.numericDrafts)
+    setSelectionBatch(workspace.selectionBatch)
     setPreviewSize(workspace.previewSize)
   }
   function disconnect(){
+    setSelectionBatch(undefined)
     navigation.current++;setBlocked("")
     setScreens([]);setTabs([]);setActive("");setSelection({});setElementsExpanded([]);setNumericDrafts({});setPreviewSize("standard")
   }
-  function setFieldDraft(field:string,text:string|undefined) {
+  function setFieldDraft(field:string,text:string|undefined,owner=selected) {
     setBlocked("")
     setNumericDrafts(previous=>{
-      if(previous[selected]?.[field]===text) return previous
-      const next={...previous}, fields={...next[selected]}
+      if(previous[owner]?.[field]===text) return previous
+      const next={...previous}, fields={...next[owner]}
       if(text===undefined) delete fields[field]
       else fields[field]=text
-      if(Object.keys(fields).length) next[selected]=fields
-      else delete next[selected]
+      if(Object.keys(fields).length) next[owner]=fields
+      else delete next[owner]
       return next
     })
   }
@@ -113,7 +119,7 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
     })
   }
   return {screens,tabs,screen,active,selected,selectedOwner,owners,editor,open,close,connect,disconnect,select,selectInstance,navigate,blocked,elementsExpanded,setElementsExpanded,
-    fieldDrafts:numericDrafts[selected]??{},setFieldDraft,revealInstance,previewSize,setPreviewSize}
+    fieldDrafts:numericDrafts[selected]??{},numericDrafts,setFieldDraft,selectionBatch,setSelectionBatch,revealInstance,previewSize,setPreviewSize}
 }
 export function DocumentsBar({docs}:{docs:ReturnType<typeof useDocuments>}) {
   const strip=useRef<HTMLDivElement>(null)

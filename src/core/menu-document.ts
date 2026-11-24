@@ -463,6 +463,7 @@ export interface DocumentWorkspace {
   selection: Record<string,string>
   elementsExpanded: string[]
   numericDrafts: Record<string,Record<string,string>>
+  selectionBatch?:{primary:string;ids:string[]}
   previewSize: keyof typeof import("../../resources/catalogue/preview-sizes.json")
 }
 export interface CanvasView {zoom:number|null;panX:number;panY:number}
@@ -589,6 +590,7 @@ export type EditCommand = {command:"image-import"} | {command:"image-delete"|"im
   measurement?:SizeMeasurement
   position?:Point
   moves?:Record<string,{position:Point;measurement?:SizeMeasurement}>
+  measurements?:Record<string,SizeMeasurement>
   elements?:string[]
   expectedRevision?:number
 }

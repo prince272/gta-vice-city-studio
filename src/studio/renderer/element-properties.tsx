@@ -394,7 +394,7 @@ function useSourceSize(identity:string, image?:ImageId) {
 }
 
 const unfinished=(text:string)=>/^[+\-−]?(?:\p{Nd}*[.,])?$/u.test(text)
-function PropertyNumberField({label,marker,caption,value,spec,step=1,commit,partial,remember,preview,disabled,field,resetControl,validate,presentation,origin}:{label:string;marker?:string;caption?:string;value:number|null;origin?:string;
+function PropertyNumberField({label,marker,caption,value,spec,step=1,commit,partial,remember,preview,disabled,field,resetControl,validate,presentation,origin,mixed}:{label:string;marker?:string;caption?:string;value:number|null;origin?:string;mixed?:boolean;
   field?:string;resetControl?:ReactNode;
   validate?:(value:number)=>string|null;
   presentation?:{scale:number;suffix?:string;description:string};
@@ -448,7 +448,7 @@ function PropertyNumberField({label,marker,caption,value,spec,step=1,commit,part
     }}>
     <NumberFieldGroup className="flex items-center" aria-invalid={!!error}>
       {marker && <FieldLabel className="pl-2 text-xs text-muted-foreground" htmlFor={id}>{marker}</FieldLabel>}
-      <NumberFieldInput ref={input} id={id} aria-label={label} placeholder={value===null?"Unset":undefined}
+      <NumberFieldInput ref={input} id={id} aria-label={label} placeholder={mixed?"Mixed":value===null?"Unset":undefined}
         aria-description={presentation?.description??(marker||caption?"Design pixels":undefined)}
         aria-describedby={error?id+"-error":undefined}
         {...(partial!==undefined?{value:partial,"aria-invalid":true}:!typing?{value:draft===null?"":formatStudioNumber(draft)}:{})}
@@ -492,7 +492,7 @@ function PropertyNumberField({label,marker,caption,value,spec,step=1,commit,part
 
 type Choice<T> = {value:T;label:string;disabled?:boolean;reason?:string;filename?:string}
 
-function PropertyChoice<T extends number|string>({field,label,value,options,disabled,commit,reset,origin}:{field:string;label:string;value:T|null;origin?:string;
+function PropertyChoice<T extends number|string>({field,label,value,options,disabled,commit,reset,origin,mixed}:{field:string;label:string;value:T|null;origin?:string;mixed?:boolean;
   options:Choice<T>[];disabled:boolean;commit:(value:T)=>void;reset:ReactNode}) {
   const id=useId()
   const blocked=[...new Set(options.filter(option=>option.disabled && option.reason).map(option=>option.reason))]
@@ -502,7 +502,7 @@ function PropertyChoice<T extends number|string>({field,label,value,options,disa
       <Select<T> value={value} items={options} disabled={disabled||options.length===0||options.length===1 && value!==null}
         onValueChange={next=>{if(next!==null && next!==value)commit(next)}}>
         <SelectTrigger id={id} aria-label={label} aria-describedby={blocked.length?id+"-reason":undefined}
-          size="sm" className="min-w-0 flex-1"><SelectValue placeholder="Unavailable"/></SelectTrigger>
+          size="sm" className="min-w-0 flex-1"><SelectValue placeholder={mixed?"Mixed":"Unavailable"}/></SelectTrigger>
         <SelectContent><SelectGroup>{options.map(option=>
           <SelectItem key={option.value} value={option.value} disabled={option.disabled}
             title={option.reason??option.filename} aria-description={option.reason??option.filename}>{option.label}</SelectItem>)}</SelectGroup></SelectContent>
@@ -699,6 +699,64 @@ function CaptionText({field,label,value,stored,partial,disabled,validate,preview
     {error?<FieldError id={id+"-error"}>{error}</FieldError>:
       formatted && <FieldDescription id={id+"-help"}>{formattedCaptionHelp}</FieldDescription>}
   </Field>
+}
+
+export interface SelectedLayout {
+  geometry:MenuGeometry
+  specs:Record<string,NumberSpec>
+  overrides:Record<string,number>
+  original:Record<string,number>
+  created:boolean
+}
+
+export function SelectionProperties({count,layouts,locked,readOnly,drafts,remember,preview,validate,change}:{
+  count:number;layouts:SelectedLayout[];locked:boolean;readOnly:boolean;drafts:Record<string,string>;
+  remember:(field:string,text?:string)=>void;preview:(field:string,value:number|null)=>void;
+  validate:(field:string,value:number)=>string|null;change:(field:string,value?:number)=>Promise<boolean>
+}){
+  const [query,setQuery]=useState("")
+  const disabled=locked||readOnly
+  const common=layouts.length===count && layouts.length>0
+  const baseline=layouts.every(item=>item.created)?"Creation":layouts.every(item=>!item.created)?"Original":"Each Baseline"
+  const matches=(...labels:string[])=>labels.some(label=>label.toLowerCase().includes(query.trim().toLowerCase()))
+  const position=matches("Position","Placement","Location","X","Y")
+  function reset(field:string,label:string,eligible=true){
+    const changed=layouts.some(item=>field==="layout.placement"?item.geometry.placement!==item.original[field]:Object.hasOwn(item.overrides,field))
+    return changed && <PropertyReset label={`Reset ${label} to ${baseline}`} disabled={disabled||!eligible} reset={async()=>{
+      if(await change(field)){remember(field);preview(field,null)}
+    }}/>
+  }
+  function axis(name:"x"|"y"){
+    const field="layout."+name,label=name.toUpperCase()
+    const first=layouts[0].geometry[name]
+    const mixed=layouts.some(item=>item.geometry[name]!==first)
+    const writable=layouts.every(({geometry})=>geometry.placement===PlacementMode.Explicit ||
+      name==="x" && geometry.placement===PlacementMode.AutomaticY)
+    return <PropertyNumberField field={field} label={label} marker={label} mixed={mixed} value={mixed?null:first}
+      disabled={disabled||!writable} partial={drafts[field]} remember={text=>remember(field,text)}
+      presentation={{...designPixels,description:writable?"Design pixels":"Calculated for part of the selection. Change Placement to edit."}}
+      spec={{min:Math.max(...layouts.map(item=>item.specs[field].min)),max:Math.min(...layouts.map(item=>item.specs[field].max))}}
+      validate={value=>validate(field,value)} preview={value=>preview(field,value)}
+      commit={async value=>{if(!await change(field,value))remember(field,String(value))}}
+      resetControl={reset(field,"Location "+label,writable)}/>
+  }
+  const mode=common?layouts[0].geometry.placement:null
+  const mixedMode=layouts.some(item=>item.geometry.placement!==mode)
+  const choices=common?layouts[0].geometry.choices.filter(choice=>layouts.every(item=>item.geometry.choices.includes(choice))):[]
+  return <section className="properties-panel" aria-label="Selected properties">
+    <div className="property-header"><InputGroup><InputGroupInput aria-label="Search Properties" placeholder="Search Properties"
+      value={query} onChange={event=>setQuery(event.target.value)}/><InputGroupAddon><Search aria-hidden="true"/></InputGroupAddon></InputGroup>
+      <div className="property-owner"><h2>{count} Elements Selected</h2></div></div>
+    <ScrollArea className="min-h-0 flex-1"><div className="property-fields">
+      {locked && <p role="status">Unlock the selected elements and their protected hierarchy to edit.</p>}
+      {common && position?<FieldGroup><PropertyChoice field="layout.placement" label="Placement" mixed={mixedMode}
+        value={mixedMode?null:mode} disabled={disabled} commit={value=>void change("layout.placement",value)}
+        options={choices.map(value=>{const reason=validate("layout.placement",value)??undefined
+          return {value,label:placementLabels[value],disabled:!!reason,reason}})} reset={reset("layout.placement","Placement")}/>
+        <FieldSet><FieldLegend variant="label">Location</FieldLegend><div className="property-axes">{axis("x")}{axis("y")}</div></FieldSet>
+        </FieldGroup>:<p role="status">No matching properties</p>}
+    </div></ScrollArea>
+  </section>
 }
 
 interface PairChild {

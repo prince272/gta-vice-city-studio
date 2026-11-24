@@ -255,6 +255,24 @@ function restoreDocuments(saved, screens, instances = {}) {
     Object.fromEntries(Object.entries(propertyCatalogue["MENUPAGE_START_MENU/entry/0"]).filter(([field])=>
       Object.hasOwn(elementPresets[item.preset].defaults,field)))]))
   const hudCatalogue=Object.fromEntries(Object.keys(hudBank.owners).map(id=>[id,{"text.size":hudBank.fontSize}]))
+  const layoutOwners=new Set([...Object.keys(instances),...Object.keys(propertyCatalogue).filter(id=>
+    Object.hasOwn(propertyCatalogue[id],"layout.x"))])
+  const validOwners=ids=>Array.isArray(ids) && ids.length>1 && ids.length<=layoutOwners.size &&
+    ids.every(id=>layoutOwners.has(id)) && new Set(ids).size===ids.length
+  for(const [owner,fields] of Object.entries(saved?.numericDrafts??{})){
+    if(!layoutOwners.has(owner) || !fields || typeof fields!=="object")continue
+    for(const [key,text] of Object.entries(fields)){
+      const match=key.match(/^layout\.[xy]@(\[.*\])$/)
+      if(!match || typeof text!=="string" || text.length>128)continue
+      let ids
+      try{ids=JSON.parse(match[1])}catch{continue}
+      if(validOwners(ids) && ids[0]===owner && JSON.stringify(ids.sort())===match[1])
+        (numericDrafts[owner]??={})[key]=text
+    }
+  }
+  const batch=saved?.selectionBatch
+  const selectionBatch=validOwners(batch?.ids) && batch.ids.includes(batch.primary) &&
+    selection[active]===batch.primary?{primary:batch.primary,ids:batch.ids}:undefined
   function restoreNumberDrafts(element,fields){
     for(const field of fields){
       const text=saved?.numericDrafts?.[element]?.[field]
@@ -327,7 +345,7 @@ function restoreDocuments(saved, screens, instances = {}) {
     }
   }
   const previewSize=Object.hasOwn(previewSizes,saved?.previewSize)?saved.previewSize:"standard"
-  return {tabs,active,selection,elementsExpanded,numericDrafts,previewSize}
+  return {tabs,active,selection,selectionBatch,elementsExpanded,numericDrafts,previewSize}
 }
 expose("documentWorkspace",(session,state)=>{
   if(!connection || session!==connection.session) throw new Error("The document workspace changed")
