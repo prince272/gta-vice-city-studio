@@ -5083,12 +5083,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -5194,12 +5206,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -5276,12 +5300,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -5364,12 +5400,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -5441,12 +5489,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -5523,12 +5583,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -5608,12 +5680,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -5696,12 +5780,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -5863,12 +5959,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -6071,12 +6179,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -23106,12 +23226,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -23217,12 +23349,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -23299,12 +23443,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -23387,12 +23543,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -23464,12 +23632,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -23546,12 +23726,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -23631,12 +23823,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -23719,12 +23923,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -23886,12 +24102,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -24094,12 +24322,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -79674,7 +79914,7 @@
     },
     "registeredNumericConsumers": 302,
     "preInventoryConsumers": 13,
-    "workingConsumers": 1296,
+    "workingConsumers": 1316,
     "editorVerified": 0,
     "editorPartiallyVerified": 0,
     "runtimeVerified": 0,
