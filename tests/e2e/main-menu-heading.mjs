@@ -68,7 +68,7 @@ async function edit(id,field,value,perform,delta=1,related={}){
     return current.revision===before.revision+1 && current
   },evidence.step)
   assert.equal(after.cursor,before.cursor+delta)
-  assert.equal(after.runtimeRevision,before.runtimeRevision+1)
+  assert.equal(after.runtimeRevision,after.revision)
   const event=after.history[Math.min(before.cursor,after.cursor)]
   assert.equal(event.element,id)
   assert.deepEqual(after.overrides,expected)

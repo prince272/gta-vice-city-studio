@@ -16,6 +16,7 @@ from authoring import (AUTOMATIC, AUTOMATIC_Y, CONTENT, ELEMENT_BOUNDS, EXPLICIT
                        PLACEMENT, ROW_IDS, SIZING, SOURCE_HIT, SOURCE_LAYOUT, WIDTH, X, Y,
                        apply, geometry, open_record, source_originals, transaction, verify_record)
 from upgrade_saved_project import upgrade_records
+from gxt import authored_main
 
 
 class AuthoringTransactions(unittest.TestCase):
@@ -250,6 +251,74 @@ class AuthoringTransactions(unittest.TestCase):
             self.assertEqual(open_record(folder, identity)["overrides"], reset["overrides"])
             path.write_bytes(b"{")
             self.assertEqual(open_record(folder, identity)["overrides"], after["overrides"])
+
+    def test_selection_padding_and_hit_insets_validate_each_owner_before_writing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            identity = "selection-hit-geometry"
+            (root / "TEXT").mkdir()
+            (root / "TEXT/american.gxt").write_bytes(authored_main({"FET_OPT": "Options"}))
+            revision = 0
+            row = ROW_IDS[1]
+
+            def edit(command, **fields):
+                nonlocal revision
+                state = apply(root, dict(command=command, identity=identity, revision=revision, **fields))
+                revision = state["revision"]
+                return state
+
+            button = edit("insert", preset="button", parent=MAIN)["history"][-1]["element"]
+            owners = [row, button]
+            metrics = {row: dict(width=100, height=22), button: dict(width=36, height=18)}
+
+            def batch(command, field, **fields):
+                return edit(command, field=field, elements=owners, expectedRevision=revision,
+                            measurements=metrics, **fields)
+
+            path = folder / "installation.json"
+            edit("set", element=row, field=PAD_LEFT, value=8)
+            edit("set", element=button, field=PAD_RIGHT, value=12, measurement=metrics[button])
+            for field, value in zip(PADDING, (7.125, 3.5, 16, 4)):
+                previous = open_record(folder, identity)
+                batch("set", field, value=value)
+                saved = open_record(folder, identity)
+                self.assertEqual(revision, previous["revision"] + 1)
+                self.assertEqual(saved["cursor"], previous["cursor"] + 1)
+                expected = 7.13 if field == PAD_LEFT else value
+                for owner in owners:
+                    self.assertEqual(saved["overrides"][owner], {**previous["overrides"][owner], field: expected})
+            batch("set", HIT_AREA, value=INSET_HIT)
+            for field, value in ((INSET_LEFT, 12), (INSET_TOP, 3), (INSET_RIGHT, -1.25), (INSET_BOTTOM, 1)):
+                saved = batch("set", field, value=value)
+                self.assertTrue(all(saved["overrides"][owner][field] == value for owner in owners))
+            unchanged = path.read_bytes()
+            for field, value, message in ((INSET_LEFT, 61, "positive hit width"),
+                                          (INSET_BOTTOM, 23, "positive hit height"),
+                                          (HIT_AREA, SOURCE_HIT, "Unsupported Hit Area")):
+                with self.assertRaisesRegex(ValueError, message):
+                    batch("set", field, value=value)
+                self.assertEqual(path.read_bytes(), unchanged)
+            for field in (*PADDING, INSET_LEFT, INSET_TOP, INSET_RIGHT, INSET_BOTTOM, HIT_AREA):
+                previous = open_record(folder, identity)["overrides"]
+                batch("reset", field)
+                reset = open_record(folder, identity)
+                for owner in owners:
+                    expected = {key: value for key, value in previous[owner].items() if key != field}
+                    self.assertEqual(reset["overrides"].get(owner, {}), expected)
+                edit("undo")
+                self.assertEqual(open_record(folder, identity)["overrides"], previous)
+                edit("redo")
+                self.assertEqual(open_record(folder, identity)["overrides"], reset["overrides"])
+            self.assertEqual(reset["originals"][row][HIT_AREA], SOURCE_HIT)
+            self.assertEqual(reset["overrides"][button]["core.instance"]["creation"][HIT_AREA], ELEMENT_BOUNDS)
+            owners.append(MAIN + "/image/vc_logo")
+            unchanged = path.read_bytes()
+            for field, value in ((PAD_LEFT, 1), (HIT_AREA, ELEMENT_BOUNDS)):
+                with self.assertRaisesRegex(ValueError, "unavailable"):
+                    batch("set", field, value=value)
+                self.assertEqual(path.read_bytes(), unchanged)
 
     def test_multi_root_motion_commits_once_and_rejects_partial_moves(self):
         with tempfile.TemporaryDirectory() as temp, patch("authoring.discover", return_value={"languages": []}):
