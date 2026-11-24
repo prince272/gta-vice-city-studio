@@ -3,22 +3,22 @@
     "game-data": {
       "policy": "protected connected retail inputs",
       "files": 1434,
-      "logical": 1723789906,
-      "uniqueAllocated": 1726668096,
+      "logical": 1723816685,
+      "uniqueAllocated": 1726700864,
       "skipped": []
     },
     ".git": {
       "policy": "protected version history",
-      "files": 4847,
-      "logical": 79756262,
-      "uniqueAllocated": 86326184,
+      "files": 5030,
+      "logical": 81303820,
+      "uniqueAllocated": 88160088,
       "skipped": []
     },
     ".vs": {
       "policy": "existing IDE metadata, ownership deferred",
-      "files": 26,
-      "logical": 328819997,
-      "uniqueAllocated": 328868560,
+      "files": 27,
+      "logical": 330525571,
+      "uniqueAllocated": 330670800,
       "skipped": []
     },
     "engine/revc": {
@@ -65,16 +65,16 @@
     },
     "out/test-runs": {
       "policy": "isolated test profile and evidence",
-      "files": 64917,
-      "logical": 7583484751,
-      "uniqueAllocated": 7620247824,
+      "files": 66433,
+      "logical": 7767631767,
+      "uniqueAllocated": 7805414192,
       "skipped": []
     },
     "out/studio-build": {
       "policy": "Studio dependencies and build",
       "files": 9,
-      "logical": 1607598,
-      "uniqueAllocated": 1619184,
+      "logical": 1612408,
+      "uniqueAllocated": 1623280,
       "skipped": []
     }
   },
@@ -200,8 +200,8 @@
       "skipped": []
     }
   },
-  "freeBytes": 779058761728,
-  "tempFreeBytes": 779058761728,
+  "freeBytes": 779668914176,
+  "tempFreeBytes": 779668914176,
   "capacityEstimateBytes": 17179869184,
   "reserveBytes": 8589934592,
   "estimateBasis": "Conservative initial aggregate ceiling for one SDK, dependency set and Release build; refine from measured peaks.",

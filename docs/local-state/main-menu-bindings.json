@@ -21927,12 +21927,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -22010,12 +22022,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -22228,12 +22252,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -22306,12 +22342,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -22384,12 +22432,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -22462,12 +22522,24 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "reset": "Reset to the recorded definition baseline",
+        "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Verify remaining options, local overrides, per-owner paint and recovery."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -27177,17 +27249,53 @@
       "scope": "instance",
       "access": "edit",
       "consumer": "Document and authoring service \u2192 text/layout presenter \u2192 Design and reVC frontend",
-      "registeredNumericConsumer": false,
+      "registeredNumericConsumer": true,
       "identityReadout": false,
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "instance",
+        "calculatedIn": [],
+        "default": 1,
+        "control": "PropertyNumberField",
+        "unit": "stored ratio, displayed percent",
+        "limits": [
+          0,
+          1
+        ],
+        "reset": "Reset to Original at this instance and field",
+        "editableWhen": "Writable Heading instance in stopped Design",
+        "designEffect": "Multiply heading foreground, shadow and effect alpha without moving the layout."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "cancel",
+          "control",
+          "design",
+          "effective-value",
+          "invalid-recovery",
+          "preview",
+          "reopen",
+          "scoped-reset",
+          "setter",
+          "sibling-preserved",
+          "single-commit",
+          "undo-redo"
+        ],
+        "optionsExercised": [],
+        "optionsListed": [],
+        "optionsPending": [],
+        "listingPending": []
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -27202,12 +27310,26 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "editableWhen": "Compatible caption Shared Design in stopped Design",
+        "control": "NumberField",
+        "reset": "Reset to Shared, Original or Creation Defaults as applicable",
+        "designEffect": "Resolve the compatible definition and retain explicit instance values."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Finish applicable controls, states and scopes for the owner."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -27660,12 +27782,26 @@
       "readoutProven": false,
       "nameConsumer": false,
       "lockConsumer": false,
-      "editorImplementation": "Open",
+      "editorImplementation": "Implemented",
       "editorVerification": "Pending",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
       "observedEdit": null,
+      "contract": {
+        "scope": "shared-definition",
+        "editableWhen": "Compatible caption Shared Design in stopped Design",
+        "control": "ReUI Base Color Picker",
+        "reset": "Reset to Shared, Original or Creation Defaults as applicable",
+        "designEffect": "Resolve the compatible definition and retain explicit instance values."
+      },
+      "editorJourney": {
+        "outcome": "Pending",
+        "verified": [],
+        "pending": [
+          "Finish applicable controls, states and scopes for the owner."
+        ]
+      },
       "validatedDevelopmentEvidence": false
     },
     {
@@ -79912,9 +80048,9 @@
       "editor": 57,
       "edit": 1713
     },
-    "registeredNumericConsumers": 302,
+    "registeredNumericConsumers": 303,
     "preInventoryConsumers": 13,
-    "workingConsumers": 1316,
+    "workingConsumers": 1325,
     "editorVerified": 0,
     "editorPartiallyVerified": 0,
     "runtimeVerified": 0,
