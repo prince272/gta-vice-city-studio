@@ -392,7 +392,12 @@ def verify_product(gate, fresh):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("diagnose").add_argument("interaction", choices=["placement-publication", "selection-nudge"])
+    diagnostics = {
+        "placement-publication": ("main-menu-placement", "--publication-diagnostic"),
+        "selection-nudge": ("main-menu-containers", "--selection-nudge"),
+        "heading-duplicate": ("main-menu-heading", "--heading-duplicate"),
+    }
+    sub.add_parser("diagnose").add_argument("interaction", choices=diagnostics)
     sub.add_parser("inventory")
     sub.add_parser("build")
     sub.add_parser("check", help="Run independent service integration suites concurrently").add_argument(
@@ -415,8 +420,7 @@ if __name__ == "__main__":
             directory.mkdir(parents=True)
             start = time.monotonic()
             player = player_state()
-            area, flag = ("main-menu-containers", "--selection-nudge") if args.interaction == "selection-nudge" else (
-                "main-menu-placement", "--publication-diagnostic")
+            area, flag = diagnostics[args.interaction]
             output = directory / (args.interaction + ".json")
             status = subprocess.call(["node", "--experimental-strip-types", EDITOR_AREAS[area][0],
                                       str(output), flag], cwd=ROOT)

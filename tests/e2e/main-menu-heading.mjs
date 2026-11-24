@@ -188,7 +188,68 @@ const authoredShadow=[49,230,106,200], authoredForeground=[35,80,246,255], stock
 const complete=["control","effective-value","setter","design","invalid-recovery","preview","cancel","single-commit",
   "scoped-reset","sibling-preserved","undo-redo","reopen"]
 
-try{
+async function duplicateHeading(){
+  const before=await saved(),stockPixels=await raster()
+  await tree(owner).click()
+  await tree(owner).press("Control+d")
+  const duplicate=await until(async()=>{
+    const next=await saved()
+    return next.revision===before.revision+1 && next
+  },"Ctrl+D on the source Main Menu Heading creates one duplicate")
+  const event=duplicate.history[duplicate.cursor-1],copy=event.element
+  assert.equal(event.command,"duplicate")
+  const instance=duplicate.overrides[copy]["core.instance"]
+  assert.equal(instance.source,owner)
+  assert.equal(instance.creation["text.key"],"FEM_MM")
+  assert.notEqual(instance.caption.key,instance.creation["text.key"])
+  await tree(copy).click()
+  await search().fill("Location")
+  for(const [axis,value] of [["X",630],["Y",10]]){
+    const field="layout."+axis.toLowerCase(),control=numberInput(field,axis)
+    await control.fill(String(value))
+    await edit(copy,field,value,()=>control.press("Enter"))
+  }
+  const eye=tree(owner).locator("..").getByRole("button",{name:"Editor Visibility · Main Menu Heading",exact:true})
+  const placed=await saved()
+  await eye.click()
+  await until(async()=>(await saved()).editor?.[owner]?.["editor.visible"]===0,"hide original heading")
+  assert.equal((await saved()).runtimeRevision,placed.runtimeRevision)
+  await painted(stockPixels,"copied heading alone matches both source draw passes")
+  await search().fill("Heading Shadow X")
+  const offset=input("header.passX","Heading Shadow X")
+  assert.equal(await offset.inputValue(),"-7")
+  const baseline=await record(),foregroundBefore=inkBounds(await ink(stockPink))
+  await offset.fill("-28.125")
+  const draft=await changed(stockPixels,"copy shadow offset preview")
+  assert.deepEqual(await record(),baseline)
+  assert.deepEqual(inkBounds(await ink(stockPink)),foregroundBefore)
+  await edit(copy,"header.passX",-28.13,()=>offset.press("Enter"))
+  await painted(draft,"copy shadow commit")
+  await edit(copy,"header.passX",undefined,()=>button(row("header.passX"),"Reset Heading Shadow X to Creation Defaults").click())
+  await painted(stockPixels,"copy shadow creation reset")
+  await edit(copy,"header.passX",-28.13,()=>button(page,"Undo").click(),-1)
+  await painted(draft,"Undo copy shadow reset")
+  const committed=await record()
+  await editor.close()
+  await open(false)
+  assert.deepEqual(await record(),committed)
+  await painted(draft,"reconnected copied heading, hidden source and saved appearance")
+  await edit(copy,"header.passX",undefined,()=>button(page,"Redo").click())
+  await painted(stockPixels,"Redo after reconnect")
+  while((await saved()).cursor>before.cursor){
+    const cursor=(await saved()).cursor
+    await button(page,"Undo").click()
+    await until(async()=>(await saved()).cursor===cursor-1,"Undo duplicate heading journey")
+  }
+  const restored=await saved()
+  assert.deepEqual(restored.overrides,before.overrides)
+  assert.deepEqual(restored.editor??{},before.editor??{})
+  assert.deepEqual(restored.hierarchy??{},before.hierarchy??{})
+  await painted(stockPixels,"original heading after Undo duplicate")
+  evidence.checks.push({id:"source-heading-duplicate",owner,copy,key:instance.caption.key,stockPixels,shadowPixels:draft})
+}
+
+async function journey(){
   const parent=await journal()
   const [message]=await Promise.race([once(messages,"line"),completed.then(code=>{
     throw Error(`QA fixture exited ${code}: ${fixtureErrors}`)
@@ -206,6 +267,12 @@ try{
   const width=await canvas().evaluate(node=>node.width)
   assert.ok(Math.abs(stock.right-(width-width*10/640))<=2)
   assert.ok(dark.right<stock.right && dark.bottom>stock.bottom)
+  await duplicateHeading()
+  if(process.argv.includes("--heading-duplicate")){
+    await editor.close()
+    assert.deepEqual(await journal(),parent)
+    return
+  }
   const box=await canvas().boundingBox()
   const resolution=await canvas().evaluate(node=>({w:node.width,h:node.height}))
   await page.mouse.click(box.x+(stock.right-3)*box.width/resolution.w,box.y+(stock.top+3)*box.height/resolution.h)
@@ -466,6 +533,9 @@ try{
   evidence.checks.push({id:"heading-layout-journey",owner,source:{x:630,y:10},explicitOrigin:{x:0,y:0},drag,contentWidth,contentHeight})
   await editor.close()
   assert.deepEqual(await journal(),parent)
+}
+try{
+  await journey()
   evidence.outcome="Passed"
 }catch(error){
   evidence.failure=String(error).split("Browser logs:")[0]

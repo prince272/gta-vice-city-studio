@@ -28,6 +28,7 @@ EDITOR_AREAS = {
     "canvas-wheel-controls": ("tests/e2e/canvas-wheel-verify.mjs", ("case/KBD-10", "case/KBD-11")),
     "main-menu-source": ("tests/e2e/main-menu-source.mjs", ("case/PROP-UX-01", "case/PROP-UX-06")),
     "main-menu-heading": ("tests/e2e/main-menu-heading.mjs", (
+        "case/KBD-05", "case/THMB-03", "field/text.key",
         "field/header.passX", "field/header.passY", "field/header.passColor", "field/text.size",
         "field/text.scaleX", "field/text.scaleY", "field/text.color", "field/text.face",
         "field/layout.placement", "field/layout.x", "field/layout.y", "field/layout.sizing", "field/layout.width", "field/layout.height",
