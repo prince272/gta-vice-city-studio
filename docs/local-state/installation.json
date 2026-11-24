@@ -1,12 +1,13 @@
 {
   "schema": 1,
   "sha256": "ab9fdbe9adeefbe5dbd398f3057eee2cf0dff5977f1853c4d1305f9390bb4b2a",
+  "projectIdentity": "adc0ae73113914d5f6355f56199742dc3e65f654824e239491049fc8a0383d66",
   "files": 1431,
   "bytes": 1723725559,
   "operations": [
     "read"
   ],
-  "authoredStorePresent": false,
+  "authoredStorePresent": true,
   "datReferences": [
     "data/default.ide",
     "models/generic/wheels.txd",

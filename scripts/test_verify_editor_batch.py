@@ -1,6 +1,10 @@
 """Impact boundaries use repository files and the actual fingerprint functions."""
 import tempfile
+import json
+import io
+import sys
 import unittest
+from contextlib import ExitStack, nullcontext, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -10,6 +14,130 @@ import editor_evidence
 
 
 class DependencyTests(unittest.TestCase):
+    def test_status_does_not_count_feedback_as_formal_candidate_acceptance(self):
+        with tempfile.TemporaryDirectory() as location:
+            root = Path(location)
+            state = root / "docs/local-state"
+            state.mkdir(parents=True)
+            (root / "Prompt.md").write_text("# Status test\n", encoding="utf8")
+            (root / "docs/coverage.json").write_text('{"requirements":{}}', encoding="utf8")
+            receipt = {"outcome": "Passed", "candidate": "candidate", "specification": "spec",
+                       "dependencies": "dep", "script": "check.mjs"}
+            (state / "editor-acceptance.json").write_text(
+                json.dumps({"focusedChecks": {}}), encoding="utf8")
+            (state / "editor-feedback.json").write_text(
+                json.dumps({"focusedChecks": {"area": receipt}}), encoding="utf8")
+
+            output = io.StringIO()
+            with ExitStack() as stack:
+                for target, name, value in (
+                    (workflow.studio, "ROOT", root), (workflow.studio, "STATE", state),
+                    (workflow.studio, "EDITOR_AREAS", {"area": ("check.mjs", ())}),
+                    (workflow.studio, "discover", lambda *_: {}),
+                    (workflow.studio, "digest", lambda *_: "spec"),
+                    (workflow.studio, "editor_dependencies", lambda: {"area": "dep"}),
+                    (workflow.studio, "current", lambda *_: True),
+                    (workflow.studio, "verification_identity", lambda: "candidate"),
+                    (workflow.studio, "retained", lambda *args: True),
+                ):
+                    stack.enter_context(patch.object(target, name, value))
+                with redirect_stdout(output):
+                    workflow.studio.editor_status()
+
+            status = json.loads(output.getvalue())
+            self.assertEqual(status["reusableAreas"], 1)
+            self.assertEqual(status["exactAreas"], 0)
+
+    def test_screen_scoped_areas_have_neutral_aliases_and_keep_receipt_keys(self):
+        self.assertEqual(workflow.studio.resolve_editor_area("appearance", workflow.studio.EDITOR_AREAS),
+                         "main-menu-appearance")
+        self.assertEqual(workflow.studio.resolve_editor_area("main-menu-appearance", workflow.studio.EDITOR_AREAS),
+                         "main-menu-appearance")
+
+    def test_runner_uses_generic_area_selector_for_registered_tests(self):
+        with patch.object(workflow.studio, "EDITOR_AREAS", {"main-menu-feature-area": ("check.mjs", ())}):
+            for flag, acceptance in (("--feedback", False), ("--acceptance", True)):
+                with patch.object(sys, "argv", ["verify_editor_batch.py", "--areas", "feature-area", "--plan", flag]), \
+                        patch.object(workflow.studio, "verify_editor", return_value=0) as verify:
+                    self.assertEqual(workflow.main(), 0)
+                    verify.assert_called_once_with("main-menu-feature-area", resume=True, plan=True, acceptance=acceptance)
+
+    def test_cli_feedback_and_acceptance_modes_dispatch_correctly(self):
+        with patch.object(workflow.studio, "desktop_owner", return_value=nullcontext()), \
+                patch.object(workflow.studio, "verify_editor", return_value=0) as verify:
+            with patch("sys.argv", ["verify_editor_batch.py", "--areas", "game-language", "--feedback"]):
+                self.assertEqual(workflow.main(), 0)
+            verify.assert_called_with("game-language", resume=True, acceptance=False)
+
+            with patch("sys.argv", ["verify_editor_batch.py", "--areas", "game-language", "--acceptance"]):
+                self.assertEqual(workflow.main(), 0)
+            verify.assert_called_with("game-language", resume=True, acceptance=True)
+
+    def test_feedback_checks_include_formal_and_feedback_stores_without_writing_formal(self):
+        with tempfile.TemporaryDirectory() as location, patch.object(workflow.studio, "STATE", Path(location)):
+            state = Path(location)
+            formal = {"formal-area": {"candidate": "exact-candidate"}}
+            feedback = {"feedback-area": {"candidate": "working-candidate"}}
+            (state / "editor-acceptance.json").write_text(
+                json.dumps({"focusedChecks": formal}), encoding="utf8")
+            (state / "editor-feedback.json").write_text(
+                json.dumps({"focusedChecks": feedback}), encoding="utf8")
+
+            self.assertEqual(workflow.studio.latest_editor_checks(False), formal)
+            self.assertEqual(workflow.studio.latest_editor_checks(True), {**formal, **feedback})
+            self.assertEqual(json.loads((state / "editor-acceptance.json").read_text())["focusedChecks"], formal)
+
+    def test_failed_feedback_can_be_fixed_and_rerun_before_formal_acceptance(self):
+        with tempfile.TemporaryDirectory() as location:
+            root = Path(location)
+            state = root / "docs/local-state"
+            state.mkdir(parents=True)
+            (root / "Prompt.md").write_text("# Isolated test\n", encoding="utf8")
+            (root / "docs/coverage.json").write_text('{"requirements":{}}', encoding="utf8")
+            (state / "studio-build.json").write_text('{"compiled":"fixture"}', encoding="utf8")
+            formal_path = state / "editor-acceptance.json"
+            formal_original = '{"focusedChecks":{"sentinel":{"outcome":"Preserve"}}}'
+            formal_path.write_text(formal_original, encoding="utf8")
+            run_state = {"outcome": "Failed", "candidate": "buggy-candidate"}
+
+            def run_area(command, cwd):
+                Path(command[-1]).write_text(json.dumps({
+                    "outcome": run_state["outcome"], "gameplaySessionsStarted": 0}), encoding="utf8")
+                return 0
+
+            with ExitStack() as stack:
+                for target, name, value in (
+                    (workflow.studio, "ROOT", root),
+                    (workflow.studio, "STATE", state),
+                    (workflow.studio, "EDITOR_AREAS", {"area": ("tests/e2e/area.mjs", ())}),
+                    (workflow.studio, "current", lambda *_: True),
+                    (workflow.studio, "verification_identity", lambda: run_state["candidate"]),
+                    (workflow.studio, "editor_dependencies", lambda: {"area": run_state["candidate"]}),
+                    (workflow.studio, "player_state", lambda: {"player": "stable"}),
+                    (workflow.studio, "retained", lambda root, name, receipt: receipt.get("outcome") == "Passed"),
+                    (workflow.studio.subprocess, "call", run_area),
+                ):
+                    stack.enter_context(patch.object(target, name, value))
+
+                self.assertEqual(workflow.studio.verify_editor("area", resume=True), 1)
+                feedback = json.loads((state / "editor-feedback.json").read_text(encoding="utf8"))
+                self.assertEqual(formal_path.read_text(encoding="utf8"), formal_original)
+                self.assertEqual(feedback["scope"], "focused-feedback")
+                self.assertEqual(feedback["editorAcceptance"], "Not evaluated")
+                self.assertEqual(feedback["focusedChecks"]["area"]["outcome"], "Failed")
+
+                run_state.update(outcome="Passed", candidate="fixed-candidate")
+                self.assertEqual(workflow.studio.verify_editor("area", resume=True), 0)
+                feedback = json.loads((state / "editor-feedback.json").read_text(encoding="utf8"))
+                self.assertEqual(feedback["focusedChecks"]["area"]["candidate"], "fixed-candidate")
+                self.assertEqual(feedback["focusedChecks"]["area"]["outcome"], "Passed")
+                self.assertEqual(formal_path.read_text(encoding="utf8"), formal_original)
+
+                self.assertEqual(workflow.studio.verify_editor("area", resume=True, acceptance=True), 0)
+                formal = json.loads(formal_path.read_text(encoding="utf8"))
+                self.assertEqual(formal["scope"], "area")
+                self.assertEqual(formal["focusedChecks"]["area"]["outcome"], "Passed")
+
     def test_leased_journey_depends_on_qa_journal_and_both_share_host(self):
         with tempfile.TemporaryDirectory() as location:
             root = Path(location)

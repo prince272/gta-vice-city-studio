@@ -8,7 +8,7 @@ import uuid
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from editor_areas import EDITOR_AREAS
+from editor_areas import EDITOR_AREAS, resolve_editor_area
 from editor_evidence import LEASED_AREAS, area_identities, desktop_owner, editor_environment, retained
 from requirement_stages import targets
 from pathlib import Path
@@ -108,6 +108,19 @@ def latest_editor_report():
     return json.loads(path.read_bytes()) if path.is_file() else {}
 
 
+def latest_editor_feedback_report():
+    path = STATE / "editor-feedback.json"
+    return json.loads(path.read_bytes()) if path.is_file() else {}
+
+
+def latest_editor_checks(include_feedback=False):
+    formal = latest_editor_report().get("focusedChecks", {})
+    if not include_feedback:
+        return formal
+    feedback = latest_editor_feedback_report().get("focusedChecks", {})
+    return {**formal, **feedback}
+
+
 def editor_dependencies():
     return area_identities(EDITOR_AREAS, editor_environment())
 
@@ -135,9 +148,14 @@ def pending_editor_requirements(rows, coverage, checks):
     return sorted(pending)
 
 
-def verify_editor(area=None, *additional_areas, resume=False, plan=False, exact=False):
-    development_build = area is not None and not exact
-    if not current(development_build):
+def verify_editor(area=None, *additional_areas, resume=False, plan=False, acceptance=False):
+    requested = list(dict.fromkeys((area, *additional_areas))) if area else list(EDITOR_AREAS)
+    selected = list(dict.fromkeys(resolve_editor_area(name, EDITOR_AREAS) for name in requested))
+    unknown = sorted(set(selected) - EDITOR_AREAS.keys())
+    if unknown:
+        raise ValueError("Unregistered editor area(s): " + ", ".join(unknown))
+    feedback_run = area is not None and not acceptance
+    if not current(feedback_run):
         print("Build the current renderer with npm.cmd run build before verification.")
         return 1
     spec = ROOT / "Prompt.md"
@@ -145,11 +163,10 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, exact=
     specification = digest(spec)
     coverage = json.loads((ROOT / "docs/coverage.json").read_bytes())
     candidate = verification_identity()
-    selected = list(dict.fromkeys((area, *additional_areas))) if area else list(EDITOR_AREAS)
-    latest = latest_editor_report().get("focusedChecks", {})
+    latest = latest_editor_checks(feedback_run)
     # A read-only plan cannot reuse an unmigrated legacy receipt.
     dependencies = {} if plan and not any(latest.get(n, {}).get("dependencies") for n in selected) else editor_dependencies()
-    matches = accepted_editor_checks(latest, candidate if exact else None, specification, dependencies)
+    matches = accepted_editor_checks(latest, candidate if acceptance else None, specification, dependencies)
     pending = [name for name in selected if not resume or name not in matches]
     print("Candidate", candidate)
     print("Matching receipts", {name: matches[name]["candidate"] for name in selected if name in matches})
@@ -158,17 +175,19 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, exact=
         return 0
     if not pending:
         final_candidate = verification_identity()
-        if not current(development_build):
+        if not current(feedback_run):
             return 1
-        confirmed = accepted_editor_checks(latest_editor_report().get("focusedChecks", {}),
-                                           final_candidate if exact else None, digest(spec), editor_dependencies())
+        confirmed = accepted_editor_checks(latest_editor_checks(feedback_run),
+                                           final_candidate if acceptance else None, digest(spec), editor_dependencies())
         return 0 if all(name in confirmed for name in selected) else 1
     run_dir = ROOT / "out/test-runs/editor-only" / uuid.uuid4().hex
     run_dir.mkdir(parents=True)
-    index = STATE / "editor-acceptance.json"
-    scope = "full-editor" if not area else selected[0] if len(selected) == 1 else "editor-areas"
+    index = STATE / ("editor-feedback.json" if feedback_run else "editor-acceptance.json")
+    scope = ("focused-feedback" if feedback_run else
+             "full-editor" if not area else selected[0] if len(selected) == 1 else "editor-areas")
     report = dict(scope=scope, candidate=candidate, specification=specification, planned=pending,
-                  checks={}, focusedChecks=latest, editorAcceptance="Incomplete",
+                  checks={}, focusedChecks=latest,
+                  editorAcceptance="Not evaluated" if feedback_run else "Incomplete",
                   build=json.loads((STATE / "studio-build.json").read_bytes()))
     inputs = dependencies
     sampled_candidate = candidate
@@ -180,7 +199,7 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, exact=
             if key not in rows or key not in coverage["requirements"]:
                 raise ValueError("Reconcile the missing requirement " + key)
         area_candidate = verification_identity()
-        if not current(development_build) or digest(spec) != specification:
+        if not current(feedback_run) or digest(spec) != specification:
             break
         if area_candidate != sampled_candidate:
             inputs = editor_dependencies()
@@ -210,7 +229,7 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, exact=
                   and starts == 0 and player_before == player_after)
         inputs = editor_dependencies()
         sampled_candidate = verification_identity()
-        if receipt["dependencies"] != inputs[name] or not current(development_build) or digest(spec) != specification:
+        if receipt["dependencies"] != inputs[name] or not current(feedback_run) or digest(spec) != specification:
             changed_during_check.add(name)
         receipt.update(outcome="Invalidated" if name in changed_during_check else ("Passed" if passed else "Failed"),
                        exitCode=exit_code, seconds=round(time.monotonic() - start, 3),
@@ -225,17 +244,27 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, exact=
     final_specification = digest(spec)
     report["changedAreaDependencies"] = sorted(changed_during_check | {
         name for name in selected if latest.get(name, {}).get("dependencies") != final_dependencies[name]})
+    ready = len(report["checks"]) == len(pending) and final_specification == specification and current(feedback_run)
+    if feedback_run:
+        validated = accepted_editor_checks(latest, None, final_specification, final_dependencies)
+        report.update(finalCandidate=final_candidate,
+                      changedAreaDependencies=report["changedAreaDependencies"],
+                      validatedAreas=sorted(name for name in selected if name in validated),
+                      gameplayStayedStopped=all(r.get("gameplaySessionsStarted") == 0 for r in report["checks"].values()))
+        save(run_dir / "report.json", report)
+        save(index, report)
+        print(f"Focused feedback complete. Report {run_dir / 'report.json'}")
+        return 0 if ready and all(name in validated for name in selected) else 1
     accepted = accepted_editor_checks(latest, final_candidate, final_specification, final_dependencies)
     missing = sorted(EDITOR_AREAS.keys() - accepted.keys())
     remaining = pending_editor_requirements(rows, coverage, accepted)
-    ready = len(report["checks"]) == len(pending) and final_specification == specification and current(development_build)
     complete = ready and not missing and not remaining and current()
     report.update(finalCandidate=final_candidate, missingEditorAreas=missing,
                   pendingRequirements=remaining, editorAcceptance="Passed" if complete else "Incomplete",
                   gameplayStayedStopped=all(r.get("gameplaySessionsStarted") == 0 for r in report["checks"].values()))
     save(run_dir / "report.json", report)
     save(index, report)
-    validated = accepted_editor_checks(latest, None if development_build else final_candidate,
+    validated = accepted_editor_checks(latest, None if feedback_run else final_candidate,
                                        final_specification, final_dependencies)
     print(f"Editor acceptance {report['editorAcceptance']}. Report {run_dir / 'report.json'}")
     return 0 if complete or (area and ready and all(name in validated for name in selected)) else 1
@@ -300,9 +329,11 @@ def editor_status(requirement=None):
     coverage = json.loads((ROOT / "docs/coverage.json").read_bytes())
     candidate = verification_identity()
     spec = digest(ROOT / "Prompt.md")
-    latest = latest_editor_report().get("focusedChecks", {})
-    valid = accepted_editor_checks(latest, None, spec, editor_dependencies()) if current(True) else {}
-    exact = {name: r for name, r in valid.items() if r["candidate"] == candidate}
+    latest = latest_editor_checks(True)
+    dependencies = editor_dependencies() if current(True) else {}
+    valid = accepted_editor_checks(latest, None, spec, dependencies)
+    formal_checks = latest_editor_report().get("focusedChecks", {})
+    exact = accepted_editor_checks(formal_checks, candidate, spec, dependencies)
     progress = requirement_progress(rows, coverage, latest, valid, exact)
     if requirement:
         if requirement not in progress:
@@ -431,7 +462,7 @@ if __name__ == "__main__":
     verify_mode.add_argument("--gate", choices=["A", "final"])
     verify_mode.add_argument("--editor-only", action="store_true",
                              help="Use only the real Windows editor checks and report gameplay starts.")
-    verify_args.add_argument("--editor-area", action="append", choices=sorted(EDITOR_AREAS),
+    verify_args.add_argument("--editor-area", action="append", metavar="AREA",
                              help="Run a focused editor area. Repeat to check several areas in one report.")
     verify_args.add_argument("--fresh",action="store_true",help="Execute the embedded Windows suite even with a matching receipt.")
     args = parser.parse_args()
@@ -459,6 +490,10 @@ if __name__ == "__main__":
     if args.command == "status":
         sys.exit(editor_status(args.requirement))
     if args.command == "verify":
+        args.editor_area = [resolve_editor_area(name, EDITOR_AREAS) for name in (args.editor_area or ())]
+        unknown_areas = sorted(set(args.editor_area or ()) - EDITOR_AREAS.keys())
+        if unknown_areas:
+            parser.error("unregistered editor area(s): " + ", ".join(unknown_areas))
         if args.editor_only:
             if args.fresh:
                 parser.error("--fresh is for the product gate verifier")

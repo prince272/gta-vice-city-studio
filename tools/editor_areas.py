@@ -182,3 +182,12 @@ EDITOR_AREAS = {
                             "field/input.insetRight", "field/input.insetBottom",
                             "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
 }
+
+
+def resolve_editor_area(name, areas=None):
+    """Resolve an unambiguous screen-neutral alias to its stable receipt key."""
+    registry = EDITOR_AREAS if areas is None else areas
+    if name in registry:
+        return name
+    matches = [key for key in registry if key.startswith("main-menu-") and key.removeprefix("main-menu-") == name]
+    return matches[0] if len(matches) == 1 else name
