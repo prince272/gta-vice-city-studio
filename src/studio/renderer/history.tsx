@@ -19,8 +19,8 @@ export function History({authored}:{authored:AuthoredRevision|null}){
   const entries=authored.history.map((entry,index)=>{
     const change=entry.command==="reset"?(entry.resetTarget==="shared"?"Reset to Shared":
       authoredInstance(entry.element)?"Reset to Creation Defaults":"Reset to Original"):
-      commands[entry.command]??entry.fields.map(f=>fields[f]??f).join(", ")
-    return {...entry,index,label:`${authored.imageAssets[entry.element as keyof typeof authored.imageAssets]?.label??authored.sharedDesigns[entry.element]?.name??names[entry.element]??entry.element} · ${change}`}
+      entry.command==="hierarchy" && entry.fields.includes("core.parent")?"Change Parent":commands[entry.command]??entry.fields.map(f=>fields[f]??f).join(", ")
+    return {...entry,index,label:`${authored.imageAssets[entry.element as keyof typeof authored.imageAssets]?.label??authored.sharedDesigns[entry.element]?.name??authored.editor?.[entry.element]?.["core.name"]??authored.instances[entry.element]?.name??names[entry.element]??entry.element} · ${change}`}
   }).reverse().filter(entry=>entry.label.toLowerCase().includes(query.toLowerCase()))
   return <div className="flex h-full min-h-0 flex-col gap-1 px-3 py-1">
     <Input className="h-7 max-w-60 shrink-0" aria-label="Filter History" placeholder="Filter History" value={query} onChange={e=>setQuery(e.target.value)}/>

@@ -392,7 +392,7 @@ def verify_product(gate, fresh):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("diagnose").add_argument("interaction", choices=["placement-publication"])
+    sub.add_parser("diagnose").add_argument("interaction", choices=["placement-publication", "selection-nudge"])
     sub.add_parser("inventory")
     sub.add_parser("build")
     sub.add_parser("check", help="Run independent service integration suites concurrently").add_argument(
@@ -415,9 +415,11 @@ if __name__ == "__main__":
             directory.mkdir(parents=True)
             start = time.monotonic()
             player = player_state()
-            output = directory / "placement-publication.json"
-            status = subprocess.call(["node", "--experimental-strip-types", EDITOR_AREAS["main-menu-placement"][0],
-                                      str(output), "--publication-diagnostic"], cwd=ROOT)
+            area, flag = ("main-menu-containers", "--selection-nudge") if args.interaction == "selection-nudge" else (
+                "main-menu-placement", "--publication-diagnostic")
+            output = directory / (args.interaction + ".json")
+            status = subprocess.call(["node", "--experimental-strip-types", EDITOR_AREAS[area][0],
+                                      str(output), flag], cwd=ROOT)
             observed = json.loads(output.read_bytes()) if output.is_file() else {}
             print(f"{output}: {time.monotonic()-start:.1f}s")
             sys.exit(int(bool(status or observed.get("outcome") != "Passed" or

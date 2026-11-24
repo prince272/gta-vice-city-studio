@@ -39,11 +39,12 @@ python tools/studio.py status A/field/core.parent
 python tools/main_menu_inventory.py
 python tools/studio.py check
 python tools/studio.py diagnose placement-publication
+python tools/studio.py diagnose selection-nudge
 python scripts/verify_editor_batch.py --plan main-menu-button main-menu-sizing
 python scripts/verify_editor_batch.py main-menu-button main-menu-sizing
 ```
 
-`check` runs the independent authoring, GXT, engine-evidence and resource-host integration suites concurrently. Use `--suite authoring-journal` to select one. The Placement diagnostic opens stopped Studio with a private stock Options fixture, chooses Explicit and immediately edits X. Its measurements stay in a diagnostic folder. The full Placement journey includes creation of its own state, resets, Undo/Redo and reopen.
+`check` runs the independent authoring, GXT, engine-evidence and resource-host integration suites concurrently. Use `--suite authoring-journal` to select one. The Placement diagnostic opens stopped Studio with a private stock Options fixture, chooses Explicit and immediately edits X. Its measurements stay in a diagnostic folder. The selection-nudge diagnostic opens a private Group fixture at X 123.46, selects it with Start Game, and checks Shift+Right and Undo. The full Placement journey includes creation of its own state, resets, Undo/Redo and reopen.
 
 Supply all affected area names at a batch boundary. The planner compares the latest attempt in each area with its retained observation, captures, protected player fingerprints, installed resources, host, assertion mapping, implementation and test dependencies. The shared renderer and its emitted bytes affect all stopped areas. The gameplay guest and independent test entry points have separate scopes. Unknown editor helpers are shared. Old receipts without dependency identities require execution once. Reused receipts keep their original candidate. Use `--exact` for a batch on one formal candidate. Use `python tools/studio.py verify --editor-only --editor-area game-language` for an intentional rerun or omit the area flags for the whole inventory. Every started area supersedes its previous receipt, and each finished area is checkpointed. Resume an interrupted batch with the same batch command.
 

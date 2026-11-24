@@ -562,6 +562,9 @@ def inventory():
     backdrop_motion_area, backdrop_motion_checks = editor_evidence(
         accepted, "A/field/motion.style", "main-menu-backdrop-motion")
     hierarchy_area, hierarchy_checks = editor_evidence(accepted, "A/field/core.order", "main-menu-hierarchy")
+    container_area, container_checks = editor_evidence(accepted, "A/field/core.parent", "main-menu-containers")
+    container_observations = {(check["owner"], field): check["action"] for check in container_checks
+                              if "owner" in check for field in check.get("fields", [])}
     hierarchy_observations = {(check["owner"], field): check["action"] for check in hierarchy_checks
                               if "owner" in check for field in check.get("fields", [])}
     frame_area, frame_checks = editor_evidence(accepted, "A/field/polygon.order", "main-menu-frames")
@@ -1104,10 +1107,18 @@ def inventory():
                     if hierarchy_field:
                         label = hierarchy_observations.get((id_, field))
                         hierarchy_checks_seen = [label] if label else []
+                        container_check = container_observations.get((id_, field))
+                        if container_check:
+                            hierarchy_checks_seen.append(container_check)
                         if mode == "read":
                             pending = [] if hierarchy_checks_seen else ["Inspect the guarded source property on this candidate."]
                         elif field == "core.parent":
-                            pending = ["Exercise compatible Container/Group insertion and transformed reparenting."]
+                            if part == "backdrop":
+                                pending = [] if container_check else ["Inspect the fixed Screen parent with an available Group."]
+                            elif container_check:
+                                pending = ["Verify all remaining compatible parents, edit scopes and rejected destinations."]
+                            else:
+                                pending = ["Exercise compatible Container/Group insertion and transformed reparenting."]
                         else:
                             pending = ["Verify ordering across all compatible visual parents."]
                         journey = dict(contract=dict(control="Readout" if mode == "read" else
@@ -1182,7 +1193,7 @@ def inventory():
         backdropOpacityEvidence=backdrop_opacity_area,
         backdropTintsEvidence=backdrop_tints_area,
         backdropMotionEvidence=backdrop_motion_area,
-        frameEvidence=frame_area, hierarchyEvidence=hierarchy_area,
+        frameEvidence=frame_area, hierarchyEvidence=hierarchy_area, containerEvidence=container_area,
         highlightEvidence=highlight_area,
         cursorEvidence=cursor_area, headingEvidence=heading_area, headingTypographyEvidence=heading_typography_area,
         authoredCaptionTypographyEvidence=authored_typography_area,

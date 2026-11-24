@@ -236,11 +236,11 @@ function restoreDocuments(saved, screens, instances = {}) {
   const selection={}
   for(const screen of screens){
     const id=saved?.selection?.[screen.id]
-    if(id===screen.id || instances[id]?.parent===screen.id || screen.entries.some(entry=>entry.id===id) ||
+    if(id===screen.id || (instances[id]?.screen??instances[id]?.parent)===screen.id || screen.entries.some(entry=>entry.id===id) ||
        (screen.id==="MENUPAGE_START_MENU" && mainMenuParts.some(part=>id===screen.id+"/"+part.path)) ||
        (screen.id===hudBank.screen.id && Object.hasOwn(hudBank.owners,id))) selection[screen.id]=id
   }
-  const branches=new Set(ids)
+  const branches=new Set([...ids,...Object.keys(instances).filter(id=>instances[id].preset==="group")])
   if(ids.has("MENUPAGE_START_MENU")){
     for(const part of mainMenuParts) if(part.parent) branches.add("MENUPAGE_START_MENU/"+part.parent)
   }

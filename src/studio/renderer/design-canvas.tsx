@@ -17,7 +17,7 @@ import { clearBorderFrame, frameCorners, framePerimeter, type FramePoint } from 
 import {mainHighlight,type HighlightReadout} from "../../core/menu-highlight"
 import {mainCursor,cursorRectangles,type CursorAppearance} from "../../core/menu-cursor"
 import { paintFrameFill, type FrameTexture } from "../../designer/frame-fill"
-import {authoredInstance,mainBackdrop,mainBackground,mainHeading,mainLogo,mainOptions,movable,offsetPosition,containsRowPoint,mainMenuHitRegion,HitArea,SizingMode,
+import {hierarchyMoveRoots,authoredInstance,mainBackdrop,mainBackground,mainHeading,mainLogo,mainOptions,movable,offsetPosition,containsRowPoint,mainMenuHitRegion,HitArea,SizingMode,
   focusDirections,nextMenuFocus,type FocusKey,type InteractionReferences,type mainMenuHitSettings,type CanvasView,type MenuDocument,type MenuTextRow,type MovableElement,type Point} from "../../core/menu-document"
 
 interface FramePresenter extends TextPresenter {
@@ -577,13 +577,14 @@ type PointerDelta={startX:number;startY:number;dx:number;dy:number}
 type ResizeGesture=PointerDelta & {kind:"image-resize";element:MovableElement;pointer:number;handle:readonly [ResizeAxis,ResizeAxis];
   box:LayoutBox;scaleX:number;scaleY:number;anchorScale:Point;viewport:string;
   transform?:ImageTransform;aspectLocked:boolean;minimumSize:number;limits:ImageSizeBounds}
-type Gesture=(PointerDelta & {kind:"pan"|MovableElement}) | ResizeGesture
+type MoveSelection={ids:string[];roots:MovableElement[];revision:number}
+type Gesture=(PointerDelta & {kind:"pan"|MovableElement;selection?:MoveSelection}) | ResizeGesture
 const resizeHandles=[
   [-1,-1], [0,-1], [1,-1], [1,0], [1,1], [0,1], [-1,1], [-1,0],
 ] as const
 const resizeCursors=["ew-resize","nwse-resize","ns-resize","nesw-resize"]
 const directions:Record<string,Point>={ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0},ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1}}
-type KeyGesture={element:MovableElement;delta:Point;keys:Set<string>}
+type KeyGesture={element:MovableElement;delta:Point;keys:Set<string>;selection?:MoveSelection}
 type HeadingDraw={
   caption:CaptionLines;colour:string;size:number;scale:number;face?:DesignFace;paint:MenuTextPaint;
   position:Point;padding:BoxEdges;
@@ -640,9 +641,9 @@ function drawInCaptionBox(targets:CanvasRenderingContext2D[],box:{left:number;to
   try{draw()}finally{for(const target of targets)target.restore()}
 }
 
-export function DesignCanvas({identity,revision,visualOrder,x:sourceX,y:sourceY,logoOpacity,logoAnchorX,logoAnchorY,images,imageLayouts,backdrop,highlight,measureHighlight,inspectHighlight,
+export function DesignCanvas({selectionIds,moveSelection,identity,revision,hierarchy,groupFields,groupOriginals,visualOrder,x:sourceX,y:sourceY,logoOpacity,logoAnchorX,logoAnchorY,images,imageLayouts,backdrop,highlight,measureHighlight,inspectHighlight,
   authoredImages,cursor,samplePointer,heading,previousScreen,dictionary,english,resolveRows,extent,paddingFor,hitSettings,lineHeight,select,navigate,view,zoom,preview,selected,nudge,changeView,move,resizeImage,previewImageResize,logoAspectLocked,logoMinimumSize,logoSizeBounds,locked,
-  interactionPreview,eligibleFocus,preferredFocus,initialFocus,neighbors,canActivate,focusLabel}:{identity:string;revision:number;visualOrder:readonly string[];x:number;y:number;logoOpacity:number;
+  interactionPreview,eligibleFocus,preferredFocus,initialFocus,neighbors,canActivate,focusLabel}:{identity:string;revision:number;hierarchy:import("../../core/menu-document").MenuHierarchy;groupFields:import("../../core/menu-document").FieldValues;groupOriginals:import("../../core/menu-document").FieldValues;visualOrder:readonly string[];x:number;y:number;logoOpacity:number;
   backdrop:BackdropAppearance;
   highlight?:HighlightAppearance;
   measureHighlight:(row:MenuTextRow)=>number|undefined;
@@ -680,6 +681,8 @@ export function DesignCanvas({identity,revision,visualOrder,x:sourceX,y:sourceY,
   logoSizeBounds:ImageSizeBounds;
   logoAnchorX:LayoutAnchor;
   logoAnchorY:LayoutAnchor;
+  selectionIds:string[];
+  moveSelection:(elements:string[],moves:Record<string,{position:Point}>,expectedRevision:number)=>Promise<void>;
   move:(element:MovableElement,position:Point)=>Promise<void>}) {
   const surface = useRef<HTMLCanvasElement>(null)
   const detailSurface = useRef<HTMLCanvasElement>(null)
@@ -730,38 +733,92 @@ export function DesignCanvas({identity,revision,visualOrder,x:sourceX,y:sourceY,
   const logoProjection=logoViewProjection(preview,logoAnchorX,logoAnchorY)
   const authoredById=new Map(authoredImages.map(image=>[image.id,image]))
   const projectionFor=(image:DesignImageDraw)=>logoViewProjection(preview,image.horizontal,image.vertical)
+  const scaleX=preview.height/480,scaleY=preview.height/448
+  const spaceToPixels=new DOMMatrix().translate(preview.width/2-320*scaleX,0).scale(scaleX,scaleY)
+  const pixelsToSpace=spaceToPixels.inverse()
+  const groupPositions=new Map<string,Point>()
+  const layerFrames=new Map<string,DOMMatrix>()
+  const groupWorld=new Map<string,DOMMatrix>([[hierarchy.parent,new DOMMatrix()]])
+  function movementSelection(kind:MovableElement):MoveSelection|undefined|null{
+    if(selectionIds.length<2 || !selectionIds.includes(kind))return undefined
+    if(!selectionIds.every(id=>movable(id) && !locked(id) && hierarchy.available.includes(id)))return null
+    const roots=hierarchyMoveRoots(hierarchy,selectionIds).filter(movable)
+    if(roots.some(id=>!groupPositions.has(id) && !authoredById.has(id) && id!==mainLogo &&
+      !(id===mainHeading && heading) && !rows.some(row=>row.id===id)))return null
+    return {ids:selectionIds,roots,revision}
+  }
+  function keyOffset(id:MovableElement,at:Point,burst:KeyGesture){
+    if(!burst.selection)return burst.element===id?offsetPosition(id,at,burst.delta):at
+    if(!burst.selection.roots.includes(id))return at
+    const parent=new DOMMatrix([...hierarchy.groupWorld[hierarchy.parents[id]]]).inverse()
+    const dx=parent.a*burst.delta.x+parent.c*burst.delta.y,dy=parent.b*burst.delta.x+parent.d*burst.delta.y
+    return {x:dx?normalizeAuthoredNumber(at.x+dx):at.x,y:dy?normalizeAuthoredNumber(at.y+dy):at.y}
+  }
+  function localDelta(id:string,dx:number,dy:number){
+    const matrix=layerFrames.get(id)?.inverse()
+    return matrix?{x:matrix.a*dx+matrix.c*dy,y:matrix.b*dx+matrix.d*dy}:{x:dx,y:dy}
+  }
+  function nativePoint(id:string,point:Point):Point{
+    const frame=hierarchy.frames[id]
+    return frame?new DOMMatrix([...frame]).inverse().transformPoint(point):point
+  }
+  function basePosition(id:MovableElement):Point{
+    return groupPositions.get(id)??authoredById.get(id)?.position??(id===mainLogo?{x:sourceX,y:sourceY}:
+      id===mainHeading?heading!.position:rows.find(row=>row.id===id)!)
+  }
   const position=(id:MovableElement,gesture:Gesture|null)=>{
-    const delta=gesture?.kind===id ? gesture : {dx:0,dy:0}
+    const delta=gesture && gesture.kind!=="image-resize" && (gesture.selection?gesture.selection.roots.includes(id):gesture.kind===id)?gesture:{dx:0,dy:0}
     const changed=Math.max(Math.abs(delta.dx),Math.abs(delta.dy))>=3
     const limit=(n:number)=>normalizeAuthoredNumber(Math.max(-16384,Math.min(16384,n)))
     const image=authoredById.get(id)
-    const {x,y}=image?.position??(id===mainLogo?{x:sourceX,y:sourceY}:id===mainHeading?heading!.position:rows.find(row=>row.id===id)!)
-    if(keyPreview?.element===id || pendingKeys.some(burst=>burst.element===id)){
+    const {x,y}=basePosition(id)
+    if(keyPreview || pendingKeys.length){
       let at={x,y}
-      for(const burst of pendingKeys) if(burst.element===id) at=offsetPosition(id,at,burst.delta)
-      return keyPreview?.element===id?offsetPosition(id,at,keyPreview.delta):at
+      for(const burst of pendingKeys) at=keyOffset(id,at,burst)
+      return keyPreview?keyOffset(id,at,keyPreview):at
     }
     const projection=image?projectionFor(image):id===mainLogo?logoProjection:undefined
     const xScale=projection?.x.scale??(id===mainHeading?preview.width/640:preview.height/480)
     const yScale=projection?.y.scale??preview.height/448
-    return {x:changed&&delta.dx?limit(x+delta.dx/zoom/xScale):x,
-      y:changed&&delta.dy?limit(y+delta.dy/zoom/yScale):y}
+    const shift=localDelta(id,delta.dx/zoom,delta.dy/zoom)
+    const frame=hierarchy.frames[id]
+    const du=shift.x/xScale,dv=shift.y/yScale
+    const dx=frame?frame[0]*du+frame[2]*dv:du,dy=frame?frame[1]*du+frame[3]*dv:dv
+    return {x:changed && dx?limit(x+dx):x,y:changed && dy?limit(y+dy):y}
   }
-  const scaleX=preview.height/480,scaleY=preview.height/448
+  for(const id of visualOrder){
+    const outer=groupWorld.get(hierarchy.parents[id])
+    if(!outer)continue
+    const frame=hierarchy.frames[id]
+    const inherited=frame?outer.multiply(new DOMMatrix([...frame])):outer
+    if(!inherited.isIdentity)layerFrames.set(id,spaceToPixels.multiply(inherited).multiply(pixelsToSpace))
+    if(!Object.hasOwn(hierarchy.children,id) || !authoredInstance(id))continue
+    const values={...groupOriginals[id],...groupFields[id]}
+    groupPositions.set(id,{x:values["layout.x"],y:values["layout.y"]})
+    const at=nativePoint(id,position(id,drag))
+    groupWorld.set(id,inherited.translate(at.x,at.y).rotate(values["transform.rotation"])
+      .scale(values["transform.flipX"]?-1:1,values["transform.flipY"]?-1:1))
+  }
   const viewportKey=`${preview.width}/${preview.height}/${zoom}/${view.panX}/${view.panY}/${logoAnchorX}/${logoAnchorY}`
   function resizeBox(gesture:ResizeGesture){
     if(gesture.viewport!==viewportKey || Math.max(Math.abs(gesture.dx),Math.abs(gesture.dy))<3) return gesture.box
-    return resizeImageBox(gesture.box,{x:gesture.dx/gesture.scaleX,y:gesture.dy/gesture.scaleY},
+    const delta=localDelta(gesture.element,gesture.dx,gesture.dy)
+    const origin=nativePoint(gesture.element,gesture.box)
+    const box=resizeImageBox({...gesture.box,x:origin.x,y:origin.y},{x:delta.x/gesture.scaleX,y:delta.y/gesture.scaleY},
       gesture.handle,gesture.transform,gesture.aspectLocked,gesture.anchorScale,gesture.minimumSize,gesture.limits)
+    const frame=hierarchy.frames[gesture.element]
+    if(!frame)return box
+    const local=new DOMMatrix([...frame]).transformPoint(box)
+    return {...box,x:normalizeAuthoredNumber(local.x),y:normalizeAuthoredNumber(local.y)}
   }
   const resizeOwner=drag?.kind==="image-resize"?drag.element:undefined
   const resized=drag?.kind==="image-resize"?resizeBox(drag):undefined
   const logoResize=resizeOwner===mainLogo?resized:undefined
-  const {x,y}=logoResize??position(mainLogo,drag)
+  const {x,y}=nativePoint(mainLogo,logoResize??position(mainLogo,drag))
   const logoOrigin={x:x*logoProjection.x.scale+logoProjection.x.offset,y:y*logoProjection.y.scale+logoProjection.y.offset}
   const projectedImages=authoredImages.map(image=>{
     const adjusted=resizeOwner===image.id?resized:undefined
-    const local=adjusted??position(image.id,drag),size=adjusted??image.size,projection=projectionFor(image)
+    const local=nativePoint(image.id,adjusted??position(image.id,drag)),size=adjusted??image.size,projection=projectionFor(image)
     const origin={x:local.x*projection.x.scale+projection.x.offset,y:local.y*projection.y.scale+projection.y.offset}
     return {image,local,size,projection,origin,destination:{width:size.width*scaleX,height:size.height*scaleY}}
   })
@@ -770,7 +827,12 @@ export function DesignCanvas({identity,revision,visualOrder,x:sourceX,y:sourceY,
     const point=position(row.id,drag)
     if(point.x!==row.x || point.y!==row.y) gesturePositions.set(row.id,point)
   }
-  const drawnRows=gesturePositions.size?resolveRows(gesturePositions,focused,hovered,pressed):rows
+  const editedRows=gesturePositions.size?resolveRows(gesturePositions,focused,hovered,pressed):rows
+  const drawnRows=editedRows.map(row=>{
+    if(!hierarchy.frames[row.id])return row
+    const {x,y}=nativePoint(row.id,row)
+    return {...row,x,y}
+  })
   const selectedRow=drawnRows.find(row=>row.id===selected)
   const selectedImage=projectedImages.find(({image})=>image.id===selected)
   const logoVisible=imageLayouts.logo.visible!==false
@@ -791,7 +853,7 @@ export function DesignCanvas({identity,revision,visualOrder,x:sourceX,y:sourceY,
   const selectionLeft=selectionOrigin?.x??(selection && layout?
     preview.width/2+(selection.x-320-layout.width*textAlignment(selectedRow))*scaleX:0)
   const anchor=headingPosition(preview)
-  const headingPoint=heading?position(mainHeading,drag):undefined
+  const headingPoint=heading?nativePoint(mainHeading,position(mainHeading,drag)):undefined
   const headingOrigin=headingPoint?{x:headingPoint.x*preview.width/640,y:headingPoint.y*scaleY}:anchor
   const typography=heading?.paint.typography
   const headingAlignment=typography?alignmentFraction(typography.align):1
@@ -803,6 +865,58 @@ export function DesignCanvas({identity,revision,visualOrder,x:sourceX,y:sourceY,
     left:headingOrigin.x-headingBox.width*scaleX*headingAlignment,top:headingOrigin.y+headingSize.extent.top*scaleY,
     width:headingBox.width*scaleX,height:headingBox.height*scaleY,
   }:undefined
+  const overlay=(id:string,left:number,top:number,width:number,height:number,own?:DOMMatrix)=>{
+    const frame=layerFrames.get(id)
+    const center={x:left+width/2,y:top+height/2}
+    const placed=frame?.transformPoint(center)??center
+    const linear=frame?new DOMMatrix([frame.a,frame.b,frame.c,frame.d,0,0]):undefined
+    const combined=linear && own?linear.multiply(own):linear??own
+    return {left:`calc(50% + ${panX+(placed.x-width/2-preview.width/2)*zoom}px)`,
+      top:`calc(50% + ${panY+(placed.y-height/2-preview.height/2)*zoom}px)`,width:width*zoom,height:height*zoom,
+      transform:combined?.toString()}
+  }
+  // Groups have no surface. Their selection bounds enclose descendant
+  // geometry; an empty Group exposes only its editor origin handle.
+  function boundsForGroup(id:string){
+    if(!groupPositions.has(id))return
+    const points:Point[]=[]
+    function include(owner:string,origin:Point,size:Extent,shape?:DOMMatrix){
+      const frame=layerFrames.get(owner)
+      for(const x of [origin.x,origin.x+size.width])for(const y of [origin.y,origin.y+size.height]){
+        const local=shape?.transformPoint({x,y})??{x,y}
+        points.push(frame?.transformPoint(local)??local)
+      }
+    }
+    const children=[...(hierarchy.children[id]??[])]
+    while(children.length){
+      const child=children.pop()!
+      if(groupPositions.has(child)){children.push(...hierarchy.children[child]);continue}
+      const image=projectedImages.find(layer=>layer.image.id===child)
+      if(image && image.image.layout.visible!==false){
+        include(child,image.origin,image.destination,imageRectMatrix(image.origin,image.destination,image.size,image.image.layout.transform))
+      }else if(child===mainLogo && logoVisible && logoSize){
+        const size={width:logoSize.width*scaleX,height:logoSize.height*scaleY}
+        include(child,logoOrigin,size,imageRectMatrix(logoOrigin,size,logoSize,imageLayouts.logo.transform))
+      }else if(child===mainHeading && headingBounds){
+        include(child,{x:headingBounds.left,y:headingBounds.top},headingBounds)
+      }else{
+        const row=drawnRows.find(candidate=>candidate.id===child)
+        if(!row)continue
+        const size=row.button?.layout??row.presentation?.box??extent(row.id)
+        if(size)include(child,{x:preview.width/2+(row.x-320-size.width*textAlignment(row))*scaleX,
+          y:(row.y+(row.button?.top??row.presentation?.top??0))*scaleY},{width:size.width*scaleX,height:size.height*scaleY})
+      }
+    }
+    if(!points.length){
+      const origin=spaceToPixels.multiply(groupWorld.get(id)!).transformPoint({x:0,y:0})
+      const edge=12/zoom
+      return {x:origin.x-edge/2,y:origin.y-edge/2,width:edge,height:edge}
+    }
+    const xs=points.map(p=>p.x),ys=points.map(p=>p.y)
+    const left=Math.min(...xs),top=Math.min(...ys)
+    return {x:left,y:top,width:Math.max(...xs)-left,height:Math.max(...ys)-top}
+  }
+  const groupBounds=interactionPreview?undefined:boundsForGroup(selected)
   const hitFor=(row:DesignTextRow)=>{
     const settings=hitSettings(row.id)
     const top=settings.mode===HitArea.Source?0:row.button?.top??row.presentation?.top??0
@@ -819,8 +933,10 @@ export function DesignCanvas({identity,revision,visualOrder,x:sourceX,y:sourceY,
     const px=(clientX-bounds.x)*preview.width/bounds.width
     const py=(clientY-bounds.y)*preview.height/bounds.height
     if(px<0 || px>=preview.width || py<0 || py>=preview.height)return null
-    const point={x:320+(px-preview.width/2)/scaleX,y:py/scaleY}
+    const viewportPoint={x:px,y:py}
     for(const id of [...visualOrder].reverse()){
+      const localPoint=layerFrames.get(id)?.inverse().transformPoint(viewportPoint)??viewportPoint
+      const point={x:320+(localPoint.x-preview.width/2)/scaleX,y:localPoint.y/scaleY}
       const row=drawnRows.find(row=>row.id===id)
       if(row){
         const region=hitFor(row)
@@ -829,15 +945,15 @@ export function DesignCanvas({identity,revision,visualOrder,x:sourceX,y:sourceY,
       if(interactionPreview)continue
       if(id===mainLogo && logoVisible){
         const [l,t,r,b]=logoRect.current
-        const local=logoInverse.current?.transformPoint({x:px,y:py})??{x:px,y:py}
+        const local=logoInverse.current?.transformPoint(localPoint)??localPoint
         if(local.x>=l && local.x<=r && local.y>=t && local.y<=b && r>l && b>t)return mainLogo
       }
-      if(id===mainHeading && (backdrop.sample?.alpha??255)>0 && headingBounds && px>=headingBounds.left &&
-        py>=headingBounds.top && px<headingBounds.left+headingBounds.width && py<headingBounds.top+headingBounds.height)return mainHeading
+      if(id===mainHeading && (backdrop.sample?.alpha??255)>0 && headingBounds && localPoint.x>=headingBounds.left &&
+        localPoint.y>=headingBounds.top && localPoint.x<headingBounds.left+headingBounds.width && localPoint.y<headingBounds.top+headingBounds.height)return mainHeading
       const layer=projectedImages.find(layer=>layer.image.id===id)
       if(layer && layer.image.layout.visible!==false){
         const {image,origin,destination,size}=layer
-        const local=imageRectMatrix(origin,destination,size,image.layout.transform)?.inverse().transformPoint({x:px,y:py})??{x:px,y:py}
+        const local=imageRectMatrix(origin,destination,size,image.layout.transform)?.inverse().transformPoint(localPoint)??localPoint
         if(destination.width>0 && destination.height>0 && local.x>=origin.x && local.y>=origin.y &&
           local.x<=origin.x+destination.width && local.y<=origin.y+destination.height)return image.id
       }
@@ -896,7 +1012,13 @@ export function DesignCanvas({identity,revision,visualOrder,x:sourceX,y:sourceY,
           })
           const menuFade=backdrop.sample?.alpha??255
           const fade=highlight.followFade?menuFade/255:Number(menuFade===255)
-          paintDesignForeground(ctx,detail,target=>paintHighlight(target,points,highlight,fade,raster))
+          const frame=layerFrames.get(focus.id)
+          paintDesignForeground(ctx,detail,target=>{
+            target.save()
+            if(frame)target.transform(frame.a,frame.b,frame.c,frame.d,frame.e,frame.f)
+            paintHighlight(target,points,highlight,fade,raster)
+            target.restore()
+          })
           inspectHighlight({entry:focus.id,phase:highlight.phase,bounds})
           canvas.dataset.highlightPhase=String(highlight.phase)
           if(highlight.tickAt===null) delete canvas.dataset.highlightTickMs
@@ -1108,7 +1230,17 @@ export function DesignCanvas({identity,revision,visualOrder,x:sourceX,y:sourceY,
         }))
         canvas.dataset.cursorRectangles=JSON.stringify(rects)
       } else delete canvas.dataset.cursorRectangles
-      for(const id of visualOrder)layers.get(id)?.()
+      for(const id of visualOrder){
+        const draw=layers.get(id)
+        if(!draw)continue
+        const frame=layerFrames.get(id)
+        if(!frame){draw();continue}
+        for(const context of captionTargets){
+          context.save()
+          context.transform(frame.a,frame.b,frame.c,frame.d,frame.e,frame.f)
+        }
+        try{draw()}finally{for(const context of captionTargets)context.restore()}
+      }
       canvas.dataset.visualOrder=JSON.stringify(visualOrder)
       canvas.dataset.buttonFrames=JSON.stringify(buttonFrames)
       for(const id of buttonMotion.current.keys())if(!Object.hasOwn(buttonFrames,id))buttonMotion.current.delete(id)
@@ -1135,7 +1267,7 @@ export function DesignCanvas({identity,revision,visualOrder,x:sourceX,y:sourceY,
     repaint()
     const stop=surface.current && observeDesignViewport(surface.current,repaint)
     return ()=>{active=false;cancelAnimationFrame(animationFrame);stop?.()}
-  },[identity,revision,visualOrder,x,y,logoOrigin.x,logoOrigin.y,logoAnchorX,logoAnchorY,logoOpacity,images,imageLayouts,authoredImages,backdrop,backdropGroup,highlight,measureHighlight,inspectHighlight,cursor,heading,previousScreen,dictionary,english,rows,drag,keyPreview,pendingKeys,preview,zoom,panX,panY,logoSize?.width,logoSize?.height,interactionPreview,focused,eligibleFocus])
+  },[identity,revision,visualOrder,hierarchy,groupFields,groupOriginals,x,y,logoOrigin.x,logoOrigin.y,logoAnchorX,logoAnchorY,logoOpacity,images,imageLayouts,authoredImages,backdrop,backdropGroup,highlight,measureHighlight,inspectHighlight,cursor,heading,previousScreen,dictionary,english,rows,drag,keyPreview,pendingKeys,preview,zoom,panX,panY,logoSize?.width,logoSize?.height,interactionPreview,focused,eligibleFocus])
   return error ? <p role="alert">{error}</p> :
     <><canvas ref={surface} width={preview.width} height={preview.height} tabIndex={0} aria-label="Main Menu Design canvas" className="design-surface"
       aria-description={interactionPreview?`${focused?focusLabel(focused)??"Menu selection":"No selection"}. Use the arrow keys to move focus and Enter to open the assigned Design screen.`:undefined}
@@ -1169,10 +1301,12 @@ export function DesignCanvas({identity,revision,visualOrder,x:sourceX,y:sourceY,
         if(dir || e.key==="Tab" || e.key==="Enter") samplePointer?.(null)
         if(interactionPreview || !dir || e.nativeEvent.isComposing || e.ctrlKey || e.altKey || e.metaKey || drag || committing.current ||
           !movable(selected) || locked(selected) || selected===mainLogo && !logoVisible ||
-          selectedImage?.image.layout.visible===false || !selection && selected!==mainHeading) return
+          selectedImage?.image.layout.visible===false || !selection && !groupBounds && selected!==mainHeading) return
         e.preventDefault()
         if(e.repeat && !held.current) return
-        const burst=held.current??{element:selected,keys:new Set<string>(),delta:{x:0,y:0}}
+        const batch=movementSelection(selected)
+        if(batch===null || batch && pendingKeys.length)return
+        const burst=held.current??{element:selected,keys:new Set<string>(),delta:{x:0,y:0},selection:batch}
         if(burst.element!==selected) {clearKeys();return}
         burst.keys.add(e.key)
         const step=e.shiftKey?10:1
@@ -1195,7 +1329,10 @@ export function DesignCanvas({identity,revision,visualOrder,x:sourceX,y:sourceY,
         clearKeys()
         if(burst.element===selected&&(burst.delta.x||burst.delta.y)){
           setPendingKeys(all=>[...all,burst])
-          void nudge(burst.element,burst.delta).finally(()=>setPendingKeys(all=>all.filter(item=>item!==burst)))
+          const batch=burst.selection
+          const result=batch?moveSelection(batch.ids,Object.fromEntries(batch.roots.map(id=>[id,{position:keyOffset(id,basePosition(id),burst)}])),batch.revision):
+            nudge(burst.element,burst.delta)
+          void result.finally(()=>setPendingKeys(all=>all.filter(item=>item!==burst)))
         }
       }}
       onBlur={()=>{space.current=false;clearDrag();clearKeys();clearPress();setHovered(undefined);clickHit.current=null;firstClick.current=null}}
@@ -1247,7 +1384,11 @@ export function DesignCanvas({identity,revision,visualOrder,x:sourceX,y:sourceY,
             if(released.kind==="image-resize"){
               if(released.viewport===viewportKey) await resizeImage(released.element,resizeBox(released))
             }else{
-              await move(released.kind,position(released.kind,released))
+              const selection=released.selection
+              if(selection){
+                const moves=Object.fromEntries(selection.roots.map(id=>[id,{position:position(id,released)}]))
+                await moveSelection(selection.ids,moves,selection.revision)
+              }else await move(released.kind,position(released.kind,released))
             }
           }finally{committing.current=false}
         }
@@ -1273,8 +1414,10 @@ export function DesignCanvas({identity,revision,visualOrder,x:sourceX,y:sourceY,
         if(committing.current || held.current || pendingKeys.length) return
         event.currentTarget.focus()
         const begin=(kind:"pan"|MovableElement)=>{
+          const selection=kind==="pan"?undefined:movementSelection(kind)
+          if(selection===null)return
           event.currentTarget.setPointerCapture(event.pointerId)
-          setDrag({kind,startX:event.clientX,startY:event.clientY,dx:0,dy:0})
+          setDrag({kind,selection,startX:event.clientX,startY:event.clientY,dx:0,dy:0})
         }
         if(event.button===1 || (event.button===0 && space.current)){
           event.preventDefault()
@@ -1282,6 +1425,14 @@ export function DesignCanvas({identity,revision,visualOrder,x:sourceX,y:sourceY,
           return
         }
         if(event.button!==0) return
+        if(groupBounds && authoredInstance(selected) && !event.altKey){
+          const rect=event.currentTarget.getBoundingClientRect()
+          const x=(event.clientX-rect.left)*preview.width/rect.width,y=(event.clientY-rect.top)*preview.height/rect.height
+          if(x>=groupBounds.x && x<=groupBounds.x+groupBounds.width && y>=groupBounds.y && y<=groupBounds.y+groupBounds.height){
+            if(!locked(selected))begin(selected)
+            return
+          }
+        }
         const id=hitTest(event.clientX,event.clientY)
         if(interactionPreview){
           if(id && !press.current){
@@ -1291,15 +1442,17 @@ export function DesignCanvas({identity,revision,visualOrder,x:sourceX,y:sourceY,
             setPressed(id)
           }
           if(id && eligibleFocus.includes(id))focusRow(id)
-        }else if(id){clickHit.current=id;select(id);if(!locked(id))begin(id)}
+        }else if(id){
+          clickHit.current=id
+          if(!selectionIds.includes(id) || selectionIds.length===1)select(id)
+          if(!locked(id))begin(id)
+        }
       }}/>
       <canvas ref={detailSurface} className="design-detail" aria-hidden="true" hidden/>
-      {selection && layout && <div className="design-selection" data-owner={selected} aria-hidden="true" style={{
-        left:`calc(50% + ${panX+(selectionLeft-preview.width/2)*zoom}px)`,
-        top:`calc(50% + ${panY+((selectionOrigin?.y??(selection.y+(selectedRow?.presentation?.top??0))*scaleY)-preview.height/2)*zoom}px)`,
-        width:layout.width*scaleX*zoom,height:layout.height*scaleY*zoom,
-        transform:selectionMatrix?.toString(),
-      }}>{showResize && resizeHandles.map(handle=>{
+      {groupBounds && <div className="design-selection" data-owner={selected} aria-hidden="true"
+        style={overlay("",groupBounds.x,groupBounds.y,groupBounds.width,groupBounds.height)}/>}
+      {selection && layout && <div className="design-selection" data-owner={selected} aria-hidden="true" style={overlay(selected,selectionLeft,
+        selectionOrigin?.y??(selection.y+(selectedRow?.presentation?.top??0))*scaleY,layout.width*scaleX,layout.height*scaleY,selectionMatrix)}>{showResize && resizeHandles.map(handle=>{
         const [hx,hy]=handle
         const direction=selectionMatrix?.transformPoint({x:hx,y:hy})??{x:hx,y:hy}
         const cursor=resizeCursors[(Math.round(Math.atan2(direction.y,direction.x)*4/Math.PI)+8)%4]
@@ -1325,14 +1478,9 @@ export function DesignCanvas({identity,revision,visualOrder,x:sourceX,y:sourceY,
       {resized && <output className="design-resize-size">
         {formatStudioNumber(resized.width)} × {formatStudioNumber(resized.height)} px
       </output>}
-      {!interactionPreview && selected===mainHeading && headingBounds && <div className="design-selection" data-owner={selected} aria-hidden="true" style={{
-        left:`calc(50% + ${panX+(headingBounds.left-preview.width/2)*zoom}px)`,
-        top:`calc(50% + ${panY+(headingBounds.top-preview.height/2)*zoom}px)`,
-        width:headingBounds.width*zoom,height:headingBounds.height*zoom,
-      }}/>}
-      {!interactionPreview && insetRegion && <div className="design-hit-region" aria-hidden="true" style={{
-        left:`calc(50% + ${panX+(insetRegion.left-320)*scaleX*zoom}px)`,
-        top:`calc(50% + ${panY+(insetRegion.top*scaleY-preview.height/2)*zoom}px)`,
-        width:(insetRegion.right-insetRegion.left)*scaleX*zoom,height:(insetRegion.bottom-insetRegion.top)*scaleY*zoom,
-      }}/>}</>
+      {!interactionPreview && selected===mainHeading && headingBounds && <div className="design-selection" data-owner={selected} aria-hidden="true" style={overlay(selected,
+        headingBounds.left,headingBounds.top,headingBounds.width,headingBounds.height)}/>}
+      {!interactionPreview && insetRegion && <div className="design-hit-region" aria-hidden="true" style={overlay(selected,
+        preview.width/2+(insetRegion.left-320)*scaleX,insetRegion.top*scaleY,
+        (insetRegion.right-insetRegion.left)*scaleX,(insetRegion.bottom-insetRegion.top)*scaleY)}/>}</>
 }

@@ -1,6 +1,6 @@
 {
   "scope": "final",
-  "candidate": "87493f32df89c31b3f6c78de165854799df4378e653a9f62bdf5188a28ba1151",
+  "candidate": "9cc57983b5d537145c78f737ec55141ec7267c64259d3277c2eabad2529c57e2",
   "specification": "d0539f9448a7c31ce41a5795ddda44c0d06838236d644d50ef01bf95126f2464",
   "gateA": "Incomplete",
   "gateB": "Deferred",
@@ -11,8 +11,8 @@
     "authored-caption-typography",
     "authored-row-typography",
     "canvas-wheel-controls",
-    "caption-translations",
     "design-text-density",
+    "game-language",
     "hud-bank-font",
     "main-menu-appearance",
     "main-menu-backdrop-motion",
@@ -38,9 +38,11 @@
     "main-menu-layout",
     "main-menu-logo-appearance",
     "main-menu-padding",
+    "main-menu-placement",
     "main-menu-preview-state",
     "main-menu-resource-typography",
     "main-menu-sizing",
+    "main-menu-source",
     "main-menu-state-typography",
     "main-menu-text",
     "number-format",
@@ -109,6 +111,7 @@
     "A/case/FONT-06",
     "A/case/FONT-07",
     "A/case/FONT-ID-01",
+    "A/case/GXT-01",
     "A/case/GXT-02",
     "A/case/GXT-03",
     "A/case/HOST-05",
@@ -1098,14 +1101,14 @@
   ],
   "requirements": 1626,
   "developmentAreas": [
-    "game-language",
-    "main-menu-placement",
-    "main-menu-source"
+    "caption-translations",
+    "element-search",
+    "main-menu-containers"
   ],
   "formalAreas": [
-    "game-language",
-    "main-menu-placement",
-    "main-menu-source"
+    "caption-translations",
+    "element-search",
+    "main-menu-containers"
   ],
   "resultCounts": {
     "Not Run": 1626

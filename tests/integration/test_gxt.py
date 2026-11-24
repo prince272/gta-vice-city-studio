@@ -11,7 +11,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "src/services"))
-from authoring import HEADING, ROW_IDS, TEXT_CAPTION, apply, open_record, source_originals
+from authoring import HEADING, LOGO, MAIN, ROW_IDS, TEXT_CAPTION, apply, open_record, source_originals
 from connect import directory_identity, initialize, refresh_dictionaries
 from gxt import authored_main, discover, main_strings
 from storage import save
@@ -19,6 +19,89 @@ from upgrade_saved_project import upgrade_records
 
 
 class AuthoredDictionary(unittest.TestCase):
+    def test_duplicate_group_recovers_nested_translations_and_source_image(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            (root / "TEXT").mkdir()
+            stock = {"FEP_STG": "Start Game"}
+            for lang in ("american", "french"):
+                (root / "TEXT" / (lang + ".gxt")).write_bytes(authored_main(stock))
+            revision = 0
+
+            def edit(command, **fields):
+                nonlocal revision
+                result = apply(root, dict(command=command, identity="copy", revision=revision, **fields))
+                revision = result["revision"]
+                return result
+
+            def insert(parent, preset):
+                return edit("insert", parent=parent, preset=preset)["history"][-1]["element"]
+
+            def published(language):
+                return main_strings((folder / "assets/TEXT" / (language + ".gxt")).read_bytes(), western=False)[1]
+
+            group = insert(MAIN, "group")
+            inner = insert(group, "group")
+            text = insert(inner, "text")
+            edit("set", element=inner, field="transform.rotation", value=25)
+            edit("hierarchy", elements=[LOGO], parent=inner, index=0, expectedRevision=revision)
+            edit("hierarchy", elements=[ROW_IDS[0]], parent=inner, index=2, expectedRevision=revision)
+            edit("set", element=LOGO, field="editor.visible", value=0)
+            edit("language", value="french")
+            with patch("authoring.verified_english", return_value=(None, stock)):
+                edit("set", element=text, field="text.literal", value="Café", language="french")
+            original = open_record(folder, "copy")
+            dictionaries = {lang: published(lang) for lang in ("american", "french")}
+            edit("lock", element=text, value=True)
+            with self.assertRaises(ValueError):
+                edit("duplicate", element=group)
+            edit("lock", element=text, value=False)
+            before = open_record(folder, "copy")
+            def fail_journal(path, data):
+                if path == folder / "installation.json":
+                    raise OSError("test journal publication failure")
+                save(path, data)
+            with patch("authoring.save", side_effect=fail_journal), self.assertRaises(OSError):
+                edit("duplicate", element=group)
+            self.assertEqual(open_record(folder, "copy"), before)
+            for lang in dictionaries:
+                self.assertEqual(published(lang), dictionaries[lang])
+            ui = edit("duplicate", element=group)
+            copied = ui["history"][-1]["element"]
+            copy_inner, = ui["hierarchy"]["children"][copied]
+            image, caption, row = ui["hierarchy"]["children"][copy_inner]
+            after = open_record(folder, "copy")
+            self.assertEqual(after["revision"], before["revision"] + 1)
+            self.assertEqual(ui["hierarchy"]["frames"][image], ui["hierarchy"]["frames"][LOGO])
+            self.assertEqual(ui["originals"][copy_inner]["transform.rotation"], 25)
+            self.assertEqual(ui["editor"][image]["editor.visible"], 0)
+            self.assertEqual(ui["imageOriginals"][image]["image.source"], "FRONTEN1/vc_logo")
+            row_record = after["overrides"][row]
+            self.assertEqual(row_record["behavior.target"], "MENUPAGE_NEW_GAME")
+            self.assertEqual(row_record["core.instance"]["creation"]["text.key"], "FEP_STG")
+            row_key = row_record[TEXT_CAPTION]["key"]
+            copy_key = after["overrides"][caption][TEXT_CAPTION]["key"]
+            old_key = original["overrides"][text][TEXT_CAPTION]["key"]
+            self.assertNotEqual(copy_key, old_key)
+            for lang in dictionaries:
+                expected = {**dictionaries[lang], copy_key: dictionaries[lang][old_key]}
+                if lang == "french":
+                    expected[row_key] = stock["FEP_STG"]
+                self.assertEqual(published(lang), expected)
+            edit("undo")
+            reopened = open_record(folder, "copy")
+            for store in ("overrides", "editor", "hierarchy"):
+                self.assertEqual(reopened[store], before[store])
+            for lang in dictionaries:
+                self.assertEqual(published(lang), dictionaries[lang])
+            edit("redo")
+            reopened = open_record(folder, "copy")
+            for store in ("overrides", "editor", "hierarchy"):
+                self.assertEqual(reopened[store], after[store])
+            self.assertEqual(published("french")[copy_key], "Café")
+
     def test_main_uses_sorted_keys_and_byte_offsets(self):
         strings = {"Z000003": "", "Z000002": "Café\u00a0– 雪", "Z000001": "😀 ~n~ Menu"}
         payload = authored_main(strings)

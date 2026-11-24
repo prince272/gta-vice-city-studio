@@ -241,6 +241,38 @@ nav { display: flex; flex-direction: column; align-items: center; flex: 0 0 48px
 @container (max-width:235px) { .element-descriptor { display:none; } }
 .element-row svg { width: 16px; height: 16px; flex: none; }
 .disclosure { width: 18px; align-self: stretch; justify-content: center; flex: none; }
-.elements-browser [role=treeitem] { border-radius:var(--radius); }
+/* The row's inline size excludes its eye and lock buttons. Reserve two icons,
+   their gaps and eight characters of name before allocating visual depth. */
+.elements-browser [role=treeitem] {
+  border-radius:var(--radius);
+  container:element-item / inline-size;
+  padding-inline-start:0;
+}
+.element-row {
+  --indent-budget:max(0px,round(down,calc(100cqi - 8ch - 54px),var(--tree-indent)));
+  --display-indent:min(var(--tree-padding),var(--indent-budget));
+  padding-inline-start:var(--display-indent);
+  position:relative;
+  container:element-content / inline-size;
+}
+.element-row::before {
+  content:"";
+  position:absolute;
+  inset-block:0;
+  inset-inline-start:0;
+  width:var(--display-indent);
+  pointer-events:none;
+  background:repeating-linear-gradient(90deg,transparent 0 8px,var(--border) 8px 9px,transparent 9px var(--tree-indent));
+}
+.element-row::after {
+  content:"";
+  position:absolute;
+  inset-block:4px;
+  inset-inline-start:var(--display-indent);
+  width:clamp(0px,calc(var(--tree-padding) - var(--display-indent)),2px);
+  pointer-events:none;
+  background:repeating-linear-gradient(var(--muted-foreground) 0 2px,transparent 2px 5px);
+}
+@container element-content (max-width:180px) { .element-descriptor { display:none; } }
 .elements-browser [role=treeitem][aria-selected=true], .elements-browser [role=treeitem]:hover { background:var(--accent); }
 .elements-browser [role=treeitem]:focus-visible { outline:2px solid var(--ring); outline-offset:-2px; }

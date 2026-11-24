@@ -152,15 +152,50 @@ export function lockedDimensionEdit(owner:string,field:string,value:number,value
 export const elementPresets = presets
 export type ElementPresetId=keyof typeof elementPresets
 export type InstanceId=`${typeof mainMenu}/instance/${string}`
-export type AuthoredInstance={parent:string;preset:ElementPresetId;name:string}
+export type AuthoredInstance={parent:string;source?:string;screen?:string;preset:ElementPresetId;name:string}
 export type AuthoredInstances=Record<string,AuthoredInstance>
-export type MenuHierarchy={parent:string;order:string[];baseline:Record<string,number>;movable:string[];available:string[];parts:Record<string,string[]>}
+export type AffineFrame=readonly [number,number,number,number,number,number]
+export type MenuHierarchy={
+  duplicable:string[]
+  parent:string;order:string[];baseline:Record<string,number>;movable:string[];available:string[];parts:Record<string,string[]>
+  children:Record<string,string[]>;parents:Record<string,string>;preorder:string[];creationParents:Record<string,string>
+  groupWorld:Record<string,AffineFrame>;frames:Record<string,AffineFrame>
+}
+export function hierarchyAncestors(id:string,parents:Record<string,string>){
+  const result:string[]=[]
+  for(let parent=parents[id];parent;parent=parents[parent])result.push(parent)
+  return result
+}
+export function hierarchyMoveRoots(hierarchy:MenuHierarchy,ids:string[]){
+  return hierarchy.preorder.filter(id=>ids.includes(id) && !hierarchyAncestors(id,hierarchy.parents).some(parent=>ids.includes(parent)))
+}
+export function eligibleHierarchyParent(hierarchy:MenuHierarchy,ids:string[],parent:string,editor?:EditorProperties){
+  if(!hierarchy.children[parent] || lockingOwner(parent,editor,hierarchy) || !ids.length ||
+    !ids.every(id=>hierarchy.available.includes(id)) || ids.includes(mainBackdrop) && parent!==hierarchy.parent)return false
+  const ancestors=hierarchyAncestors(parent,hierarchy.parents)
+  return ids.every(id=>id!==parent && !ancestors.includes(id))
+}
+export function hierarchyPaintOrder(hierarchy:MenuHierarchy,owner?:string,index?:number){
+  if(owner===undefined || index===undefined || !hierarchy.parents[owner])return hierarchy.preorder
+  const parent=hierarchy.parents[owner]
+  const siblings=hierarchy.children[parent].filter(key=>key!==owner)
+  siblings.splice(index,0,owner)
+  const order:string[]=[]
+  const queue=[...(parent===hierarchy.parent?siblings:hierarchy.order)].reverse()
+  while(queue.length){
+    const key=queue.pop()!
+    order.push(key)
+    queue.push(...[...(key===parent?siblings:hierarchy.children[key]??[])].reverse())
+  }
+  return order
+}
 export function authoredInstance(id:string):id is InstanceId {
   return /^MENUPAGE_START_MENU\/instance\/[a-f0-9]{32}$/u.test(id)
 }
-export function eligiblePresets(parent:string) {
+export function eligiblePresets(parent:string,instances?:AuthoredInstances) {
+  const contract=instances?.[parent]?.preset==="group"?"ContainerElement":parent
   return (Object.keys(elementPresets) as ElementPresetId[]).filter(id=>
-    elementPresets[id].policy==="public" && elementPresets[id].parents.includes(parent))
+    elementPresets[id].policy==="public" && elementPresets[id].parents.includes(contract))
 }
 export function isMenuTextButton(instance?:AuthoredInstance) {
   return instance?.preset==="menu-text-button"
@@ -215,12 +250,13 @@ export function nextMenuFocus(eligible:readonly string[],current:string|undefine
 }
 export type CaptionTypographyOwner = typeof mainHeading | MenuTextRow["id"]
 export function supportsCaptionTypography(id:string,preset?:ElementPresetId):id is CaptionTypographyOwner {
-  return id===mainHeading || authoredInstance(id) && preset!=="image" || mainRowIds.some(entry=>entry===id)
+  return id===mainHeading || authoredInstance(id) && preset!=="image" && preset!=="group" || mainRowIds.some(entry=>entry===id)
 }
 export function movable(id:string):id is MovableElement {
   return authoredInstance(id) || Object.hasOwn(sourceNumbers[id]??{}, "layout.x")
 }
 const presetNumbers=Object.fromEntries((Object.keys(presets) as ElementPresetId[]).map(id=>[id,
+  id==="group"?{...Object.fromEntries(Object.entries(sourceNumbers[mainLogo]??{}).filter(([field])=>field==="layout.x" || field==="layout.y")), ...imageGeometry.transform,...imageGeometry.visibility}:
   id==="image"?{...sourceNumbers[mainLogo],...imageAppearanceNumbers,...imageGeometry.aspectLock,...imageGeometry.logoAnchors,...imageSizeLimits}:
   {...Object.fromEntries(Object.entries(fields["MENUPAGE_START_MENU/entry/0"])
     .filter(([field])=>Object.hasOwn(presets[id].defaults,field))),...captionTypographyNumbers,
@@ -299,15 +335,24 @@ export function mainMenuLayout(overrides:FieldValues, originals:FieldValues) {
   }
 }
 
-export function mainMenuLayoutError(overrides:FieldValues, originals:FieldValues) {
+export function sourceLayoutPoint(element:string,point:Point,hierarchy?:MenuHierarchy):Point{
+  const frame=hierarchy?.frames[element]
+  return frame?new DOMMatrix([...frame]).inverse().transformPoint(point):point
+}
+function localLayoutPoint(element:string,point:Point,hierarchy?:MenuHierarchy):Point{
+  const frame=hierarchy?.frames[element]
+  return frame?new DOMMatrix([...frame]).transformPoint(point):point
+}
+
+export function mainMenuLayoutError(overrides:FieldValues, originals:FieldValues,hierarchy?:MenuHierarchy) {
   const outside = mainRowIds.some(id=>{
-    const {placement,y}=mainMenuGeometry(id,overrides,originals)
-    return placement!==PlacementMode.Explicit && y>maxMenuRowY
+    const point=mainMenuGeometry(id,overrides,originals,hierarchy)
+    return point.placement!==PlacementMode.Explicit && sourceLayoutPoint(id,point,hierarchy).y>maxMenuRowY
   })
   return outside ? "Keep automatic row Y within 65535 design pixels." : null
 }
 
-export function mainMenuGeometry(element:MovableElement, overrides:FieldValues, originals:FieldValues):MenuGeometry {
+export function mainMenuGeometry(element:MovableElement, overrides:FieldValues, originals:FieldValues,hierarchy?:MenuHierarchy):MenuGeometry {
   const source = originals[element]
   const values = overrides[element] ?? {}
   const {Automatic, Explicit, AutomaticY} = PlacementMode
@@ -315,19 +360,17 @@ export function mainMenuGeometry(element:MovableElement, overrides:FieldValues, 
   const x = values["layout.x"] ?? source["layout.x"]
   const y = values["layout.y"] ?? source["layout.y"]
   if(element===mainHeading){
-    return {placement,choices:[Automatic,Explicit],
-      x:placement===Explicit?x:source["layout.x"],y:placement===Explicit?y:source["layout.y"]}
+    const point=placement===Explicit?{x,y}:localLayoutPoint(element,{x:source["layout.x"],y:source["layout.y"]},hierarchy)
+    return {placement,choices:[Automatic,Explicit],x:point.x,y:point.y}
   }
   const slot = mainRowIds.indexOf(element)
   const choices = slot < 0 ? [Explicit] : slot === 0 ? [Automatic, Explicit] : [Automatic, Explicit, AutomaticY]
   if (placement === Explicit || slot < 0) return {placement, choices, x, y}
   const layout = mainMenuLayout(overrides, originals)
-  const previous = slot > 0 ? mainMenuGeometry(mainRowIds[slot-1], overrides, originals) : null
-  return {
-    placement, choices,
-    x: placement === AutomaticY ? x : previous?.x ?? layout.x,
-    y: previous ? previous.y + layout.spacing : layout.y,
-  }
+  const prior=mainRowIds[slot-1]
+  const previous=slot>0?sourceLayoutPoint(prior,mainMenuGeometry(prior,overrides,originals,hierarchy),hierarchy):undefined
+  const point=localLayoutPoint(element,{x:previous?.x??layout.x,y:previous?previous.y+layout.spacing:layout.y},hierarchy)
+  return {placement,choices,x:placement===AutomaticY?x:point.x,y:point.y}
 }
 
 export function mainMenuSize(element:MovableElement, overrides:FieldValues, originals:FieldValues,
@@ -504,8 +547,8 @@ export type SharedDesign=SharedCaptionDesign | {kind:"image";name:string;fields:
 export type EditorProperties=Record<string,{"core.name"?:string;"editor.lock"?:true;"editor.visible"?:0;"layout.aspectLock"?:1}>
 const mainPartParents=new Map(mainMenuParts.map(part=>["MENUPAGE_START_MENU/"+part.path,
   part.parent?"MENUPAGE_START_MENU/"+part.parent:"MENUPAGE_START_MENU"]))
-export function lockingOwner(id:string, editor?:EditorProperties):string|undefined {
-  for(let owner:string|undefined=id;owner;owner=authoredInstance(owner)?mainMenu:mainPartParents.get(owner)){
+export function lockingOwner(id:string, editor?:EditorProperties,hierarchy?:MenuHierarchy):string|undefined {
+  for(let owner:string|undefined=id;owner;owner=hierarchy?.parents[owner]??(authoredInstance(owner)?mainMenu:mainPartParents.get(owner))){
     if(editor?.[owner]?.["editor.lock"])return owner
   }
 }
@@ -544,7 +587,10 @@ export type EditCommand = {command:"image-import"} | {command:"image-delete"|"im
   language?:string
   resetTarget?:"baseline"|"shared"
   measurement?:SizeMeasurement
-  position?:{x:number;y:number}
+  position?:Point
+  moves?:Record<string,{position:Point;measurement?:SizeMeasurement}>
+  elements?:string[]
+  expectedRevision?:number
 }
 
 // Workflow headings organize documents. Only source screens and individual
@@ -608,17 +654,20 @@ export function documentRows(screens: MenuDocument[], search: string, editor?:Ed
       id:screen.id+"/"+part.path, parent:part.parent?screen.id+"/"+part.parent:screen.id,
       label:part.name,kind:part.type==="Image"?"image":"part",children:[],screen,part,
     })):[]
-    const authored:BrowserRow[]=Object.entries(instances??{}).filter(([,item])=>item.parent===screen.id).map(([id,instance])=>({
+    const authored:BrowserRow[]=Object.entries(instances??{}).filter(([,item])=>(item.screen??item.parent)===screen.id).map(([id,instance])=>({
       id, label:instance.name, kind:"instance", children:[], parent:instance.parent, screen, instance,
     }))
     const hud:BrowserRow[]=screen.id===hudScreen?hudBankOwners.map(([id,hudCaption])=>({
       id,label:hudCaption.name,kind:"part",children:[],parent:screen.id,screen,hudCaption,
     })):[]
     const children=[...parts,...entries,...authored,...hud]
-    for(const child of children) child.label=editor?.[child.id]?.["core.name"]??child.label
+    for(const child of children){
+      child.label=editor?.[child.id]?.["core.name"]??child.label
+      child.parent=hierarchy?.parents[child.id]??child.parent
+    }
     const byId=new Map(children.map(item=>[item.id,item]))
     for(const item of children) byId.get(item.parent!)?.children.push(item.id)
-    if(hierarchy?.parent===screen.id)for(const [parent,ids] of Object.entries(hierarchy.parts)){
+    if(hierarchy?.parent===screen.id)for(const [parent,ids] of Object.entries({...hierarchy.children,...hierarchy.parts})){
       const row=byId.get(parent)
       if(row)row.children=ids
     }

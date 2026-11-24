@@ -1,3 +1,4 @@
+import {eligibleHierarchyParent,hierarchyAncestors,type EditorProperties as HierarchyEditor} from "../../core/menu-document"
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical,
   AlignStartHorizontal, AlignStartVertical, AppWindow, RotateCcw, Search, X } from "lucide-react"
@@ -25,7 +26,7 @@ import { mainBackdrop, mainHeading, elementNumbers, surfaceOpacity, textureAddre
   surfaceRadius, surfaceCorner, mainBackground, layoutAnchorX, layoutAnchorY, LayoutAnchor,
   editorVisibility, runtimeVisibility, imageLimitFields, imageSizeBounds, imageSizeLimits, mainLogo,
   runtimeEnabled, runtimeCondition, focusable, focusOrder, focusInitial, focusDirections, settledMenuCondition,
-  mainMenu, firstRowOrigin, menuRowSpacing, menuTextMargin, menuBorderPolicy, defaultMenuTextMargin,
+  mainMenuInteractionOwner, mainMenu, firstRowOrigin, menuRowSpacing, menuTextMargin, menuBorderPolicy, defaultMenuTextMargin,
   resolveDesignNavigationTarget, type FocusReference, type InteractionReferences,
   sharedImageProperties, isSharedImageField, type SharedImageField, type SharedCaptionField,type SharedCaptionFields,
   mainMenuHitRegion, paddingFields, paddedSize, rowContentBox, sourceProperties, validInstanceName,
@@ -817,9 +818,9 @@ function InstanceName({owner,alias,disabled,edit}:{owner:BrowserRow;alias?:strin
   </Field>
 }
 
-export function ElementProperties({installation,owner,hierarchy,revision,previewOrder,values,geometry,originalGeometry,sizing,minimumSize,hit,hitPreview,hitSize,captionFields,game,hudSample,shared,interaction,validateRowLayout,
+export function ElementProperties({installation,owner,hierarchy,hierarchyRows,hierarchyEditor,revision,previewOrder,values,geometry,originalGeometry,sizing,minimumSize,hit,hitPreview,hitSize,captionFields,game,hudSample,shared,interaction,validateRowLayout,
   padding,paddingPreview,paddingSize,contentSize,contentAtFontSize,contentAtFields,cropPreview,imageUvPreview,originalFields,appearance,edit,readOnly:modeReadOnly,drafts,setDraft,previewField,
-  imageValues,imageOriginals,imagePreview,previewImage,alias,locked,inheritedLock,fonts,fontFace,originalFace,fontAvailability,stateFaces,stateFaceOriginals,previewState,glyphCoverage,frame,backdropAlpha,headingExtent,highlightReadout,cursorReadout,cursorConditionValue}: {hierarchy?:import("../../core/menu-document").MenuHierarchy;revision:number;previewOrder:(index:number|null)=>void;installation:string;owner:BrowserRow;alias?:string;
+  imageValues,imageOriginals,imagePreview,previewImage,alias,locked,inheritedLock,fonts,fontFace,originalFace,fontAvailability,stateFaces,stateFaceOriginals,previewState,glyphCoverage,frame,backdropAlpha,headingExtent,highlightReadout,cursorReadout,cursorConditionValue}: {hierarchyRows:Map<string,BrowserRow>;hierarchyEditor?:HierarchyEditor;hierarchy?:import("../../core/menu-document").MenuHierarchy;revision:number;previewOrder:(index:number|null)=>void;installation:string;owner:BrowserRow;alias?:string;
   locked:boolean;inheritedLock:boolean;
   shared?:{controls:ReactNode;linked:boolean;inherited:SharedValues;local:string[];kind:SharedDesign["kind"]};
   interaction?:InteractionInspector;
@@ -1159,11 +1160,21 @@ export function ElementProperties({installation,owner,hierarchy,revision,preview
   if(visibleCornerColours.length)groups.push("Corner Colours")
   if(showBackdropStyle || backdropNumbers.length || showBackdropPhase || showHighlightPhase) groups.push("Animation")
   if(frameSource.length || cursorSource || headingSource.length)groups.push("Source")
-  const order=hierarchy?.order.indexOf(id)??-1
+  const parent=hierarchy?.parents[id]
+  const siblings=parent && hierarchy?.children[parent]
+  const order=siblings?siblings.indexOf(id):-1
   const siblingOrder=owner.parent && owner.screen?.id===hierarchy?.parent && order<0?
     hierarchy?.parts[owner.parent]?.indexOf(id)??-1:order
   const editableOrder=hierarchy?.movable.includes(id)??false
   const showOrder=siblingOrder>=0 && matches("Identity","Visual Order",String(siblingOrder))
+  const parentOptions=hierarchy && editableOrder?Object.keys(hierarchy.children).filter(target=>target===parent ||
+    eligibleHierarchyParent(hierarchy,[id],target,hierarchyEditor)).map(target=>{
+      const trail=[...hierarchyAncestors(target,hierarchy.parents).reverse(),target]
+      const labels=trail.map(owner=>hierarchyRows.get(owner)?.label??owner)
+      const sameName=Object.keys(hierarchy.children).some(other=>other!==target &&
+        hierarchy.parents[other]===hierarchy.parents[target] && hierarchyRows.get(other)?.label===hierarchyRows.get(target)?.label)
+      return {value:target,label:labels.join(" / ")+(sameName?" · "+target.split("/").at(-1)!.slice(0,8):""),filename:target}
+    }):[]
   const showParent=editableOrder && matches("Identity","Parent",owner.screen?.name??"")
   const visibleIdentity=identity.filter(field=>(!frame && !editableOrder || field.id!=="core.parent") && matches("Identity",field.label,field.value))
   const showEditorLock=owner.screen?.id==="MENUPAGE_START_MENU" && owner.kind!=="screen" && matches("Visibility","Editor Locked","Editor Locking")
@@ -1646,7 +1657,7 @@ export function ElementProperties({installation,owner,hierarchy,revision,preview
                 disabled={readOnly} reset={resetField("input.hitBounds","Hit Area",
                   originalFields?.["input.hitBounds"]!==undefined && originalFields["input.hitBounds"]!==hit.mode)}
                 options={[{value:HitArea.Source,label:"Source"},{value:HitArea.ElementBounds,label:"Element Bounds"},{value:HitArea.Insets,label:"Insets"}]
-                  .filter(option=>option.value!==HitArea.Source || !!owner.entry)
+                  .filter(option=>option.value!==HitArea.Source || !!owner.entry || (!!owner.instance?.source && mainMenuInteractionOwner(owner.instance.source)))
                   .map(option=>{
                     const reason=hitAreaError(option.value,hitSize,hit.insets)??undefined
                     return {...option,disabled:!!reason,reason}
@@ -2056,17 +2067,18 @@ export function ElementProperties({installation,owner,hierarchy,revision,preview
               {focusFields.map(focusTarget)}
             </>}
             {category==="Identity" && showName && <InstanceName owner={owner} alias={alias} disabled={readOnly} edit={edit}/>}
-            {category==="Identity" && showParent && hierarchy && <PropertyChoice field="core.parent" label="Parent"
-              value={hierarchy.parent} options={[{value:hierarchy.parent,label:owner.screen!.name}]}
-              origin={`Only compatible parent · ${hierarchy.parent}`} disabled={readOnly} reset={null}
-              commit={parent=>void edit({command:"hierarchy",elements:[id],parent,index:order,expectedRevision:revision})}/>}
-            {category==="Identity" && showOrder && (editableOrder && hierarchy?
+            {category==="Identity" && showParent && hierarchy && parent && <PropertyChoice field="core.parent" label="Parent"
+              value={parent} options={parentOptions}
+              origin={parent} disabled={readOnly || !hierarchy.available.includes(id)}
+              reset={resetField("core.parent","Parent",parent!==hierarchy.creationParents[id] && parentOptions.some(option=>option.value===hierarchy.creationParents[id]))}
+              commit={target=>void edit({command:"hierarchy",elements:[id],parent:target,index:hierarchy.children[target].length,expectedRevision:revision})}/>}
+            {category==="Identity" && showOrder && (editableOrder && hierarchy && parent && siblings?
               <PropertyNumberField field="core.order" label="Visual Order" value={order}
-                spec={{min:0,max:hierarchy.order.length-1,integer:true}} disabled={readOnly || !hierarchy.available.includes(id)}
+                spec={{min:0,max:siblings.length-1,integer:true}} disabled={readOnly || !hierarchy.available.includes(id)}
                 origin={!readOnly && !hierarchy.available.includes(id)?"Unlock the owned parts to change Visual Order.":undefined}
                 partial={drafts["core.order"]} remember={text=>setDraft("core.order",text)} preview={previewOrder}
-                commit={index=>void edit({command:"hierarchy",parent:hierarchy.parent,elements:[id],index,expectedRevision:revision})}
-                resetControl={resetField("core.order","Visual Order",hierarchy.available.includes(id) && order!==hierarchy.baseline[id])}/>:
+                commit={index=>void edit({command:"hierarchy",parent,elements:[id],index,expectedRevision:revision})}
+                resetControl={resetField("core.order","Visual Order",hierarchy.available.includes(id) && order!==Math.min(hierarchy.baseline[id],siblings.length-1))}/>:
               <dl className="property-row" data-property-id="core.order"><dt>Visual Order</dt><dd>{siblingOrder}</dd></dl>)}
             {category==="Identity" && <dl className="property-row">
               {visibleIdentity.map(field=><div className="contents" key={field.id} data-property-id={field.id}>

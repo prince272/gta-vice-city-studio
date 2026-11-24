@@ -19,6 +19,122 @@ from upgrade_saved_project import upgrade_records
 
 
 class AuthoringTransactions(unittest.TestCase):
+    def test_multi_root_motion_commits_once_and_rejects_partial_moves(self):
+        with tempfile.TemporaryDirectory() as temp, patch("authoring.discover", return_value={"languages": []}):
+            root = Path(temp)
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            identity = "multi-root"
+            revision = 0
+
+            def edit(command, **fields):
+                nonlocal revision
+                result = apply(root, dict(identity=identity, revision=revision, command=command, **fields))
+                revision = result["revision"]
+                return result
+
+            group = edit("insert", parent=MAIN, preset="group")["history"][-1]["element"]
+            child = edit("insert", parent=group, preset="image")["history"][-1]["element"]
+            row = ROW_IDS[0]
+            selected = [child, group, row]
+            moves = {group: {"position": {"x": 12.25, "y": -8}}, row: {"position": {"x": 300, "y": 200}}}
+            def move(targets):
+                return edit("move", elements=selected, moves=targets, expectedRevision=revision)
+
+            baseline = open_record(folder, identity)
+            for invalid in ({**moves, child: moves[group]}, {**moves, row: {"position": {"x": 99999, "y": 0}}}):
+                with self.assertRaises(ValueError):
+                    move(invalid)
+                self.assertEqual(open_record(folder, identity), baseline)
+            edit("lock", element=child, value=True)
+            locked = open_record(folder, identity)
+            with self.assertRaises(ValueError):
+                move(moves)
+            self.assertEqual(open_record(folder, identity), locked)
+            edit("lock", element=child, value=False)
+            before = open_record(folder, identity)
+            move(moves)
+            after = open_record(folder, identity)
+            self.assertEqual(after["revision"], before["revision"] + 1)
+            self.assertEqual(after["overrides"][group][X], 12.25)
+            self.assertEqual(after["overrides"][row][Y], 200)
+            self.assertEqual(after["overrides"][child], before["overrides"][child])
+            edit("undo")
+            self.assertEqual(open_record(folder, identity)["overrides"], before["overrides"])
+            edit("redo")
+            self.assertEqual(open_record(folder, identity)["overrides"], after["overrides"])
+
+    def test_nested_group_move_preserves_world_and_atomic_layout_history(self):
+        import visual_hierarchy as visual
+        from authoring import hierarchy_projection
+        with tempfile.TemporaryDirectory() as temp, patch("authoring.discover", return_value={"languages": []}):
+            root = Path(temp).resolve()
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            identity = "nested-groups"
+            revision = 0
+
+            def edit(command, **fields):
+                nonlocal revision
+                result = apply(root, dict(identity=identity, revision=revision, command=command, **fields))
+                revision = result["revision"]
+                return result
+
+            def insert(parent, preset):
+                return edit("insert", parent=parent, preset=preset)["history"][-1]["element"]
+
+            def move(ids, parent, index=0):
+                return edit("hierarchy", elements=ids, parent=parent, index=index, expectedRevision=revision)
+
+            first = insert(MAIN, "group")
+            inner = insert(first, "group")
+            destination = insert(MAIN, "group")
+            image = insert(MAIN, "image")
+            edit("set", element=first, field=X, value=123.456)
+            edit("set", element=inner, field="transform.rotation", value=34.567)
+            edit("set", element=destination, field="transform.flipX", value=1)
+            baseline = open_record(folder, identity)
+            view = move([image], inner)["hierarchy"]
+            matrix = visual.multiply(view["groupWorld"][inner], view["frames"][image])
+            for value, expected in zip(matrix, visual.IDENTITY):
+                self.assertAlmostEqual(value, expected)
+            after = open_record(folder, identity)
+            self.assertEqual(after["revision"], baseline["revision"] + 1)
+            self.assertEqual(set(after["history"][-1]["placements"]), {image})
+            self.assertEqual(after["overrides"][image]["core.instance"], baseline["overrides"][image]["core.instance"])
+            self.assertEqual(edit("undo")["hierarchy"]["parents"][image], MAIN)
+            self.assertEqual(open_record(folder, identity)["overrides"], baseline["overrides"])
+            self.assertEqual(edit("redo")["hierarchy"]["parents"][image], inner)
+            with self.assertRaises(ValueError):
+                move([first], inner)
+            # Keep the untouched automatic next row in the source table's coordinate system.
+            from authoring import geometry, layout_frames
+            stock = open_record(folder, identity)
+            def row_point(record, row):
+                return geometry(row, record["overrides"], record["originals"], layout_frames(record))[1:]
+            next_row = row_point(stock, ROW_IDS[1])
+            move([ROW_IDS[0]], inner)
+            current = open_record(folder, identity)
+            self.assertEqual(current["originals"], stock["originals"])
+            for actual, expected in zip(row_point(current, ROW_IDS[1]), next_row):
+                self.assertAlmostEqual(actual, expected)
+            edit("undo")
+            before = view["groupWorld"][inner]
+            # Selecting a descendant along with its ancestor moves the subtree once.
+            updated = move([inner, first, image], destination)["hierarchy"]
+            self.assertEqual(updated["parents"][inner], first)
+            self.assertEqual(updated["parents"][image], inner)
+            for value, expected in zip(updated["groupWorld"][inner], before):
+                self.assertAlmostEqual(value, expected)
+            edit("lock", element=image, value=True)
+            with self.assertRaisesRegex(ValueError, "Unlock"):
+                move([first], MAIN)
+            edit("lock", element=image, value=False)
+            reset = edit("reset", element=image, field="core.parent")
+            self.assertEqual(reset["hierarchy"]["parents"][image], MAIN)
+            reopened = open_record(folder, identity)
+            self.assertEqual(hierarchy_projection(reopened), reset["hierarchy"])
+
     def test_hierarchy_validates_entire_move_and_persists_one_history_event(self):
         from authoring import BACKDROP_OWNER, LOGO, CURSOR_OWNER, hierarchy_projection
         with tempfile.TemporaryDirectory() as temp:

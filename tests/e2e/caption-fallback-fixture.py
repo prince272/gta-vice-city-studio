@@ -138,6 +138,9 @@ def lease(parent, scenario):
                                   "main-menu-sizing": lambda: ({}, []),
                                   "main-menu-padding": lambda: ({}, []),
                                   "main-menu-hit-area": lambda: ({}, []),
+                                  "element-search": lambda: ({}, []),
+                                  "selection-nudge": lambda: ({}, []),
+                                  "main-menu-containers": lambda: ({}, []),
                                   "main-menu-hierarchy": lambda: ({}, []),
                                   "main-menu-interaction": lambda: ({}, []),
                                   "number-format": lambda: ({}, []),
@@ -228,6 +231,15 @@ def lease(parent, scenario):
                     for command in (dict(command="move", position=dict(x=320, y=160)),
                                     dict(command="set", field="text.color", value=colour)):
                         revision = apply(root, dict(identity=base, revision=revision, element=owner, **command))["revision"]
+            if scenario == "selection-nudge":
+                def change(command, **fields):
+                    return apply(root, dict(command=command, identity=base, revision=current["revision"], **fields))
+                current = state
+                current = change("insert", parent=MAIN, preset="group")
+                owner = current["history"][-1]["element"]
+                current = change("set", element=owner, field="layout.x", value=123.456)
+                current = change("hierarchy", elements=[MAIN+"/image/vc_logo"], parent=owner,
+                                 index=0, expectedRevision=current["revision"])
             if scenario == "main-menu-imported-images":
                 prepare_linked_reset(root,state)
             print(json.dumps(dict(path=str(root), overrides=overrides)), flush=True)

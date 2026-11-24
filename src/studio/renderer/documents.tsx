@@ -46,10 +46,10 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
     const item=owners.get(id)
     if(item) select(item)
   }
-  function revealInstance(id:string, parent:string) {
+  function revealInstance(id:string, parent:string,ancestors:string[]=[parent]) {
     open(parent)
     setSelection(old=>({...old,[parent]:id}))
-    setElementsExpanded(old=>old.includes(parent)?old:[...old,parent])
+    setElementsExpanded(old=>[...new Set([...old,...ancestors])])
   }
   async function navigate(owner:string, instance:string) {
     const row=owners.get(instance)
@@ -59,7 +59,7 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
     if(resolved.status==="unavailable"){report(resolved.reason);return}
     const target=resolved.screen
     const editableOwners=[selected,instance,...row.screen.entries.map(entry=>entry.id),
-      ...Object.entries(instances??{}).filter(([,item])=>item.parent===owner).map(([id])=>id)]
+      ...Object.entries(instances??{}).filter(([,item])=>(item.screen??item.parent)===owner).map(([id])=>id)]
     if(owner==="MENUPAGE_START_MENU") editableOwners.push(mainLogo,mainHeading)
     const unfinished=editableOwners.find(id=>numericDrafts[id])
     if(unfinished){
