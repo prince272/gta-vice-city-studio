@@ -2592,8 +2592,10 @@ def verify_catalogued_record(state, identity):
                 and owners == [element, *related]):
             raise ValueError("Invalid placement history.")
         geometry_fields = {X, Y, PLACEMENT}
+        geometry_field = event.get("field")
         if event.get("command") == "rotate-selection":
-            geometry_fields.add("transform.rotation")
+            geometry_field = "transform.rotation"
+            geometry_fields.update((geometry_field, SHARED_BASELINE))
         elif event.get("command") == "resize-selection":
             geometry_fields.update((WIDTH, HEIGHT))
         if related and scope == "runtime" and event.get("command") in ("set", "reset"):
@@ -2601,14 +2603,15 @@ def verify_catalogued_record(state, identity):
                 geometry_fields = {event["field"], PLACEMENT}
             elif event["field"] in IMAGE_GEOMETRY["transform"]:
                 geometry_fields = {event["field"], SHARED_BASELINE}
-            verify_geometry_change(before, after, geometry_fields, event["field"])
+        if related and scope == "runtime":
+            verify_geometry_change(before, after, geometry_fields, geometry_field)
         for placed, pair in related.items():
             if not isinstance(pair, dict) or pair.keys() != {"before", "after"} or placed not in owners:
                 raise ValueError("Invalid reparented element history.")
             prior, following = pair["before"], pair["after"]
             saved_fields(placed, prior, "runtime", historical_designs)
             saved_fields(placed, following, "runtime", historical_designs)
-            verify_geometry_change(prior, following, geometry_fields, event.get("field"))
+            verify_geometry_change(prior, following, geometry_fields, geometry_field)
             placement_key = ("runtime", placed)
             if placement_key in end and end[placement_key] != prior:
                 raise ValueError("Inconsistent placement history.")
@@ -2901,9 +2904,17 @@ def transform_selection(request, state, root, dictionaries, view, roots):
                 raise ValueError("Supply the rotated position and angle.")
             before, moved = edit_element(dict(command="move", element=key, position=dict(x=payload["x"], y=payload["y"])),
                                          state, root, dictionaries)
-            draft = {**state, "overrides": {**state["overrides"], key: moved}}
-            _, after = edit_element(dict(command="set", element=key, field="transform.rotation", value=payload["rotation"]),
-                                    draft, root, dictionaries)
+            field = "transform.rotation"
+            instance = before.get(INSTANCE)
+            original = creation_defaults(instance) if instance else state["originals"][key]
+            inherited = inherited_fields(state.get("sharedDesigns", {}), before, key)
+            current_angle = before.get(field, inherited.get(field, original.get(field, 0)))
+            angle = payload["rotation"]
+            validate_number(key, field, angle, instance and instance["preset"])
+            after = moved
+            if angle != current_angle:
+                draft = {**state, "overrides": {**state["overrides"], key: moved}}
+                _, after = edit_element(dict(command="set", element=key, field=field, value=angle), draft, root, dictionaries)
         if before != after:
             changes[key] = dict(before=before, after=after)
     return changes

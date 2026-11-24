@@ -42,6 +42,16 @@ class AuthoringTransactions(unittest.TestCase):
                 edit("shared-apply", element=owner, design=design)
             edit("shared-set", design=design, field=angle, value=12.5)
             selected = [group, logo, image]
+            before_gesture = open_record(folder, identity)
+            targets = {}
+            for key in (logo, image):
+                instance = before_gesture["overrides"][key].get("core.instance")
+                original = instance["creation"] if instance else before_gesture["originals"][key]
+                current = {**original, **before_gesture["overrides"][key]}
+                targets[key] = dict(x=current[X], y=current[Y], rotation=12.5)
+            journal = (folder / "installation.json").read_bytes()
+            edit("rotate-selection", elements=[logo, image], expectedRevision=revision, transforms=targets)
+            self.assertEqual((folder / "installation.json").read_bytes(), journal)
 
             def batch(command, field, **fields):
                 return edit(command, elements=selected, expectedRevision=revision, field=field, **fields)
