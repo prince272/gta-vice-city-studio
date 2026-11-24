@@ -6,7 +6,8 @@ import {button,chooseZoom,designRaster,editorFailure,expectedNumber,privateAutho
 const output=process.argv[2], profile=path.join(path.dirname(output),"image-geometry-profile")
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
 const editor=stoppedEditor(evidence)
-const lease=privateAuthoringLease(output,"main-menu-image-geometry")
+const strokeReset=process.argv.includes("--stroke-reset")
+const lease=privateAuthoringLease(output,strokeReset?"stroke-reset":"main-menu-image-geometry")
 const screen="MENUPAGE_START_MENU", logo=screen+"/image/vc_logo", backdrop=screen+"/backdrop"
 const background=backdrop+"/image", cursor=screen+"/cursor", sprite=cursor+"/sprite", shadow=cursor+"/shadow"
 const frames=["left","top","bottom","right"].map(side=>backdrop+"/frame/"+side)
@@ -73,7 +74,7 @@ async function transaction(owner,changes,action,{step=1,store="overrides"}={}) {
   }
   if(Object.keys(fields).length) expected[owner]=fields
   else delete expected[owner]
-  evidence.step={owner,changes,revision:before.revision+1,step,store}
+  evidence.step={owner,fields:Object.keys(changes),changes,revision:before.revision+1,step,store}
   await action()
   const after=await until(async()=>{
     const result=await lease.store()
@@ -900,6 +901,38 @@ async function surfaces(){
   }
 }
 
+async function strokeResetAfterReconnect(){
+  const position="surface.strokePosition"
+  await select(logo)
+  await control(position)
+  const outside=await raster(), saved=await lease.journal()
+  await editor.close()
+  await launch()
+  await select(logo)
+  assert.deepEqual(await lease.journal(),saved)
+  await same(outside,"The outside stroke reopens")
+  const events=[]
+  await page.exposeFunction("recordStrokePointer",sample=>events.push(sample))
+  await page.evaluate(()=>{
+    for(const type of ["pointerdown","pointerup","click"])document.addEventListener(type,event=>{
+      const target=document.querySelector('button[aria-label="Reset Stroke Position to Original"]')
+      if(!target)return
+      const box=target.getBoundingClientRect()
+      window.recordStrokePointer({type,receiver:event.target.closest("[aria-label]")?.getAttribute("aria-label"),
+        x:event.clientX,y:event.clientY,reset:[box.x,box.y,box.width,box.height],
+        animations:document.getAnimations().map(anim=>anim.animationName).filter(Boolean)})
+    },true)
+  })
+  evidence.pointer=events
+  const restored=await reset(logo,position,2,{after:outside})
+  assert.equal(restored.overrides[logo][position],undefined)
+  const inside=await changed(outside,"Reset repaints the stroke inside the outline")
+  await editor.close()
+  await launch()
+  await same(inside,"The restored stroke survives another reconnect")
+  assert.equal((await lease.store()).revision,restored.revision)
+}
+
 async function completeGeometry(){
   await transforms()
   assert.deepEqual((await lease.store()).overrides,baseline.overrides)
@@ -926,7 +959,8 @@ try {
     const {edited}=await draftRotation(logo)
     await toggle(logo,flipX)
     await changed(edited,"horizontal flip paints the rotated source logo")
-  }else await completeGeometry()
+  }else if(strokeReset)await strokeResetAfterReconnect()
+  else await completeGeometry()
   await editor.close()
   assert.equal(evidence.gameplaySessionsStarted,0)
   evidence.outcome="Passed"

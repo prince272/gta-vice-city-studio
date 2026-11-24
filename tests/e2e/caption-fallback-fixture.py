@@ -157,6 +157,7 @@ def lease(parent, scenario):
                                   "shared-image-design": lambda: ({}, []),
                                   "shared-image-layout": lambda: ({}, []),
                                   "parent-reset": lambda: ({}, []),
+                                  "stroke-reset": lambda: ({}, []),
                                   "authored-row-typography": lambda: ({}, []),
                                   "main-menu-highlight": seed_language,
                                   "main-menu-cursor": seed_language,
@@ -233,10 +234,21 @@ def lease(parent, scenario):
                     for command in (dict(command="move", position=dict(x=320, y=160)),
                                     dict(command="set", field="text.color", value=colour)):
                         revision = apply(root, dict(identity=base, revision=revision, element=owner, **command))["revision"]
-            if scenario in {"selection-nudge", "parent-reset", "shared-image-layout"}:
+            if scenario in {"selection-nudge", "parent-reset", "shared-image-layout", "stroke-reset"}:
                 def change(command, **fields):
                     return apply(root, dict(command=command, identity=base, revision=current["revision"], **fields))
                 current = state
+            if scenario == "stroke-reset":
+                logo = MAIN + "/image/vc_logo"
+                for field, value in (("image.fit", 3), ("surface.color", [8, 194, 73, 150]),
+                                     ("surface.backImage", "FRONTEN1/background"), ("surface.fill", 2),
+                                     ("surface.corner", 1), ("surface.radius", 12.35), ("surface.border", 1),
+                                     ("surface.borderWidth", 4.57), ("surface.borderColor", [235, 41, 192, 222]),
+                                     ("surface.borderStyle", 2), ("surface.strokePosition", 2)):
+                    if field == "surface.color":
+                        current = change("set", element=logo, field="surface.fill", value=1)
+                    current = change("set", element=logo, field=field, value=value,
+                                     imageDictionary=digest(root / "models/fronten1.txd"))
             if scenario == "parent-reset":
                 rows = [MAIN+"/entry/0", MAIN+"/entry/1"]
                 measurements = {owner: dict(width=width, originalWidth=width,

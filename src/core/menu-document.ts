@@ -81,6 +81,10 @@ export const imageSizeLimits=appearance.imageGeometry.sizeLimits
 export const sharedImageProperties=appearance.imageGeometry.sharedFields
 export type SharedImageField=keyof typeof sharedImageProperties
 export function sharedImageOwner(id:string,preset?:ElementPresetId){return id===mainLogo || id===mainBackground || preset==="image"}
+export type ImageSurfaceField=Exclude<Extract<SharedImageField,`surface.${string}`>,"surface.opacity">
+export function isImageSurfaceField(field:string):field is ImageSurfaceField {
+  return field.startsWith("surface.") && field!=="surface.opacity" && isSharedImageField(field)
+}
 export function isSharedImageField(field:string):field is SharedImageField {return Object.hasOwn(sharedImageProperties,field)}
 export const imageLimitFields=[
   {axis:"width",min:"layout.minWidth",max:"layout.maxWidth",label:"Width"},
@@ -582,7 +586,9 @@ export interface SharedCaptionDesign {
   fields:SharedCaptionFields
   baseline:SharedCaptionFields
 }
-type SharedImageValues=Partial<Record<Exclude<SharedImageField,"image.tint"|"image.source"|"image.mask">,number> & Record<"image.tint",Rgba8> & Record<"image.source",ImageId|null> & Record<"image.mask",MaskId|null>>
+type ImageColourField="image.tint"|"surface.color"|"surface.borderColor"
+type SharedImageValues=Partial<Record<Exclude<SharedImageField,ImageColourField|"surface.backImage"|"image.source"|"image.mask">,number> &
+  Record<ImageColourField,Rgba8> & Record<"image.source"|"surface.backImage",ImageId|null> & Record<"image.mask",MaskId|null>>
 export type SharedValues=SharedCaptionFields & SharedImageValues
 export type SharedDesign=SharedCaptionDesign | {kind:"image";name:string;fields:SharedImageValues;baseline:SharedImageValues}
 export type EditorProperties=Record<string,{"core.name"?:string;"editor.lock"?:true;"editor.visible"?:0;"layout.aspectLock"?:1}>
@@ -628,7 +634,7 @@ export type EditCommand = TransformCommand | {command:"image-import"} | {command
   command:"set"|"move"|"reset"|"undo"|"redo"
   element?:string
   field?:string
-  value?:number
+  value?:number|Rgba8|ImageId|null
   language?:string
   resetTarget?:"baseline"|"shared"
   measurement?:SizeMeasurement

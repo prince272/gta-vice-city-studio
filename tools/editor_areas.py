@@ -13,6 +13,8 @@ EDITOR_AREAS = {
                                    "case/FONT-05", "field/core.shared", "field/text.face", "field/text.size")),
     "shared-image-design": ("tests/e2e/shared-image-design.mjs",
                             ("case/SHARED-01", "case/SHARED-02", "case/SHARED-03", "case/ASSET-UX-01",
+                             *(f"field/surface.{field}" for field in ("fill","color","backImage","border","borderColor",
+                                 "borderWidth","borderStyle","corner","radius")),
                              "field/core.shared", "field/image.source", "field/image.fit", "field/image.alignX",
                              "field/image.alignY", "field/image.filter", "field/image.address",
                              "field/image.cropX", "field/image.cropY", "field/image.cropWidth", "field/image.cropHeight",

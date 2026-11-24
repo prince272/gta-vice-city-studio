@@ -11,6 +11,7 @@ type ColourPropertyProps = {
   field: string
   label: string
   value: Rgba8
+  mixed?: boolean
   origin: string
   disabled: boolean
   reset: ReactNode
@@ -24,7 +25,7 @@ const formats = ["hex", "rgb"] as const
 const labels = {labels:{hex:"Hex", red:"Red", green:"Green", blue:"Blue", alpha:"Opacity",
   hue:"Hue", saturation:"Saturation", brightness:"Brightness", format:"Colour Format"}}
 
-export function PropertyColour({field,label,value,origin,disabled,reset,preview,commit,drafts,setDraft}: ColourPropertyProps) {
+export function PropertyColour({field,label,value,mixed,origin,disabled,reset,preview,commit,drafts,setDraft}: ColourPropertyProps) {
   const id = useId()
   const [shown, setShown] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
@@ -47,26 +48,26 @@ export function PropertyColour({field,label,value,origin,disabled,reset,preview,
     const parsed = parsePickerColour(next)
     if (!parsed || disabled) return
     setShown(next)
-    preview(colourHex(parsed) === saved ? null : parsed)
+    preview(!mixed && colourHex(parsed) === saved ? null : parsed)
   }
 
   function accept(next: string | null) {
     const parsed = parsePickerColour(next)
-    if (open && !disabled && parsed && colourHex(parsed) !== saved) commit(parsed)
+    if (open && !disabled && parsed && (mixed || colourHex(parsed) !== saved)) commit(parsed)
     clearPreview()
   }
 
   return <Field className="property-row" data-property-id={field}>
     <FieldLabel htmlFor={id}>{label}</FieldLabel>
     <div className="property-value-action">
-      <ColorPicker id={id} value={display} alpha format="hex" disabled={disabled} i18n={labels}
+      <ColorPicker id={id} value={mixed && !shown?null:display} alpha format="hex" disabled={disabled} i18n={labels}
         aria-label={label} aria-describedby={id+"-origin"} invalid={invalid} open={open && !disabled}
         onOpenChange={next=>{setOpen(next); if(!next)clearPreview()}}
         onValueChange={update} onValueCommit={accept}>
         <ColorPickerTrigger className="min-w-0 flex-1 justify-start gap-1.5" aria-label={label}>
-          <ColorPickerSwatch data-icon="inline-start" aria-hidden="true"/>
-          <span className="flex-1 truncate text-left tabular-nums">{display.slice(0,7).toUpperCase()}</span>
-          <span className="shrink-0 text-muted-foreground tabular-nums">{formatStudioNumber(current[3]*100/255)}%</span>
+          {(!mixed || shown) && <ColorPickerSwatch data-icon="inline-start" aria-hidden="true"/>}
+          <span className="flex-1 truncate text-left tabular-nums">{mixed && !shown?"Mixed":display.slice(0,7).toUpperCase()}</span>
+          {(!mixed || shown) && <span className="shrink-0 text-muted-foreground tabular-nums">{formatStudioNumber(current[3]*100/255)}%</span>}
         </ColorPickerTrigger>
         <ColorPickerContent aria-describedby={invalid?id+"-error":undefined}>
           <ColorPickerPanel>

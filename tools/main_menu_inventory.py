@@ -627,7 +627,8 @@ def inventory():
     shared_image_area, shared_image_checks = editor_evidence(accepted, "A/field/image.source", "shared-image-design")
     shared_image_steps = {}
     for check in shared_image_checks:
-        if check.get("id") == "shared-image-property" and "field/" + check["field"] in EDITOR_AREAS["shared-image-design"][1]:
+        if check.get("id") == "shared-image-property" and (
+                "field/" + check["field"] in EDITOR_AREAS["shared-image-design"][1] or check["field"] == stroke_position):
             shared_image_steps.setdefault((check["owner"],check["field"],check["scope"]), []).extend(check["steps"])
     rectangle_numbers = {
         **image_geometry["rectangleAppearance"],

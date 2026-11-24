@@ -1179,6 +1179,86 @@ class AuthoringTransactions(unittest.TestCase):
             self.assertEqual(recovered["overrides"][logo]["core.shared"], design)
             self.assertEqual(recovered["overrides"][placed]["image.fit"], 0)
 
+    def test_image_surface_definitions_and_selected_overrides(self):
+        from authoring import CURSOR_SPRITE, LOGO
+        backdrop = MAIN + "/backdrop/image"
+        identity = "image-surfaces"
+        with tempfile.TemporaryDirectory() as tmp, patch("authoring.discover", return_value={"languages": []}):
+            root = Path(tmp).resolve()
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            journal = folder / "installation.json"
+            revision = 0
+
+            def edit(command, **fields):
+                nonlocal revision
+                result = apply(root, dict(identity=identity, revision=revision, command=command, **fields))
+                self.assertEqual(result["revision"], revision + 1)
+                revision = result["revision"]
+                return result
+
+            def reject(message, command, **fields):
+                before = journal.read_bytes()
+                with self.assertRaisesRegex(ValueError, message):
+                    edit(command, **fields)
+                self.assertEqual(journal.read_bytes(), before)
+
+            design, = edit("shared-create", element=LOGO, value="Surface")["sharedDesigns"]
+
+            def shared(field, value):
+                return edit("shared-set", design=design, field=field, value=value)
+
+            def select(command, field, **options):
+                return edit(command, elements=[LOGO, backdrop, placed], expectedRevision=revision, field=field, **options)
+
+            reject("visible fill", "shared-set", design=design, field="surface.color", value=[0, 0, 0, 0])
+            reject("Background Image", "shared-set", design=design, field="surface.fill", value=2)
+            reject("border", "shared-set", design=design, field="surface.strokePosition", value=1)
+            reject("Rounded", "shared-set", design=design, field="surface.radius", value=8)
+            shared("surface.fill", 1)
+            shared("surface.color", [32, 80, 125, 0])
+            shared("surface.border", 1)
+            shared("surface.borderColor", [255, 0, 48, 255])
+            shared("surface.borderStyle", 2)
+            shared("surface.strokePosition", 1)
+            shared("surface.borderWidth", 4.257)
+            shared("surface.corner", 1)
+            shared("surface.radius", 12.125)
+            with patch("authoring.verify_dictionary", side_effect=ValueError("Dictionary changed")):
+                reject("Dictionary changed", "shared-set", design=design, field="surface.backImage", value="FRONTEN1/background")
+            with patch("authoring.verify_dictionary") as guard:
+                shared("surface.backImage", "FRONTEN1/background")
+                guard.assert_called_once()
+            shared("surface.fill", 2)
+            edit("shared-apply", element=LOGO, design=design)
+            edit("shared-apply", element=backdrop, design=design)
+            placed, = edit("insert", parent=MAIN, preset="image", sharedDesign=design)["instances"]
+            rejected_radius = dict(design=design, field="surface.radius", value=512)
+            reject("shorter side", "shared-set", **rejected_radius)
+            reject("shorter side", "set", element=placed, field=HEIGHT, value=10)
+            reject("compatible surface", "set", elements=[placed, ROW_IDS[0]], expectedRevision=revision,
+                   field="surface.border", value=1)
+            selected = select("set", "surface.borderWidth", value=0)
+            self.assertEqual(selected["history"][-1]["owners"], [LOGO, backdrop, placed])
+            for owner in [LOGO, backdrop, placed]:
+                self.assertEqual(selected["overrides"][owner]["surface.borderWidth"], 0)
+            restored = select("reset", "surface.borderWidth", resetTarget="shared")
+            self.assertEqual(restored["sharedInherited"][LOGO]["surface.borderWidth"], 4.26)
+            select("reset", "surface.borderWidth", resetTarget="baseline")
+            select("set", "surface.color", value=[3, 2, 1, 255])
+            shared("surface.fill", 0)
+            reject("visible fill", "set", elements=[placed, LOGO], expectedRevision=revision,
+                   field="surface.color", value=[1, 1, 1, 255])
+            shared("surface.fill", 1)
+            select("reset", "surface.color", resetTarget="shared")
+            ready = edit("set", elements=[LOGO, CURSOR_SPRITE], expectedRevision=revision, field="surface.corner", value=1)
+            self.assertEqual(ready["overrides"][CURSOR_SPRITE]["surface.corner"], 1)
+            self.assertIn(dict(owner=placed, field="surface.backImage", scope="Inherited"), ready["imageUses"]["FRONTEN1/background"])
+            undone = edit("undo")
+            self.assertNotIn("surface.corner", undone["overrides"].get(CURSOR_SPRITE, {}))
+            self.assertEqual(edit("redo")["overrides"], ready["overrides"])
+            verify_record(open_record(folder, identity), identity)
+
     def test_imported_crop_uses_the_resolved_raster_dimensions(self):
         import struct
         import zlib

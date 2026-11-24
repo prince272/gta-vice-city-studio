@@ -126,6 +126,7 @@ RECTANGLE_SURFACE = {
                                                    "surface.borderStyle", "surface.borderWidth")},
 }
 RECTANGLE_COLOURS = {"surface.color": [255, 255, 255, 255], "surface.borderColor": [0, 0, 0, 255]}
+IMAGE_SURFACE_FIELDS = RECTANGLE_SURFACE.keys() | RECTANGLE_COLOURS.keys() | {FRAME_TEXTURE}
 for element in IMAGE_PARTS:
     FIELDS[element].update({**IMAGE_GEOMETRY["transform"], **IMAGE_GEOMETRY["visibility"]})
 for element in IMAGE_OWNERS:
@@ -198,7 +199,7 @@ PAD_LEFT, PAD_TOP, PAD_RIGHT, PAD_BOTTOM = (
 PADDING = (PAD_LEFT, PAD_TOP, PAD_RIGHT, PAD_BOTTOM)
 IMAGE_SELECTION_FIELDS = {*IMAGE_SIZE_LIMITS, *IMAGE_GEOMETRY["transform"], *IMAGE_GEOMETRY["overflow"],
                           *IMAGE_GEOMETRY["logoAnchors"], IMAGE_FIT, *IMAGE_ALIGNMENT_FIELDS, TEXTURE_FILTER,
-                          TEXTURE_ADDRESS, *SPRITE_UVS, *IMAGE_CROP_FIELDS, RUNTIME_VISIBLE}
+                          TEXTURE_ADDRESS, *SPRITE_UVS, *IMAGE_CROP_FIELDS, *IMAGE_SURFACE_FIELDS, RUNTIME_VISIBLE}
 SELECTION_LAYOUT_FIELDS = {X, Y, PLACEMENT, SIZING, WIDTH, HEIGHT, HIT_AREA, *INSETS, *PADDING, *IMAGE_SELECTION_FIELDS,
                            RUNTIME_ENABLED, FOCUSABLE}
 FONT_SIZE = "text.size"
@@ -460,7 +461,10 @@ def shared_value(kind, field, value, *, authored=False):
         return value
     if kind != "image":
         return shared_font_value(ROW_IDS[0], field, value, None, authored=authored)
-    if field == IMAGE_TINT:
+    if field == FRAME_TEXTURE:
+        validate_frame_texture(LOGO, value)
+        return value
+    if field == IMAGE_TINT or field in RECTANGLE_COLOURS:
         validate_appearance_field(LOGO, field, value)
         return value
     validator = authored_number if authored else validate_number
@@ -486,6 +490,8 @@ def validate_shared_definition(element, definition):
             if resource:
                 validate_crop(resource, values, {IMAGE_CROP_X:0, IMAGE_CROP_Y:0,
                               IMAGE_CROP_WIDTH:resource["width"], IMAGE_CROP_HEIGHT:resource["height"]})
+            if values.get("surface.fill") == 2:
+                validate_image_backing(values.get(FRAME_TEXTURE), values.get(IMAGE_FIT), values.get(TEXTURE_ADDRESS))
             if values.get(MASK_FIELD) or resource and not resource["repeatable"]:
                 if values.get(IMAGE_FIT) == IMAGE_TILE:
                     raise ValueError("Tile requires a repeatable image without a mask.")
@@ -557,14 +563,20 @@ def shared_edit(request, state):
                 elif field in SPRITE_UVS and overrides[field] == original[field] and not 0 <= overrides[field] <= 1 and effective[TEXTURE_ADDRESS] != ADDRESS_WRAP:
                     fields.pop(field, None)
             # An untouched stock image keeps its instance-specific source and mask.
+            if FRAME_TEXTURE not in overrides and original.get(FRAME_TEXTURE) is None:
+                fields.pop(FRAME_TEXTURE, None)
             fields.pop(IMAGE_SOURCE,None)
             fields.pop(MASK_FIELD,None)
             if overrides.get(selected):
                 fields[IMAGE_SOURCE] = overrides[selected]
             if MASK_FIELD in overrides:
                 fields[MASK_FIELD] = overrides[MASK_FIELD]
+        if kind == "image" and not instance and "surface.borderWidth" not in overrides:
+            # The stock draw has no stroke. Enabling one starts at one unit.
+            fields.pop("surface.borderWidth", None)
         for key in SHARED_BUTTON_FIELDS - overrides.keys():
-            fields.pop(key, None)
+            if kind != "image" or key not in IMAGE_SURFACE_FIELDS:
+                fields.pop(key, None)
         definition = dict(name=request.get("value"), kind=kind, baseline=deepcopy(fields), fields=fields)
         design = f"shared:{uuid4().hex}"
         validate_shared_definition(design, definition)
@@ -592,6 +604,8 @@ def shared_edit(request, state):
         if (command == "shared-set" and field in IMAGE_ALIGNMENT_FIELDS and
                 before["fields"].get(IMAGE_FIT) == IMAGE_STRETCH):
             raise ValueError("Choose a fitting mode other than Stretch before editing image alignment.")
+        if command == "shared-set" and before["kind"] == "image":
+            validate_image_surface_edit(field, before["fields"])
         if command == "shared-set" and field == TEXTURE_ADDRESS and request.get("value") == 4:
             raise ValueError("Use Reset to restore the original texture addressing.")
         if command == "shared-set" and before["kind"]=="image" and field==IMAGE_SOURCE and request.get("value") is None:
@@ -619,6 +633,7 @@ def reset_shared_field(request, before, original):
         values.pop(field, None)
         pinned.discard(field)
     elif field in original and field not in SPRITE_UVS and not (
+            field == "surface.borderWidth" and INSTANCE not in before and original[field] == 0) and not (
             field in IMAGE_CROP_FIELDS and IMAGE_SOURCE in original and original[IMAGE_SOURCE] is None):
         values[field] = original[field]
         pinned.discard(field)
@@ -1113,10 +1128,7 @@ def appearance_edit(request, before, original):
         value = request["value"]
         validate_appearance_field(element, field, value, preset)
         if element in IMAGE_OWNERS or preset == "image":
-            if field == "surface.color" and before.get("surface.fill", original["surface.fill"]) == 0:
-                raise ValueError("Choose a visible fill before editing its colour.")
-            if field == "surface.borderColor" and before.get("surface.border", original["surface.border"]) == 0:
-                raise ValueError("Show the border before editing its colour.")
+            validate_image_surface_edit(field, {**original, **before})
         if field in STATE_COLOURS or element in FRAME_OWNERS and (field == "surface.color" or field.startswith("color.")):
             values[field] = value
         else:
@@ -1293,6 +1305,8 @@ def create_instance(request, state, inventory, occupied, *, hierarchy=None, copi
             if existing.get(IMAGE_FIT, stock[IMAGE_FIT]) == IMAGE_TILE:
                 for coordinate in SPRITE_UVS:
                     original[coordinate] -= SPRITE_UV_BIAS
+            if "surface.borderWidth" not in existing:
+                original["surface.borderWidth"] = 1
             original[IMAGE_SOURCE] = stock[image_source_field(source)]
             metadata = dict(preset="image", name="Vice City Logo", creation=original)
             existing[IMAGE_SOURCE] = existing.get(image_source_field(source), original[IMAGE_SOURCE])
@@ -1615,6 +1629,25 @@ def validate_crop(source, values, baseline):
         raise ValueError("Crop Y and Crop Height must fit within the source height.")
 
 
+def validate_image_surface_edit(field, effective):
+    if field == "surface.color" and not effective.get("surface.fill"):
+        raise ValueError("Choose a visible fill before editing its colour.")
+    if field in ("surface.borderColor", "surface.borderWidth", "surface.borderStyle", "surface.strokePosition") and not effective.get("surface.border"):
+        raise ValueError("Show the border before editing its settings.")
+    if field == "surface.radius" and not effective.get("surface.corner"):
+        raise ValueError("Choose Rounded corners before editing Corner Radius.")
+
+
+def validate_image_backing(background, fit, address):
+    if background is None:
+        raise ValueError("Assign a Background Image before selecting Image fill.")
+    if not images()[background]["repeatable"]:
+        if fit == IMAGE_TILE:
+            raise ValueError("Tile requires a repeatable Background Image.")
+        if address == ADDRESS_WRAP:
+            raise ValueError("Wrap requires a repeatable Background Image.")
+
+
 def validate_image_layout(element, values, original):
     source, baseline = crop_baseline(element, values, original)
     if source:
@@ -1631,13 +1664,7 @@ def validate_image_layout(element, values, original):
             raise ValueError("Wrap requires a repeatable image without a mask.")
     if values.get("surface.fill", original["surface.fill"]) == 2:
         background = values.get(FRAME_TEXTURE, original[FRAME_TEXTURE])
-        if background is None:
-            raise ValueError("Assign a Background Image before selecting Image fill.")
-        if not images()[background]["repeatable"]:
-            if values.get(IMAGE_FIT, original[IMAGE_FIT]) == IMAGE_TILE:
-                raise ValueError("Tile requires a repeatable Background Image.")
-            if address == ADDRESS_WRAP:
-                raise ValueError("Wrap requires a repeatable Background Image.")
+        validate_image_backing(background, values.get(IMAGE_FIT, original[IMAGE_FIT]), address)
 
 
 def validate_image_radius(element, values, originals, overrides):
@@ -1882,11 +1909,7 @@ def runtime_edit(request, before, overrides, originals, aspect_locked=False, fra
                 validate_number(element, field, request["value"], preset)
                 if not 0 <= request["value"] <= 1:
                     raise ValueError("Enter a texture coordinate between 0 and 1.")
-            if field == "surface.radius" and before.get("surface.corner", original["surface.corner"]) == 0:
-                raise ValueError("Choose Rounded corners before editing Corner Radius.")
-            if field in ("surface.borderWidth", "surface.borderStyle", "surface.strokePosition") and not before.get(
-                    "surface.border", original["surface.border"]):
-                raise ValueError("Show the border before editing its settings.")
+            validate_image_surface_edit(field, {**original, **before})
         if element in FRAME_OWNERS and field in (*FRAME_UVS, TEXTURE_ADDRESS, TEXTURE_FILTER):
             if before.get("surface.fill", original["surface.fill"]) != 2:
                 raise ValueError("Choose Image fill before editing texture sampling.")
@@ -2661,7 +2684,7 @@ def verify_catalogued_record(state, identity):
                          or scope == "editor" and key in PARENTS and key.startswith(MAIN+"/")
                          or scope == "runtime" and event.get("command") in ("set", "reset") and
                          key in PARENTS and key.startswith(MAIN+"/") and event.get("field") in IMAGE_SELECTION_FIELDS
-                         and event["field"] in FIELDS[key]) for key in owners)
+                         and supports_image_selection_field(key, event["field"])) for key in owners)
                     or len(set(owners)) != len(owners)):
                 raise ValueError("Invalid hierarchy history selection.")
         for store, owner, prior, following in duplicate_changes(event):
@@ -2833,6 +2856,8 @@ def edit_element(request, state, root, dictionaries):
             validate_button_field(element, field, instance and instance["preset"])
         elif kind != "image" and field != FONT_SIZE:
             validate_font_owner(element, field, instance and instance["preset"])
+        if command == "set" and kind == "image":
+            validate_image_surface_edit(field, {**original, **inherited, **before})
         if command == "set" and button_style:
             explicit = button_edit(request, before, original, instance and instance["preset"],
                                    inherited, retain_override=True)[field]
@@ -2945,6 +2970,10 @@ def edit_element(request, state, root, dictionaries):
     return before, values
 
 
+def supports_image_selection_field(owner, field):
+    return field in FIELDS.get(owner, {}) or owner in IMAGE_OWNERS and field in IMAGE_SURFACE_FIELDS
+
+
 def selection_roots(request, state):
     view = hierarchy_projection(state)
     selected = request.get("elements")
@@ -2956,7 +2985,7 @@ def selection_roots(request, state):
     available = set(view["available"])
     field = request.get("field")
     if request["command"] in ("set", "reset") and field in IMAGE_SELECTION_FIELDS:
-        available.update(key for key in PARENTS if key.startswith(MAIN+"/") and key not in view["movable"] and field in FIELDS.get(key, {})
+        available.update(key for key in PARENTS if key.startswith(MAIN+"/") and key not in view["movable"] and supports_image_selection_field(key, field)
                          and not lock_owner(key, state.get("editor", {}), view["parents"]))
     if (request.get("expectedRevision") != state["revision"] or not isinstance(selected, list)
             or not selected or any(not isinstance(key, str) or key not in available for key in selected)
@@ -2990,6 +3019,8 @@ def edit_selection(request, state, root, dictionaries):
             raise ValueError("Choose a common position or transform property.")
         changes = {}
         for key in selected:
+            if field in IMAGE_SURFACE_FIELDS and key not in IMAGE_OWNERS and state["overrides"].get(key, {}).get(INSTANCE, {}).get("preset") != "image":
+                raise ValueError("Select images with compatible surface properties.")
             if field in (IMAGE_FIT, *IMAGE_ALIGNMENT_FIELDS, TEXTURE_FILTER, TEXTURE_ADDRESS, *SPRITE_UVS, *IMAGE_CROP_FIELDS):
                 local = state["overrides"].get(key, {})
                 preset = local.get(INSTANCE, {}).get("preset")
@@ -3024,6 +3055,8 @@ def edit_selection(request, state, root, dictionaries):
                 inherited = inherited_fields(state["sharedDesigns"], before, key)
                 original = creation_defaults(before[INSTANCE]) if INSTANCE in before else state["originals"][key]
                 prior = before.get(field, inherited.get(field, original[field]))
+                if field == "surface.borderWidth" and key in IMAGE_OWNERS and field not in inherited and field not in before:
+                    prior = 1
                 if field in IMAGE_CROP_FIELDS and field not in inherited and field not in before:
                     _, crop = crop_baseline(key, {**inherited, **before}, original)
                     prior = crop[field]
@@ -3314,7 +3347,7 @@ def apply(root, request):
             following = values["fields"]
             prior = previous.get("fields", {})
             if any(following.get(key) in catalogue and following[key] != prior.get(key)
-                   for key, catalogue in ((IMAGE_SOURCE, IMAGES), (MASK_FIELD, MASKS))):
+                   for key, catalogue in ((IMAGE_SOURCE, IMAGES), (MASK_FIELD, MASKS), (FRAME_TEXTURE, IMAGES))):
                 verify_dictionary(root, request.get("imageDictionary"))
         caption_changed = scope == "runtime" and overrides.get(element, {}).get(TEXT_CAPTION) != values.get(TEXT_CAPTION)
         state["runtimeRevision"]=state.get("runtimeRevision",state["revision"]) if scope=="editor" else state["revision"]+1

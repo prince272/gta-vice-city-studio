@@ -44,17 +44,17 @@ export function ResourceThumbnail({identity,image,mask}:{identity:string;image:I
   return <canvas ref={surface} width={32} height={32} className="size-6 shrink-0 rounded bg-muted" aria-hidden="true"/>
 }
 
-export function ImageResourcePicker({identity,field,label,value,items,disabled,preview,commit,reset}:{
-  identity:string;field:ImageResourceField;label:string;value:ResourceValue;items:ImageResourceOption[];
+export function ImageResourcePicker({identity,field,label,value,items,disabled,preview,commit,reset,mixed=false}:{
+  identity:string;mixed?:boolean;field:ImageResourceField;label:string;value:ResourceValue;items:ImageResourceOption[];
   disabled:boolean;preview:(value?:ResourceValue)=>void;commit:(value:ResourceValue)=>void;reset:ReactNode;
 }) {
   const id=useId()
   const issue=value && frontendImages[value as ImageId]?.issue
-  const selectedLabel=items.find(item=>item.value===value)?.label
+  const selectedLabel=!mixed && items.find(item=>item.value===value)?.label
   // Preview repaints the parent and recomputes compatibility. Preserve the
   // selection identity so Base UI keeps the user's search through that render.
   const selected=useMemo(()=>selectedLabel?{value,label:selectedLabel}:null,[value,selectedLabel])
-  return <Field className="property-row" data-property-id={field} data-invalid={!selected}>
+  return <Field className="property-row" data-property-id={field} data-invalid={!mixed && !selected}>
     <FieldLabel htmlFor={id}>{label}</FieldLabel>
     <div className="property-value-action">
       <Combobox<ImageResourceOption> items={items} value={selected} disabled={disabled}
@@ -63,9 +63,9 @@ export function ImageResourcePicker({identity,field,label,value,items,disabled,p
         filter={(item,query)=>[item.label,item.value??""].some(text=>text.toLowerCase().includes(query.toLowerCase()))}
         onItemHighlighted={item=>preview(item && !item.error?item.value:undefined)}
         onOpenChange={open=>{if(!open)preview()}}
-        onValueChange={item=>{if(item && !item.error && item.value!==value) commit(item.value)}}>
+        onValueChange={item=>{if(item && !item.error && (mixed || item.value!==value)) commit(item.value)}}>
         <ComboboxInput id={id} className="min-w-0 flex-1" disabled={disabled}
-          placeholder="Search resources" aria-invalid={!selected} aria-describedby={selected && !issue?undefined:id+"-error"}/>
+          placeholder={mixed?"Mixed":"Search resources"} aria-invalid={!mixed && !selected} aria-describedby={(mixed || selected) && !issue?undefined:id+"-error"}/>
         <ComboboxContent>
           <ComboboxEmpty>No matching resources</ComboboxEmpty>
           <ComboboxList>{item=><ComboboxItem key={item.value??"none"} value={item}
@@ -81,6 +81,6 @@ export function ImageResourcePicker({identity,field,label,value,items,disabled,p
       {reset}
     </div>
     {issue && <FieldError id={id+"-error"}>{label} · {issue}</FieldError>}
-    {!selected && <FieldError id={id+"-error"}>The assigned resource is unavailable.</FieldError>}
+    {!mixed && !selected && <FieldError id={id+"-error"}>The assigned resource is unavailable.</FieldError>}
   </Field>
 }
