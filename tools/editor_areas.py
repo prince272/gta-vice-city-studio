@@ -68,6 +68,9 @@ EDITOR_AREAS = {
     "main-menu-preview-state": ("tests/e2e/main-menu-preview-state.mjs", ("case/MENU-UX-07", "case/MENU-UX-10")),
     "element-search": ("tests/e2e/element-search.mjs", (
         "case/ELTREE-02", "case/ELTREE-05", "case/ELTREE-06", "case/THMB-03", "case/THMB-12")),
+    "main-menu-selection-transforms": ("tests/e2e/selection-transforms.mjs", (
+        "field/core.parent", "field/layout.x", "field/layout.y", "field/layout.width", "field/layout.height",
+        "case/MENU-07", "case/THMB-10", "case/ELTREE-06", "case/KBD-07")),
     "main-menu-containers": ("tests/e2e/main-menu-containers.mjs", (
         "field/core.parent", "field/core.order", "field/layout.x", "field/layout.y",
         "case/MENU-07", "case/THMB-03", "case/THMB-10", "case/THMB-12", "case/ELTREE-04", "case/ELTREE-06",
