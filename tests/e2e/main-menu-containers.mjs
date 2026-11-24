@@ -79,6 +79,12 @@ async function stableBox(id){
 async function nudgeSelected(outer){
   await row(outer).click()
   await row(start).click({modifiers:["Control"]})
+  await panel().getByLabel("Search Properties").fill("Location")
+  const x=panel().getByLabel("X",{exact:true}),y=panel().getByLabel("Y",{exact:true})
+  const placement=panel().getByRole("combobox",{name:"Placement",exact:true})
+  note("Inspect Group and Start Game together",{selected:await Promise.all([outer,start].map(id=>row(id).getAttribute("aria-selected"))),
+    x:await x.inputValue(),y:await y.inputValue(),placement:await placement.innerText()})
+  assert.equal(await x.getAttribute("placeholder"),"Mixed")
   await canvas().focus()
   const beforeNudge=await lease.store()
   await act("Shift-Right moves both selection roots by ten design units",()=>canvas().press("Shift+ArrowRight"))
