@@ -296,6 +296,31 @@ class AuthoringTransactions(unittest.TestCase):
             edit("redo")
             self.assertEqual(open_record(folder, identity)["overrides"], after["overrides"])
 
+    def test_source_frame_rotation_persists_only_its_angle(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            owner = next(iter(FRAME_OWNERS))
+            key = "transform.rotation"
+            for revision, command in enumerate(("rotate-selection", "undo", "redo")):
+                request = dict(identity="source-frame", revision=revision, command=command)
+                if revision == 0:
+                    request.update(elements=[owner], expectedRevision=revision, transforms={owner:dict(rotation=17.125)})
+                apply(root, request)
+                expected = {} if command == "undo" else {key:17.13}
+                self.assertEqual(open_record(folder, "source-frame")["overrides"].get(owner, {}), expected)
+            before = open_record(folder, "source-frame")
+            for payload in ({"rotation": 361}, {"rotation": 1, "x": 0, "y": 0}):
+                with self.assertRaises(ValueError):
+                    apply(root, dict(identity="source-frame", revision=3, expectedRevision=3,
+                                     command="rotate-selection", elements=[owner], transforms={owner: payload}))
+                self.assertEqual(open_record(folder, "source-frame"), before)
+            apply(root, dict(identity="source-frame", revision=3, command="lock", element=owner, value=True))
+            with self.assertRaises(ValueError):
+                apply(root, dict(identity="source-frame", revision=4, expectedRevision=4,
+                                 command="rotate-selection", elements=[owner], transforms={owner: {"rotation": 9}}))
+
     def test_fixed_caption_resize_preserves_input_policy_and_typography(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

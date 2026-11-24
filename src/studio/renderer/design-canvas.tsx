@@ -13,9 +13,9 @@ import {formatStudioNumber,normalizeAuthoredNumber} from "../../core/number-form
 import {observeDesignViewport,paintDesignForeground,prepareDesignDetail} from "./design-zoom"
 import { defaultMenuFontSize, resolveCaption, type CaptionLines } from "../../core/menu-caption"
 import { colourHex, type Rgba8 } from "../../core/menu-appearance"
-import { clearBorderFrame, frameCorners, framePerimeter, type FramePoint } from "../../core/menu-frame"
-import {mainHighlight,type HighlightReadout} from "../../core/menu-highlight"
-import {mainCursor,cursorRectangles,type CursorAppearance} from "../../core/menu-cursor"
+import { clearBorderFrame, frameCorners, frameOwners, framePerimeter, type FramePoint } from "../../core/menu-frame"
+import {mainHighlight,mainHighlightShadow,type HighlightReadout} from "../../core/menu-highlight"
+import {mainCursor,mainCursorShadow,mainCursorSprite,cursorRectangles,type CursorAppearance} from "../../core/menu-cursor"
 import { paintFrameFill, type FrameTexture } from "../../designer/frame-fill"
 import {hierarchyMoveRoots,authoredInstance,mainBackdrop,mainBackground,mainHeading,mainLogo,mainOptions,movable,offsetPosition,containsRowPoint,mainMenuHitRegion,HitArea,SizingMode,
   focusDirections,nextMenuFocus,type FocusKey,type InteractionReferences,type mainMenuHitSettings,type CanvasView,type MenuDocument,type MenuTextRow,type MovableElement,type Point} from "../../core/menu-document"
@@ -357,6 +357,44 @@ type BackdropAppearance={
   sample?:BackdropSample
 }
 const stockBackdrop:BackdropAppearance={groupOpacity:1,imageOpacity:1,frameOpacities:[1,1,1,1]}
+type SourceOutline={box:LayoutBox;pivot:Point;unit:Point;angle?:number}
+type ObserveShape=(owner:string,perimeter:FramePoint[],unit:Point,angle?:number)=>void
+
+// Source polygons may extend past the viewport. Clip the perimeter before taking
+// its extremal coordinates, while retaining the source painter's original pivot.
+function sourceOutline(points:FramePoint[],width:number,height:number,unit:Point,angle?:number):SourceOutline|undefined {
+  const pivot=points.reduce((p,[x,y])=>({x:p.x+x/points.length,y:p.y+y/points.length}),{x:0,y:0})
+  for(const [axis,edge,direction] of [[0,0,1],[1,0,1],[0,width,-1],[1,height,-1]] as const){
+    const clipped:FramePoint[]=[]
+    let a=points[points.length-1]
+    for(const b of points){
+      const inside=(b[axis]-edge)*direction>=0
+      if(((a[axis]-edge)*direction>=0)!==inside){
+        const t=(edge-a[axis])/(b[axis]-a[axis])
+        clipped.push([a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])])
+      }
+      if(inside)clipped.push(b)
+      a=b
+    }
+    points=clipped
+    if(!points.length)return
+  }
+  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),x=Math.min(...xs),y=Math.min(...ys)
+  const box={x,y,width:Math.max(...xs)-x,height:Math.max(...ys)-y}
+  if(box.width>0 && box.height>0)return {box,pivot,unit,angle}
+}
+
+function observeImage(observe:ObserveShape|undefined,id:string,origin:Point,size:Extent,logical:Extent,layout:ImageLayout){
+  if(!observe || layout.visible===false || !size.width || !size.height)return
+  const matrix=imageRectMatrix(origin,size,logical,layout.transform)
+  const perimeter=([[0,0],[1,0],[1,1],[0,1]] as const).map(([u,v]):FramePoint=>{
+    const at={x:origin.x+u*size.width,y:origin.y+v*size.height}
+    const point=matrix?.transformPoint(at)??at
+    return [point.x,point.y]
+  })
+  observe(id,perimeter,{x:size.width/logical.width,y:size.height/logical.height},layout.transform?.rotation??0)
+}
+
 const frameLayers=new WeakMap<PaintContext,OffscreenCanvasRenderingContext2D>()
 
 function paintFrame(ctx:PaintContext,quad:Float32Array,opacity:number,tint:Rgba8|undefined,style?:FrameAppearance,
@@ -370,6 +408,7 @@ function paintFrame(ctx:PaintContext,quad:Float32Array,opacity:number,tint:Rgba8
   })
   const painted=transformImageQuad(points,{width:sx,height:sy},style?.transform)
   paintMenuPolygon(ctx,painted,opacity,style?style.fill:tint??[0,0,0,255],sx,sy,style,raster)
+  return painted
 }
 
 function paintMenuPolygon(ctx:PaintContext,points:FramePoint[],opacity:number,fill:Rgba8|null,
@@ -436,7 +475,7 @@ function paintMenuPolygon(ctx:PaintContext,points:FramePoint[],opacity:number,fi
 const highlightLayers=new WeakMap<PaintContext,OffscreenCanvasRenderingContext2D>()
 
 function paintHighlight(ctx:PaintContext,points:FramePoint[],appearance:HighlightAppearance,
-                        fade:number,raster:(selection:ImageSelection)=>ImageBitmap){
+                        fade:number,raster:(selection:ImageSelection)=>ImageBitmap,observe?:ObserveShape){
   const opacity=appearance.opacity*fade
   if(opacity===0) return
   const {width,height}=ctx.canvas
@@ -444,6 +483,16 @@ function paintHighlight(ctx:PaintContext,points:FramePoint[],appearance:Highligh
   const corners=points.map(([x,y],index):FramePoint=>[
     width/2+(x+appearance.offsets[index][0]-320)*sx,(y+appearance.offsets[index][1])*sy,
   ])
+  const unit={x:sx,y:sy}
+  function report(owner:string,points:FramePoint[]){
+    if(!observe)return
+    const matrix=ctx.getTransform()
+    observe(owner,framePerimeter.map(i=>{
+      const {x,y}=matrix.transformPoint({x:points[i][0],y:points[i][1]})
+      return [x,y]
+    }),unit)
+  }
+  report(mainHighlight,corners)
   const shadow=appearance.shadow
   if(!shadow){
     paintMenuPolygon(ctx,corners,opacity,appearance.fill,sx,sy,appearance,raster)
@@ -455,7 +504,9 @@ function paintHighlight(ctx:PaintContext,points:FramePoint[],appearance:Highligh
     highlightLayers.set(ctx,layer)
   }
   layer.clearRect(0,0,width,height)
-  paintMenuPolygon(layer,corners.map(([x,y])=>[x+shadow.x*sx,y+shadow.y*sy]),1,shadow.colour,sx,sy)
+  const shifted=corners.map(([x,y]):FramePoint=>[x+shadow.x*sx,y+shadow.y*sy])
+  report(mainHighlightShadow,shifted)
+  paintMenuPolygon(layer,shifted,1,shadow.colour,sx,sy)
   paintMenuPolygon(layer,corners,1,appearance.fill,sx,sy,appearance,raster)
   ctx.save()
   ctx.globalAlpha=opacity
@@ -464,7 +515,7 @@ function paintHighlight(ctx:PaintContext,points:FramePoint[],appearance:Highligh
 }
 
 function paintMenuBackdrop(ctx:PaintContext,presenter:FramePresenter,background:ImageBitmap,
-                           appearance=stockBackdrop,imageLayout=stockImageLayout,raster?:(selection:ImageSelection)=>ImageBitmap){
+                           appearance=stockBackdrop,imageLayout=stockImageLayout,raster?:(selection:ImageSelection)=>ImageBitmap,observe?:ObserveShape){
   const {width,height}=ctx.canvas
   ctx.clearRect(0,0,width,height)
   ctx.save()
@@ -477,11 +528,15 @@ function paintMenuBackdrop(ctx:PaintContext,presenter:FramePresenter,background:
     const fade=sample?.alpha || 255 // Phase zero inspects the previous settled screen.
     ctx.globalAlpha=appearance.imageOpacity*fade/255
     drawMenuImage(ctx,background,{x:0,y:0},{width,height},{width:640,height:448},imageLayout,appearance.backgroundTint,raster)
+    if(ctx.globalAlpha>0)observeImage(observe,mainBackground,{x:0,y:0},{width,height},{width:640,height:448},imageLayout)
     const offset=sample?0:presenter._studioFrame(width,height)/4
     const quads=sample?sample.quads.map((point,index)=>index%2===0?point*width/640:point*height/448):
       presenter.HEAPF32.subarray(offset,offset+32)
     for (let i=0;i<32;i+=8) {
-      paintFrame(ctx,quads.subarray(i,i+8),appearance.frameOpacities[i/8],appearance.frameTint,appearance.frames?.[i/8],raster)
+      const style=appearance.frames?.[i/8]
+      const painted=paintFrame(ctx,quads.subarray(i,i+8),appearance.frameOpacities[i/8],appearance.frameTint,style,raster)
+      if(observe && painted)observe(frameOwners[i/8],framePerimeter.map(slot=>painted[slot]),
+        {x:width/640,y:height/448},style?.transform?.rotation??0)
     }
   }
   ctx.restore()
@@ -585,14 +640,14 @@ type TransformTarget={
 }
 type HandleGesture=PointerDelta & {
   kind:"selection-transform";pointer:number;revision:number;ids:string[];viewport:string
-  box:LayoutBox;targets:TransformTarget[];handle:readonly [ResizeAxis,ResizeAxis]|"rotate";start:Point;units:Point
+  box:LayoutBox;targets:TransformTarget[];source?:{owner:string;angle:number;pivot:Point};handle:readonly [ResizeAxis,ResizeAxis]|"rotate";start:Point;units:Point
 }
 function linear(matrix:DOMMatrix){
   return new DOMMatrix([matrix.a,matrix.b,matrix.c,matrix.d,0,0])
 }
 function transformAt(gesture:HandleGesture):TransformCommand{
   const {box,targets,handle}=gesture
-  const center={x:box.x+box.width/2,y:box.y+box.height/2}
+  const center=gesture.source?.pivot??{x:box.x+box.width/2,y:box.y+box.height/2}
   const delta={x:gesture.dx*gesture.units.x,y:gesture.dy*gesture.units.y}
   const from=gesture.start
   const radians=Math.atan2(from.y+delta.y-center.y,from.x+delta.x-center.x)-Math.atan2(from.y-center.y,from.x-center.x)
@@ -611,17 +666,21 @@ function transformAt(gesture:HandleGesture):TransformCommand{
     resized=resizeImageBox(box,delta,handle,undefined,targets.some(t=>t.uniform),{x:1,y:1},0,{min,max})
   }
   const preserve=(value:number,original:number)=>Math.abs(original-value)<1e-8?original:normalizeAuthoredNumber(value)
+  function rotated(original:number,reflected=false){
+    const deltaAngle=Math.atan2(Math.sin(radians),Math.cos(radians))*180/Math.PI
+    let angle=original+(reflected?-deltaAngle:deltaAngle)
+    if(angle>360)angle-=360
+    if(angle< -360)angle+=360
+    return preserve(angle,original)
+  }
+  if(gesture.source)transforms[gesture.source.owner]={rotation:rotated(gesture.source.angle)}
   for(const target of targets){
     const at=target.center,scale={x:resized.width/box.width,y:resized.height/box.height}
     const to=handle==="rotate"?around.transformPoint(at):{x:resized.x+(at.x-box.x)*scale.x,y:resized.y+(at.y-box.y)*scale.y}
     const shift=target.toPosition.transformPoint({x:to.x-at.x,y:to.y-at.y})
     let x=target.position.x+shift.x,y=target.position.y+shift.y
     if(handle==="rotate"){
-      const deltaAngle=Math.atan2(Math.sin(radians),Math.cos(radians))*180/Math.PI
-      let angle=target.angle+(target.reflected?-deltaAngle:deltaAngle)
-      if(angle>360)angle-=360
-      if(angle< -360)angle+=360
-      transforms[target.id]={x:preserve(x,target.position.x),y:preserve(y,target.position.y),rotation:preserve(angle,target.angle)}
+      transforms[target.id]={x:preserve(x,target.position.x),y:preserve(y,target.position.y),rotation:rotated(target.angle,target.reflected)}
     }else{
       const size=target.size!
       const width=preserve(size.width*scale.x,size.width),height=preserve(size.height*scale.y,size.height)
@@ -749,6 +808,12 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
   const logoInverse = useRef<DOMMatrix|undefined>(undefined)
   const [error,setError] = useState("")
   const [drag,setDrag]=useState<Gesture|null>(null)
+  const [sourceGeometry,setSourceGeometry]=useState<{key:string;shapes:Record<string,SourceOutline>}>()
+  const sourceKey=JSON.stringify([identity,revision,preview.width,preview.height])
+  const inspectSource=!interactionPreview && selectionIds.some(id=>
+    Object.hasOwn(hierarchy.parts,id) || Object.values(hierarchy.parts).some(children=>children.includes(id)))
+  const sourceShapes=inspectSource && sourceGeometry?.key===sourceKey?sourceGeometry.shapes:{}
+
   function clearDrag(){
     if(drag && drag.kind!=="pan")previewMotion(revision)
     if(drag?.kind==="selection-transform")previewTransform(drag.revision)
@@ -966,6 +1031,9 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
       if(seen.has(child))continue
       seen.add(child)
       if(groupPositions.has(child)){children.push(...hierarchy.children[child]);continue}
+      children.push(...hierarchy.parts[child]??[])
+      const source=sourceShapes[child]
+      if(source)include("",source.box,source.box)
       const box=visualBoxes.get(child)
       if(box)include(child,box,box,box.matrix)
     }
@@ -978,7 +1046,7 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
     return {x:left,y:top,width:right-left,height:bottom-top}
   }
   const fixedCaption=(selectedRow || selected===mainHeading && headingBounds) && movable(selected) && extent(selected)?.sizing===SizingMode.Fixed
-  const aggregate=selectionIds.length>1 || groupPositions.has(selected) || fixedCaption
+  const aggregate=selectionIds.length>1 || groupPositions.has(selected) || inspectSource || fixedCaption
   const groupBounds=interactionPreview || !aggregate?undefined:boundsForSelection(selectionIds)
   const handleBounds=groupBounds??(!interactionPreview && (selectedImage || selected===mainLogo)?boundsForSelection([selected]):undefined)
   const transformRoots=handleBounds && selectionIds.every(id=>movable(id) && !locked(id) && hierarchy.available.includes(id))?
@@ -1023,21 +1091,25 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
     }
     return targets
   }
+  const sourceRotation=selectionIds.length===1 && !locked(selected)?sourceShapes[selected]:undefined
   const rotationTargets=targetsFor(false)
   const resizeTargets=aggregate?targetsFor(true):[]
   function beginTransform(event:React.PointerEvent,handle:HandleGesture["handle"],targets:TransformTarget[]){
     const canvas=surface.current
-    if(!canvas || !handleBounds || !targets.length || drag || committing.current || held.current || pendingKeys.length || event.button!==0)return
+    if(!canvas || !handleBounds || (!targets.length && sourceRotation?.angle===undefined) || drag || committing.current || held.current || pendingKeys.length || event.button!==0)return
     event.preventDefault()
     canvas.focus()
     canvas.setPointerCapture(event.pointerId)
     clickHit.current=null;firstClick.current=null
     const rect=canvas.getBoundingClientRect()
-    const units={x:preview.width/rect.width/scaleX,y:preview.height/rect.height/scaleY}
-    const start=pixelsToSpace.transformPoint({x:(event.clientX-rect.left)*preview.width/rect.width,y:(event.clientY-rect.top)*preview.height/rect.height})
-    const corner=pixelsToSpace.transformPoint(handleBounds)
-    setDrag({kind:"selection-transform",handle,targets,ids:[...selectionIds],revision,viewport:viewportKey,
-      box:{x:corner.x,y:corner.y,width:handleBounds.width/scaleX,height:handleBounds.height/scaleY},
+    const basis=sourceRotation?.unit??{x:scaleX,y:scaleY}
+    const local=sourceRotation?new DOMMatrix().scale(1/basis.x,1/basis.y):pixelsToSpace
+    const source=sourceRotation?.angle!==undefined?{owner:selected,angle:sourceRotation.angle,pivot:local.transformPoint(sourceRotation.pivot)}:undefined
+    const units={x:preview.width/rect.width/basis.x,y:preview.height/rect.height/basis.y}
+    const start=local.transformPoint({x:(event.clientX-rect.left)*preview.width/rect.width,y:(event.clientY-rect.top)*preview.height/rect.height})
+    const corner=local.transformPoint(handleBounds)
+    setDrag({kind:"selection-transform",handle,targets,source,ids:[...selectionIds],revision,viewport:viewportKey,
+      box:{x:corner.x,y:corner.y,width:handleBounds.width/basis.x,height:handleBounds.height/basis.y},
       pointer:event.pointerId,startX:event.clientX,startY:event.clientY,start,units,dx:0,dy:0})
   }
   function alignmentGuides(){
@@ -1131,6 +1203,11 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
       const ctx=canvas.getContext("2d")
       if (!ctx) throw Error("The Design canvas could not initialize")
       const {width,height}=canvas
+      const shapes:Record<string,SourceOutline>={}
+      const observe:ObserveShape|undefined=inspectSource?(owner,points,unit,angle)=>{
+        const shape=sourceOutline(points,width,height,unit,angle)
+        if(shape)shapes[owner]=shape
+      }:undefined
       const layers=new Map<string,()=>void>()
       const detail=prepareDesignDetail(canvas,detailSurface.current,zoom)
       ctx.clearRect(0,0,width,height)
@@ -1138,7 +1215,7 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
         if(backdropGroup){
           const groupContext=backdropGroup.getContext("2d")
           if(!groupContext)throw Error("The Design backdrop could not initialize")
-          paintMenuBackdrop(groupContext,presenter,background,backdrop,imageLayouts.background,raster)
+          paintMenuBackdrop(groupContext,presenter,background,backdrop,imageLayouts.background,raster,backdrop.groupOpacity>0?observe:undefined)
           for(const target of detail?[ctx,detail.context]:[ctx]){
             target.save()
             target.globalAlpha=backdrop.groupOpacity
@@ -1146,7 +1223,7 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
             target.restore()
           }
         }else{
-          paintMenuBackdrop(ctx,presenter,background,backdrop,imageLayouts.background,raster)
+          paintMenuBackdrop(ctx,presenter,background,backdrop,imageLayouts.background,raster,backdrop.groupOpacity>0?observe:undefined)
           detail?.context.drawImage(canvas,0,0)
         }
       })
@@ -1176,7 +1253,7 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
           paintDesignForeground(ctx,detail,target=>{
             target.save()
             if(frame)target.transform(frame.a,frame.b,frame.c,frame.d,frame.e,frame.f)
-            paintHighlight(target,points,highlight,fade,raster)
+            paintHighlight(target,points,highlight,fade,raster,target===ctx?observe:undefined)
             target.restore()
           })
           inspectHighlight({entry:focus.id,phase:highlight.phase,bounds})
@@ -1384,6 +1461,8 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
             const {opacity,tint,layout}=cursor[part]
             target.save()
             target.globalAlpha=opacity
+            if(target===ctx && opacity>0)observeImage(observe,part==="shadow"?mainCursorShadow:mainCursorSprite,
+              rects[part],rects.size,cursor.size,layout)
             drawMenuImage(target,bitmap,rects[part],rects.size,cursor.size,layout,tint,raster)
             target.restore()
           }
@@ -1401,6 +1480,8 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
         }
         try{draw()}finally{for(const context of captionTargets)context.restore()}
       }
+      if(observe)setSourceGeometry(previous=>previous?.key===sourceKey && JSON.stringify(previous.shapes)===JSON.stringify(shapes)?
+        previous:{key:sourceKey,shapes})
       canvas.dataset.visualOrder=JSON.stringify(visualOrder)
       canvas.dataset.buttonFrames=JSON.stringify(buttonFrames)
       for(const id of buttonMotion.current.keys())if(!Object.hasOwn(buttonFrames,id))buttonMotion.current.delete(id)
@@ -1427,7 +1508,7 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
     repaint()
     const stop=surface.current && observeDesignViewport(surface.current,repaint)
     return ()=>{active=false;cancelAnimationFrame(animationFrame);stop?.()}
-  },[identity,revision,visualOrder,hierarchy,groupFields,groupOriginals,x,y,logoOrigin.x,logoOrigin.y,logoAnchorX,logoAnchorY,logoOpacity,images,imageLayouts,authoredImages,backdrop,backdropGroup,highlight,measureHighlight,inspectHighlight,cursor,heading,previousScreen,dictionary,english,rows,drag,keyPreview,pendingKeys,preview,zoom,panX,panY,logoSize?.width,logoSize?.height,interactionPreview,focused,eligibleFocus])
+  },[identity,revision,inspectSource,sourceKey,visualOrder,hierarchy,groupFields,groupOriginals,x,y,logoOrigin.x,logoOrigin.y,logoAnchorX,logoAnchorY,logoOpacity,images,imageLayouts,authoredImages,backdrop,backdropGroup,highlight,measureHighlight,inspectHighlight,cursor,heading,previousScreen,dictionary,english,rows,drag,keyPreview,pendingKeys,preview,zoom,panX,panY,logoSize?.width,logoSize?.height,interactionPreview,focused,eligibleFocus])
   return error ? <p role="alert">{error}</p> :
     <><canvas ref={surface} width={preview.width} height={preview.height} tabIndex={0} aria-label="Main Menu Design canvas" className="design-surface"
       aria-description={interactionPreview?`${focused?focusLabel(focused)??"Menu selection":"No selection"}. Use the arrow keys to move focus and Enter to open the assigned Design screen.`:undefined}
@@ -1520,8 +1601,12 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
           if(next.kind==="selection-transform" && next.viewport===viewportKey && next.revision===revision && Math.max(Math.abs(dx),Math.abs(dy))>=3){
             const fields:FieldValues={}
             const {transforms}=transformAt(next)
-            for(const {id,position:origin,placement} of next.targets){
-              const edit=transforms[id]
+            for(const [id,edit] of Object.entries(transforms)){
+              if(!("x" in edit)){
+                fields[id]={"transform.rotation":edit.rotation}
+                continue
+              }
+              const {position:origin,placement}=next.targets.find(target=>target.id===id)!
               const explicit=placement===PlacementMode.Automatic && (origin.x!==edit.x || origin.y!==edit.y) ||
                 placement===PlacementMode.AutomaticY && origin.y!==edit.y
               fields[id]={...(explicit && {"layout.placement":PlacementMode.Explicit}),"layout.x":edit.x,"layout.y":edit.y,...("rotation" in edit?
@@ -1603,7 +1688,7 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
           return
         }
         if(event.button!==0) return
-        if(groupBounds && movable(selected) && !event.altKey){
+        if(groupBounds && !inspectSource && movable(selected) && !event.altKey){
           const rect=event.currentTarget.getBoundingClientRect()
           const x=(event.clientX-rect.left)*preview.width/rect.width,y=(event.clientY-rect.top)*preview.height/rect.height
           if((!fixedCaption || selectionIds.length>1) && x>=groupBounds.x && x<=groupBounds.x+groupBounds.width && y>=groupBounds.y && y<=groupBounds.y+groupBounds.height){
@@ -1634,7 +1719,7 @@ export function DesignCanvas({selectionIds,moveSelection,identity,revision,hiera
         {!!resizeTargets.length && resizeHandles.map(([hx,hy])=><span key={hx+","+hy} className="design-resize-handle" data-resize-handle={hx+","+hy}
           style={{left:`${50*(hx+1)}%`,top:`${50*(hy+1)}%`,cursor:resizeCursors[(Math.round(Math.atan2(hy,hx)*4/Math.PI)+8)%4]}}
           onPointerDown={event=>beginTransform(event,[hx,hy],resizeTargets)}/>)}</div>}
-      {handleBounds && rotationTargets.length>0 && <button type="button" aria-label="Rotate selection" className="design-rotation-handle"
+      {handleBounds && (rotationTargets.length>0 || sourceRotation?.angle!==undefined) && <button type="button" aria-label="Rotate selection" className="design-rotation-handle"
         style={overlay("",handleBounds.x+handleBounds.width/2-5/zoom,handleBounds.y-22/zoom,10/zoom,10/zoom)}
         onPointerDown={event=>beginTransform(event,"rotate",rotationTargets)}/>}
       {!aggregate && selectedBox && <div className="design-selection" data-owner={selected} aria-hidden="true" style={overlay(selected,

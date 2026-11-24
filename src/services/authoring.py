@@ -2838,6 +2838,11 @@ def edit_element(request, state, root, dictionaries):
 def selection_roots(request, state):
     view = hierarchy_projection(state)
     selected = request.get("elements")
+    if (request["command"] == "rotate-selection" and isinstance(selected, list) and len(selected) == 1
+            and isinstance(selected[0], str) and selected[0] in IMAGE_PARTS and selected[0] != LOGO
+            and request.get("expectedRevision") == state["revision"]
+            and not lock_owner(selected[0], state.get("editor", {}), view["parents"])):
+        return view, set(selected)
     if (request.get("expectedRevision") != state["revision"] or not isinstance(selected, list)
             or not selected or any(not isinstance(key, str) or key not in view["available"] for key in selected)
             or len(set(selected)) != len(selected)):
@@ -2912,7 +2917,7 @@ def transform_selection(request, state, root, dictionaries, view, roots):
         preset = state["overrides"].get(key, {}).get(INSTANCE, {}).get("preset")
         if resizing and preset == "group":
             pending.extend(view["children"][key])
-        elif (key == LOGO or preset == "image" or not resizing and preset == "group"
+        elif (key == LOGO or preset == "image" or not resizing and (preset == "group" or key in IMAGE_PARTS)
               or resizing and (key in CONTENT_SIZED or preset in ("text", "button", "menu-text-button"))):
             targets.add(key)
         else:
@@ -2927,10 +2932,15 @@ def transform_selection(request, state, root, dictionaries, view, roots):
         if resizing:
             before, after = edit_element(dict(command="resize", element=key, box=payload), state, root, dictionaries)
         else:
-            if payload.keys() != {"x", "y", "rotation"}:
-                raise ValueError("Supply the rotated position and angle.")
-            before, moved = edit_element(dict(command="move", element=key, position=dict(x=payload["x"], y=payload["y"])),
-                                         state, root, dictionaries)
+            if key in IMAGE_PARTS and key != LOGO:
+                if payload.keys() != {"rotation"}:
+                    raise ValueError("This source part rotates around its own pivot.")
+                before = moved = state["overrides"].get(key, {})
+            else:
+                if payload.keys() != {"x", "y", "rotation"}:
+                    raise ValueError("Supply the rotated position and angle.")
+                before, moved = edit_element(dict(command="move", element=key, position=dict(x=payload["x"], y=payload["y"])),
+                                             state, root, dictionaries)
             field = "transform.rotation"
             instance = before.get(INSTANCE)
             original = creation_defaults(instance) if instance else state["originals"][key]

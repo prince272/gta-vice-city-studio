@@ -27,6 +27,16 @@ function matches(a, b) {
 function check(name, passed, actual, expected) {
   evidence.checks.push({name, passed: Boolean(passed), actual, expected})
 }
+async function dragHandle(locator, dx, dy) {
+  const b=await locator.boundingBox()
+  assert.ok(b)
+  const x=b.x+b.width/2,y=b.y+b.height/2
+  const hit=await locator.evaluate((node,{x,y})=>node.contains(document.elementFromPoint(x,y)),{x,y})
+  assert.ok(hit,"the intended Design handle must receive the pointer at "+x+", "+y)
+  await page.mouse.move(x,y)
+  await page.mouse.down()
+  await page.mouse.move(x+dx,y+dy,{steps:5})
+}
 try {
   page = await editor.launch(path.join(path.dirname(output), "selection-profile"))
   await lease.connect(page)
@@ -42,15 +52,27 @@ try {
   await page.getByRole("menuitem",{name:"Game Cursor",exact:true}).press("ArrowRight")
   await page.getByRole("menuitemradio",{name:"Fixed Pointer",exact:true}).click()
   await until(async()=>await surface.getAttribute("data-pointer-shown")==="true","source pointer sample")
-  for(const id of [backdrop,backdrop+"/image",backdrop+"/frame/left",gameCursor,gameCursor+"/sprite",gameCursor+"/shadow"]){
+  for(const id of [backdrop,backdrop+"/image",...["left","right","top","bottom"].map(side=>backdrop+"/frame/"+side),gameCursor,gameCursor+"/sprite",gameCursor+"/shadow"]){
     await row(id).click()
     await until(async()=>await row(id).getAttribute("aria-selected")==="true","selected source visual "+id)
     const box=outlines().and(page.locator('[data-owner="'+id+'"]'))
-    const observed=await box.count()===1?await box.boundingBox():null
+    const observed=await box.waitFor({state:"visible",timeout:1500}).then(()=>box.boundingBox(),()=>null)
     check("Selected source visual exposes its resolved outline "+id,observed?.width>0 && observed?.height>0,observed,"one nonempty visual outline")
     if(id===backdrop || id===backdrop+"/image"){
       const viewport=await surface.boundingBox()
       check("Source backdrop fills its measured canvas "+id,matches(observed,viewport),observed,viewport)
+    }
+    if(id.startsWith(gameCursor)){
+      const viewport=await surface.boundingBox()
+      const {rects,w,h}=await surface.evaluate(c=>({rects:JSON.parse(c.dataset.cursorRectangles),w:c.width,h:c.height}))
+      const parts=id===gameCursor?["sprite","shadow"]:[id.split("/").at(-1)]
+      const left=Math.max(0,Math.min(...parts.map(part=>rects[part].x)))
+      const top=Math.max(0,Math.min(...parts.map(part=>rects[part].y)))
+      const right=Math.min(w,Math.max(...parts.map(part=>rects[part].x+rects.size.width)))
+      const bottom=Math.min(h,Math.max(...parts.map(part=>rects[part].y+rects.size.height)))
+      const expected={x:viewport.x+left*viewport.width/w,y:viewport.y+top*viewport.height/h,
+        width:(right-left)*viewport.width/w,height:(bottom-top)*viewport.height/h}
+      check("Fixed pointer outline matches source submission "+id,matches(observed,expected),observed,expected)
     }
     if(id!==backdrop && id!==gameCursor){
       const count=await page.getByRole("button",{name:"Rotate selection"}).count()
@@ -60,6 +82,29 @@ try {
   await button(page,"View Options").click()
   await page.getByRole("menuitem",{name:"Game Cursor",exact:true}).press("ArrowRight")
   await page.getByRole("menuitemradio",{name:"Off",exact:true}).click()
+  const frame=backdrop+"/frame/left"
+  await row(frame).click()
+  const sourceGrip=page.getByRole("button",{name:"Rotate selection"})
+  if(await sourceGrip.count()){
+    const panel=page.getByRole("region",{name:"Selected properties"})
+    await panel.getByLabel("Search Properties").fill("Rotation")
+    const angle=panel.getByLabel("Rotation",{exact:true})
+    const originalAngle=await angle.inputValue(),originalPixels=await designRaster(page)
+    await dragHandle(sourceGrip,21,8)
+    await until(async()=>await angle.inputValue()!==originalAngle && await designRaster(page)!==originalPixels,"source frame draft, inspector and raster")
+    const draft=Number(await angle.inputValue())
+    assert.deepEqual(await lease.store(),initial)
+    await page.mouse.up()
+    await until(async()=> (await lease.store()).revision===initial.revision+1,"source frame committed once")
+    const committed=await lease.store()
+    assert.deepEqual(committed.overrides[frame],{...initial.overrides[frame],"transform.rotation":draft})
+    await button(page,"Undo").click()
+    await until(async()=> (await lease.store()).revision===committed.revision+1 && await designRaster(page)===originalPixels,"source frame Undo restored pixels")
+    const undone=await lease.store()
+    assert.deepEqual(undone.overrides,initial.overrides)
+    initial=undone
+    check("Dragging the source frame rotation grip updates its raster and writes only its angle",true,draft,"one undoable rotation")
+  }
   evidence.displayScale = await editor.displayScale()
   const sizes = []
   for (const zoom of [75, 100]) {
@@ -97,16 +142,6 @@ try {
       const after=await lease.store()
       await until(async()=> await surface.getAttribute("data-design-revision")===String(after.revision),"painted revision")
       return after
-    }
-    async function dragHandle(locator, dx, dy) {
-      const b=await locator.boundingBox()
-      assert.ok(b)
-      const x=b.x+b.width/2,y=b.y+b.height/2
-      const hit=await locator.evaluate((node,{x,y})=>node.contains(document.elementFromPoint(x,y)),{x,y})
-      assert.ok(hit,"the intended Design handle must receive the pointer at "+x+", "+y)
-      await page.mouse.move(x,y)
-      await page.mouse.down()
-      await page.mouse.move(x+dx,y+dy,{steps:5})
     }
     await single(logo)
     await panel.getByLabel("Search Properties").fill("Rotation")
