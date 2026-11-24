@@ -4,7 +4,8 @@ const { watch } = require("node:fs")
 const fs = require("node:fs/promises")
 const { pathToFileURL } = require("node:url")
 const { randomUUID, createHash } = require("node:crypto")
-const { spawn } = require("node:child_process")
+const { spawn, execFile } = require("node:child_process")
+const { promisify } = require("node:util")
 const { createInterface } = require("node:readline")
 const { formatStudioNumber } = require("../../core/number-format.ts")
 const { openHost } = require("../runtime-host/server.cjs")
@@ -21,6 +22,7 @@ const log = require("pino")({ name: "vice-city-studio" })
 
 const workspace = path.resolve(__dirname, "../../..")
 const shellFile = path.join(workspace, "out/studio-build/renderer/index.html")
+const developmentDesktop = process.platform === "win32" && !app.isPackaged
 const locked = { nodeIntegration: false, contextIsolation: true, sandbox: true }
 crashReporter.start({uploadToServer:false})
 let win, connection, guest, host, connecting, starting = false
@@ -340,10 +342,27 @@ expose("theme", theme => {
   persist()
   return appearance()
 })
-expose("browse", async () => {
-  const choice = await dialog.showOpenDialog(win, { title: "Installation Folder", properties: ["openDirectory"] })
-  return choice.canceled ? null : choice.filePaths[0]
-})
+function nativeWindowHandle(window) {
+  const handle = window.getNativeWindowHandle()
+  return String(handle.length === 8 ? handle.readBigUInt64LE() : handle.readUInt32LE())
+}
+
+async function choosePath(options) {
+  if (!developmentDesktop) {
+    const choice = await dialog.showOpenDialog(win, options)
+    return choice.canceled ? null : choice.filePaths[0]
+  }
+  const owner = win
+  const controller = new AbortController()
+  const closed = () => controller.abort()
+  owner.once("closed", closed)
+  try {
+    return await python("src/studio/main/windows-picker.py", [nativeWindowHandle(owner)], options, controller.signal)
+  } finally {
+    owner.removeListener("closed", closed)
+  }
+}
+expose("browse", () => choosePath({title:"Installation Folder", properties:["openDirectory"]}))
 expose("droppedFolder",async selected=>{
   if(typeof selected!=="string" || !path.isAbsolute(selected)) throw new Error("Drop a local installation folder.")
   const folder=await fs.lstat(selected).catch(()=>null)
@@ -371,7 +390,7 @@ expose("connect", async (selected,id) => {
         win.webContents.send("studio:connectionCheck",{id,check})
       }
     })
-    const directory=await fs.stat(root,{bigint:true})
+    const [directory,studioFaces]=await Promise.all([fs.stat(root,{bigint:true}),fonts.discoverStudioFaces()])
     const folderId=createHash("sha256").update(directory.ino ? directory.dev+"/"+directory.ino : root.toLowerCase()).digest("hex")
     if (connecting !== pending || pending.controller.signal.aborted) return null
     pending.committing = true
@@ -379,12 +398,15 @@ expose("connect", async (selected,id) => {
     await connection?.gameTextRefresh
     manifest.authored = await python("src/services/connect.py", ["initialize",root],
       {directory:manifest.directory,projectIdentity:manifest.projectIdentity})
+    manifest.authored.imageIssues = await inspectImageFiles(root,manifest.authored.imageAssets)
     manifest.revision = manifest.authored.runtimeRevision
     if (win.isDestroyed() || win.webContents.isDestroyed()) return null
     stop()
-    connection?.closeGameText()
-    connection = { root, manifest, gameText:manifest.gameText, session:randomUUID(), folderId }
-    connection.closeGameText = watchGameText(connection)
+    connection?.closeWatchers()
+    connection = { root, manifest, studioFaces, gameText:manifest.gameText, session:randomUUID(), folderId }
+    const closeGameText = watchGameText(connection)
+    const closeImages = watchImageFiles(connection)
+    connection.closeWatchers = ()=>{closeGameText();closeImages()}
     prefs.recent = root
     persist()
     log.info({connectionId:connection.session,assets:manifest.sha256,files:manifest.files},"Connected installation")
@@ -401,7 +423,7 @@ expose("disconnect",session=>{
   if(!connection || session!==connection.session || starting || connecting || editing || dialogLease)
     throw new Error("The connection is changing")
   stop()
-  connection.closeGameText()
+  connection.closeWatchers()
   connection=undefined
   win.webContents.focus()
   log.info({connectionId:session},"Disconnected installation")
@@ -456,35 +478,128 @@ expose("edit", async request => {
         !connection.gameText.languages.some(language=>language.id === request.value))
       throw new Error("This language is unavailable. Choose a validated dictionary.")
     if ((request.command === "set" || request.command === "shared-set") && fontFaceFields.has(request.field))
-      await fonts.requireStudioFace(request.value)
+      fonts.requireStudioFace(connection.studioFaces,request.value)
+    let selected
+    if (request.command === "image-import" || request.command === "image-replace") {
+      selected = await choosePath({title:request.command === "image-import" ? "Import Image" : "Replace Image",
+        properties:["openFile"], filters:[{name:"Non-interlaced 8-bit RGB or RGBA PNG",extensions:["png"]}]})
+      if (!selected) return connection.manifest.authored
+    }
     const authored = await python("src/services/authoring.py", [connection.root],
-      {...request,identity:connection.manifest.projectIdentity,imageDictionary:frontendResource(connection.manifest).sha256})
+      {...request,selected,identity:connection.manifest.projectIdentity,imageDictionary:frontendResource(connection.manifest).sha256})
+    const previous=connection.manifest.authored
+    const changedImages=Object.fromEntries(Object.entries(authored.imageAssets).filter(([id,asset])=>
+      asset.source!==previous.imageAssets[id]?.source || asset.raster!==previous.imageAssets[id]?.raster ||
+      request.command==="image-replace" && request.asset===id))
+    const checked=await inspectImageFiles(connection.root,changedImages)
+    authored.imageIssues=Object.fromEntries(Object.entries(previous.imageIssues??{}).filter(([id])=>
+      Object.hasOwn(authored.imageAssets,id) && !Object.hasOwn(changedImages,id)))
+    Object.assign(authored.imageIssues,checked)
     connection.manifest.authored = authored
     connection.manifest.revision = authored.runtimeRevision
     return authored
   } finally { editing = false }
+})
+async function imageFile(root,hash,suffix,size) {
+  if(!/^[0-9a-f]{64}$/.test(hash)) throw Error("Invalid imported image revision.")
+  const location=path.join(root,".vice-city-studio","assets",hash+suffix)
+  if(await fs.realpath(location)!==location) throw Error("The Studio image path changed.")
+  const stat=await fs.stat(location)
+  if(!stat.isFile() || stat.nlink!==1 || stat.size!==size) throw Error("The saved image size changed.")
+  const bytes=await fs.readFile(location)
+  if(createHash("sha256").update(bytes).digest("hex")!==hash)throw Error("The saved image content changed.")
+  return bytes
+}
+function watchImageFiles(owner) {
+  let timer,closed=false,checking=false
+  const changed=new Set()
+  async function refresh(){
+    if(closed)return
+    if(editing || connecting || checking){schedule();return}
+    const saved=owner.manifest.authored
+    const affected=Object.fromEntries(Object.entries(saved.imageAssets).filter(([,asset])=>
+      changed.has("*") || changed.has(asset.source) || changed.has(asset.raster)))
+    changed.clear()
+    if(!Object.keys(affected).length)return
+    checking=true
+    let checked
+    try {checked=await inspectImageFiles(owner.root,affected)}
+    finally {checking=false}
+    if(closed || owner!==connection)return
+    if(saved!==owner.manifest.authored){
+      for(const asset of Object.values(affected))changed.add(asset.source)
+      schedule()
+      return
+    }
+    const issues={...saved.imageIssues}
+    for(const id of Object.keys(affected)){
+      if(checked[id])issues[id]=checked[id]
+      else delete issues[id]
+    }
+    if(JSON.stringify(issues)!==JSON.stringify(saved.imageIssues)){
+      saved.imageIssues=issues
+      win.webContents.send("studio:imageIssues",{identity:owner.session,revision:saved.revision,issues})
+    }
+  }
+  function schedule(){clearTimeout(timer);timer=setTimeout(refresh,150)}
+  const watcher=watch(path.join(owner.root,".vice-city-studio"),{recursive:true},(_,filename)=>{
+    const parts=filename?.split(/[\\/]/)
+    if(parts && parts[0]!=="assets")return
+    changed.add(parts?.[1]?.split(".")[0]??"*")
+    schedule()
+  })
+  watcher.on("error",()=>{changed.add("*");schedule()})
+  return ()=>{closed=true;clearTimeout(timer);watcher.close()}
+}
+async function inspectImageFiles(root,assets) {
+  const issues={}
+  for(const [key,asset] of Object.entries(assets)){
+    try {
+      await imageFile(root,asset.raster,".rgba",asset.width*asset.height*4)
+      await imageFile(root,asset.source,".png",asset.size)
+    } catch {
+      issues[key]=asset.label+" has missing or changed saved bytes. Use Replace Image with an intact PNG to repair it. Review Find Uses for affected properties. The saved files are "+asset.source+".png and "+asset.raster+".rgba."
+    }
+  }
+  return issues
+}
+expose("imagePixels",async(session,id,raster)=>{
+  const asset=connection?.manifest.authored.imageAssets[id]
+  if(!connection || session!==connection.session || !asset || raster!==asset.raster)throw Error("The image selection changed.")
+  let bytes
+  try {
+    bytes=await imageFile(connection.root,asset.raster,".rgba",asset.width*asset.height*4)
+  } catch {
+    try {
+      const source=await imageFile(connection.root,asset.source,".png",asset.size)
+      const restored=await python("src/services/imported_images.py",[],{source:source.toString("base64"),raster})
+      bytes=Buffer.from(restored,"base64")
+    } catch {
+      return {width:asset.width,height:asset.height,bytes:null}
+    }
+  }
+  return {bytes,width:asset.width,height:asset.height}
 })
 function frontendResource(manifest) {
   return manifest.entries.find(entry => entry.path.toLowerCase() === frontendDictionary)
 }
 expose("fontFaces",session=>{
   if (!connection || connection.session!==session)
-    throw new Error("Reconnect the installation to access its font library.")
-  return fonts.listFaces()
+    throw new Error("Reconnect the installation to see the Studio fonts.")
+  return fonts.listFaces(connection.studioFaces)
 })
-expose("design", async () => {
+expose("design", async session => {
   if (!connection) throw new Error("Connect an installation to open Design")
-  const {root,manifest} = connection
+  if (session!==connection.session) throw new Error("Reconnect the installation to open Design")
+  const {root,manifest,studioFaces} = connection
   const resource = frontendResource(manifest)
   const asset = path.resolve(root,resource.path)
   if (await fs.realpath(asset) !== asset) throw new Error("The frontend texture path changed")
   const dictionary = await fs.readFile(asset)
   if (createHash("sha256").update(dictionary).digest("hex") !== resource.sha256)
     throw new Error("The frontend texture dictionary changed. Reconnect to refresh it.")
-  const [module,projectFaces] = await Promise.all([
-    fs.readFile(path.join(workspace,"out/game-builds/wasm-release/src/studio-design.wasm")),fonts.projectFaces(),
-  ])
-  return {module,dictionary,fonts:projectFaces}
+  const module=await fs.readFile(path.join(workspace,"out/game-builds/wasm-release/src/studio-design.wasm"))
+  return {module,dictionary,fonts:studioFaces}
 })
 async function parkGuest(view) {
   await view.webContents.executeJavaScript("globalThis.studioPause()")
@@ -549,23 +664,40 @@ app.whenReady().then(async () => {
   } catch (e) { if (e.code !== "ENOENT") log.warn({ err: e }, "Could not load preferences") }
   nativeTheme.themeSource = prefs.theme
   Menu.setApplicationMenu(null)
-  win = new BrowserWindow({ show:false,width: prefs.width, height: prefs.height, x:prefs.x,y:prefs.y,minWidth: 780, minHeight: 480,
+  win = new BrowserWindow({ show:false,opacity:developmentDesktop ? 0 : 1,width: prefs.width, height: prefs.height, x:prefs.x,y:prefs.y,minWidth: 780, minHeight: 480,
     title: "Vice City Studio", titleBarStyle: "hidden", titleBarOverlay: overlay(),
     backgroundColor: overlay().color, webPreferences: { ...locked, preload: path.join(__dirname, "../preload/bridge.cjs") } })
   restrict(win.webContents)
+  if (developmentDesktop) {
+    // Explorer registers visible top-level windows. Keep this one transparent
+    // and click-through until Windows confirms its Task View desktop.
+    win.setIgnoreMouseEvents(true)
+    win.showInactive()
+    try {
+      await promisify(execFile)("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+        "-File", path.join(__dirname, "development-desktop.ps1"), nativeWindowHandle(win)], {windowsHide:true, timeout:75000})
+    } catch (err) {
+      log.error({err}, "Could not open the Vice City Studio development desktop")
+      app.exit(1)
+      return
+    }
+  }
   restoreBounds()
   if (prefs.maximized) win.maximize()
   lastAppearance=appearance()
   nativeTheme.on("updated",refreshAppearance)
   win.on("close", () => {
     if (connecting && !connecting.committing) connecting.controller.abort()
-    connection?.closeGameText()
+    connection?.closeWatchers()
     const size = win.getNormalBounds()
     Object.assign(prefs, size, {maximized:win.isMaximized()})
     persist()
     stop()
   })
   await win.loadFile(shellFile)
-  win.show()
+  if (developmentDesktop) {
+    win.setIgnoreMouseEvents(false)
+    win.setOpacity(1)
+  } else win.show()
 })
 app.on("window-all-closed", () => preferencesWrite.finally(() => app.quit()))

@@ -15,7 +15,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { ConnectDialog } from "./connect-dialog"
 import { useDocuments, DocumentsBar } from "./documents"
-import { DesignCanvas,HudBankDesignCanvas,loadDesignFace,StandardMenuDesignCanvas,releaseDesignResources,useDesignBackdrop,useDesignContent,useDesignGlyphCoverage,type DesignImageDraw,type DesignTextRow } from "./design-canvas"
+import { DesignCanvas,HudBankDesignCanvas,loadDesignFace,StandardMenuDesignCanvas,setUsedImages,releaseDesignResources,useDesignBackdrop,useDesignContent,useDesignGlyphCoverage,type DesignImageDraw,type DesignTextRow } from "./design-canvas"
 import type {MenuTextPaint,TextLayout} from "../../designer/menu-text"
 import {BackdropPreviewMenu,useBackdropPreview} from "./backdrop-preview"
 import {HighlightPreviewMenu,useHighlightPreview} from "./highlight-preview"
@@ -24,11 +24,12 @@ import {cursorWidth,cursorHeight,cursorHotspotX,cursorHotspotY,cursorShadowX,cur
   cursorShadowTint,cursorVisible,cursorCondition,settledCursorCondition,mainCursor,mainCursorSprite,mainCursorShadow,
   type CursorAppearance} from "../../core/menu-cursor"
 import { ElementActions, ElementProperties, GameLanguageProperty, SharedDesignProperties, SharedDesignPicker } from "./element-properties"
+import { ImageAssets } from "./image-assets"
 import { FontAssets } from "./font-assets"
 import {History} from "./history"
 import { formatStudioNumber,normalizeAuthoredNumber } from "../../core/number-format"
 import { authoredInstance, mainMenuInteractionOwner, hasButtonArtwork, mainHeading, mainBackdrop, mainBackground, mainFrames, mainMenuPadding,
-  hitAreaError, surfaceOpacity, textureAddress, textureFilter, imageFit, imageAlignX, imageAlignY, imageCrop, ImageFit,
+  hitAreaError, surfaceOpacity, textureAddress, textureFilter, imageFit, imageAlignX, imageAlignY, imageCrop, imageCropError, ImageFit,
   stockImageLayout, supportsCaptionTypography, imageTransformFor, imageOverflow, aspectLock, lockedDimensionEdit, imageSizeBounds,
   surfaceCorner, surfaceRadius, layoutAnchorX, layoutAnchorY, LayoutAnchor, editorVisibility, runtimeVisibility, sharedImageOwner,
   mainMenu, mainMenuRowPermission, interactionReferences, previewFocusOrder, initialMenuFocus, focusOrder, focusInitial, runtimeCondition,
@@ -40,10 +41,10 @@ import { captionContent, captionError, defaultMenuFontSize, headingNumberFields,
 import {captionTypography,captionTypographyFields,usesAuthoredCaptionTypography,textBackground,textBackgroundOnly,textOutlineWidth,textShadowOffset,TextAlign,TextWrap,
   typographyValue,type TypographyField} from "../../core/caption-typography"
 import { defaultGameLanguage, gameLanguage, type GameTextInventory } from "../../core/game-text"
-import { textFace, type FontFaceId, type StudioFontFace } from "../../core/font-resources"
+import {unavailableAssignedFace, textFace, type FontFaceId, type StudioFontFace } from "../../core/font-resources"
 import { hasStandardMenuPreview, optionsScreen } from "../../core/standard-menu-preview"
 import { hudBankFontSize, hudBankOwners, hudBankScale, hudScreen } from "../../core/hud-bank-captions"
-import { frontendImages, isImageResourceField, resolveImage, type ImageId, type MaskId,
+import { installImageCatalogue, imageMaskError, imageRepeatable, imageTileError, imageWrapError, imageOwner, frontendImages, isImageResourceField, resolveImage, type ImageId, type MaskId,
   type ImageResourceField, type ImageResourceValues } from "../../core/image-resources"
 import { appearanceSamples, colourHex, fieldState, headingShadowColour, imageTint, isAppearanceField, resolveSampleField,
   resolveStateField,sampleLayers,sampleTextColour,stateTextColour,textColour,textBackgroundColour,textOutlineColour,textShadowColour,
@@ -237,12 +238,13 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const [inspector,setInspector]=useState("Properties")
   const [sharedChoice,setSharedChoice]=useState<{owner:string;design:string}>()
   const [newSharedName,setNewSharedName]=useState("")
-  const [sharedDraft,setSharedDraft]=useState<{design:string;field:string;value:number|Rgba8|ImageId|null}>()
+  const [sharedDraft,setSharedDraft]=useState<{design:string;field:string;value:number|Rgba8|ImageId|MaskId|null}>()
   const [fitZoom,setFitZoom]=useState(0.5)
   const [appearanceSample,setAppearanceSample]=useState<{identity:string;element:string;sample:AppearanceSample}|null>(null)
   const [interactionPreviewFor,setInteractionPreviewFor]=useState("")
   const [optionsAudioUnavailableFor,setOptionsAudioUnavailableFor]=useState<string|null>(null)
   const camera=views[docs.active]??fitView
+  const [sharedSample,setSharedSample]=useState<AppearanceSample>("normal")
   const activeShared=sharedEditing?.identity===identity?sharedEditing.design:undefined
   const sharedDefinition=activeShared?authored?.sharedDesigns[activeShared]:undefined
   const selectedShared=authored?.sharedLinks[docs.selected]
@@ -254,6 +256,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     setSharedDraft(undefined)
   },[identity])
   function openShared(design:string){
+    setSharedSample("normal")
     setInspector("Properties")
     setSharedDraft(undefined)
     setSharedEditing(previous=>previous?.identity===identity?
@@ -332,7 +335,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   function imagesFor(saved?:AuthoredRevision|null) {
     const images={...saved?.imageOverrides}
     for(const [element,fields] of Object.entries(saved?.sharedInherited??{})){
-      const resources=Object.fromEntries(Object.entries(fields).filter(([field])=>isButtonResource(field)))
+      const resources=Object.fromEntries(Object.entries(fields).filter(([field])=>isImageResourceField(field)))
       if(Object.keys(resources).length)images[element]={...images[element],...resources}
     }
     return images
@@ -361,11 +364,16 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   if(sharedDraft && sharedDraft.design===activeShared && authored){
     const {field,value}=sharedDraft
     for(const [element,designId] of Object.entries(authored.sharedLinks)){
-      const resource=isButtonResource(field)
+      const target=field==="image.source"?imageOwner(element,authored.imageOriginals[element])?.field??field:field
+      const resource=isImageResourceField(target)
       const local=resource?authored.imageOverrides[element]:typeof value==="number"?authored.overrides[element]:authored.appearanceOverrides[element]
-      if(designId===activeShared && !Object.hasOwn(local??{},field) && !authored.sharedBaseline[element]?.includes(field) &&
+      if(designId===activeShared && !Object.hasOwn(local??{},target) && !authored.sharedBaseline[element]?.includes(target) &&
           (!isButtonArtworkField(field) || hasButtonArtwork(authored.instances[element]?.preset))){
-        if(resource)designImages[element]={...designImages[element],[field]:value as ImageId|null}
+        if(resource){
+          const draft={...designImages[element],[target]:value as ImageId|MaskId|null}
+          if(field==="image.source" && value===null)delete draft[target as ImageResourceField]
+          designImages[element]=draft
+        }
         else if(typeof value==="number")design[element]={...design[element],[field]:value}
         else if(isAppearanceField(field) && Array.isArray(value))
           designAppearance[element]={...designAppearance[element],[field]:value}
@@ -590,12 +598,14 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   })):[]
   const hudSelection=hudCaptions.find(sample=>sample.id===docs.selected)
   const selectedCaption=hudSelection??(authored?.captionOriginals[docs.selected] && caption(docs.selected,designCaptions[docs.selected]))
+  const standardEntry=standardMenuActive && docs.screen?.entries.find(entry=>entry.id===docs.selected)
+  const standardHeading=standardMenuActive && docs.screen?.id===docs.selected
+  const standardKey=standardEntry?standardEntry.captionKey:standardHeading?docs.screen?.titleKey:undefined
   const coverageText=!playing && (!selectedFaceId || typeof selectedFontStatus==="number")
-    ?selectedCaption?.lines.flat().map(run=>run.text).join(""):undefined
+    ?(standardKey?resolveCaption({"text.key":standardKey},dictionary,english):selectedCaption)?.lines.flat().map(run=>run.text).join(""):undefined
   const glyphCoverage=useDesignGlyphCoverage(identity,coverageText,
-    hudSelection?"bank":docs.selected===mainHeading?"heading":authoredInstance(docs.selected)?"newCaption":"row",exactFont(docs.selected))
-  const faceRecoveryMessage="The assigned face is unavailable. Choose a Studio font."
-  const faceRecovery=typeof selectedFontStatus==="string"?faceRecoveryMessage:undefined
+    hudSelection?"bank":standardHeading || docs.selected===mainHeading?"heading":authoredInstance(docs.selected)?"newCaption":"row",exactFont(docs.selected))
+  const faceRecovery=typeof selectedFontStatus==="string"?unavailableAssignedFace:undefined
   function usesAuthoredTypography(element:string,captions:Record<string,CaptionValues>):element is CaptionTypographyOwner {
     const original=authored?.captionOriginals[element]
     return supportsCaptionTypography(element,authored?.instances[element]?.preset) && !!original &&
@@ -911,6 +921,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       if(owner.current===current){
         // Publish the native handle with the saved reference so the first frame can use the exact face.
         if(selectedFont && selectedHandle!==undefined)rememberDesignFace(identity,selectedFont,selectedHandle)
+        installImageCatalogue(next.imageAssets,next.imageIssues)
+        setUsedImages(next.imageAssets,next.imageUses,next.imageIssues)
         current.state=next;setAuthored(next);setMessage("")
         if(command.command==="insert" || command.command==="duplicate"){
           const id=next.history.at(-1)?.element
@@ -966,7 +978,15 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       if(owner.current?.identity===update.identity) setInventory(update.gameText)
       else pendingGameText.current=update
     })
-    return () => { off(); failed(); stopGameText() }
+    const stopIssues=window.studio.imageIssues(({identity,revision,issues})=>{
+      const current=owner.current
+      if(current?.identity!==identity || current.state.revision!==revision)return
+      current.state={...current.state,imageIssues:issues}
+      installImageCatalogue(current.state.imageAssets,issues)
+      setUsedImages(current.state.imageAssets,current.state.imageUses,issues)
+      setAuthored(current.state)
+    })
+    return () => { off(); failed(); stopGameText(); stopIssues() }
   }, [])
   useEffect(() => {
     if (!playing || !viewport.current) return
@@ -1092,6 +1112,39 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const chosenDefinition=choice?authored?.sharedDesigns[choice]:undefined
   const isManaging=sharedManager===docs.selected
   const sharedUses=activeShared?Object.entries(authored?.sharedLinks??{}).filter(([,id])=>id===activeShared).map(([element])=>element):[]
+  function resourceError(element:string,field:ImageResourceField,value:ImageId|MaskId|null,revealSource=false) {
+    const baseline=imageOriginals?.[element]
+    const values={...committedImages[element],[field]:value}
+    if(revealSource)delete values[field]
+    const selection=resolveImage(element,values,baseline)
+    if(!selection && (values["image.mask"]??(Object.hasOwn(values,"image.mask")?null:baseline?.["image.mask"])))return "Assign a source image before choosing a mask."
+    const effective={...originals?.[element],...committed[element]}
+    if(!selection || !imageRepeatable(selection)){
+      if(effective[imageFit]===ImageFit.Tile)return imageTileError
+      if(effective[textureAddress]===TextureAddress.Wrap)return imageWrapError
+    }
+    if(!selection)return null
+    const source=frontendImages[selection.image]
+    const crop=imageCrop(element,selection.image,committed[element],originals?.[element],baseline)
+    return imageMaskError(selection.image,selection.mask) || (crop && imageCropError(crop,source)) ||
+      (effective["layout.sizing"]===SizingMode.Content && effective[surfaceCorner]===1 &&
+        effective[surfaceRadius]>Math.min(source.width,source.height)/2?"Corner Radius must fit within half the shorter side.":null)
+  }
+  function sharedResourceError(field:"image.source"|"image.mask",value:ImageId|MaskId|null) {
+    if(!authored || sharedDefinition?.kind!=="image")return null
+    const definition={...sharedDefinition.fields,[field]:value}
+    if(definition["image.source"] && definition["image.mask"]){
+      const error=imageMaskError(definition["image.source"],definition["image.mask"])
+      if(error)return error
+    }
+    for(const element of sharedUses){
+      const target=field==="image.source"?imageOwner(element,imageOriginals?.[element])?.field:field
+      if(!target || Object.hasOwn(authored.imageOverrides[element]??{},target) || authored.sharedBaseline[element]?.includes(target))continue
+      const error=resourceError(element,target,value,field==="image.source" && value===null)
+      if(error)return element+" · "+target+" · "+error
+    }
+    return null
+  }
   const localFontValues=Object.keys(authored?.overrides[docs.selected]??{}).concat(
     authored?.fontOverrides[docs.selected]?[textFace]:[], Object.keys(authored?.stateFontOverrides[docs.selected]??{}),
     authored?.sharedBaseline[docs.selected]??[],Object.keys(authored?.appearanceOverrides[docs.selected]??{}),
@@ -1217,9 +1270,26 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             setVisible={playing||busy?undefined:(element,value)=>void edit({command:"set",element,field:editorVisibility,value:Number(value)})}
             navigate={playing||busy?undefined:item=>{if(item.screen) void docs.navigate(item.screen.id,item.id)}}
             expanded={docs.elementsExpanded} setExpanded={docs.setElementsExpanded}/>,
-          Assets: name && <FontAssets key={identity} identity={identity}
+          Assets: name && authored && <div key={identity}><ImageAssets identity={identity} saved={authored}
+            edit={edit} disabled={playing||busy} assignment={(id,mask)=>{
+              if(activeShared && sharedDefinition?.kind==="button-caption")return mask?undefined:{command:"shared-set",design:activeShared,
+                field:sharedSample==="normal"?"button.art":`state.${sharedSample}.button.art`,value:id}
+              if(activeShared && sharedDefinition?.kind!=="image")return
+              if(!activeShared && locked(docs.selected))return
+              if(activeShared && authored.sharedDesigns[activeShared]?.kind==="image" && sharedResourceError(mask?"image.mask":"image.source",id))return
+              if(activeShared && authored.sharedDesigns[activeShared]?.kind==="image")
+                return {command:"shared-set",design:activeShared,field:mask?"image.mask":"image.source",value:id}
+              const element=docs.selected
+              const source=imageOwner(element,authored.imageOriginals[element])?.field
+              const art=hasButtonArtwork(authored.instances[element]?.preset)
+              const polygon=mainFrames.some(frame=>frame===element) || element===mainHighlight
+              const field=source?(mask?"image.mask":source):mask?undefined:art?
+                (activeSample==="normal"?"button.art":`state.${activeSample}.button.art` as const):polygon?frameTexture:undefined
+              if(source && field && resourceError(element,field,id))return
+              return field?{command:"set",element,field,value:id}:undefined
+            }}/><FontAssets identity={identity}
             faces={fontCatalogue?.session===identity?fontCatalogue.faces:undefined}
-            error={fontCatalogue?.session===identity?fontCatalogue.error:undefined}/>
+            error={fontCatalogue?.session===identity?fontCatalogue.error:undefined}/></div>
         }}/></ResizablePanel>
         <ResizableHandle aria-label="Resize Elements pane"/><ResizablePanel id="documents" minSize="30%" style={{overflow:"clip"}}>
           <ScrollArea className="design-workspace size-full" scrollbarOrientation="horizontal">
@@ -1326,7 +1396,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         </ResizablePanel>
         <ResizableHandle aria-label="Resize Properties pane"/><ResizablePanel id="inspector" defaultSize="24%" minSize="16%"><Pane label="Inspector" names={["Properties","Actions"]}
           selection={{value:inspector,change:setInspector,disabled:activeShared?"Actions":undefined}} content={{
-          Properties: activeShared && sharedDefinition?<SharedDesignProperties key={identity+"/"+activeShared}
+          Properties: activeShared && sharedDefinition?<SharedDesignProperties sample={sharedSample} setSample={setSharedSample} resourceError={sharedResourceError} key={identity+"/"+activeShared}
             design={activeShared} definition={sharedDefinition} installation={identity}
             fonts={fontCatalogue?.session===identity?fontCatalogue.faces:undefined} disabled={sharedScopeDisabled} edit={edit}
             leave={hasCanvas?undefined:leaveShared}
@@ -1344,7 +1414,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             fonts={fontCatalogue?.session===identity?fontCatalogue:undefined}
             fontFace={designFaceOverrides[docs.selected]}
             originalFace={authored?.fontOriginals[docs.selected]}
-            fontAvailability={id=>typeof fontStatus(id)==="string"?faceRecoveryMessage:undefined}
+            fontAvailability={id=>typeof fontStatus(id)==="string"?unavailableAssignedFace:undefined}
             stateFaces={stateFonts?.[docs.selected]} stateFaceOriginals={originalStateFonts?.[docs.selected]}
             shared={sharedKind?{controls:sharedAssociation,linked:!!selectedShared,kind:sharedKind,
               inherited:inherited?.[docs.selected]??{},local:localFontValues}:undefined}
@@ -1427,6 +1497,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         docs.connect(value.screens,value.documents)
         setInventory(pendingGameText.current?.identity===value.identity?pendingGameText.current.gameText:value.gameText)
         pendingGameText.current=null
+        installImageCatalogue(value.authored.imageAssets,value.authored.imageIssues)
+        setUsedImages(value.authored.imageAssets,value.authored.imageUses,value.authored.imageIssues)
         setIdentity(value.identity);setViews(value.views);setAuthored(value.authored);setEnglish(value.englishText)
         setName(value.name);setPlaying(false);setMap(false);setMessage("")
       }}/>

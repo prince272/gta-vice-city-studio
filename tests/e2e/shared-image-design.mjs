@@ -218,7 +218,10 @@ try {
   await same(preview,"The two image bindings reopen with the saved treatment")
   await select(linked)
   await search().fill("Image")
-  await transaction("Restore the blank creation resource","reset",()=>button(page,"Reset Image to Creation Defaults").click())
+  await transaction("Restore the blank creation resource","reset",async()=>{
+    await button(page,"Reset Image").click()
+    await page.getByRole("menuitem",{name:"Reset to Creation Defaults",exact:true}).click()
+  })
   const imagePicker=properties().getByRole("combobox",{name:"Image",exact:true})
   await until(async()=>await imagePicker.inputValue()==="No Image","Creation resource is unassigned")
   await transaction("Undo the image resource reset","reset",()=>button(page,"Undo").click(),-1)

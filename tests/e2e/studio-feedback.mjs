@@ -1,12 +1,14 @@
 import assert from "node:assert/strict"
+import {execFile} from "node:child_process"
 import fs from "node:fs/promises"
 import path from "node:path"
+import {promisify} from "node:util"
 import { button, connect, designRaster, journal, qa, stoppedEditor, until } from "./stopped-editor.mjs"
 
 const output = process.argv[2]
 const directory = path.dirname(output)
 const evidence = { outcome:"Failed", gameplaySessionsStarted:null, checks:[] }
-const { launch, close } = stoppedEditor(evidence)
+const { launch, close, processId } = stoppedEditor(evidence)
 const capture = (page, name) => page.screenshot({path:path.join(directory,name+".png"), animations:"disabled"})
 
 function designColors(page) {
@@ -106,6 +108,15 @@ try {
   await button(dialog,"Cancel").and(dialog.locator(":focus")).waitFor()
   evidence.checks.push({referenceLayout,keyboardFocusOrder:true})
 
+  for (const mode of ["select","cancel"]) {
+    const drive = promisify(execFile)("python", ["tests/e2e/folder_picker.py", String(await processId()), mode, qa],
+      {windowsHide:true, timeout:20000})
+    await Promise.all([drive, button(dialog,"Browse").click()])
+    await until(async () => await button(dialog,"Browse").isEnabled() && await folder.inputValue() === qa,
+      "selected installation path survives native picker " + mode)
+  }
+  evidence.checks.push({nativeFolderSelection:true,cancelPreservedPath:true})
+
   const scrollbar = feedback.locator('[data-slot="scroll-area-scrollbar"]')
   const scrollbarOpacity = ()=>scrollbar.evaluate(el=>getComputedStyle(el).opacity)
   await feedback.evaluate(el=>{el.style.blockSize="40px"})
@@ -143,12 +154,16 @@ try {
       })) : []
       if (message === rows.at(-1)?.message && JSON.stringify(checks)===JSON.stringify(rows.at(-1)?.checks)) return
       const footer = el.querySelector('[data-slot="dialog-footer"]')
+      const pathInput = el.querySelector("#installation")
       const folderIcon = el.querySelector('[data-slot="input-group-addon"] svg')
       const activeIcon = list.querySelector('li[aria-current="step"] svg')
       const announcementStyle = getComputedStyle(status)
       const position = node => Math.round(node.getBoundingClientRect().top * 10) / 10
       rows.push({message,height:el.offsetHeight,field:position(el.querySelector("input")),
         footer:position(footer),cancelEnabled:!footer.querySelector('button[type="button"]').disabled,
+        pathValue:pathInput.value,pathTitle:pathInput.title,pathReadOnly:pathInput.readOnly,
+        pathMuted:getComputedStyle(pathInput).color===getComputedStyle(el.querySelector('label[for="installation"]')).color,
+        pathOpacity:getComputedStyle(pathInput).opacity,groupOpacity:getComputedStyle(pathInput.parentElement).opacity,
         checking:el.querySelector(".connection-folder").dataset.state==="validating",
         inputFolderIcon:folderIcon.classList.contains("lucide-folder-open"),
         inputAnimation:getComputedStyle(folderIcon).animationName,
@@ -202,6 +217,8 @@ try {
   assert.deepEqual(await steps.allTextContents(),[missingFolderMessage,"Verify game files","Open Studio data"])
   assert.equal(await status.textContent(),missingFolderMessage)
   assert.equal(await folder.inputValue(),missing)
+  assert.equal(await folder.getAttribute("readonly"),null)
+  assert.equal(await folder.getAttribute("title"),missing)
   await capture(page,"connect-missing-folder")
 
   await Promise.all([
@@ -247,6 +264,15 @@ try {
     assert.ok(checklistFits,message)
     if (checking) assert.ok(inputFolderIcon,message)
     if (checking || opening) {
+      assert.ok(layout.pathValue.length>0,message)
+      assert.equal(layout.pathTitle,layout.pathValue,message)
+      assert.equal(layout.pathReadOnly,true,message)
+      assert.equal(layout.pathOpacity,"1",message)
+      assert.equal(layout.groupOpacity,"1",message)
+      if(opening){
+        assert.equal(layout.pathValue,qa)
+        assert.equal(layout.pathMuted,true,message)
+      }
       const active = checks.findIndex(step=>step.current==="step")
       assert.ok(active>=0)
       assert.deepEqual(checks.map(step=>step.state),checks.map((_,index)=>index<active ? "complete" : index===active ? "active" : "pending"))
@@ -290,15 +316,15 @@ try {
         await dialog.waitFor({state:"hidden"})
       }
       if (name==="Dark") {
-        await page.locator('[data-instance-id="MENUPAGE_NEW_GAME"]').press("Enter")
-        await page.getByText(/^Design preview is unavailable for Start Game\./).waitFor()
+        await page.locator('[data-instance-id="MENUPAGE_DISPLAY_SETTINGS"]').press("Enter")
+        await page.getByText(/^Design preview is unavailable for Display\./).waitFor()
         const unavailable = await designColors(page)
         assert.equal(unavailable.surround,unavailable.selected)
         assert.notEqual(unavailable.selected,unavailable.strip)
         assert.equal(unavailable.toolbar,null)
-        await capture(page,"design-start-game-dark")
-        evidence.checks.push({screen:"Start Game",...unavailable})
-        await button(page,"Close Start Game").click()
+        await capture(page,"design-display-dark")
+        evidence.checks.push({screen:"Display",...unavailable})
+        await button(page,"Close Display").click()
         await page.locator('canvas.design-surface[data-drawn="true"]').waitFor()
         await button(page,"Close Main Menu").click()
         await page.locator(".documents .document-tab").waitFor({state:"detached"})

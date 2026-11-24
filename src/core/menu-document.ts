@@ -12,7 +12,7 @@ import { hudBankFontSize, hudBankOwner, hudBankOwners, hudScreen } from "./hud-b
 import type { CaptionField, CaptionValues, CaptionLines, LocalizedCaption } from "./menu-caption"
 import {captionTypographyNumbers} from "./caption-typography"
 import type { AppearanceField, AppearanceValues, Rgba8, SharedButtonColour, StateField } from "./menu-appearance"
-import { frontendImages, imageOwner, type ImageId, type MaskId, type ImageResourceField, type ImageResourceValues, type ImageSelection } from "./image-resources"
+import { stockImages, frontendImages, imageOwner, type ImageId, type MaskId, type ImageResourceField, type ImageResourceValues, type ImageSelection } from "./image-resources"
 import {buttonNumbers,type ButtonNumberField,type ButtonResourceField,type ButtonStateNumber,type SharedButtonField} from "./menu-button"
 
 export interface MenuEntry {
@@ -122,7 +122,7 @@ export function imageCrop(owner:string, image:ImageId|undefined, values:Record<s
                           originals:Record<string,number>|undefined,baseline?:ImageResourceValues):ImageCrop|undefined {
   const {x,y,width,height}=imageCropFields
   if(!image || originals?.[width]===undefined) return
-  const raster=image!==imageOwner(owner,baseline)?.image ? frontendImages[image] : undefined
+  const raster=image!==imageOwner(owner,baseline)?.image || frontendImages[image].raster && Object.hasOwn(stockImages,image) ? frontendImages[image] : undefined
   return {
     x:values?.[x]??(raster?0:originals[x]), y:values?.[y]??(raster?0:originals[y]),
     width:values?.[width]??raster?.width??originals[width], height:values?.[height]??raster?.height??originals[height],
@@ -469,6 +469,9 @@ export interface AuthoredRevision {
   localizedCaptions:Record<string,LocalizedCaption>
   appearanceOverrides:Record<string,AppearanceValues>
   appearanceOriginals:Record<string,AppearanceValues>
+  imageAssets:Partial<Record<ImageId,import("./image-resources").ImportedImage>>
+  imageUses:Record<string,import("./image-resources").ImageUse[]>
+  imageIssues?:Record<string,string>
   imageOverrides:Record<string,ImageResourceValues>
   imageOriginals:Record<string,ImageResourceValues>
   fontOverrides:Record<string,import("./font-resources").FontFaceId>
@@ -493,7 +496,7 @@ export interface SharedCaptionDesign {
   fields:SharedCaptionFields
   baseline:SharedCaptionFields
 }
-type SharedImageValues=Partial<Record<Exclude<SharedImageField,"image.tint">,number> & Record<"image.tint",Rgba8>>
+type SharedImageValues=Partial<Record<Exclude<SharedImageField,"image.tint"|"image.source"|"image.mask">,number> & Record<"image.tint",Rgba8> & Record<"image.source",ImageId|null> & Record<"image.mask",MaskId|null>>
 export type SharedValues=SharedCaptionFields & SharedImageValues
 export type SharedDesign=SharedCaptionDesign | {kind:"image";name:string;fields:SharedImageValues;baseline:SharedImageValues}
 export type EditorProperties=Record<string,{"core.name"?:string;"editor.lock"?:true;"editor.visible"?:0;"layout.aspectLock"?:1}>
@@ -507,7 +510,7 @@ export function lockingOwner(id:string, editor?:EditorProperties):string|undefin
 export function validInstanceName(name:string) {
   return !!name.trim() && Array.from(name).length<=128 && !/[\p{Cc}\p{Cs}]/u.test(name)
 }
-export type EditCommand = {command:"language";value:string|null} |
+export type EditCommand = {command:"image-import"} | {command:"image-delete"|"image-replace"|"image-restore";asset:string} | {command:"language";value:string|null} |
   {command:"resize";element:MovableElement;box:LayoutBox} |
   {command:"shared-create";element:string;value:string} |
   {command:"shared-apply";element:string;design:string} |
@@ -515,7 +518,7 @@ export type EditCommand = {command:"language";value:string|null} |
   {command:"shared-rename";design:string;value:string} |
   {command:"shared-duplicate";design:string;value:string} |
   {command:"shared-delete";design:string} |
-  {command:"shared-set";design:string;field:SharedCaptionField|SharedImageField;value:number|Rgba8|ImageId|null|import("./font-resources").FontFaceId} |
+  {command:"shared-set";design:string;field:SharedCaptionField|SharedImageField;value:number|Rgba8|ImageId|MaskId|null|import("./font-resources").FontFaceId} |
   {command:"shared-reset";design:string;field:SharedCaptionField|SharedImageField} |
   {command:"set";element:string;field:typeof runtimeCondition;value:typeof settledMenuCondition|null;measurement?:SizeMeasurement} |
   {command:"set";element:string;field:FocusReference;value:string|null;measurement?:SizeMeasurement} |

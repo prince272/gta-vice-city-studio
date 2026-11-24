@@ -12,9 +12,9 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src/services"))
-from authoring import BACKDROP_MOTION, CAPTION_KEYS, HEADING, HEADING_SHADOW_COLOUR, MAIN, source_originals, verify_record
+from authoring import apply, BACKDROP_MOTION, CAPTION_KEYS, HEADING, HEADING_SHADOW_COLOUR, MAIN, source_originals, verify_record
 from gxt import authored_main
-from installation import direct_dictionary, resource_fingerprint, verified_english
+from installation import digest, direct_dictionary, resource_fingerprint, verified_english
 from storage import linked, save
 
 QA = ROOT / "out/qa-installation"
@@ -86,6 +86,23 @@ def seed_font_size():
     return {owner: values}, [dict(element=owner, before={}, after=values, command="set", revision=1)]
 
 
+def prepare_linked_reset(root, state):
+    revision = state["revision"]
+    dictionary = digest(root / "models/fronten1.txd")
+
+    def edit(command, **request):
+        nonlocal revision
+        saved = apply(root,dict(command=command,revision=revision,identity=state["base"],
+                                imageDictionary=dictionary,**request))
+        revision = saved["revision"]
+        return saved["history"][-1]["element"]
+
+    design = edit("shared-create",element=MAIN+"/image/vc_logo",value="Reset fixture style")
+    owner = edit("insert",parent=MAIN,preset="image",language="american",sharedDesign=design)
+    edit("rename",element=owner,value="Reset fixture")
+    edit("set",element=owner,field="image.source",value="FRONTEN1/background")
+
+
 def lease(parent, scenario):
     output = ROOT / "out/test-runs/editor-only"
     if parent.parent != output or parent.resolve(strict=True) != parent:
@@ -139,10 +156,12 @@ def lease(parent, scenario):
                                   "main-menu-cursor": seed_language,
                                   "main-menu-frames": seed_language,
                                   "main-menu-image-resources": seed_language,
+                                  "main-menu-imported-images": seed_language,
                                   "main-menu-image-tint": seed_language,
                                   "main-menu-font-family": seed_font_size,
                                   "main-menu-font-size": seed_font_size,
                                   "main-menu-state-typography": seed_font_size,
+                                  "studio-font-recovery": lambda: ({}, []),
                                   "hud-bank-font": seed_language,
                                   "main-menu-preview-state": seed_preview_state}[scenario]()
             base = resource_fingerprint([entry for entry in manifest["entries"] if not direct_dictionary(entry["path"])])
@@ -201,6 +220,8 @@ def lease(parent, scenario):
                 for original in state["originals"].values():
                     original.pop("text.size", None)
             save(root / ".vice-city-studio/installation.json", state)
+            if scenario == "main-menu-imported-images":
+                prepare_linked_reset(root,state)
             print(json.dumps(dict(path=str(root), overrides=overrides)), flush=True)
             sys.stdin.read()
         finally:

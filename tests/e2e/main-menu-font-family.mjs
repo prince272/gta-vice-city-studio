@@ -148,7 +148,7 @@ try {
     const bounds=await dimensions()
     return JSON.stringify(bounds)!==JSON.stringify(stockBounds) && bounds
   },"selected exact face reflow")
-  await until(async()=>await page.locator(`canvas[data-font-sample="${reference}"]`).evaluate(canvas=>
+  await until(async()=>await properties().locator(`[data-property-id="text.face"] canvas[data-font-sample="${reference}"]`).evaluate(canvas=>
     canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data.some((value,index)=>index%4===3 && value!==0)),
     "actual selected font sample")
   evidence.checks.push({label:"Exact Studio face, independent size and native reflow",reference,stock,rendered,stockBounds,reflow})
@@ -240,7 +240,7 @@ try {
   await fs.writeFile(path.join(installation,".vice-city-studio/installation.json"),JSON.stringify(seeded))
 
   await open(false)
-  const unavailable="The assigned face is unavailable. Choose a Studio font."
+  const unavailable="The assigned face is unavailable. Restore the Studio font file and reconnect, or choose another face."
   await properties().getByText(unavailable,{exact:true}).waitFor()
   await page.getByRole("tab",{name:"Diagnostics",exact:true}).click()
   await diagnostics().getByText(unavailable,{exact:true}).waitFor()

@@ -10,6 +10,7 @@ const fields:Record<string,string>={"layout.x":"X","layout.y":"Y","text.face":"F
   "focus.eligible":"Focusable","focus.order":"Focus Order","focus.initial":"Default Selection","focus.up":"Focus Up",
   "focus.down":"Focus Down","focus.left":"Focus Left","focus.right":"Focus Right"}
 const commands:Record<string,string>={move:"Move",resize:"Resize",insert:"Add Element",duplicate:"Duplicate",behavior:"Change Action",
+  "image-import":"Import Image","image-replace":"Replace Image","image-delete":"Delete Image","image-restore":"Reset Asset to Original",
   "shared-create":"Create Shared Design","shared-duplicate":"Duplicate Shared Design","shared-rename":"Rename Shared Design","shared-apply":"Apply Shared Design",
   "shared-detach":"Detach Shared Design","shared-set":"Edit Shared Design","shared-reset":"Reset Shared Design","shared-delete":"Delete Shared Design"}
 export function History({authored}:{authored:AuthoredRevision|null}){
@@ -19,7 +20,7 @@ export function History({authored}:{authored:AuthoredRevision|null}){
     const change=entry.command==="reset"?(entry.resetTarget==="shared"?"Reset to Shared":
       authoredInstance(entry.element)?"Reset to Creation Defaults":"Reset to Original"):
       commands[entry.command]??entry.fields.map(f=>fields[f]??f).join(", ")
-    return {...entry,index,label:`${authored.sharedDesigns[entry.element]?.name??names[entry.element]??entry.element} · ${change}`}
+    return {...entry,index,label:`${authored.imageAssets[entry.element as keyof typeof authored.imageAssets]?.label??authored.sharedDesigns[entry.element]?.name??names[entry.element]??entry.element} · ${change}`}
   }).reverse().filter(entry=>entry.label.toLowerCase().includes(query.toLowerCase()))
   return <div className="flex h-full min-h-0 flex-col gap-1 px-3 py-1">
     <Input className="h-7 max-w-60 shrink-0" aria-label="Filter History" placeholder="Filter History" value={query} onChange={e=>setQuery(e.target.value)}/>

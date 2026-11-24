@@ -214,10 +214,10 @@ def image_resource_contract(field, owner, resources):
     stock = resources["images"][owner["image"]]
     return dict(control="Combobox", unit=None, calculatedIn=[], scope="instance",
                 reset="Reset to Original at this instance and field",
-                options=list(resources["images"]) if image else ["No Mask", *resources["masks"]],
+                options=[*resources["images"], "Imported Image"] if image else ["No Mask", *resources["masks"]],
                 default=owner["image"] if image else stock["embeddedMask"],
                 editableWhen="Writable source-owned instance in stopped Design",
-                validation=("Registered connected image with compatible mask and crop" if image
+                validation=("A registered stock ID or stable imported Image ID with a compatible mask and crop" if image
                             else "Optional same-size mask from the connected texture dictionary"),
                 designEffect=("Resolve the new raster at the same fixed destination" if image
                               else "Apply optional coverage once, preserving embedded alpha when cleared"))
@@ -587,6 +587,8 @@ def inventory():
     for check in interaction_checks:
         for field in check.get("fields", []) or [check.get("field")]:
             interaction_observations.setdefault((check.get("owner"), field), []).append(check["action"])
+    imported_image_area, imported_image_checks = editor_evidence(
+        coverage, "A/case/ASSET-03", "main-menu-imported-images", candidate)
     image_resource_area, image_resource_checks = editor_evidence(
         coverage, "A/field/image.mask", "main-menu-image-resources", candidate)
     image_tint_area, image_tint_checks = editor_evidence(
@@ -646,7 +648,7 @@ def inventory():
     checked_source_owners = {owner["id"] for check in source_checks if check["id"]=="main-menu-owners" for owner in check["owners"]}
     tested_fields = {}
     for check in (placement_checks + layout_checks + sizing_checks + hit_checks + padding_checks + logo_appearance_checks +
-                  backdrop_opacity_checks + backdrop_tints_checks + image_layout_checks + image_geometry_checks + image_resource_checks + image_tint_checks +
+                  backdrop_opacity_checks + backdrop_tints_checks + image_layout_checks + image_geometry_checks + image_resource_checks + imported_image_checks + image_tint_checks +
                   frame_checks + backdrop_motion_checks + highlight_checks + cursor_checks + heading_checks +
                   heading_typography_checks + row_typography_checks + heading_resource_checks + resource_typography_checks):
         if check.get("id") != "property-observations":
@@ -823,7 +825,7 @@ def inventory():
                     typography_owner = "text.size" in baseline_fields.get(id_, {})
                     shared_image_owner = part in {"image/vc_logo", "backdrop/image"}
                     shared_association = (typography_owner or shared_image_owner) and field == "core.shared" and scope == "instance"
-                    shared_image = shared_image_owner and scope == "shared-definition" and field in image_geometry["sharedFields"]
+                    shared_image = shared_image_owner and scope == "shared-definition" and (field in image_geometry["sharedFields"] or field == resource_owner.get("field"))
                     shared_font = (typography_owner and field in {"text.size", "text.face"}
                                    and scope == "shared-definition" and (state == "normal" or id_ in entries))
                     registered_face = typography_owner and field == "text.face" and state == "normal" and scope == "instance"
@@ -1178,7 +1180,7 @@ def inventory():
                                    if owner and "/instance/" in owner and field in INTERACTION_FIELDS}),
             runtimeVerification="Pending"),
         sharedImageEvidence=shared_image_area,
-        imageResourceEvidence=image_resource_area,
+        imageResourceEvidence=image_resource_area, importedImageEvidence=imported_image_area,
         imageTintEvidence=image_tint_area,
         fontSizeEvidence=font_size_area, fontFamilyEvidence=font_family_area, stateTypographyEvidence=state_font_area,
         sharedTypographyEvidence=shared_typography_area,

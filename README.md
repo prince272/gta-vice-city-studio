@@ -16,6 +16,10 @@ npm.cmd run build
 npm.cmd start
 ```
 
+Development launches and Electron tests share one Windows virtual desktop named **Vice City Studio**. Press **Win+Tab** and select it to watch or use Studio. The native pickers for Browse, Import Image and Replace Image stay with the Studio window. You can use another desktop while tests open or close a picker. If you close the named desktop, the next launch creates it again.
+
+The first launch downloads a checksum-verified copy of the [PSVirtualDesktop helper](https://github.com/MScholtes/PSVirtualDesktop/tree/175367d111f86b465fcf54e46a3cbcb96163521f) into the current user's local app data. Later launches use that copy offline. Use a desktop session with Windows 10 version 2004 or later, or Windows 11, for named desktops.
+
 The first engine build downloads pinned source checkouts, submodules and a local Emscripten toolchain. Select your installation in **Connect Game**. Design opens without starting the game. Select **Vice City Logo** in Main Menu to change its location. Studio stores edits in the selected installation's `.vice-city-studio` directory. **Play Game** uses a read-only runtime copy of the game resources.
 
 Studio lists compatible bundled fonts from `resources/fonts` in **Assets** and **Font Family**, including the Pricedown defaults. Studio uses this catalogue for assignments and rendering. The authoring folder stores font references by ID. Studio reports unavailable faces and unsupported glyphs.
@@ -29,6 +33,8 @@ Close Studio, then run `python tools/upgrade_saved_project.py "C:\path\to\Vice C
 ## Verification
 
 Large implementation batches are the project default across all twelve phases. Follow the [project-wide batching instructions](AGENTS.md#implementation-batches-across-all-twelve-phases) when starting or resuming work. The commands below cover editor acceptance and the subsequent product gates.
+
+For a quick editor diagnostic, exercise the authoring command with an isolated project for rules such as inheritance or Undo. For a UI failure late in a journey, use the existing [private QA fixture](tests/e2e/stopped-editor.mjs) to prepare the state immediately before the interaction. Open that state in ordinary Studio, perform the interaction, and check its visible result. For example, to investigate a linked image reset, open a project with a linked image and a local override, use the Reset menu, and check both the resulting pixels and the journal transaction. The full batch still verifies the required setup, edits and reopen on the stable candidate.
 
 Finish the related implementation for the screen or shared feature, using quick checks for feedback as needed. Then pass every affected registered area to the batch command. For example, a change confined to Button and Sizing can be checked with the following commands.
 

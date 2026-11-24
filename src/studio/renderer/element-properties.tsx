@@ -96,7 +96,7 @@ const placementLabels:Record<PlacementMode,string> = {
 const inputNumberFormat:Intl.NumberFormatOptions={useGrouping:studioNumberFormat.useGrouping}
 const percentPresentation={scale:100,suffix:"%",description:"Percent"}
 const designPixels={scale:1,suffix:"px",description:"Design pixels"}
-const buttonImageOptions:ImageResourceOption[]=[{value:null,label:"No Image"},...Object.entries(frontendImages)
+const buttonImageOptions=():ImageResourceOption[]=>[{value:null,label:"No Image"},...Object.entries(frontendImages)
   .map(([image,info])=>({value:image as ImageId,label:info.label,raster:image as ImageId}))]
 const degrees={scale:1,suffix:"°",description:"Degrees clockwise"}
 const cropPresentation={scale:1,description:"Source texels"}
@@ -193,15 +193,17 @@ export function SharedDesignPicker({items,value,select,disabled,label="Shared De
   </Field>
 }
 
-export function SharedDesignProperties({design,definition,installation,fonts,disabled,edit,preview,uses,leave}:{
+export function SharedDesignProperties({design,definition,installation,fonts,disabled,edit,preview,uses,leave,resourceError,sample,setSample}:{
   design:string;definition:SharedDesign;installation:string;fonts?:readonly StudioFontFace[];
   disabled:boolean;edit:(command:EditCommand)=>Promise<boolean>;
-  preview:(field:string,value:number|Rgba8|ImageId|null|undefined)=>void;uses:ReactNode;leave?:()=>void;
+  sample:AppearanceSample;setSample:(sample:AppearanceSample)=>void;
+  resourceError:(field:"image.source"|"image.mask",value:ResourceValue)=>string|null;
+  preview:(field:string,value:number|Rgba8|ImageId|MaskId|null|undefined)=>void;uses:ReactNode;leave?:()=>void;
 }){
   const nameId=useId()
   const [name,setName]=useState<string>()
   const [showUses,setShowUses]=useState(false)
-  const [sample,setSample]=useState<AppearanceSample>("normal")
+
   const [drafts,setDrafts]=useState<Record<string,string>>({})
   const remember=(field:string,value:string|undefined)=>setDrafts(previous=>{
     const next={...previous}
@@ -236,7 +238,7 @@ export function SharedDesignProperties({design,definition,installation,fonts,dis
         commit={value=>void edit({command:"shared-set",design,field,value})} resetControl={reset(field,name)}/>
     }
     function resource(field:ButtonResourceField,name:string,value:ImageId|null) {
-      return <ImageResourcePicker identity={installation} field={field} label={name} value={value} items={buttonImageOptions}
+      return <ImageResourcePicker identity={installation} field={field} label={name} value={value} items={buttonImageOptions()}
         disabled={disabled} preview={next=>preview(field,next as ImageId|null|undefined)}
         commit={value=>void edit({command:"shared-set",design,field,value:value as ImageId|null})} reset={reset(field,name)}/>
     }
@@ -311,6 +313,15 @@ export function SharedDesignProperties({design,definition,installation,fonts,dis
           const label=sharedImageProperties[field], resetControl=reset(field,label)
           const commit=(value:number|Rgba8)=>{void edit({command:"shared-set",design,field,value})}
           const previewValue=(value:number|Rgba8|null)=>preview(field,value??undefined)
+          if(field==="image.source" || field==="image.mask"){
+            const items:ImageResourceOption[]=field==="image.source"
+              ?[{value:null,label:"Instance Source"},...buttonImageOptions().slice(1)]
+              :[{value:null,label:"No Mask"},...Object.entries(frontendMasks).map(([key,mask])=>({
+                value:key as MaskId,label:mask.label,raster:mask.carrier as ImageId,mask:true}))]
+            return <ImageResourcePicker key={field} identity={installation} field={field} label={label} items={items.map(item=>({...item,error:resourceError(field,item.value)}))}
+              value={definition.fields[field]??null} disabled={disabled} preview={value=>preview(field,value)}
+              commit={value=>void edit({command:"shared-set",design,field,value})} reset={resetControl}/>
+          }
           if(field===imageTint)return <PropertyColour key={field} field={field} label={label}
             value={definition.fields[field]??[255,255,255,255]} origin="Shared Design" disabled={disabled}
             drafts={drafts} setDraft={remember} reset={resetControl} commit={commit} preview={previewValue}/>
@@ -368,6 +379,7 @@ export function SharedDesignProperties({design,definition,installation,fonts,dis
 }
 
 function useSourceSize(identity:string, image?:ImageId) {
+  const content=image && frontendImages[image]?.raster
   const [sample,setSample]=useState<{identity:string;image:ImageId;value:string}>()
   useEffect(()=>{
     if(!image)return
@@ -376,7 +388,7 @@ function useSourceSize(identity:string, image?:ImageId) {
       if(active)setSample({identity,image,value:formatStudioNumber(value.width)+" × "+formatStudioNumber(value.height)})
     },()=>{if(active)setSample({identity,image,value:"Unavailable"})})
     return ()=>{active=false}
-  },[identity,image])
+  },[identity,image,content])
   return sample?.identity===identity && sample.image===image ? sample.value : "Reading source size…"
 }
 
@@ -1169,7 +1181,7 @@ export function ElementProperties({installation,owner,values,geometry,originalGe
   const draftProps=(field:string)=>({partial:readOnly?undefined:drafts[field],remember:(text:string|undefined)=>setDraft(field,text),
     preview:(next:number|null)=>previewField(field,next),disabled:readOnly})
   function resetField(field:string,label:string,available=Object.hasOwn(values,field),clearDraft?:()=>void){
-    const hasSharedScope=shared?.linked && (shared.kind==="image"?isSharedImageField(field):
+    const hasSharedScope=shared?.linked && (shared.kind==="image"?(isSharedImageField(field) || field===resourceOwner?.field):
       field===textSize || field===textFace || fieldState(field,textSize) || fieldState(field,textFace) ||
       shared.kind==="button-caption" && isSharedButtonField(field) && (!isButtonArtworkField(field) || artworkEligible))
     const local=hasSharedScope && shared.local.includes(field)
@@ -1274,7 +1286,7 @@ export function ElementProperties({installation,owner,values,geometry,originalGe
     return <>
       {normal && choice("button.treatment","Button Style",treatment,buttonOptions("button.treatment"))}
       {(artworkEligible || normal) && matches(category,"Button Image") &&
-        imagePicker(normal?"button.art":stateField(sample,"button.art"),prefix+"Button Image",artwork,buttonImageOptions,!artworkEligible)}
+        imagePicker(normal?"button.art":stateField(sample,"button.art"),prefix+"Button Image",artwork,buttonImageOptions(),!artworkEligible)}
       {normal && !artworkEligible && matches(category,"Button Image") && <FieldDescription>This Menu Text Button uses a text-only source role.</FieldDescription>}
       {normal && hasButtonImage && <>
         {choice("button.arrange","Text and Image Layout",arrangement,buttonOptions("button.arrange"))}
@@ -1286,7 +1298,7 @@ export function ElementProperties({installation,owner,values,geometry,originalGe
         {choice("surface.fill","Fill Style",fill,[{value:0,label:"Transparent"},{value:1,label:"Solid"},
           {value:2,label:"Image",disabled:!background,reason:!background?"Assign a Background Image first.":undefined}])}
         {fill!==0 && colour("surface.color","Background Colour")}
-        {matches(category,"Background Image") && imagePicker(normal?frameTexture:stateField(sample,frameTexture),prefix+"Background Image",background,buttonImageOptions)}
+        {matches(category,"Background Image") && imagePicker(normal?frameTexture:stateField(sample,frameTexture),prefix+"Background Image",background,buttonImageOptions())}
         {normal && matches(category,"Border Visible") && visibilityToggle("surface.border","Border Visible",buttonBorder)}
         {buttonBorder && <>
           {normal && choice("surface.borderStyle","Border Style",buttonNumber("surface.borderStyle"),
@@ -1493,7 +1505,7 @@ export function ElementProperties({installation,owner,values,geometry,originalGe
     return <Fragment key={sample}>
       <FontFamilyPicker identity={installation} field={faceField} fieldLabel={faceLabel} faces={fonts?.faces??[]}
         label={`${stateFaceOriginals?.[faceField]?"Creation Default":"Inherited"} · ${inheritedLabel}`}
-        value={face} availability={fontAvailability(face??inherited)??fonts?.error}
+        defaultFace={inherited?inheritedFace:roleFace} value={face} availability={fontAvailability(face??inherited)??fonts?.error}
         glyphCoverage={previewState===sample?glyphCoverage:undefined} disabled={readOnly||!fonts}
         reset={resetField(faceField,faceLabel,!!face)}
         commit={value=>value?edit({command:"set",element:id,field:faceField,value}):edit({command:"reset",element:id,field:faceField})}/>
@@ -1724,7 +1736,7 @@ export function ElementProperties({installation,owner,values,geometry,originalGe
               </dl>}
             </FieldGroup>}{category==="Typography" && <FieldGroup className="gap-2">
               {showFontFamily && <FontFamilyPicker identity={installation} label={`${defaultFace} (Default)`}
-                faces={fonts?.faces??[]} value={fontFace}
+                faces={fonts?.faces??[]} defaultFace={roleFace} value={fontFace}
                 availability={fontAvailability(fontFace??originalFace)??fonts?.error} glyphCoverage={previewState==="normal"?glyphCoverage:undefined}
                 disabled={readOnly||!fonts} reset={resetField(textFace,"Font Family",!!fontFace)}
                 commit={face=>face?edit({command:"set",element:id,field:textFace,value:face}):

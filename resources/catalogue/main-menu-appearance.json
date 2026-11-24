@@ -105,6 +105,8 @@
   "imageGeometry": {
     "spriteUvBias": 0.0009765625,
     "sharedFields": {
+      "image.source": "Source Image",
+      "image.mask": "Mask",
       "surface.opacity": "Opacity",
       "image.filter": "Texture Filter",
       "image.tint": "Image Tint",

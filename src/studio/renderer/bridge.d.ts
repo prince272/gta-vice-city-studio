@@ -14,6 +14,7 @@ interface Window {
     cancelConnection(id:string): Promise<boolean>
     connectionCheck(callback:(value:{id:string;check:"folder"|"executable"})=>void):()=>void
     connectionCommit(callback:(id:string)=>void):()=>void
+    imageIssues(callback:(value:{identity:string;revision:number;issues:Record<string,string>})=>void):()=>void
     gameText(callback:(value:{identity:string;gameText:import("../../core/game-text").GameTextInventory})=>void):()=>void
     connect(folder: string, id:string): Promise<{ name: string; files: number; identity: string; screens: import("../../core/menu-document").MenuDocument[];
       englishText:Record<string,string>;
@@ -24,8 +25,9 @@ interface Window {
       Promise<import("../../core/menu-document").AuthoredRevision>
     play(bounds: DOMRectInit): Promise<void>
     bounds(bounds: DOMRectInit): Promise<void>
+    imagePixels(session:string,asset:string,raster:string):Promise<{bytes:Uint8Array<ArrayBuffer>|null;width:number;height:number}>
     fontFaces(session:string):Promise<import("../../core/font-resources").StudioFontFace[]>
-    design(): Promise<{module:Uint8Array<ArrayBuffer>; dictionary:Uint8Array<ArrayBuffer>;
+    design(session:string): Promise<{module:Uint8Array<ArrayBuffer>; dictionary:Uint8Array<ArrayBuffer>;
       fonts:import("../../core/font-resources").StudioFontData[]}>
     hide(): Promise<void>
     stop(): Promise<void>

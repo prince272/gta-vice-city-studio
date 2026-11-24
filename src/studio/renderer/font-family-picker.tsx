@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { formatStudioNumber } from "../../core/number-format"
-import { textFace, type FontFaceId, type StudioFontFace } from "../../core/font-resources"
+import { textFace, unavailableAssignedFace, type FontFaceId, type StudioFontFace } from "../../core/font-resources"
 import { paintFontSample } from "./design-canvas"
 
 type Choice={id:FontFaceId|null;label:string;face?:StudioFontFace}
@@ -29,8 +29,8 @@ export function FontSample({identity,face}:{identity:string;face:StudioFontFace}
   </div>
 }
 
-export function FontFamilyPicker({identity,label,field=textFace,fieldLabel="Font Family",faces,value,availability,glyphCoverage,disabled,commit,reset}:{
-  identity:string;label:string;field?:string;fieldLabel?:string;faces:readonly StudioFontFace[];value?:FontFaceId;availability?:string;
+export function FontFamilyPicker({identity,label,field=textFace,fieldLabel="Font Family",defaultFace,faces,value,availability,glyphCoverage,disabled,commit,reset}:{
+  identity:string;label:string;field?:string;fieldLabel?:string;defaultFace?:StudioFontFace;faces:readonly StudioFontFace[];value?:FontFaceId;availability?:string;
   glyphCoverage?:readonly string[];disabled:boolean;commit:(value:FontFaceId|null)=>Promise<boolean>;reset:ReactNode;
 }) {
   const id=useId()
@@ -40,8 +40,9 @@ export function FontFamilyPicker({identity,label,field=textFace,fieldLabel="Font
     ...faces.map(face=>({id:face.id,label:`${face.family} ${face.style}`,face}))],[faces,label])
   const selected=useMemo<Choice>(()=>items.find(item=>item.id===(value??null))??
     {id:value??null,label:"Unavailable font"},[items,value])
-  const sample=highlight?.face??selected.face
-  const error=availability??(value && !selected.face && faces.length?"The assigned face is unavailable. Choose a Studio font.":undefined)
+  const preview=highlight??selected
+  const sample=preview.id===null?defaultFace:preview.face
+  const error=availability??(value && !selected.face && !disabled?unavailableAssignedFace:undefined)
   const describedBy=[error && id+"-error",glyphCoverage?.length && id+"-coverage"].filter(Boolean).join(" ")
   return <Field className="property-row" data-property-id={field} data-invalid={!!error}>
     <FieldLabel htmlFor={id}>{fieldLabel}</FieldLabel>

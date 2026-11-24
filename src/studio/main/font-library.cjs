@@ -84,14 +84,9 @@ async function readFont(filename) {
   } finally { await handle.close() }
 }
 
-const projectFontDirectory=path.join(__dirname,"../../../resources/fonts")
-let projectFonts
-function projectFaces() {
-  if (!projectFonts) projectFonts=discoverProjectFaces().catch(error=>{projectFonts=undefined;throw error})
-  return projectFonts
-}
+const bundledFontDirectory=path.join(__dirname,"../../../resources/fonts")
 
-async function discoverProjectFaces() {
+async function discoverStudioFaces() {
   const faces=new Map()
   async function collect(directory) {
     const entries=await fs.readdir(directory,{withFileTypes:true}).catch(error=>{
@@ -111,7 +106,7 @@ async function discoverProjectFaces() {
       }
     }
   }
-  await collect(projectFontDirectory)
+  await collect(bundledFontDirectory)
   return [...faces.values()]
 }
 
@@ -119,14 +114,14 @@ function publicFace({bytes,...face}) {
   return {...face,targets:{design:true,embedded:"pending",web:"unlicensed"}}
 }
 
-async function listFaces() {
-  return (await projectFaces()).map(publicFace).sort((a,b)=>a.family.localeCompare(b.family) ||
+async function listFaces(faces) {
+  return (faces??await discoverStudioFaces()).map(publicFace).sort((a,b)=>a.family.localeCompare(b.family) ||
     a.weight-b.weight || a.style.localeCompare(b.style) || a.id.localeCompare(b.id))
 }
 
-async function requireStudioFace(id) {
-  if (!(await projectFaces()).some(face=>face.id===id))
+function requireStudioFace(faces,id) {
+  if (!faces.some(face=>face.id===id))
     throw new Error("This font face is unavailable. Choose a Studio font.")
 }
 
-module.exports={listFaces,projectFaces,requireStudioFace}
+module.exports={listFaces,discoverStudioFaces,requireStudioFace}

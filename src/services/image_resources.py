@@ -1,4 +1,6 @@
 """Canonical references to decoded, installation-owned frontend image resources."""
+from collections import ChainMap
+from contextvars import ContextVar
 import hashlib
 import json
 from pathlib import Path
@@ -10,6 +12,13 @@ CATALOGUE = json.loads((Path(__file__).resolve().parents[2] /
                         "resources/catalogue/frontend-image-resources.json").read_text(encoding="utf-8"))
 DICTIONARY = CATALOGUE["dictionary"]
 IMAGES = CATALOGUE["images"]
+imported_catalogue = ContextVar("imported_images", default={})
+
+
+def images():
+    return ChainMap(imported_catalogue.get(), IMAGES)
+
+
 MASKS = CATALOGUE["masks"]
 OWNERS = {owner: entry for owner, entry in CATALOGUE["owners"].items() if entry["field"] is not None}
 MASK_FIELD = "image.mask"
@@ -24,9 +33,9 @@ def resource_baseline(owner):
 
 def validate_reference(owner, field, value, *, authored=False):
     stock = OWNERS.get(owner)
-    if authored and field == IMAGE_SOURCE and (value is None or isinstance(value, str) and value in IMAGES):
+    if authored and field == IMAGE_SOURCE and (value is None or isinstance(value, str) and value in images()):
         return
-    if stock and field == stock["field"] and isinstance(value, str) and value in IMAGES:
+    if stock and field == stock["field"] and isinstance(value, str) and value in images():
         return
     if (stock or authored) and field == MASK_FIELD and (value is None or isinstance(value, str) and value in MASKS):
         return
@@ -35,7 +44,7 @@ def validate_reference(owner, field, value, *, authored=False):
 
 def resolve_image(owner, values, original):
     field = IMAGE_SOURCE if IMAGE_SOURCE in original else OWNERS[owner]["field"]
-    image = IMAGES.get(values.get(field, original[field]))
+    image = images().get(values.get(field, original[field]))
     mask_id = values.get(MASK_FIELD, original[MASK_FIELD])
     if mask_id is not None:
         carrier = IMAGES[MASKS[mask_id]["carrier"]]

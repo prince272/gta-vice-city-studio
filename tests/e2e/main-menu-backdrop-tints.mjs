@@ -122,7 +122,17 @@ try {
       evidence.step=field+" invalid draft"
       await hex().fill("#G")
       assert.equal(await hex().getAttribute("aria-invalid"),"true")
-      await matches(preview,"Invalid draft preserved the valid preview")
+      try {await matches(preview,"Invalid draft preserved the valid preview")}
+      catch(error){
+        const invalid=await sample()
+        for(const [name,sample] of [["valid",preview],["invalid",invalid]]){
+          const {png,...probes}=sample
+          const file=field+"-"+name+".png"
+          await fs.writeFile(path.join(run,file),Buffer.from(png.split(",")[1],"base64"))
+          evidence.checks.push({action:"Backdrop tint draft diagnostic",field,file,probes})
+        }
+        throw error
+      }
       await hex().press("Escape")
       await matches(previous,"Escape restored the committed raster")
       assert.deepEqual(await record(),before)

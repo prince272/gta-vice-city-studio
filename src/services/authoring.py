@@ -19,8 +19,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 from storage import linked, save
 from installation import verified_english
 from gxt import authored_main, discover, is_dictionary_name, main_strings
+from imported_images import new_id, publish_image, stage, validate_asset
 from image_resources import (IMAGE_SOURCE, MASK_FIELD, OWNERS as IMAGE_OWNERS, RESOURCE_FIELDS, resource_baseline,
-                             IMAGES, resolve_image, validate_reference, verify_dictionary)
+                             IMAGES, images, imported_catalogue, resolve_image, validate_reference, verify_dictionary)
 
 CATALOGUE = Path(__file__).resolve().parents[2] / "resources/catalogue"
 FIELDS = json.loads((CATALOGUE / "main-menu-fields.json").read_text())
@@ -33,7 +34,7 @@ LOGO = MAIN + "/image/vc_logo"
 GAME = "game"
 LANGUAGE = "game.language"
 DEFAULT_LANGUAGE = "american"
-SCOPE_STORES = {"runtime": "overrides", "editor": "editor", "project": "project", "shared": "sharedDesigns"}
+SCOPE_STORES = {"runtime": "overrides", "editor": "editor", "project": "project", "shared": "sharedDesigns", "asset": "imageAssets"}
 MENU = next(screen for screen in json.loads((CATALOGUE / "wasm-menus.json").read_text())["screens"] if screen["id"] == MAIN)
 ROW_IDS = [entry["id"] for entry in MENU["entries"]]
 HEADING = MAIN + "/heading"
@@ -312,7 +313,7 @@ def validate_button_field(element, field, preset):
 
 
 def validate_button_resource(value):
-    if value is not None and (not isinstance(value, str) or value not in IMAGES):
+    if value is not None and (not isinstance(value, str) or value not in images()):
         raise ValueError("Choose a compatible image from the connected installation.")
 
 
@@ -401,9 +402,15 @@ def shared_fields(kind):
     return SHARED_FIELDS | SHARED_BUTTON_FIELDS if kind == "button-caption" else {FONT_FACE, FONT_SIZE}
 
 
-def inherited_fields(definitions, local):
+def image_source_field(owner):
+    return IMAGE_OWNERS.get(owner, {}).get("field", IMAGE_SOURCE)
+
+
+def inherited_fields(definitions, local, owner):
     definition = definitions.get(local.get(SHARED_LINK), {})
     fields = definition.get("fields", {})
+    if definition.get("kind") == "image" and IMAGE_SOURCE in fields:
+        fields = {image_source_field(owner) if k == IMAGE_SOURCE else k:v for k,v in fields.items()}
     pinned = local.get(SHARED_BASELINE, ())
     supports_artwork = definition.get("kind") != "button-caption" or button_artwork(local.get(INSTANCE, {}).get("preset"))
     return {field: value for field, value in fields.items() if field not in local and field not in pinned
@@ -431,6 +438,9 @@ def shared_value(kind, field, value, *, authored=False):
         else:
             validate_appearance_field(ROW_IDS[0], field, value, preset="button")
         return value
+    if kind == "image" and field in (IMAGE_SOURCE, MASK_FIELD):
+        validate_reference("",field,value,authored=True)
+        return value
     if kind != "image":
         return shared_font_value(ROW_IDS[0], field, value, None, authored=authored)
     if field == IMAGE_TINT:
@@ -454,6 +464,8 @@ def validate_shared_definition(element, definition):
             raise ValueError("Unsupported Shared Design property.")
         for field, value in values.items():
             shared_value(definition["kind"], field, value)
+        if definition["kind"] == "image" and values.get(IMAGE_SOURCE) and values.get(MASK_FIELD):
+            resolve_image("",values,{IMAGE_SOURCE:None,MASK_FIELD:None})
 
 
 def validate_shared_links(state):
@@ -466,10 +478,16 @@ def validate_shared_links(state):
         if not definition or definition["kind"] != shared_kind(element, preset):
             raise ValueError("Choose a compatible Shared Design.")
         original = creation_defaults(local[INSTANCE]) if preset else state["originals"][element]
-        effective = {**inherited_fields(definitions, local), **local}
+        effective = {**inherited_fields(definitions, local, element), **local}
         for field, value in effective.items():
             if field == FONT_SIZE or field in STATE_FONT_SIZES:
                 validate_number(element, FONT_SIZE, value, preset)
+        if definition["kind"] == "image":
+            source_field = image_source_field(element)
+            if source_field in effective:
+                validate_reference(element,source_field,effective[source_field],authored=preset=="image")
+            validate_image_layout(element,effective,original)
+            validate_image_radius(element,effective,{**state["originals"],element:original},state["overrides"])
         if definition["kind"] == "button-caption":
             validate_button_surface(effective, original)
         if element in CAPTION_KEYS or preset and preset != "image":
@@ -489,7 +507,7 @@ def shared_edit(request, state):
         if not kind or lock_owner(owner, state.get("editor", {})):
             raise ValueError("Select and unlock a compatible element to change its Shared Design.")
         if command == "shared-detach":
-            detached = {**inherited_fields(definitions, local), **local}
+            detached = {**inherited_fields(definitions, local, owner), **local}
             detached.pop(SHARED_LINK, None)
             detached.pop(SHARED_BASELINE, None)
             return "runtime", owner, local, detached
@@ -499,9 +517,18 @@ def shared_edit(request, state):
                 raise ValueError("Choose a compatible Shared Design.")
             return "runtime", owner, local, {**local, SHARED_LINK: design}
         original = creation_defaults(instance) if instance else state["originals"][owner]
-        overrides = {**inherited_fields(definitions, local), **local}
+        overrides = {**inherited_fields(definitions, local, owner), **local}
         effective = {**original, **overrides}
         fields = {key: effective[key] for key in shared_fields(kind) if key in effective}
+        if kind == "image":
+            selected = image_source_field(owner)
+            # An untouched stock image keeps its instance-specific source and mask.
+            fields.pop(IMAGE_SOURCE,None)
+            fields.pop(MASK_FIELD,None)
+            if overrides.get(selected):
+                fields[IMAGE_SOURCE] = overrides[selected]
+            if MASK_FIELD in overrides:
+                fields[MASK_FIELD] = overrides[MASK_FIELD]
         for key in SHARED_BUTTON_FIELDS - overrides.keys():
             fields.pop(key, None)
         definition = dict(name=request.get("value"), kind=kind, baseline=deepcopy(fields), fields=fields)
@@ -528,7 +555,9 @@ def shared_edit(request, state):
     else:
         if field not in shared_fields(before["kind"]):
             raise ValueError("This Shared Design does not support that property.")
-        if command == "shared-set":
+        if command == "shared-set" and before["kind"]=="image" and field==IMAGE_SOURCE and request.get("value") is None:
+            values["fields"].pop(field,None)
+        elif command == "shared-set":
             values["fields"][field] = shared_value(before["kind"], field, request.get("value"), authored=True)
         elif field in values["baseline"]:
             values["fields"][field] = values["baseline"][field]
@@ -849,7 +878,7 @@ def validate_polygon_paint(values, original):
     if address not in (ADDRESS_WRAP, 3):
         raise ValueError("Choose Clamp or Wrap.")
     if address == ADDRESS_WRAP:
-        if texture is None or not IMAGES[texture]["repeatable"]:
+        if texture is None or not images()[texture]["repeatable"]:
             raise ValueError("Wrap requires a repeatable image without a mask.")
     elif any(not 0 <= values.get(field, original[field]) <= 1 for field in FRAME_UVS):
         raise ValueError("Clamp requires all texture coordinates to be between 0 and 1.")
@@ -857,7 +886,7 @@ def validate_polygon_paint(values, original):
 
 def validate_frame_texture(element, value, preset=None):
     if element not in TEXTURED_POLYGONS and element not in IMAGE_OWNERS and preset != "image" or value is not None and (
-            not isinstance(value, str) or value not in IMAGES):
+            not isinstance(value, str) or value not in images()):
         raise ValueError("Choose a compatible image from the connected installation.")
 
 
@@ -1060,7 +1089,7 @@ def create_instance(request, state, inventory, occupied):
     else:
         source = request.get("element")
         local = state["overrides"].get(source, {}) if authored_instance(source) else {}
-        existing = {**inherited_fields(state.get("sharedDesigns", {}), local), **local}
+        existing = {**inherited_fields(state.get("sharedDesigns", {}), local, source), **local}
         metadata = existing.get(INSTANCE)
         if not metadata or lock_owner(source, state.get("editor", {})):
             raise ValueError("Select an unlocked authored element to duplicate.")
@@ -1234,7 +1263,9 @@ def crop_baseline(element, values, original):
     source = resolve_image(element, values, original)
     original_source = resolve_image(element, {}, original)
     crop = {field: original[field] for field in IMAGE_CROP_FIELDS}
-    if source is not None and source != original_source:
+    field = image_source_field(element)
+    changed_stock = values.get(field, original.get(field)) in imported_catalogue.get() and original.get(field) in IMAGES
+    if source is not None and (source != original_source or changed_stock):
         crop.update({IMAGE_CROP_X: 0, IMAGE_CROP_Y: 0,
                      IMAGE_CROP_WIDTH: source["width"], IMAGE_CROP_HEIGHT: source["height"]})
     return source, crop
@@ -1261,7 +1292,7 @@ def validate_image_layout(element, values, original):
         background = values.get(FRAME_TEXTURE, original[FRAME_TEXTURE])
         if background is None:
             raise ValueError("Assign a Background Image before selecting Image fill.")
-        if not IMAGES[background]["repeatable"]:
+        if not images()[background]["repeatable"]:
             if values.get(IMAGE_FIT, original[IMAGE_FIT]) == IMAGE_TILE:
                 raise ValueError("Tile requires a repeatable Background Image.")
             if address == ADDRESS_WRAP:
@@ -1299,15 +1330,18 @@ def validate_image_limits(values, original, current=None, dimensions=()):
                 raise ValueError(f"{label} must fit within its size limits.")
 
 
-def image_edit(request, before, original, preset=None):
+def image_edit(request, before, original, preset=None, definitions=None):
     element, field = request["element"], request["field"]
+    def effective(local):
+        return {**inherited_fields(definitions or {},local,element),**local}
+
     if field == FRAME_TEXTURE:
         value = request["value"] if request["command"] == "set" else original[field]
         validate_frame_texture(element, value, preset)
         values = dict(before)
         store_field(values, original, field, value)
         if element in IMAGE_OWNERS or preset == "image":
-            validate_image_layout(element, values, original)
+            validate_image_layout(element, effective(values), original)
         return values
     if (element not in IMAGE_OWNERS and preset != "image") or field not in original:
         raise ValueError("This image property is unavailable for the selected element.")
@@ -1323,12 +1357,12 @@ def image_edit(request, before, original, preset=None):
         store_field(values, original, field, value)
     else:
         validate_number(element, field, value, preset)
-        _, baseline = crop_baseline(element, values, original)
+        _, baseline = crop_baseline(element, effective(values), original)
         if request["command"] == "reset" and preset == "image" and original[IMAGE_SOURCE] is None:
             values.pop(field, None)
         else:
             store_field(values, baseline, field, value)
-    validate_image_layout(element, values, original)
+    validate_image_layout(element, effective(values), original)
     return values
 
 
@@ -1793,6 +1827,29 @@ def valid_language(value):
             not any(char in '<>:"/\\|?*' or unicodedata.category(char) in ("Cc", "Cs") for char in value))
 
 
+def image_uses(state):
+    uses = {}
+
+    def index(owner, fields, scope):
+        for field, value in fields.items():
+            if field in RESOURCE_FIELDS and isinstance(value, str):
+                uses.setdefault(value, []).append(dict(owner=owner, field=field, scope=scope))
+
+    definitions = state.get("sharedDesigns", {})
+    for key, design in definitions.items():
+        index(key, design["fields"], "Shared Design")
+        index(key, {k:v for k,v in design["baseline"].items() if design["fields"].get(k)!=v}, "Shared baseline")
+    for owner in state["originals"].keys() | state["overrides"].keys():
+        local = state["overrides"].get(owner, {})
+        baseline = local.get(INSTANCE, {}).get("creation", state["originals"].get(owner, {}))
+        inherited = inherited_fields(definitions, local, owner)
+        index(owner, local, "Instance")
+        index(owner, inherited, "Inherited")
+        index(owner, {k:v for k,v in baseline.items() if k not in local and k not in inherited}, "Baseline")
+        index(owner, {k:v for k,v in baseline.items() if k in local or k in inherited}, "Reset baseline")
+    return uses
+
+
 def state_for_ui(state):
     def project(store, include):
         projection = {}
@@ -1828,8 +1885,9 @@ def state_for_ui(state):
     geometry=lambda field: field not in TEXT_FIELDS and field not in (INSTANCE, TEXT_CAPTION, TEXT_LANGUAGE_MODES, FONT_FACE, SHARED_LINK, SHARED_BASELINE, FOCUS_ORDER) and field not in reference_fields and field not in STATE_FONT_FACES and field not in APPEARANCE_FIELDS and field not in BEHAVIOR_FIELDS and field not in RESOURCE_FIELDS
     return dict(revision=state["revision"], runtimeRevision=state.get("runtimeRevision",state["revision"]),
                 editor=state.get("editor",{}),
+                imageAssets=state.get("imageAssets", {}), imageUses=image_uses(state),
                 sharedDesigns=definitions, sharedLinks=shared_links,
-                sharedInherited={element: inherited_fields(definitions, state["overrides"][element]) for element in shared_links},
+                sharedInherited={element: inherited_fields(definitions, state["overrides"][element], element) for element in shared_links},
                 sharedBaseline={element: state["overrides"][element].get(SHARED_BASELINE, []) for element in shared_links},
                 instances={element: {key: item[key] for key in ("parent", "preset", "name")}
                            for element, item in instances.items()},
@@ -1860,6 +1918,19 @@ def state_for_ui(state):
 
 
 def verify_record(state, identity):
+    assets = state.get("imageAssets", {}) if isinstance(state,dict) else {}
+    if not isinstance(assets,dict) or any(not item for item in assets.values()):
+        raise ValueError("Invalid imported image catalogue. The saved project was preserved.")
+    for key,item in assets.items():
+        validate_asset(key,item,IMAGES)
+    token = imported_catalogue.set(assets)
+    try:
+        return verify_catalogued_record(state, identity)
+    finally:
+        imported_catalogue.reset(token)
+
+
+def verify_catalogued_record(state, identity):
     if not isinstance(state,dict) or state.get("schema")!=1 or state.get("base")!=identity:
         raise ValueError("Installed resources or Studio schema changed. Existing edits are preserved.")
     history=state.get("history",[])
@@ -1910,6 +1981,9 @@ def verify_record(state, identity):
             raise ValueError("The element's caption key differs from its creation key.")
 
     def fields(element, values, scope, *, preset=None, snapshot=False):
+        if scope == "asset":
+            validate_asset(element, values, IMAGES)
+            return
         if scope == "shared":
             validate_shared_definition(element, values)
             return
@@ -2105,8 +2179,10 @@ def verify_record(state, identity):
     if (any(not isinstance(store,dict) for store in stores.values()) or type(runtime_revision) is not int
             or not 0<=runtime_revision<=state["revision"]):
         raise ValueError("Invalid saved editor metadata or runtime revision")
-    def saved_fields(element, values, scope):
+    def saved_fields(element, values, scope, definitions):
         fields(element, values, scope)
+        if scope == "runtime" and SHARED_LINK in values:
+            values = {**inherited_fields(definitions,values,element),**values}
         if scope == "runtime" and ({ASPECT_LOCK, EDITOR_VISIBLE} & values.keys()):
             raise ValueError("Editor properties belong to the editor journal.")
         if scope == "runtime" and (TRANSLATABLE_FIELDS & values.keys() or (
@@ -2142,18 +2218,31 @@ def verify_record(state, identity):
             validate_image_limits(values, state["originals"][element])
     for scope,store in stores.items():
         for element,values in store.items():
-            saved_fields(element,values,scope)
+            saved_fields(element,values,scope,stores["shared"])
     validate_screen_layout(stores["runtime"], state["originals"])
     for element in IMAGE_OWNERS:
         overrides = stores["runtime"]
-        validate_image_radius(element, overrides.get(element, {}), state["originals"], overrides)
+        local = overrides.get(element, {})
+        validate_image_radius(element, {**inherited_fields(stores["shared"],local,element),**local}, state["originals"], overrides)
+    historical_assets, historical_designs = {}, {}
+    imported_catalogue.set(historical_assets)
     end,at_cursor={},{}
     for index,event in enumerate(history):
         if not isinstance(event,dict) or not {"element","before","after"}<=event.keys():
             raise ValueError("Incomplete authoring journal entry")
         element,before,after=event["element"],event["before"],event["after"]
         scope=event.get("scope","runtime")
-        saved_fields(element,before,scope); saved_fields(element,after,scope)
+        saved_fields(element,before,scope,historical_designs)
+        if scope == "asset":
+            if historical_assets.get(element,{}) != before:
+                raise ValueError("Inconsistent image asset history.")
+            if after:
+                historical_assets[element] = after
+            else:
+                historical_assets.pop(element,None)
+        if scope == "shared":
+            historical_designs[element] = after
+        saved_fields(element,after,scope,historical_designs)
         key=(scope,element)
         if scope == "runtime" and authored_instance(element) and before.get(INSTANCE) and after.get(INSTANCE) != before[INSTANCE]:
             raise ValueError("An authored element's creation defaults cannot change.")
@@ -2165,6 +2254,7 @@ def verify_record(state, identity):
             at_cursor[key]=after
     if any(stores[scope].get(element,{})!=value for (scope,element),value in at_cursor.items()):
         raise ValueError("Saved properties and undo history disagree")
+    imported_catalogue.set(stores["asset"])
     validate_shared_links(state)
     return state
 
@@ -2209,6 +2299,7 @@ def apply(root, request):
     path = folder / "installation.json"
     with transaction(folder):
         state = open_record(folder,request["identity"])
+        imported_catalogue.set(state.get("imageAssets", {}))
         if state["revision"] != request["revision"]:
             raise ValueError("A newer revision exists. Reconnect to review it.")
         if state["revision"]==2147483647:
@@ -2227,6 +2318,7 @@ def apply(root, request):
             return inventory, occupied.copy()
 
         scope="runtime"
+        image_payload = None
         if command in ("undo","redo"):
             if command == "undo" and cursor > 0:
                 cursor -= 1
@@ -2237,6 +2329,20 @@ def apply(root, request):
             else:
                 raise ValueError("History command is unavailable")
             scope = history[cursor if command=="undo" else cursor-1].get("scope","runtime")
+        elif command in ("image-import", "image-replace", "image-delete", "image-restore"):
+            scope = "asset"
+            element = new_id() if command == "image-import" else request.get("asset")
+            before = state.get("imageAssets", {}).get(element, {})
+            if command == "image-restore" and element not in IMAGES or command == "image-delete" and element in IMAGES:
+                raise ValueError("Select an imported image for deletion or a replaced original for restoration.")
+            if command != "image-import" and not before and not (command == "image-replace" and element in IMAGES):
+                raise ValueError("Select an imported image.")
+            if command == "image-delete" and image_uses(state).get(element):
+                raise ValueError("This image is in use. Review Find Uses before deleting it.")
+            values = {}
+            if command in ("image-import","image-replace"):
+                values,image_payload = stage(request["selected"])
+            validate_asset(element, values, IMAGES)
         elif command=="language":
             scope="project"
             element=GAME
@@ -2322,9 +2428,10 @@ def apply(root, request):
             originals = {**state["originals"], element: creation_defaults(instance)} if instance else state["originals"]
             original = originals[element]
             definitions = state.get("sharedDesigns", {})
-            inherited = inherited_fields(definitions, before)
+            inherited = inherited_fields(definitions, before, element)
             kind = shared_kind(element, instance and instance["preset"])
-            linked_field = SHARED_LINK in before and field in shared_fields(kind)
+            shared_key = IMAGE_SOURCE if kind == "image" and field == image_source_field(element) else field
+            linked_field = SHARED_LINK in before and shared_key in shared_fields(kind)
             if linked_field and command in ("set", "reset"):
                 button_style = kind == "button-caption" and field in SHARED_BUTTON_FIELDS
                 if button_style:
@@ -2336,7 +2443,7 @@ def apply(root, request):
                                            inherited, retain_override=True)[field]
                     values = {**reset_shared_field({**request, "resetTarget": "shared"}, before, original), field: explicit}
                 elif command == "set":
-                    value = (shared_value(kind, field, request.get("value"), authored=True)
+                    value = (shared_value(kind, shared_key, request.get("value"), authored=True)
                              if kind == "image" else
                              shared_font_value(element, field, request.get("value"), instance and instance["preset"], authored=True))
                     values = {**reset_shared_field({**request, "resetTarget": "shared"}, before, original), field: value}
@@ -2384,7 +2491,7 @@ def apply(root, request):
                 values = interaction_edit(request, before, original, state)
             elif command in ("set", "reset") and (field in RESOURCE_FIELDS or field in IMAGE_CROP_FIELDS
                                                   or field == IMAGE_FIT or field == TEXTURE_ADDRESS and element not in TEXTURED_POLYGONS):
-                values = image_edit(request, before, original, instance and instance["preset"])
+                values = image_edit(request, before, original, instance and instance["preset"], definitions)
             elif instance and command == "reset" and field is None:
                 values = {INSTANCE: instance, **instance.get("binding", {})}
                 if instance["caption"] is not None:
@@ -2395,7 +2502,7 @@ def apply(root, request):
                 aspect_locked = state.get("editor", {}).get(element, {}).get(ASPECT_LOCK) == 1
                 values = runtime_edit(request, before, state["overrides"], originals, aspect_locked)
             effective_before = {**inherited, **before}
-            effective_values = {**inherited_fields(definitions, values), **values}
+            effective_values = {**inherited_fields(definitions, values, element), **values}
             if element in ROW_IDS or instance and menu_button(instance["preset"]):
                 radius = effective_values.get("surface.radius", original["surface.radius"])
                 changes_radius = field in {WIDTH, HEIGHT, SIZING, "surface.radius", "surface.corner", BUTTON_TREATMENT}
@@ -2409,8 +2516,8 @@ def apply(root, request):
             if element in TEXTURED_POLYGONS:
                 validate_polygon_paint(values, original)
             if element in IMAGE_OWNERS or image_instance:
-                validate_image_layout(element, values, original)
-                validate_image_radius(element, values, originals, state["overrides"])
+                validate_image_layout(element, effective_values, original)
+                validate_image_radius(element, effective_values, originals, state["overrides"])
             if element == CURSOR_OWNER:
                 validate_cursor_geometry(values, original)
                 validate_image_radius(CURSOR_SPRITE, state["overrides"].get(CURSOR_SPRITE, {}), originals,
@@ -2438,6 +2545,8 @@ def apply(root, request):
             if protection:
                 raise ValueError("Unlock the element or its owner before editing.")
             if before == values:
+                if image_payload:
+                    publish_image(folder,image_payload)
                 return state_for_ui(state)
             event = dict(element=element,before=before,after=values,command=command,scope=scope,
                          revision=state["revision"]+1,time=datetime.now(timezone.utc).isoformat(timespec="milliseconds"))
@@ -2466,12 +2575,16 @@ def apply(root, request):
             validate_shared_links(state)
         state["cursor"] = cursor
         state["revision"] += 1
+        if scope == "asset":
+            verify_record(state, request["identity"])
         plain(path)
         backup=folder/"installation.previous.json"
         if backup.exists():
             plain(backup)
         publication = caption_publication(folder, state, *dictionaries()) if caption_changed else nullcontext()
         with publication:
+            if image_payload:
+                publish_image(folder,image_payload)
             save(backup, json.loads(path.read_text(encoding="utf-8")))
             save(path, state)
         return state_for_ui(state)

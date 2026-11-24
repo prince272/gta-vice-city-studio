@@ -2,7 +2,13 @@ export const textFace = "text.face"
 export type FontFaceId = `font:${string}:${number}`
 export type FontRole = "Standard" | "Heading" | "Bank"
 
-export const bankFaceId:FontFaceId = "font:6d8d379d9bba98178bee476d68114c8f83812c18005ecccf679e70f60e03d8f6:0"
+const defaultFaceIds = {
+  Standard:"font:d20b73df668f49cb47f7797d218091e1a76097258122abe39d0cd47d371f3441:0",
+  Heading:"font:3cc9dcb29312c5e6f420e2cef6972e05ae86e70dbb804b926c073b66cd02c124:0",
+  Bank:"font:6d8d379d9bba98178bee476d68114c8f83812c18005ecccf679e70f60e03d8f6:0",
+} satisfies Record<FontRole,FontFaceId>
+
+export const unavailableAssignedFace = "The assigned face is unavailable. Restore the Studio font file and reconnect, or choose another face."
 export const defaultFontLabels = {
   Standard:"Pricedown SemiBold",
   Heading:"Pricedown Black",
@@ -10,9 +16,7 @@ export const defaultFontLabels = {
 } satisfies Record<FontRole,string>
 
 export function matchesRoleFace(role:FontRole,face:StudioFontFace) {
-  if (role==="Bank") return face.id===bankFaceId
-  return face.family.toLowerCase()==="pricedown" &&
-    face.style.replace(/\s+/gu,"").toLowerCase()===(role==="Standard"?"semibold":"black")
+  return face.id===defaultFaceIds[role]
 }
 
 export interface StudioFontFace {

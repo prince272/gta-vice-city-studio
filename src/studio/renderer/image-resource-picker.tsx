@@ -1,7 +1,7 @@
-import { useEffect, useId, useMemo, useRef, type ReactNode } from "react"
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
-import { type ImageId, type ImageResourceField, type MaskId } from "../../core/image-resources"
+import { frontendImages, type ImageId, type ImageResourceField, type MaskId } from "../../core/image-resources"
 import { designImageRaster } from "./design-canvas"
 
 export type ResourceValue = ImageId | MaskId | null
@@ -9,11 +9,21 @@ export type ImageResourceOption = {
   value:ResourceValue; label:string; raster?:ImageId; mask?:boolean; error?:string|null
 }
 
-function ResourceThumbnail({identity,image,mask}:{identity:string;image:ImageId;mask?:boolean}) {
+export function ResourceThumbnail({identity,image,mask}:{identity:string;image:ImageId;mask?:boolean}) {
   const surface=useRef<HTMLCanvasElement>(null)
+  const [visible,setVisible]=useState(false)
   useEffect(()=>{
+    const canvas=surface.current
+    if(!canvas)return
+    const observer=new IntersectionObserver(([entry])=>setVisible(entry.isIntersecting))
+    observer.observe(canvas)
+    return ()=>observer.disconnect()
+  },[])
+  const revision=frontendImages[image]?.raster,issue=frontendImages[image]?.issue
+  useEffect(()=>{
+    if(!visible)return
     let active=true
-    designImageRaster(identity,{image,mask:null}).then(bitmap=>{
+    designImageRaster(identity,{image,mask:null},mask).then(bitmap=>{
       const canvas=surface.current
       const context=canvas?.getContext("2d")
       if(!active || !context || !canvas) return
@@ -30,7 +40,7 @@ function ResourceThumbnail({identity,image,mask}:{identity:string;image:ImageId;
       }
     }).catch(()=>{})
     return ()=>{active=false}
-  },[identity,image,mask])
+  },[identity,image,mask,revision,issue,visible])
   return <canvas ref={surface} width={32} height={32} className="size-6 shrink-0 rounded bg-muted" aria-hidden="true"/>
 }
 
@@ -39,6 +49,7 @@ export function ImageResourcePicker({identity,field,label,value,items,disabled,p
   disabled:boolean;preview:(value?:ResourceValue)=>void;commit:(value:ResourceValue)=>void;reset:ReactNode;
 }) {
   const id=useId()
+  const issue=value && frontendImages[value as ImageId]?.issue
   const selectedLabel=items.find(item=>item.value===value)?.label
   // Preview repaints the parent and recomputes compatibility. Preserve the
   // selection identity so Base UI keeps the user's search through that render.
@@ -54,7 +65,7 @@ export function ImageResourcePicker({identity,field,label,value,items,disabled,p
         onOpenChange={open=>{if(!open)preview()}}
         onValueChange={item=>{if(item && !item.error && item.value!==value) commit(item.value)}}>
         <ComboboxInput id={id} className="min-w-0 flex-1" disabled={disabled}
-          placeholder="Search resources" aria-invalid={!selected} aria-describedby={selected?undefined:id+"-error"}/>
+          placeholder="Search resources" aria-invalid={!selected} aria-describedby={selected && !issue?undefined:id+"-error"}/>
         <ComboboxContent>
           <ComboboxEmpty>No matching resources</ComboboxEmpty>
           <ComboboxList>{item=><ComboboxItem key={item.value??"none"} value={item}
@@ -69,6 +80,7 @@ export function ImageResourcePicker({identity,field,label,value,items,disabled,p
       </Combobox>
       {reset}
     </div>
+    {issue && <FieldError id={id+"-error"}>{label} · {issue}</FieldError>}
     {!selected && <FieldError id={id+"-error"}>The assigned resource is unavailable.</FieldError>}
   </Field>
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { frontendTextures } from "../../designer/texture-dictionary"
-import { frontendImages, frontendMasks, imageMaskError, resolveImage, type ImageId, type ImageSelection } from "../../core/image-resources"
+import { stockImages, frontendImages, frontendMasks, imageMaskError, resolveImage, type ImageId, type ImageSelection } from "../../core/image-resources"
 import {defaultRole,headingPosition,inspectMenuGlyphs,measureMenuText,registerDesignFace,textSurface,type DesignFace,type MenuTextPaint,type MenuTextRole,type TextLayout,type TextPresenter} from "../../designer/menu-text"
 import {TextWrap,alignmentFraction} from "../../core/caption-typography"
 import {defaultFontLabels,matchesRoleFace,type FontFaceId,type FontRole} from "../../core/font-resources"
@@ -30,12 +30,13 @@ interface FramePresenter extends TextPresenter {
 }
 
 let resourceGeneration=0
-async function loadDesign(){
+let imageIssues:Record<string,string>={}
+async function loadDesign(identity:string){
   const generation=++resourceGeneration
-  const resources=await window.studio.design()
+  const resources=await window.studio.design(identity)
   const url=new URL("presentation/studio-design.mjs",document.baseURI).href
   const {default:createPresenter}=await import(/* @vite-ignore */ url)
-  const textures=frontendTextures(resources.dictionary,frontendImages,frontendMasks)
+  const textures=frontendTextures(resources.dictionary,stockImages,frontendMasks)
   const images=new Map<ImageId,ImageBitmap>()
   let presenter:FramePresenter
   try {
@@ -45,13 +46,35 @@ async function loadDesign(){
     for(const bitmap of images.values()) bitmap.close()
     throw error
   }
+  const converted=new Map<ImageId,ImageBitmap>()
+  const imported=new Map<ImageId,{hash:string;issue?:string;ready:Promise<void>}>()
+  let closed=false
+  async function prepare(image:ImageId) {
+    const hash=frontendImages[image]?.raster
+    if(!hash)return
+    const previous=imported.get(image)
+    if(previous?.hash===hash && previous.issue===imageIssues[image])return previous.ready
+    const ready=(async()=>{
+      const data=await window.studio.imagePixels(identity,image,hash)
+      if(!data.bytes && converted.has(image))return
+      const pixels=data.bytes?new ImageData(new Uint8ClampedArray(data.bytes),data.width,data.height):
+        new ImageData(data.width,data.height)
+      const bitmap=await createImageBitmap(pixels)
+      if(closed || imported.get(image)?.hash!==hash){bitmap.close();return}
+      converted.get(image)?.close()
+      converted.set(image,bitmap)
+      for(const [key,value] of composites)if(JSON.parse(key)[0]===image){value.close();composites.delete(key)}
+    })()
+    imported.set(image,{hash,ready,issue:imageIssues[image]})
+    try {await ready} catch(error){if(imported.get(image)?.ready===ready)imported.delete(image);throw error}
+  }
   const composites=new Map<string,ImageBitmap>()
   function raster({image,mask}:ImageSelection) {
-    const bitmap=images.get(image)!
+    const bitmap=(frontendImages[image].raster?converted.get(image):images.get(image))!
     if (!mask || frontendImages[image].embeddedMask===mask) return bitmap
     const error=imageMaskError(image,mask)
     if(error) throw Error(error)
-    const key=JSON.stringify([image,mask])
+    const key=JSON.stringify([image,mask,frontendImages[image].raster])
     const cached=composites.get(key)
     if(cached) return cached
     const surface=new OffscreenCanvas(bitmap.width,bitmap.height)
@@ -65,6 +88,8 @@ async function loadDesign(){
   }
   function close(){
     for(const bitmap of images.values()) bitmap.close()
+    for(const bitmap of converted.values())bitmap.close()
+    closed=true
     for(const bitmap of composites.values()) bitmap.close()
   }
   const handles=new Map<FontFaceId,number>()
@@ -86,7 +111,15 @@ async function loadDesign(){
     if (handle===undefined) throw new Error("This font face is unavailable. Choose a Studio font.")
     return handle
   }
-  return {presenter,raster,close,roleFace,drawText:textSurface(presenter,roleFace),generation,loadFace}
+  function prune(){
+    for(const [id,bitmap] of converted)if(!frontendImages[id]?.raster){
+      bitmap.close()
+      converted.delete(id)
+      imported.delete(id)
+      for(const [key,value] of composites)if(JSON.parse(key)[0]===id){value.close();composites.delete(key)}
+    }
+  }
+  return {presenter,raster,prepare,prune,stock:(id:ImageId)=>images.get(id)!,close,roleFace,drawText:textSurface(presenter,roleFace),generation,loadFace}
 }
 let cached:{identity:string;resources:ReturnType<typeof loadDesign>}|undefined
 export function releaseDesignResources(){
@@ -94,15 +127,26 @@ export function releaseDesignResources(){
   cached=undefined
   previous?.resources.then(({close})=>close(),()=>{})
 }
-function designResources(identity:string){
+function baseResources(identity:string){
   if (cached?.identity===identity) return cached.resources
   releaseDesignResources()
-  const resources=loadDesign()
+  const resources=loadDesign(identity)
   cached={identity,resources}
   resources.catch(()=>{if(cached?.resources===resources) cached=undefined})
   return resources
 }
 
+let usedImages:ImageId[]=[]
+export function setUsedImages(assets:Record<string,unknown>,uses:Record<string,unknown>,issues:Record<string,string>={}) {
+  imageIssues=issues
+  usedImages=Object.keys(assets).filter(id=>Object.hasOwn(uses,id) || Object.hasOwn(stockImages,id)) as ImageId[]
+}
+async function designResources(identity:string){
+  const resources=await baseResources(identity)
+  resources.prune()
+  await Promise.all(usedImages.map(id=>resources.prepare(id)))
+  return resources
+}
 export type BackdropSample={quads:Float32Array;alpha:number;previous:number;startup:boolean;tickAt:number|null}
 export function useDesignBackdrop(identity:string,active:boolean,previous:number,seed:number,span:number,style:number,alpha:number,tickAt:number|null,clearBorders=false){
   const [sample,setSample]=useState<{identity:string;value:BackdropSample;clear:BackdropSample}>()
@@ -125,8 +169,11 @@ export function useDesignBackdrop(identity:string,active:boolean,previous:number
   return active && sample?.identity===identity?(clearBorders?sample.clear:sample.value):undefined
 }
 
-export async function designImageRaster(identity:string, selection:ImageSelection) {
-  return (await designResources(identity)).raster(selection)
+export async function designImageRaster(identity:string, selection:ImageSelection,stock=false) {
+  const resources=await baseResources(identity)
+  if(stock)return resources.stock(selection.image)
+  await resources.prepare(selection.image)
+  return resources.raster(selection)
 }
 export async function loadDesignFace(identity:string,id:FontFaceId) {
   return (await designResources(identity)).loadFace(id)
@@ -134,17 +181,16 @@ export async function loadDesignFace(identity:string,id:FontFaceId) {
 
 export function useDesignGlyphCoverage(identity:string,text:string|undefined,role:MenuTextRole,face:DesignFace|undefined) {
   const [sample,setSample]=useState<{key:string;messages:string[]}>()
-  const key=identity && text ? JSON.stringify([identity,text,role,face]) : undefined
+  const key=identity && text!==undefined ? JSON.stringify([identity,text,role,face]) : undefined
   useEffect(()=>{
-    if (!key || !text) return
+    if (!key || text===undefined) return
     let active=true
     designResources(identity).then(({presenter,roleFace})=>{
       if (!active) return
       const exact=face===undefined?roleFace(role):face
       if (exact===null) {
         const sourceRole=defaultRole(role)
-        const recovery=sourceRole==="Bank"?"Restore the Studio font file and reconnect":"Check the project font folder"
-        setSample({key,messages:[`${defaultFontLabels[sourceRole]} is unavailable. ${recovery}, or choose another face.`]})
+        setSample({key,messages:[`${defaultFontLabels[sourceRole]} is unavailable. Restore the Studio font file and reconnect, or choose another face.`]})
         return
       }
       const missing=inspectMenuGlyphs(presenter,text,exact)

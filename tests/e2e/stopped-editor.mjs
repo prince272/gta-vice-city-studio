@@ -20,6 +20,7 @@ export function privateAuthoringLease(output, scenario) {
   const read=()=>fs.readFile(path.join(installation,".vice-city-studio/installation.json"))
   return {
     journal:read,
+    folder:()=>installation,
     store:async()=>JSON.parse(await read()),
     async connect(page) {
       if(!fixture){
@@ -61,6 +62,7 @@ export function stoppedEditor(evidence) {
   let app, connectionId, monitoring = false, previousStarts = 0
   return {
     connectionId:()=>connectionId,
+    processId:()=>app.evaluate(()=>process.pid),
     async displayScale() {
       return app.evaluate(({BrowserWindow,screen})=>screen.getDisplayMatching(BrowserWindow.getAllWindows()[0].getBounds()).scaleFactor)
     },
@@ -76,9 +78,9 @@ export function stoppedEditor(evidence) {
         return {before,requested:{width,height},actual:win.getBounds(),content:win.getContentBounds(),scaleFactor,zoomFactor}
       },zoomFactor)
     },
-    async launch(profile) {
+    async launch(profile, studioRoot=".") {
       evidence.gameplaySessionsStarted = null
-      app = await _electron.launch({cwd:root, args:["--user-data-dir="+profile,"."], chromiumSandbox:true})
+      app = await _electron.launch({cwd:root, args:["--user-data-dir="+profile,studioRoot], chromiumSandbox:true})
       connectionId=undefined
       const logs=createInterface({input:app.process().stdout})
       logs.on("line",line=>{

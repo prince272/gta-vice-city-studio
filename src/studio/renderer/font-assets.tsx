@@ -25,6 +25,7 @@ export function FontAssets({identity,faces,error}:{
       <p>Available in Design</p>
     </section>}
     {error?<FieldError>{error}</FieldError>:!matches?<p role="status">Loading fonts…</p>:
+      !faces?.length?<p role="status">No Studio fonts are available. Restore the bundled font files and reconnect.</p>:
       matches.length===0?<p className="text-xs text-muted-foreground">No matching fonts</p>:
       <ul className="grid gap-1">{matches.slice(0,60).map(face=><li key={face.id}>
         <Button type="button" variant={face.id===selectedId?"secondary":"ghost"} size="sm"

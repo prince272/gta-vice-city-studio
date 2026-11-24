@@ -107,7 +107,7 @@ export function ConnectDialog({ open, setOpen, folder, setFolder, connected,clos
               <InputGroupAddon aria-hidden="true">
                 <FolderIcon />
               </InputGroupAddon>
-              <InputGroupInput id="installation" value={folder} disabled={busy}
+              <InputGroupInput id="installation" value={folder} readOnly={busy} title={folder || undefined} className="read-only:text-muted-foreground"
                 placeholder="Select the game installation folder…"
                 aria-invalid={!!error} aria-describedby="connection-status" onChange={event => {
                   selection.current++;setChoosing(false);change(event.target.value)

@@ -2,7 +2,11 @@ import resources from "../../resources/catalogue/frontend-image-resources.json"
 import {frameTexture} from "./menu-frame"
 import {appearanceStates,stateField,type StateField} from "./menu-appearance"
 
-export type ImageId = keyof typeof resources.images
+export type ImportedImageId = `image/${string}`
+export type ImageId = keyof typeof resources.images | ImportedImageId
+export type ImportedImage = {label:string;source:string;raster:string;width:number;height:number;size:number;repeatable:boolean;alpha:boolean}
+export type ImageUse = {owner:string;field:string;scope:string}
+type RasterMetadata = {entry:string;label:string;width:number;height:number;compression:number;embeddedMask:string|null;repeatable:boolean;raster?:string;issue?:string}
 export type MaskId = keyof typeof resources.masks
 export type ButtonImageField = "button.art" | typeof frameTexture
 export type ImageResourceField = "sp.backdrop.image.texture" | "sp.menu.logo.texture" | "sp.cursor.image.texture" | "image.source" | "image.mask" |
@@ -12,7 +16,15 @@ export type ImageSelection = {image: ImageId; mask: MaskId | null}
 type OwnerImage = {image: ImageId|null; field: Exclude<ImageResourceField, "image.mask"> | null}
 
 export const frontendDictionary = resources.dictionary
-export const frontendImages = resources.images
+export const stockImages = resources.images
+export let frontendImages:Record<ImageId,RasterMetadata> = {...stockImages}
+export function installImageCatalogue(assets:Partial<Record<ImageId,ImportedImage>>,issues?:Record<string,string>) {
+  frontendImages = {...stockImages}
+  for(const [id,asset] of Object.entries(assets)){
+    if(!asset)continue
+    frontendImages[id as ImageId]={...asset,entry:id,issue:issues?.[id],embeddedMask:null,compression:0}
+  }
+}
 export const frontendMasks = resources.masks
 export const maskField = "image.mask"
 export const imageSource="image.source"
@@ -37,13 +49,13 @@ export function resolveImage(owner: string, overrides?: ImageResourceValues, bas
   const image = stock.field && overrides && Object.hasOwn(overrides,stock.field)?overrides[stock.field] as ImageId|null:stock.image
   if(!image)return
   const mask = overrides?.[maskField]
-  const originalMask=stock.field===imageSource?baseline?.[maskField]??null:frontendImages[stock.image!].embeddedMask
+  const originalMask=stock.field===imageSource?baseline?.[maskField]??null:stockImages[stock.image as keyof typeof stockImages].embeddedMask
   return {image, mask: (mask === undefined ? originalMask : mask) as MaskId|null}
 }
 
 export function imageMaskError(image: ImageId, mask: MaskId | null) {
   if (mask === null) return null
-  const source = frontendImages[image], carrier = frontendImages[frontendMasks[mask].carrier as ImageId]
+  const source = frontendImages[image], carrier = stockImages[frontendMasks[mask].carrier as keyof typeof stockImages]
   return source.width === carrier.width && source.height === carrier.height
     ? null : "The mask must match the source raster dimensions."
 }
