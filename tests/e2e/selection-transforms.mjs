@@ -34,15 +34,32 @@ try {
   let initial = await lease.store()
   const group = Object.keys(initial.overrides).find(id => initial.overrides[id]["core.instance"]?.preset === "group")
   await expand(group)
-  const backdrop=main+"/backdrop"
+  const backdrop=main+"/backdrop",gameCursor=main+"/cursor",surface=page.locator("canvas.design-surface")
+  await chooseZoom(page,50)
   await expand(backdrop)
-  for(const id of [backdrop,backdrop+"/image",backdrop+"/frame/left"]){
+  await expand(gameCursor)
+  await button(page,"View Options").click()
+  await page.getByRole("menuitem",{name:"Game Cursor",exact:true}).press("ArrowRight")
+  await page.getByRole("menuitemradio",{name:"Fixed Pointer",exact:true}).click()
+  await until(async()=>await surface.getAttribute("data-pointer-shown")==="true","source pointer sample")
+  for(const id of [backdrop,backdrop+"/image",backdrop+"/frame/left",gameCursor,gameCursor+"/sprite",gameCursor+"/shadow"]){
     await row(id).click()
     await until(async()=>await row(id).getAttribute("aria-selected")==="true","selected source visual "+id)
     const box=outlines().and(page.locator('[data-owner="'+id+'"]'))
     const observed=await box.count()===1?await box.boundingBox():null
     check("Selected source visual exposes its resolved outline "+id,observed?.width>0 && observed?.height>0,observed,"one nonempty visual outline")
+    if(id===backdrop || id===backdrop+"/image"){
+      const viewport=await surface.boundingBox()
+      check("Source backdrop fills its measured canvas "+id,matches(observed,viewport),observed,viewport)
+    }
+    if(id!==backdrop && id!==gameCursor){
+      const count=await page.getByRole("button",{name:"Rotate selection"}).count()
+      check("Source visual with authored rotation has a rotation grip "+id,count===1,count,1)
+    }
   }
+  await button(page,"View Options").click()
+  await page.getByRole("menuitem",{name:"Game Cursor",exact:true}).press("ArrowRight")
+  await page.getByRole("menuitemradio",{name:"Off",exact:true}).click()
   evidence.displayScale = await editor.displayScale()
   const sizes = []
   for (const zoom of [75, 100]) {
