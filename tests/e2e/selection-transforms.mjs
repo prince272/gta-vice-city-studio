@@ -376,6 +376,12 @@ try {
             const {width,height}=node.getBoundingClientRect()
             return {width,height}
           }))
+          const grip=await page.getByRole("button",{name:"Rotate selection"}).boundingBox()
+          const outline=await outlines().boundingBox()
+          check("Rotation grip stays centred above the selection at DPR "+observed+" and zoom "+zoom,
+            grip && Math.abs(grip.width-10)<0.1 && Math.abs(grip.height-10)<0.1 &&
+            Math.abs(grip.x+grip.width/2-outline.x-outline.width/2)<0.3 && grip.y+grip.height<outline.y,
+            {grip,outline},"10 × 10 CSS pixels above the outer edge")
           check("Rotated image handles at renderer DPR "+observed+" and zoom "+zoom,
             dimensions.length===8 && dimensions.every(b=>Math.abs(b.width-8)<0.1 && Math.abs(b.height-8)<0.1),
             dimensions,"eight 8 × 8 CSS pixel squares")
