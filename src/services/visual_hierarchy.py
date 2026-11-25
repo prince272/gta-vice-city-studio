@@ -35,9 +35,13 @@ def container_pose(values):
             values["layout.x"], values["layout.y"])
 
 
-def validate_record(saved, root, source_roots, is_authored):
-    if not isinstance(saved, dict) or saved.keys() - {"core.order", "children", "frames"}:
+def validate_record(saved, root, source_roots, is_authored, removable=()):
+    if not isinstance(saved, dict) or saved.keys() - {"core.order", "children", "frames", "removed"}:
         raise ValueError("Invalid saved visual hierarchy.")
+    removed = saved.get("removed", [])
+    if (not isinstance(removed, list) or any(not isinstance(key, str) or key not in removable for key in removed)
+            or len(removed) != len(set(removed))):
+        raise ValueError("Invalid removed source elements.")
     contained, frames = saved.get("children", {}), saved.get("frames", {})
     if not isinstance(contained, dict) or not isinstance(frames, dict) or any(not is_authored(key) for key in contained):
         raise ValueError("Invalid saved Container containment.")
@@ -47,7 +51,7 @@ def validate_record(saved, root, source_roots, is_authored):
             raise ValueError("Invalid saved sibling order.")
         for key in order:
             if (not isinstance(key, str) or key not in source_roots and not is_authored(key)
-                    or key == parent or key in seen):
+                    or key == parent or key in seen or key in removed):
                 raise ValueError("Invalid or duplicated hierarchy child.")
             seen.add(key)
     for key, matrix in frames.items():

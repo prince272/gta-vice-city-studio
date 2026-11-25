@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, ipcMain, dialog, nativeTheme, Menu, crashReporter, screen } = require("electron")
+const { app, BrowserWindow, WebContentsView, ipcMain, dialog, nativeTheme, Menu, crashReporter, screen, clipboard, ClipboardItem } = require("electron")
 const path = require("node:path")
 const { watch } = require("node:fs")
 const fs = require("node:fs/promises")
@@ -563,6 +563,37 @@ expose("play", async rect => {
   } catch (error) { stop(); throw error } finally { starting = false }
 })
 expose("bounds", bounds)
+const elementFormat='electron application/osclipboard;format="application/x-vice-city-studio-elements"'
+
+async function clipboardContainsElements(expected){
+  if(!await clipboard.has(elementFormat))return false
+  const entries=await clipboard.read()
+  const item=entries.find(entry=>entry.types.includes(elementFormat))
+  if(!item)return false
+  const blob=await item.getType(elementFormat)
+  // A native Windows format can include trailing NUL padding in its storage.
+  return (await blob.text()).replace(/\0+$/u,"")===expected
+}
+const copyBeforePaste="Copy an eligible element in this installation before pasting."
+expose("copyElements", async (session,revision,elements) => {
+  const active=connection
+  if(!active || active.session!==session || active.manifest.authored.revision!==revision ||
+      starting || connecting || editing || dialogLease || guest?.getVisible())
+    throw new Error("Return to the current Design selection before copying.")
+  editing=true
+  try {
+    await active.gameTextRefresh
+    const snapshot=await python("src/services/authoring.py",[active.root],
+      {command:"copy-elements",identity:active.manifest.projectIdentity,revision,elements})
+    if(connection!==active)throw new Error("The connected installation changed.")
+    const token=randomUUID()
+    const data=JSON.stringify({token,snapshot})
+    await clipboard.write([new ClipboardItem({[elementFormat]:data})])
+    if(!await clipboardContainsElements(data))throw new Error("Windows could not retain the element. Copy it again.")
+    active.elementClipboard={token,data}
+    return token
+  } finally { editing=false }
+})
 expose("edit", async request => {
   if (!connection || starting || connecting || editing || dialogLease || guest?.getVisible())
     throw new Error("Return to Design to edit the connected installation")
@@ -588,6 +619,13 @@ expose("edit", async request => {
       selected = await choosePath({title:request.command === "image-import" ? "Import Image" : "Replace Image",
         properties:["openFile"], filters:[{name:"Non-interlaced 8-bit RGB or RGBA PNG",extensions:["png"]}]})
       if (!selected) return connection.manifest.authored
+    }
+    if(request.command==="copy-elements")throw new Error("Use Copy on an eligible selection.")
+    if(request.command==="paste"){
+      const saved=connection.elementClipboard
+      if(!saved || saved.token!==request.token || !await clipboardContainsElements(saved.data))
+        throw new Error(copyBeforePaste)
+      request={...request,clipboard:JSON.parse(saved.data).snapshot}
     }
     const authored = await python("src/services/authoring.py", [connection.root],
       {...request,selected,identity:connection.manifest.projectIdentity,imageDictionary:frontendResource(connection.manifest).sha256})

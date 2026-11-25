@@ -40,7 +40,16 @@ const surface=()=>page.locator('canvas[aria-label="Main Menu Design canvas"][dat
 const raster=()=>designRaster(page)
 const readBounds=async()=>JSON.parse(await surface().getAttribute("data-logo-bounds"))
 const readOrigin=async()=>JSON.parse(await surface().getAttribute("data-logo-origin"))
-const same=(hash,label)=>until(async()=>await raster()===hash,label)
+async function same(hash,label){
+  try{await until(async()=>await raster()===hash,label)}
+  catch(error){
+    const journal=await lease.store()
+    evidence.mismatchedRaster={label,expected:hash,actual:await raster(),revision:journal.revision,
+      published:await surface().getAttribute("data-design-revision"),sprite:journal.overrides?.[sprite],shadow:journal.overrides?.[shadow],
+      cursor:await surface().evaluate(el=>Object.fromEntries(Object.entries(el.dataset).filter(([key])=>/pointer|cursor/i.test(key))))}
+    throw error
+  }
+}
 const changed=(hash,label)=>until(async()=>{const current=await raster();return current!==hash && current},label)
 
 async function launch() {
@@ -224,8 +233,7 @@ async function draftRotation(owner) {
   return {original,edited}
 }
 
-async function transforms() {
-  const owners=[logo,background,...frames,sprite,shadow]
+async function transforms(owners=[logo,background,...frames,sprite,shadow]) {
   const snapshots=new Map()
   for(const owner of owners){
     await select(owner)
@@ -348,7 +356,7 @@ async function imageVisibility(){
     for(const owner of owners){
       if(owner===logo && store==="editor"){
         await select(background)
-        const eye=button(page,"Editor Visibility · Vice City Logo")
+        const eye=button(page,"Hide in Designer · Vice City Logo")
         assert.equal(await eye.getAttribute("aria-pressed"),"true")
         await transaction(owner,{[field]:0},()=>eye.press("Space"),{store})
         assert.equal(await tree(background).getAttribute("aria-selected"),"true")
@@ -962,7 +970,8 @@ try {
     const {edited}=await draftRotation(logo)
     await toggle(logo,flipX)
     await changed(edited,"horizontal flip paints the rotated source logo")
-  }else if(strokeReset)await strokeResetAfterReconnect()
+  }else if(path.parse(output).name==="cursor-flip-recovery")await transforms([sprite,shadow])
+  else if(strokeReset)await strokeResetAfterReconnect()
   else await completeGeometry()
   await editor.close()
   assert.equal(evidence.gameplaySessionsStarted,0)
@@ -970,6 +979,7 @@ try {
   delete evidence.step
 }catch(error){
   evidence.failure=String(error.stack??error)
+  if(page && !page.isClosed())await page.screenshot({path:path.join(path.dirname(output),"image-geometry-failure.png")}).catch(()=>{})
   evidence.diagnostic=await editorFailure(page).catch(problem=>({error:String(problem)}))
   console.error(evidence.step,error)
   process.exitCode=1

@@ -67,6 +67,7 @@ nav { display: flex; flex-direction: column; align-items: center; flex: 0 0 48px
 .design-detail { position:absolute; pointer-events:none; max-width:none; }
 .design-surface:focus-visible + .design-detail { outline:2px solid var(--ring); outline-offset:-2px; }
 .design-alignment-guide { position:absolute; pointer-events:none; background:var(--ring); }
+.design-marquee { position:absolute; pointer-events:none; border:1px solid var(--primary); background:color-mix(in srgb,var(--primary) 14%,transparent); }
 .design-selection { position:absolute; pointer-events:none; outline:1px solid var(--primary); box-shadow:0 0 0 2px var(--background); }
 .design-resize-handle { position:absolute; width:8px; height:8px; transform:translate(-50%,-50%); pointer-events:auto;
   touch-action:none; border:1px solid var(--primary); background:var(--background); }
@@ -149,6 +150,7 @@ nav { display: flex; flex-direction: column; align-items: center; flex: 0 0 48px
 .studio-tab-strip { flex:none; min-width:0; }
 .documents .studio-tab-list, .pane-tab-strip { padding:4px 8px 0; }
 .pane-tab-strip { width:100%; }
+.browser-pane-header > .pane-tab-strip { flex:1; width:auto; }
 .dock-tab-strip { display:flex; justify-content:space-between; gap:4px; }
 .dock-tab-strip > button { flex:none; align-self:center; }
 .studio-tab {
@@ -355,6 +357,7 @@ nav { display: flex; flex-direction: column; align-items: center; flex: 0 0 48px
 .elements-browser [data-slot=scroll-area-viewport] > div { min-width:0; max-width:100%; }
 .element-row { width:100%; min-width:0; min-height: 28px; gap: 6px; padding-inline-end: 6px; }
 .element-name { flex:1; min-width:0; }
+.elements-browser [data-search-match=true] .element-name { text-decoration: underline; text-underline-offset: .15em; }
 .element-descriptor { flex:none; color:var(--muted-foreground); font-size:12px; }
 @container (max-width:235px) { .element-descriptor { display:none; } }
 .element-row svg { width: 16px; height: 16px; flex: none; }

@@ -11,10 +11,12 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
                              editor?:EditorProperties, dictionary?:Readonly<Record<string,string>>, instances?:AuthoredInstances,
                              bindings?:NavigationBindings,hierarchy?:MenuHierarchy) {
   const [sourceScreens,setScreens] = useState<MenuDocument[]>([])
-  const screens=useMemo(()=>dictionary?sourceScreens.map(screen=>({...screen,
-    titleCaption:dictionary[screen.titleKey]??screen.titleCaption,
-    entries:screen.entries.map(entry=>({...entry,caption:dictionary[entry.captionKey]??entry.caption})),
-  })):sourceScreens,[sourceScreens,dictionary])
+  const removed=hierarchy?.removed
+  const screens=useMemo(()=>sourceScreens.map(screen=>({
+    ...screen,titleCaption:dictionary?.[screen.titleKey]??screen.titleCaption,
+    entries:screen.entries.filter(entry=>!removed?.includes(entry.id))
+      .map(entry=>({...entry,caption:dictionary?.[entry.captionKey]??entry.caption})),
+  })),[sourceScreens,dictionary,removed])
   const [tabs,setTabs] = useState<string[]>([])
   const [active,setActive] = useState("")
   const [selection,setSelection] = useState<Record<string,string>>({})
@@ -31,12 +33,19 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
   const selectedOwner=owners.get(selected)
   const navigation=useRef(0)
   const [blocked,setBlocked]=useState("")
-  const open = (id:string) => {
-    if (!screens.some(s=>s.id===id)) return
-    navigation.current++
+  function showScreen(id:string){
+    if (!screens.some(s=>s.id===id)) return false
     setBlocked("")
     setTabs(current=>current.includes(id) ? current : [...current,id])
     setActive(id)
+    return true
+  }
+  function open(id:string){
+    if(showScreen(id))navigation.current++
+  }
+  function selectBatch(batch:DocumentWorkspace["selectionBatch"]){
+    navigation.current++
+    setSelectionBatch(batch)
   }
   function select(item:BrowserRow) {
     if (!item.screen) return
@@ -48,7 +57,7 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
     if(item) select(item)
   }
   function revealInstance(id:string, parent:string,ancestors:string[]=[parent]) {
-    open(parent)
+    if(!showScreen(parent))return
     setSelection(old=>({...old,[parent]:id}))
     setElementsExpanded(old=>[...new Set([...old,...ancestors])])
   }
@@ -118,7 +127,7 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
       target?.focus()
     })
   }
-  return {screens,tabs,screen,active,selected,selectedOwner,owners,editor,open,close,connect,disconnect,select,selectInstance,navigate,blocked,elementsExpanded,setElementsExpanded,
+  return {navigation,selectBatch,screens,tabs,screen,active,selected,selectedOwner,owners,editor,open,close,connect,disconnect,select,selectInstance,navigate,blocked,elementsExpanded,setElementsExpanded,
     fieldDrafts:numericDrafts[selected]??{},numericDrafts,setFieldDraft,selectionBatch,setSelectionBatch,revealInstance,previewSize,setPreviewSize}
 }
 export function DocumentsBar({docs}:{docs:ReturnType<typeof useDocuments>}) {

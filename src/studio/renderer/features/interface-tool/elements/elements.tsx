@@ -1,18 +1,19 @@
-import { useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react"
-import { dragAndDropFeature, keyboardDragAndDropFeature, isOrderedDragTarget, type DragTarget, type ItemInstance, hotkeysCoreFeature, renamingFeature, selectionFeature, syncDataLoaderFeature } from "@headless-tree/core"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react"
+import { dragAndDropFeature, keyboardDragAndDropFeature, isOrderedDragTarget, type DragTarget, type ItemInstance, hotkeysCoreFeature, renamingFeature, selectionFeature, searchFeature, syncDataLoaderFeature } from "@headless-tree/core"
 import { AssistiveTreeDescription, useTree } from "@headless-tree/react"
-import { AppWindow, ChevronDown, ChevronRight, CopyPlus, Eye, EyeOff, Folder, Image, Plus, Search, Type, X, LocateFixed, MousePointer2, Layers, Pentagon, Focus, MousePointerClick, LockKeyhole, LockKeyholeOpen, Link2 } from "lucide-react"
+import { AppWindow, ChevronDown, ChevronRight, Copy, Trash2, ClipboardPaste, CopyPlus, Eye, EyeOff, Folder, Image, Plus, Search, Type, X, LocateFixed, MousePointer2, Layers, Pentagon, Focus, MousePointerClick, LockKeyhole, LockKeyholeOpen, Link2 } from "lucide-react"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Tree, TreeItem, TreeDragLine } from "@/components/ui/tree"
 import { ContextMenu, ContextMenuContent, ContextMenuGroup, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { createPortal } from "react-dom"
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { FieldError, FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { eligibleHierarchyParent,hierarchyMoveRoots,authoredInstance, changeMenuAction, documentRows, editorVisibility, elementPresets, eligiblePresets, isMenuTextButton, lockingOwner, rowDescriptor, validInstanceName,
-  type EditCommand,type SharedDesign,type MenuHierarchy,type AuthoredInstances, type BrowserRow, type ElementPresetId, type MenuDocument, type EditorProperties, type NavigationBindings } from "../../../../../core/menu-document"
+  PlacementMode,type EditCommand,type SharedDesign,type MenuHierarchy,type AuthoredInstances, type BrowserRow, type ElementPresetId, type MenuDocument, type EditorProperties, type NavigationBindings } from "../../../../../core/menu-document"
 
 type Expansion = {expanded:string[];setExpanded:Dispatch<SetStateAction<string[]>>}
 const partIcons:Record<string,typeof Type>={Group:Folder,Backdrop:Layers,Image,Polygon:Pentagon,Text:Type,Highlight:Focus,Shadow:Layers,Cursor:MousePointer2}
@@ -21,11 +22,18 @@ type SelectionBatch={primary:string;ids:string[]}
 type EditorAccess={batch:SelectionBatch|undefined;setBatch:(batch?:SelectionBatch)=>void;editor?:EditorProperties;hierarchy?:MenuHierarchy;revision?:number;
   moveHierarchy?:(command:Extract<EditCommand,{command:"hierarchy"}>)=>Promise<boolean>;setLock?:(element:string,value:boolean)=>void;
   setVisible?:(element:string,value:boolean)=>void}
-type Duplicate=(owner:string)=>void
-type ReusableDesign={id:string;name:string;kind:SharedDesign["kind"]}
+type Duplicate=(ids:string[])=>void
+type ElementCommands={
+  ordering:(ids:string[],target:string)=>React.ReactNode
+  remove:(ids:string[])=>void;canDelete:(ids:string[])=>boolean
+  copy:(ids:string[])=>void;canCopy:(ids:string[])=>boolean
+  paste:(id:string)=>void;canPaste:(id:string)=>boolean
+}
+type ReusableDesign={id:string;name:string;kind:SharedDesign["kind"];placement?:number}
 type Insert=(preset:ElementPresetId,sharedDesign?:string,parent?:string)=>Promise<boolean>
-function Rows({ batch,setBatch,rows,hierarchy,revision,moveHierarchy, selected, select, navigate, rename, editor,setLock,setVisible,duplicate,bindings,manageShared,searching, expanded,setExpanded,onReady }: Expansion & EditorAccess & {
+function Rows({ batch,setBatch,rows,hierarchy,revision,moveHierarchy, selected, select, navigate, rename, editor,setLock,setVisible,duplicate,commands,bindings,manageShared,searching, expanded,setExpanded,onReady }: Expansion & EditorAccess & {
   rename?:Rename
+  commands?:ElementCommands
   duplicate?:Duplicate
   bindings?:NavigationBindings
   manageShared?:(row:BrowserRow)=>void
@@ -54,6 +62,8 @@ function Rows({ batch,setBatch,rows,hierarchy,revision,moveHierarchy, selected, 
     return {command:"hierarchy" as const,parent,elements:ids,
       index:canonical.slice(0,index).filter(id=>!roots.includes(id)).length,expectedRevision:revision}
   }
+  const typeaheadTimer=useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(()=>()=>clearTimeout(typeaheadTimer.current),[])
   const tree = useTree<BrowserRow>({
     rootItemId: "root",
     state: { selectedItems: picked,expandedItems:searching?searchExpanded:expanded },
@@ -72,7 +82,10 @@ function Rows({ batch,setBatch,rows,hierarchy,revision,moveHierarchy, selected, 
     onPrimaryAction: item => select(item.getItemData()),
     canRename:item=>!!rename && item.getItemData().screen?.id==="MENUPAGE_START_MENU" && !lockingOwner(item.getId(),editor,hierarchy),
     onRename:(item,value)=>{if(validInstanceName(value) && value!==item.getItemName())rename?.(item.getId(),value)},
+    isSearchMatchingItem:(prefix,item)=>Boolean(prefix) && item.getItemName().toLocaleLowerCase().startsWith(prefix.toLocaleLowerCase()),
     hotkeys:{
+      // Inline typeahead keeps focus in the row and uses the typed key from the active keyboard layout.
+      openSearch:{hotkey:"LetterOrNumber",isEnabled:()=>false},
       selectAll:{hotkey:"Control+KeyA",isEnabled:()=>false},
       renameItem:{hotkey:"F2",isEnabled:()=>false},
       completeRenaming:{hotkey:"Enter",isEnabled:()=>false},
@@ -94,7 +107,7 @@ function Rows({ batch,setBatch,rows,hierarchy,revision,moveHierarchy, selected, 
       if(order.length===canonical.length && order.every((id,i)=>id===canonical[i])){setFeedback("Elements are already in that position.");return}
       if(await moveHierarchy?.(command))setFeedback("Visual order updated.")
     },
-    features: [dragAndDropFeature,keyboardDragAndDropFeature,syncDataLoaderFeature, selectionFeature, hotkeysCoreFeature, renamingFeature],
+    features: [dragAndDropFeature,keyboardDragAndDropFeature,syncDataLoaderFeature, selectionFeature, hotkeysCoreFeature, renamingFeature, searchFeature],
   })
   useLayoutEffect(() => { tree.rebuildTree() }, [rows, tree])
   // The tree cache is rebuilt in the layout effect. Undo can remove an
@@ -110,7 +123,38 @@ function Rows({ batch,setBatch,rows,hierarchy,revision,moveHierarchy, selected, 
   useLayoutEffect(()=>{
     if(items.length && !initialized.current){ initialized.current=true;onReady() }
   },[items.length,onReady])
-  return <Tree tree={tree} indent={18} aria-label="Elements" className="relative px-1">
+  function clearTypeahead(){
+    clearTimeout(typeaheadTimer.current)
+    if(tree.isSearchOpen())tree.setSearch(null)
+  }
+  function handleTypeahead(event:React.KeyboardEvent<HTMLDivElement>){
+    const target=event.target
+    if(!(target instanceof HTMLElement) || !target.matches('[role="treeitem"]') || tree.getState().dnd ||
+        event.nativeEvent.isComposing || event.defaultPrevented)return
+    const key=event.key
+    if(event.ctrlKey || event.altKey || event.metaKey || !/^[\p{L}\p{N}]$/u.test(key)){
+      clearTypeahead()
+      return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    const previous=tree.getSearchValue()
+    const cycle=previous.length===1 && previous.toLocaleLowerCase()===key.toLocaleLowerCase()
+    tree.setSearch(cycle?key:previous+key)
+    const matches=tree.getSearchMatchingItems()
+    const current=matches.findIndex(match=>match.getId()===target.dataset.instanceId)
+    const match=cycle?matches[(current+1)%matches.length]:matches[0]
+    if(match){
+      match.setFocused()
+      match.getElement()?.focus({preventScroll:true})
+      match.getElement()?.scrollIntoView({block:"nearest",inline:"nearest"})
+    }
+    clearTimeout(typeaheadTimer.current)
+    typeaheadTimer.current=setTimeout(clearTypeahead,750)
+  }
+  return <Tree onKeyDownCapture={handleTypeahead} onBlur={event=>{
+    if(!event.currentTarget.contains(event.relatedTarget))clearTypeahead()
+  }} tree={tree} indent={18} aria-label="Elements" className="relative px-1">
     <AssistiveTreeDescription tree={tree} className="sr-only"/>
     <span className="sr-only" role="status">{feedback}</span>
     {items.map(item => {
@@ -120,9 +164,12 @@ function Rows({ batch,setBatch,rows,hierarchy,revision,moveHierarchy, selected, 
         row.entry?.action===changeMenuAction || isMenuTextButton(row.instance) ? MousePointerClick : partIcons[descriptor]??Type
       const toggle = () => item.isExpanded() ? item.collapse() : item.expand()
       const assigned=navigate && (row.entry?.action===changeMenuAction || bindings?.[row.id]?.["behavior.action"]===changeMenuAction)
-      const canDuplicate=!!duplicate && !!hierarchy?.duplicable.includes(row.id)
       const canManage=manageShared && row.screen
-      const hasMenu=assigned || item.canRename() || canDuplicate || canManage
+      const selectedRoots=picked.includes(row.id)?picked:[row.id]
+      const canDuplicate=!!duplicate && selectedRoots.every(id=>hierarchy?.duplicable.includes(id))
+      const canCopy=commands?.canCopy(selectedRoots),canPaste=commands?.canPaste(row.id)
+      const canDelete=commands?.canDelete(selectedRoots)
+      const hasMenu=canDelete || assigned || item.canRename() || canDuplicate || canManage || canCopy || canPaste
       const visible=editor?.[row.id]?.[editorVisibility]!==0
       const treeRow=<TreeItem key={item.getId()} item={item} render={hasMenu?<ContextMenuTrigger render={<div/>}/>:<div/>}
         draggable={!!moveHierarchy && canMove(row.id)} data-instance-id={row.id} data-owner-screen={row.screen?.id}
@@ -149,10 +196,10 @@ function Rows({ batch,setBatch,rows,hierarchy,revision,moveHierarchy, selected, 
           if (e.key === "Enter" && !tree.getState().dnd) { e.preventDefault(); e.stopPropagation(); if (row.kind === "workflow") toggle(); else select(row) }
         }}>
         <span className="element-row">
-          {item.isFolder() ? <span aria-label={item.isExpanded() ? "Collapse" : "Expand"}
-            className="disclosure" onClick={e=>{ e.stopPropagation(); toggle() }} onDoubleClick={e=>e.stopPropagation()}>
+          {item.isFolder() ? <button type="button" aria-label={(item.isExpanded()?"Collapse ":"Expand ")+row.label} aria-expanded={item.isExpanded()}
+            className="disclosure rounded-sm focus-visible:outline-2 focus-visible:outline-ring" onKeyDownCapture={e=>e.stopPropagation()} onClick={e=>{ e.stopPropagation(); toggle() }} onDoubleClick={e=>e.stopPropagation()}>
             {item.isExpanded() ? <ChevronDown/> : <ChevronRight/>}
-          </span> : <span className="disclosure"/>}
+          </button> : <span className="disclosure"/>}
           <Icon aria-hidden="true"/>{item.isRenaming()?<Input {...item.getRenameInputProps()} aria-label={"Rename "+row.label}
             aria-invalid={!validInstanceName(tree.getRenamingValue())} className="h-6 min-w-0"
             onClick={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()} onKeyDown={e=>{
@@ -167,23 +214,28 @@ function Rows({ batch,setBatch,rows,hierarchy,revision,moveHierarchy, selected, 
       const action=hasMenu?<ContextMenu key={row.id}>{treeRow}
         <ContextMenuContent aria-label={row.label}><ContextMenuGroup>
           {assigned && <ContextMenuItem onClick={()=>navigate(row)}><AppWindow/>Open Assigned Screen</ContextMenuItem>}
-          {canDuplicate && <ContextMenuItem onClick={()=>duplicate(row.id)}><CopyPlus/>Duplicate</ContextMenuItem>}
+          {canCopy && <ContextMenuItem onClick={()=>commands?.copy(selectedRoots)}><Copy/>Copy</ContextMenuItem>}
+          {canPaste && <ContextMenuItem onClick={()=>commands?.paste(row.id)}><ClipboardPaste/>Paste</ContextMenuItem>}
+          {canDuplicate && <ContextMenuItem onClick={()=>duplicate(selectedRoots)}><CopyPlus/>Duplicate</ContextMenuItem>}
+          {commands?.ordering(selectedRoots,row.id)}
+          {canDelete && <ContextMenuItem onClick={()=>commands?.remove(selectedRoots)}><Trash2/>Delete</ContextMenuItem>}
           {canManage && <ContextMenuItem onClick={()=>manageShared(row)}><Link2/>Manage Shared Designs</ContextMenuItem>}
           {item.canRename() && <ContextMenuItem onClick={()=>requestAnimationFrame(()=>item.startRenaming())}>Rename</ContextMenuItem>}
         </ContextMenuGroup></ContextMenuContent>
       </ContextMenu>:treeRow
       if(row.screen?.id!=="MENUPAGE_START_MENU" || row.kind==="screen")return action
       const inherited=row.parent?lockingOwner(row.parent,editor,hierarchy):undefined
+      const visibilityAction=visible?"Hide in Designer":"Show in Designer"
       const locked=!!lockingOwner(row.id,editor,hierarchy)
       return <div key={row.id} role="none" className="flex items-center [&_[data-slot=tree-item]]:min-w-0 [&_[data-slot=tree-item]]:flex-1">
         {action}
         <Tooltip disableHoverablePopup>
           <TooltipTrigger render={<Button variant="ghost" size="icon-xs" disabled={!setVisible}
-            aria-pressed={visible} aria-label={`Editor Visibility · ${row.label}`}
+            aria-pressed={visible} aria-label={visibilityAction+" · "+row.label}
             onKeyDown={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();setVisible?.(row.id,!visible)}}/>}>
             {visible?<Eye/>:<EyeOff/>}
           </TooltipTrigger>
-          <TooltipContent>{visible?"Hide in Design":"Show in Design"}</TooltipContent>
+          <TooltipContent>{visibilityAction}</TooltipContent>
         </Tooltip>
         <Button variant="ghost" size="icon-xs" disabled={!setLock || !!inherited} aria-pressed={locked}
           aria-label={(locked?"Unlock Element":"Lock Element")+" · "+row.label}
@@ -206,7 +258,7 @@ function ElementPicker({parent,instances,insert,reusable}:{parent:string;instanc
   const filtered=eligible.filter(id=>elementPresets[id].label.toLowerCase().includes(query.trim().toLowerCase()))
   const groups=[...new Set(filtered.map(id=>elementPresets[id].group))]
   const linked=reusable.flatMap(definition=>{
-    if(definition.kind==="polygon")return []
+    if(definition.kind!=="button-caption" && definition.kind!=="caption" && definition.kind!=="image" && definition.kind!=="container")return []
     const preset:ElementPresetId=definition.kind==="button-caption"?"menu-text-button":definition.kind==="caption"?"text":definition.kind
     return eligible.includes(preset) && definition.name.toLowerCase().includes(query.trim().toLowerCase())?
       [{...definition,preset}]:[]
@@ -217,15 +269,20 @@ function ElementPicker({parent,instances,insert,reusable}:{parent:string;instanc
     try { if(await insert(preset,design,parent))setOpen(false);else setFailed(true) }
     finally { setSaving(false) }
   }
-  return <Dialog open={open} onOpenChange={next=>{
+  return <Popover open={open} onOpenChange={next=>{
     if(saving)return
     if(next){setQuery("");setFailed(false)}
     setOpen(next)
   }}>
-    <DialogTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Add Element" title="Add Element"
-      disabled={!insert || !eligible.length}/>}><Plus/></DialogTrigger>
-    <DialogContent initialFocus={search}>
-      <DialogHeader><DialogTitle>Add Element</DialogTitle></DialogHeader>
+    <Tooltip disableHoverablePopup>
+      <TooltipTrigger render={<PopoverTrigger render={<Button variant="ghost" size="icon-sm"
+        aria-label="Add Element" disabled={!insert || !eligible.length}/>}/>}>
+        <Plus/>
+      </TooltipTrigger>
+      <TooltipContent>Add Element</TooltipContent>
+    </Tooltip>
+    <PopoverContent align="end" initialFocus={search} className="max-h-(--available-height) max-w-(--available-width) overflow-auto">
+      <PopoverTitle>Add Element</PopoverTitle>
       <FieldGroup>
         <InputGroup><InputGroupInput ref={search} aria-label="Search Element Types" placeholder="Search Element Types"
           value={query} onChange={event=>setQuery(event.target.value)} disabled={saving}/>
@@ -233,32 +290,35 @@ function ElementPicker({parent,instances,insert,reusable}:{parent:string;instanc
         {groups.map(group=><FieldSet key={group}><FieldLegend>{group}</FieldLegend>
           {filtered.filter(id=>elementPresets[id].group===group).map(id=>{
             const type=elementPresets[id].type
-            const Icon=type==="ContainerElement"?Folder:type==="ButtonElement"?MousePointerClick:Type
+            const Icon=type==="ContainerElement"?Folder:type==="ButtonElement"?MousePointerClick:type==="ImageElement"?Image:Type
             return <Button key={id} variant="ghost"
             className="justify-start" disabled={!insert || saving} onClick={()=>void add(id)}>
               <Icon data-icon="inline-start"/>{elementPresets[id].label}</Button>
           })}
         </FieldSet>)}
         {!!linked.length && <FieldSet><FieldLegend>Reusable</FieldLegend>
-          {linked.map(({id,name,preset})=><Button key={id} variant="ghost" className="justify-start"
-            disabled={!insert||saving} aria-label={`Add linked ${name}`} onClick={()=>void add(preset,id)}>
+          {linked.map(({id,name,preset,placement})=><Button key={id} variant="ghost" className="justify-start"
+            disabled={!insert||saving||placement!==undefined && placement!==PlacementMode.Explicit}
+            title={placement!==undefined && placement!==PlacementMode.Explicit?"Placed captions require Explicit placement.":undefined} aria-label={`Add linked ${name}`} onClick={()=>void add(preset,id)}>
             <Link2 data-icon="inline-start"/><span className="truncate">{name}</span></Button>)}
         </FieldSet>}
         {!filtered.length && !linked.length && <p role="status">No matching element types.</p>}
         {failed && <FieldError>Studio couldn’t add the element. Check Diagnostics and try again.</FieldError>}
       </FieldGroup>
-    </DialogContent>
-  </Dialog>
+    </PopoverContent>
+  </Popover>
 }
 
-export function Elements({batch,setBatch,screens,hierarchy,revision,moveHierarchy,editor,instances,bindings,active,selected,select,navigate,rename,setLock,setVisible,insert,duplicate,manageShared,reusable,expanded,setExpanded}: Expansion & EditorAccess & {
+export function Elements({header,batch,setBatch,screens,hierarchy,revision,moveHierarchy,editor,instances,bindings,active,selected,select,navigate,rename,setLock,setVisible,insert,duplicate,commands,manageShared,reusable,expanded,setExpanded}: Expansion & EditorAccess & {
   rename?:Rename
   insert?:Insert
   reusable:ReusableDesign[]
+  commands?:ElementCommands
   duplicate?:Duplicate
   instances?:AuthoredInstances
   bindings?:NavigationBindings
   manageShared?:(row:BrowserRow)=>void
+  header:HTMLElement|null
   active:string
   editor?:EditorProperties
   screens:MenuDocument[]; selected:string; select:(row:BrowserRow)=>void; navigate?:(row:BrowserRow)=>void
@@ -314,13 +374,14 @@ export function Elements({batch,setBatch,screens,hierarchy,revision,moveHierarch
         {selected && !rows.has(selected) && <InputGroupButton aria-label="Reveal selected element" onClick={reveal}><LocateFixed/></InputGroupButton>}
         <InputGroupButton aria-label="Clear element search" onClick={()=>{search("");input.current?.focus()}}><X/></InputGroupButton>
       </InputGroupAddon>}
-    </InputGroup><ElementPicker parent={destination} instances={instances} reusable={reusable} insert={insert && !lockingOwner(destination,editor,hierarchy) ? (async (preset,design,parent)=>{
+    </InputGroup></div>
+    {header && createPortal(<ElementPicker parent={destination} instances={instances} reusable={reusable} insert={insert && !lockingOwner(destination,editor,hierarchy) ? (async (preset,design,parent)=>{
       const added=await insert(preset,design,parent)
       if(added)setQuery("")
       return added
-    }):undefined}/></div>
+    }):undefined}/>,header)}
     <ScrollArea className="min-h-0 flex-1"><Rows batch={batch} setBatch={setBatch} key={query} hierarchy={hierarchy} revision={revision} moveHierarchy={moveHierarchy} rows={rows} selected={selected} select={select} bindings={bindings}
       expanded={expanded} setExpanded={setExpanded} navigate={navigate} rename={rename} editor={editor} setLock={setLock} setVisible={setVisible}
-      duplicate={duplicate} manageShared={manageShared} searching={!!query} onReady={restoreViewport}/></ScrollArea>
+      duplicate={duplicate} commands={commands} manageShared={manageShared} searching={!!query} onReady={restoreViewport}/></ScrollArea>
   </div>
 }

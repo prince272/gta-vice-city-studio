@@ -54,6 +54,47 @@ export function localizeCaption(values:CaptionValues, caption:LocalizedCaption|u
   }
   return {local,fallback}
 }
+export type CaptionTreatment=CaptionValues & {"text.caption"?:LocalizedCaption}
+
+export function projectCaptionTreatment(definition:{content?:CaptionTreatment;baselineContent?:CaptionTreatment;
+    fields:CaptionValues;baseline:CaptionValues},language:string,change?:{field:CaptionField;value?:string}){
+  const layer=structuredClone(definition.content??{})
+  const resources:CaptionValues={"text.key":definition.fields["text.key"],"text.fallback":definition.fields["text.fallback"]}
+  if(!change)return {layer,resources}
+  const {field}=change
+  const baseline=definition.baselineContent
+  if(field==="text.key" || field==="text.fallback"){
+    resources[field]=change.value??definition.baseline[field]
+  }else if(field==="text.mode"){
+    const mode=(change.value??(language==="american"?baseline?.["text.mode"]:baseline?.["text.languageModes"]?.[language])) as CaptionMode|undefined
+    if(language==="american")layer["text.mode"]=mode
+    else{
+      const modes=layer["text.languageModes"]??={}
+      if(mode===undefined)delete modes[language]
+      else modes[language]=mode
+    }
+  }else{
+    const value=change.value??baseline?.["text.caption"]?.translations[language]?.values[field]
+    if(value!==undefined){
+      const caption=layer["text.caption"]??={key:"",original:baseline?.["text.caption"]?.original??{language,field,value},translations:{}}
+      const variant=caption.translations[language]??={field,values:{}}
+      variant.values[field]=value
+      variant.field=field
+    }else{
+      const caption=layer["text.caption"]
+      const variant=caption?.translations[language]
+      if(caption && variant){
+        delete variant.values[field]
+        const remaining=translationFields.find(key=>variant.values[key]!==undefined)
+        if(!remaining)delete caption.translations[language]
+        else if(variant.field===field)variant.field=remaining
+        if(!Object.keys(caption.translations).length)delete layer["text.caption"]
+      }
+    }
+  }
+  return {layer,resources}
+}
+
 export const captionLabels:Record<CaptionMode,string> = {
   literal:"Literal Text", gxt:"Game Text Resource", formatted:"Formatted Text",
 }

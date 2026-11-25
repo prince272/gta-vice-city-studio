@@ -208,6 +208,12 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, accept
     rows = discover(spec.read_text(encoding="utf-8-sig").splitlines())
     specification = digest(spec)
     coverage = json.loads((ROOT / "docs/coverage.json").read_bytes())
+    for name in selected:
+        _, requirements = EDITOR_AREAS[name]
+        for requirement in requirements:
+            key = "A/" + requirement
+            if key not in rows or key not in coverage["requirements"]:
+                raise ValueError("Reconcile the missing requirement " + key)
     candidate = verification_identity()
     formal = latest_editor_report().get("focusedChecks", {})
     feedback = latest_editor_feedback_report().get("focusedChecks", {})
@@ -242,10 +248,6 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, accept
     changed_during_check = set()
     for name in pending:
         script, requirements = EDITOR_AREAS[name]
-        for requirement in requirements:
-            key = "A/" + requirement
-            if key not in rows or key not in coverage["requirements"]:
-                raise ValueError("Reconcile the missing requirement " + key)
         area_candidate = verification_identity()
         if not current(feedback_run) or digest(spec) != specification:
             break

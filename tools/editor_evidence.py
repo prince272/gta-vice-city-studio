@@ -68,11 +68,11 @@ def runtime_packages():
 LEASED_AREAS = frozenset({
     "inspector-appearance-measures", "inspector-visual-pickers", "inspector-stroke", "main-menu-owned-parts", "inspector-selection-colours", "shared-frame-design",
     "shared-caption-typography", "shared-caption-metrics", "shared-caption-layout", "shared-caption-font-hit", "shared-caption-effects",
-    "shared-heading-passes", "shared-caption-font-variants", "shared-image-design", "shared-image-cursor-parts", "shared-cursor-shadow-offsets", "main-menu-image-geometry", "main-menu-image-layout",
+    "shared-heading-passes", "shared-caption-font-variants", "shared-image-design", "shared-image-cursor-parts", "shared-cursor-shadow-offsets", "main-menu-image-geometry", "cursor-flip-recovery", "main-menu-image-layout",
     "main-menu-imported-images", "main-menu-image-resources", "main-menu-selection-transforms",
     "main-menu-containers", "main-menu-button", "main-menu-frames", "main-menu-highlight", "main-menu-visual-conditions",
     "authored-visual-conditions",
-    "main-menu-container-surface", "shared-container-design", "container-size-limits", "caption-anchors", "caption-transforms", "backdrop-transforms", "backdrop-anchors", "backdrop-size", "backdrop-padding", "backdrop-overflow", "background-position", "caption-size-limits", "container-flow", "shared-caption-padding", "caption-overflow", "button-artwork-size", "button-artwork-sampling", "button-artwork-uv", "button-artwork-layout", "button-artwork-mask", "button-artwork-composition",
+    "main-menu-container-surface", "shared-container-design", "container-size-limits", "caption-anchors", "caption-transforms", "backdrop-transforms", "backdrop-anchors", "backdrop-size", "backdrop-padding", "backdrop-overflow", "background-position", "shared-caption-position", "shared-caption-size", "shared-caption-content", "source-part-styles", "shared-backdrop-layout", "shared-highlight-paint", "main-menu-clipboard", "main-menu-delete", "selection-duplicate", "visual-actions", "canvas-selection", "clipped-visual-focus", "tree-commands", "reusable-insertion", "document-transition", "image-size", "caption-size-limits", "container-flow", "shared-caption-padding", "caption-overflow", "button-artwork-size", "button-artwork-sampling", "button-artwork-uv", "button-artwork-layout", "button-artwork-mask", "button-artwork-composition",
 })
 
 
@@ -135,7 +135,7 @@ def area_identities(areas, environment):
                      "geometry-field-journeys.mjs", "resource-typography-fixture.mjs",
                      "main-menu-owners.mjs", "main-menu-rows.mjs", "main-menu-names.mjs",
                      "main-menu-locks.mjs", "document-close.mjs", "element-search.mjs",
-                     "native_caption.py", "warm_inputs.py", "folder_picker.py")
+                     "clipboard-lease.py", "native_caption.py", "warm_inputs.py", "folder_picker.py")
     entries.update(p for name in known_scripts if (p := ROOT / "tests/e2e" / name).is_file())
     helpers = set(files_in(ROOT / "tests/e2e")) - entries
     shared.extend(helpers)

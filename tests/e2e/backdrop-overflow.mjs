@@ -94,21 +94,29 @@ try{
   const changed=await choose(key,"Overflow","Visible")
   assert.deepEqual(changed.overrides,{...before.overrides,[backdrop]:{...before.overrides[backdrop],[key]:0}})
   const visible=await until(async()=>{const next=await designRaster(page);return next!==clipped && next},"Paint Overflow outside the root")
+  evidence.step="Compare the clipped and visible backdrop pixels"
   const observed=await canvas().evaluate((c,clip)=>{
     const next=c.getContext("2d").getImageData(0,0,c.width,c.height).data
-    let exterior=0,interior=0,insideErrors=0,exteriorMaxAlpha=0
+    let exterior=0,interior=0,insideErrors=0,interiorMaxDifference=0,exteriorMaxAlpha=0
+    const examples=[]
     for(let y=0;y<c.height;y+=2)for(let x=0;x<c.width;x+=2){
       const at=(c.width*y+x)*4
       if(x>322 && x<958 && y>182 && y<538){
         interior++
-        if([0,1,2,3].some(k=>Math.abs(next[at+k]-clip[at+k])>1))insideErrors++
+        const difference=Math.max(...[0,1,2,3].map(k=>Math.abs(next[at+k]-clip[at+k])))
+        interiorMaxDifference=Math.max(interiorMaxDifference,difference)
+        if(difference>1){
+          insideErrors++
+          if(examples.length<4)examples.push({x,y,clip:[...clip.slice(at,at+4)],visible:[...next.slice(at,at+4)]})
+        }
       }else if((x<318 || x>962 || y<178 || y>542) && clip[at+3]===0 && next[at+3]){
         exterior++;exteriorMaxAlpha=Math.max(exteriorMaxAlpha,next[at+3])
       }
     }
-    return {exterior,interior,insideErrors,exteriorMaxAlpha}
+    return {exterior,interior,insideErrors,interiorMaxDifference,exteriorMaxAlpha,examples}
   },clipPixels)
   await clipPixels.dispose()
+  evidence.overflowPixels=observed
   assert.ok(observed.exterior>300 && observed.interior>300,JSON.stringify(observed))
   assert.equal(observed.insideErrors,0);assert.ok(Math.abs(observed.exteriorMaxAlpha-153)<=1,JSON.stringify(observed))
   evidence.checks.push({id:"overflow-pixel-comparison",...observed})

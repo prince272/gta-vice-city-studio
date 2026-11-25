@@ -137,7 +137,7 @@ async function journey(){
   await transaction("Undo the prepared linked Image reset","reset",()=>click("Undo"),-1)
   assert.equal(await designRaster(page),seededPixels)
   evidence.checks.push({action:"Prepared local Image reset and Undo",elapsedMs:Math.round(performance.now()-start)})
-  await transaction("Hide the completed reset fixture","set",()=>click("Editor Visibility · Reset fixture"))
+  await transaction("Hide the completed reset fixture","set",()=>click("Hide in Designer · Reset fixture"))
   const original=await designRaster(page)
   const first=await image("#f2140a")
   await tab("Assets")
@@ -233,16 +233,17 @@ async function journey(){
   async function isolateOwners(){
     await tab("Elements")
     const names=["Background Image","Button","Image"]
-    const toggle=async name=>transaction("Toggle Design visibility for "+name,"set",()=>click("Editor Visibility · "+name))
-    for(const name of names)await toggle(name)
+    const toggle=(name,show)=>transaction("Toggle Design visibility for "+name,"set",
+      ()=>click((show?"Show in Designer · ":"Hide in Designer · ")+name))
+    for(const name of names)await toggle(name,false)
     const sample={baseline:await designRaster(page)}
     for(const name of names){
-      await toggle(name)
+      await toggle(name,true)
       sample[name]=await designRaster(page)
       assert.notEqual(sample[name],sample.baseline,name+" renders pixels independently")
-      await toggle(name)
+      await toggle(name,false)
     }
-    for(const name of names)await toggle(name)
+    for(const name of names)await toggle(name,true)
     await inspect()
     return sample
   }

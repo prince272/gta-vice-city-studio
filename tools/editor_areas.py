@@ -180,6 +180,9 @@ EDITOR_AREAS = {
     "shared-caption-padding": ("tests/e2e/shared-caption-padding.mjs", (
         *(f"field/layout.padding{edge}" for edge in ("Left","Top","Right","Bottom")),
         "field/core.shared", "case/PROP-UX-03", "case/PROP-UX-04", "case/SHARED-02")),
+    "shared-caption-position": ("tests/e2e/shared-caption-position.mjs", (
+        "field/layout.x", "field/layout.y", "field/layout.placement", "field/core.shared",
+        "case/PROP-UX-04", "case/PROP-UX-05", "case/SHARED-02")),
     "background-position": ("tests/e2e/background-position.mjs", (
         "field/layout.x", "field/layout.y", "field/layout.placement", "field/core.shared",
         "case/PROP-UX-04", "case/PROP-UX-05", "case/SHARED-02", "case/KBD-07")),
@@ -188,6 +191,58 @@ EDITOR_AREAS = {
     "backdrop-padding": ("tests/e2e/backdrop-padding.mjs", (
         "field/layout.paddingLeft", "field/layout.paddingTop", "field/layout.paddingRight", "field/layout.paddingBottom",
         "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
+    "reusable-insertion": ("tests/e2e/reusable-insertion.mjs", ("field/core.shared", "case/SHARED-02", "case/ELTREE-01")),
+    "document-transition": ("tests/e2e/document-transition.mjs", ("case/THMB-03", "case/ELTREE-06", "field/layout.y")),
+    "tree-commands": ("tests/e2e/tree-commands.mjs", (
+        "case/ELTREE-03", "case/ELTREE-04", "field/editor.visible", "field/editor.lock")),
+    "clipped-visual-focus": ("tests/e2e/clipped-visual-focus.mjs", (
+        "field/layout.overflow", "field/focus.eligible", "field/focus.order", "field/behavior.target")),
+    "canvas-selection": ("tests/e2e/canvas-selection.mjs", (
+        "case/ELTREE-03", "case/KBD-07", "field/core.order")),
+    "visual-actions": ("tests/e2e/visual-actions.mjs", (
+        "field/behavior.action", "field/behavior.target", "field/behavior.trigger", "field/focus.order",
+        "field/focus.eligible", "field/runtime.enabled", "family/text-screen-title-prompt-helper-text")),
+    "selection-duplicate": ("tests/e2e/selection-duplicate.mjs", (
+        "case/KBD-01","case/KBD-02","case/KBD-05","case/ELTREE-03",
+        "field/core.parent","field/core.order","family/container-group-presets")),
+    "main-menu-delete": ("tests/e2e/main-menu-delete.mjs", (
+        "case/KBD-01","case/KBD-02","case/KBD-06","case/ELTREE-03","case/ELTREE-06",
+        "field/core.parent","field/core.order","field/focus.initial","field/focus.down")),
+    "main-menu-clipboard": ("tests/e2e/main-menu-clipboard.mjs", (
+        "case/KBD-01","case/KBD-02","case/KBD-03","case/KBD-04","case/ELTREE-03",
+        "field/core.parent","field/core.order","family/container-group-presets")),
+    "shared-highlight-paint": ("tests/e2e/shared-highlight-paint.mjs", (
+        "family/highlight-selection-highlight-preset","field/core.shared","field/sp.highlight.geometry","field/sp.highlight.binding",
+        *(f"field/sp.highlight.{corner}.delta{axis}" for corner in ("topLeft","topRight","bottomLeft","bottomRight") for axis in "XY"),
+        *(f"field/uv.{corner}{axis}" for corner in ("topLeft","topRight","bottomLeft","bottomRight") for axis in "UV"),
+        "field/image.address","field/image.filter","field/surface.backImage","field/surface.fill","field/surface.border",
+        "field/surface.borderColor","field/surface.borderWidth","field/surface.borderStyle","case/PROP-UX-04","case/SHARED-02")),
+    "shared-backdrop-layout": ("tests/e2e/shared-backdrop-layout.mjs", (
+        "family/backdrop-menu-backdrop-preset","field/core.shared","field/layout.sizing","field/layout.width","field/layout.height",
+        "field/layout.minWidth","field/layout.maxWidth","field/layout.minHeight","field/layout.maxHeight",
+        "field/layout.x","field/layout.y","field/layout.anchorX","field/layout.anchorY","case/PROP-UX-06",
+        "case/THMB-10","case/KBD-07","field/layout.overflow","field/layout.paddingLeft",
+        "field/layout.paddingRight","field/layout.paddingTop","field/layout.paddingBottom","case/SHARED-02","case/PROP-UX-04")),
+    "source-part-styles": ("tests/e2e/source-part-styles.mjs", (
+        "family/backdrop-menu-backdrop-preset", "family/highlight-selection-highlight-preset", "family/cursor-game-cursor-preset",
+        "field/core.shared", "field/motion.style", "field/sp.backdrop.fadeStep",
+        "field/sp.backdrop.fadeInterval", "field/sp.backdrop.jitter", "field/sp.backdrop.frameTint",
+        "field/sp.backdrop.textureTint", "field/surface.opacity", "field/sp.highlight.jitterX",
+        "field/sp.highlight.jitterY", "field/sp.highlight.interval", "field/sp.highlight.step",
+        "field/sp.highlight.fill", "field/sp.cursor.width", "field/sp.cursor.height",
+        "field/sp.cursor.hotX", "field/sp.cursor.hotY", "field/layout.minWidth",
+        "field/layout.minHeight", "field/layout.maxWidth", "field/layout.maxHeight",
+        "case/PROP-UX-04", "case/SHARED-02")),
+    "shared-caption-content": ("tests/e2e/shared-caption-content.mjs", (
+        "field/text.mode", "field/text.key", "field/text.literal", "field/text.formatted", "field/text.fallback",
+        "field/core.shared", "case/GXT-03", "case/PROP-UX-04", "case/SHARED-02")),
+    "shared-caption-size": ("tests/e2e/shared-caption-size.mjs", (
+        "field/layout.sizing", "field/layout.width", "field/layout.height", "field/input.hitBounds",
+        "field/core.shared", "case/PROP-UX-04", "case/PROP-UX-05", "case/SHARED-02")),
+    "image-size": ("tests/e2e/image-size.mjs", (
+        "field/layout.sizing", "field/layout.width", "field/layout.height", "field/layout.minWidth", "field/layout.minHeight",
+        "field/layout.maxWidth", "field/layout.maxHeight", "field/layout.aspectLock", "field/core.shared", "case/PROP-UX-04",
+        "case/PROP-UX-05", "case/SHARED-02")),
     "backdrop-size": ("tests/e2e/backdrop-size.mjs", (
         "field/layout.sizing", "field/layout.width", "field/layout.height", "field/layout.aspectLock",
         "field/layout.minWidth", "field/layout.minHeight", "field/layout.maxWidth", "field/layout.maxHeight",
@@ -279,6 +334,7 @@ EDITOR_AREAS = {
                                 "field/image.alignY", "field/image.filter", "field/image.cropX", "field/image.cropY",
                                 "field/image.cropWidth", "field/image.cropHeight", "case/APPEAR-01",
                                 "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-05")),
+    "cursor-flip-recovery": ("tests/e2e/main-menu-image-geometry.mjs", ("case/PROP-UX-03", "case/PROP-UX-06")),
     "main-menu-image-geometry": ("tests/e2e/main-menu-image-geometry.mjs", (
         "field/layout.aspectLock", "field/layout.overflow", "field/layout.anchorX", "field/layout.anchorY",
         "field/layout.minWidth", "field/layout.maxWidth", "field/layout.minHeight", "field/layout.maxHeight",

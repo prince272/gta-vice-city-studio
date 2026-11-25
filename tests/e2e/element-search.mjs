@@ -84,6 +84,80 @@ export async function findMenuEntry(page) {
     filterRestored:true,revealFocused:true,tabLocalSearch:true}
 }
 
+export async function checkTreeKeyboard(page) {
+  const browser=page.locator(".elements-browser")
+  const tree=browser.getByRole("tree",{name:"Elements",exact:true})
+  const row=id=>browser.locator('[data-instance-id="'+id+'"]')
+  const menu="MENUPAGE_START_MENU",logo=row(menu+"/image/vc_logo"),option=row(menu+"/entry/1"),backdrop=row(menu+"/backdrop")
+  const query=browser.getByRole("textbox",{name:"Search Elements"})
+  const selected=()=>browser.locator('[role=treeitem][aria-selected=true]').evaluateAll(nodes=>nodes.map(n=>n.dataset.instanceId))
+  const tabs=page.getByRole("tablist",{name:"Open documents"}).getByRole("tab")
+  await option.click()
+  const before={selected:await selected(),tabs:await tabs.allTextContents()}
+  const visible=await browser.getByRole("treeitem").count()
+  await option.pressSequentially("vice")
+  await logo.and(page.locator(":focus")).waitFor({timeout:2500})
+  assert.equal(await tree.count(),1)
+  assert.equal(await logo.getAttribute("data-search-match"),"true")
+  assert.deepEqual(await selected(),before.selected)
+  assert.equal(await query.inputValue(),"")
+  assert.equal(await tree.getByRole("treeitem").count(),visible)
+  await page.keyboard.press("Escape")
+  assert.equal(await logo.getAttribute("data-search-match"),"false")
+  const candidates=await tree.getByRole("treeitem").evaluateAll(nodes=>nodes.filter(n=>n.getAttribute("aria-label").toLowerCase().startsWith("o")).map(n=>n.dataset.instanceId))
+  assert.ok(candidates.length>=2)
+  for(const id of candidates.slice(0,2)){
+    await page.keyboard.press("o")
+    await row(id).and(page.locator(":focus")).waitFor({timeout:2500})
+  }
+  await page.keyboard.press("Home")
+  await tree.getByRole("treeitem").first().and(page.locator(":focus")).waitFor({timeout:2500})
+  const expanded=await backdrop.getAttribute("aria-expanded")==="true"
+  const disclosure=action=>backdrop.getByRole("button",{name:action+" Menu Backdrop",exact:true})
+  await disclosure(expanded?"Collapse":"Expand").press("Space")
+  assert.equal(await backdrop.getAttribute("aria-expanded"),String(!expanded))
+  await disclosure(expanded?"Expand":"Collapse").press("Enter")
+  assert.equal(await backdrop.getAttribute("aria-expanded"),String(expanded))
+  assert.deepEqual(await tabs.allTextContents(),before.tabs)
+  assert.deepEqual(await selected(),before.selected)
+  await query.fill("Options")
+  assert.equal(await query.inputValue(),"Options")
+  await browser.getByRole("button",{name:"Clear element search"}).click()
+  return {action:"Keyboard typeahead, named tree and independent disclosure",selected:before.selected,matching:candidates.slice(0,2),visible}
+}
+
+export async function checkElementsHeader(page) {
+  const tabs=page.getByRole("tablist",{name:"Interface Browser",exact:true})
+  const add=page.getByRole("button",{name:"Add Element",exact:true})
+  const query=page.getByRole("textbox",{name:"Search Elements"})
+  const box=async locator=>{const rect=await locator.boundingBox();assert.ok(rect);return rect}
+  const [strip,trigger,search,pane]=await Promise.all([box(tabs),box(add),box(query.locator('..')),box(page.locator(".elements-browser"))])
+  const center=r=>r.y+r.height/2
+  const geometry={offset:center(trigger)-center(strip),rightGap:pane.x+pane.width-trigger.x-trigger.width,
+    searchInset:search.x-pane.x,searchEndInset:pane.x+pane.width-search.x-search.width}
+  assert.ok(Math.abs(geometry.offset)<=3,JSON.stringify(geometry))
+  assert.ok(geometry.rightGap>=0 && geometry.rightGap<=12,JSON.stringify(geometry))
+  assert.ok(Math.abs(geometry.searchInset-geometry.searchEndInset)<=2,JSON.stringify(geometry))
+  assert.ok(search.y>=strip.y+strip.height-1)
+  assert.equal(await add.evaluate(el=>!!el.closest('[role=tablist]')),false)
+  await add.press("Enter")
+  const popup=page.getByRole("dialog",{name:"Add Element",exact:true})
+  const filter=popup.getByRole("textbox",{name:"Search Element Types"})
+  await filter.and(page.locator(":focus")).waitFor({timeout:3000})
+  const bounds=await box(popup)
+  assert.ok(Math.abs(bounds.y-trigger.y-trigger.height)<=12,JSON.stringify({bounds,trigger}))
+  await filter.fill("Image")
+  assert.equal(await popup.getByRole("button",{name:"Image",exact:true}).count(),1)
+  assert.equal(await popup.getByRole("button",{name:"Text",exact:true}).count(),0)
+  await filter.press("Escape")
+  await add.and(page.locator(":focus")).waitFor({timeout:3000})
+  await tabs.getByRole("tab",{name:"Assets",exact:true}).click()
+  assert.equal(await add.count(),0)
+  await tabs.getByRole("tab",{name:"Elements",exact:true}).click()
+  assert.equal(await add.count(),1)
+  return {action:"Elements header, full-width search and anchored insertion",geometry}
+}
+
 if(import.meta.main){
   const output=process.argv[2]
   const evidence={outcome:"Failed",checks:[],gameplaySessionsStarted:null}
@@ -95,6 +169,12 @@ if(import.meta.main){
     const main=page.locator('[data-instance-id="MENUPAGE_START_MENU"]')
     if(await main.getAttribute("aria-expanded")==="false")await main.locator(".disclosure").click()
     const before=await lease.journal()
+    const errors=[]
+    for(const check of [checkTreeKeyboard,checkElementsHeader]){
+      try{evidence.checks.push(await check(page))}
+      catch(error){errors.push(String(error.stack??error))}
+    }
+    assert.deepEqual(errors,[])
     const observed=await findMenuEntry(page)
     assert.deepEqual(await lease.journal(),before)
     evidence.checks.push({action:"Filtered Elements selection, layout and focus restoration",...observed})

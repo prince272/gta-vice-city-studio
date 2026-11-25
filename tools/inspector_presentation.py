@@ -59,7 +59,8 @@ def check_cursor_projection(service, assignments, groups):
         for field in service.FIELDS[owner]:
             if field.startswith("sp.cursor."):
                 expected.add((owner, "instance", field))
-                if field in service.shared_fields("image") and service.shared_image_target(owner, field) == field:
+                if (field in service.shared_fields("image") and service.shared_image_target(owner, field) == field
+                        or owner == cursor["owner"] and field in service.shared_fields("cursor")):
                     expected.add((owner, "shared-definition", field))
     presented = set()
     for group in groups.values():

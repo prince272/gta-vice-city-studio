@@ -127,7 +127,7 @@
       "MENUPAGE_START_MENU",
       "ContainerElement"
     ],
-    "capabilities": [],
+    "capabilities": ["registered-navigation"],
     "defaults": {
       "layout.placement": 1,
       "layout.x": 110,

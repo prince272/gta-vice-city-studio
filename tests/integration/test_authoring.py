@@ -39,6 +39,1182 @@ class AuthoringTransactions(unittest.TestCase):
 
         return folder, edit
 
+    def test_independent_heading_logo_text_and_image_navigation_preserve_the_visual_owner(self):
+        from authoring import LOGO,HEADING,BACKGROUND_IMAGE,CURSOR_OWNER,FOCUSABLE,RUNTIME_ENABLED
+        folder,edit=self.journal_fixture("visual-actions")
+        text=edit("insert",parent=MAIN,preset="text")["history"][-1]["element"]
+        image=edit("insert",parent=MAIN,preset="image")["history"][-1]["element"]
+        selection=[HEADING,LOGO,text,image]
+        journal=folder/"installation.json"
+        before=json.loads(journal.read_bytes())
+        bound=edit("behavior",elements=selection,target="MENUPAGE_OPTIONS")
+        self.assertEqual(bound["revision"],before["revision"]+1)
+        after=json.loads(journal.read_bytes())
+        self.assertEqual(after["originals"],before["originals"])
+        self.assertEqual(after.get("hierarchy",{}),before.get("hierarchy",{}))
+        for key in selection:
+            self.assertEqual(bound["bindings"][key],{"behavior.action":"MENUACTION_CHANGEMENU",
+                "behavior.trigger":"activate","behavior.target":"MENUPAGE_OPTIONS"})
+            self.assertIn(key,bound["focusOrder"])
+            self.assertEqual({f:v for f,v in after["overrides"][key].items() if not f.startswith("behavior.")},
+                             before["overrides"].get(key,{}))
+        stable=journal.read_bytes()
+        for protected in (BACKGROUND_IMAGE,CURSOR_OWNER,ROW_IDS[0]):
+            with self.assertRaises(ValueError):edit("behavior",elements=[image,protected],target="MENUPAGE_NEW_GAME")
+            self.assertEqual(journal.read_bytes(),stable)
+        edit("set",element=LOGO,field=FOCUSABLE,value=0)
+        disabled=edit("set",element=image,field=RUNTIME_ENABLED,value=0)
+        self.assertEqual(disabled["overrides"][image][RUNTIME_ENABLED],0)
+        cleared=edit("behavior",elements=[HEADING,text],target=None)
+        self.assertTrue(all(key not in cleared["bindings"] and key not in cleared["focusOrder"] for key in [HEADING,text]))
+        self.assertTrue(all(key in cleared["bindings"] for key in [LOGO,image]))
+        self.assertEqual(edit("undo")["bindings"],bound["bindings"])
+        self.assertEqual(edit("redo")["bindings"],cleared["bindings"])
+        verify_record(open_record(folder,"visual-actions"),"visual-actions")
+
+    def test_navigation_on_copied_visuals_remaps_focus_and_retains_creation_binding(self):
+        from authoring import FOCUSABLE, RUNTIME_ENABLED, FOCUS_DIRECTIONS
+        folder,edit=self.journal_fixture("visual-copy")
+        text=edit("insert",parent=MAIN,preset="text")["history"][-1]["element"]
+        image=edit("insert",parent=MAIN,preset="image")["history"][-1]["element"]
+        edit("behavior",elements=[text,image],target="MENUPAGE_OPTIONS")
+        direction=sorted(FOCUS_DIRECTIONS)[0]
+        edit("set",element=text,field=direction,value=image)
+        edit("set",element=image,field=direction,value=text)
+        edit("set",element=text,field=FOCUSABLE,value=0)
+        last=edit("set",element=image,field=RUNTIME_ENABLED,value=0)
+        clip=apply(folder.parent,dict(command="copy-elements",identity="visual-copy",
+                   revision=last["revision"],elements=[text,image]))
+        for command,kwargs in [("duplicate",dict(elements=[text,image])),("paste",dict(clipboard=clip,parent=MAIN))]:
+            result=edit(command,**kwargs)
+            added=set(result["instances"])-set(last["instances"])
+            self.assertEqual(len(added),2)
+            new_text=next(id for id in added if result["instances"][id]["preset"]=="text")
+            new_image,=added-{new_text}
+            for owner,peer,flag in [(new_text,new_image,FOCUSABLE),(new_image,new_text,RUNTIME_ENABLED)]:
+                self.assertEqual(result["interactionOriginals"][owner][direction],peer)
+                self.assertEqual(result["originals"][owner][flag],0)
+                self.assertEqual(result["bindings"][owner],last["bindings"][text])
+            edit("behavior",element=new_text,target=None)
+            self.assertEqual(edit("reset",element=new_text,field="behavior.action")["bindings"][new_text],last["bindings"][text])
+            edit("undo")
+            edit("undo")
+            self.assertEqual(edit("undo")["instances"],last["instances"])
+        verify_record(open_record(folder,"visual-copy"),"visual-copy")
+
+    def test_duplicate_multiple_roots_remaps_cross_subtree_focus_and_commits_once(self):
+        from authoring import FOCUS_DIRECTIONS, INSTANCE
+        folder,edit=self.journal_fixture("duplicate-roots")
+        def insert(preset,parent):
+            return edit("insert",preset=preset,parent=parent)["history"][-1]["element"]
+        panel=insert("container",MAIN); child=insert("button",panel); peer=insert("button",MAIN)
+        for key in (child,peer):edit("behavior",element=key,target="MENUPAGE_OPTIONS")
+        direction=min(FOCUS_DIRECTIONS)
+        edit("set",element=child,field=direction,value=peer)
+        before=edit("set",element=peer,field=direction,value=child)
+        result=edit("duplicate",elements=[peer,panel,child])
+        self.assertEqual(result["revision"],before["revision"]+1)
+        copies=set(result["instances"])-set(before["instances"])
+        self.assertEqual(len(copies),3)
+        panel_copy=next(key for key in copies if result["instances"][key]["preset"]=="container")
+        child_copy,=result["hierarchy"]["children"][panel_copy]
+        peer_copy,=copies-{panel_copy,child_copy}
+        for source,new in [(panel,panel_copy),(peer,peer_copy)]:
+            siblings=result["hierarchy"]["children"][MAIN]
+            self.assertEqual(siblings[siblings.index(source)+1],new)
+        journal=folder/"installation.json"
+        raw=json.loads(journal.read_bytes())
+        self.assertEqual(set(raw["history"][-1]["subtree"]["roots"]),{panel_copy,peer_copy})
+        self.assertEqual(raw["overrides"][child_copy][INSTANCE]["creation"][direction],peer_copy)
+        self.assertEqual(raw["overrides"][peer_copy][INSTANCE]["creation"][direction],child_copy)
+        self.assertEqual(edit("undo")["instances"],before["instances"])
+        self.assertEqual(edit("redo")["instances"],result["instances"])
+        edit("lock",element=child,value=True)
+        unchanged=journal.read_bytes()
+        with self.assertRaises(ValueError):edit("duplicate",elements=[panel,peer])
+        self.assertEqual(journal.read_bytes(),unchanged)
+
+    def test_selection_stacking_edges_preserve_each_sibling_group_and_pose(self):
+        from authoring import LOGO, HEADING
+        folder,edit=self.journal_fixture("stacking")
+        def insert(preset,parent):
+            return edit("insert",preset=preset,parent=parent)["history"][-1]["element"]
+        panel=insert("container",MAIN)
+        child=insert("text",panel)
+        other=insert("button",panel)
+        third=insert("text",panel)
+        initial=edit("rename",element=child,value="Child")
+        chosen=[child,LOGO,third]
+        front=edit("order-selection",elements=chosen,edge="front")
+        self.assertEqual(front["hierarchy"]["order"][-1],LOGO)
+        self.assertEqual(front["hierarchy"]["children"][panel],[other,child,third])
+        self.assertEqual(front["hierarchy"]["parents"],initial["hierarchy"]["parents"])
+        self.assertEqual(front["hierarchy"]["frames"],initial["hierarchy"]["frames"])
+        self.assertEqual(front["focusOrder"],initial["focusOrder"])
+        journal=folder/"installation.json";unchanged=journal.read_bytes()
+        self.assertEqual(edit("order-selection",elements=chosen,edge="front")["revision"],front["revision"])
+        self.assertEqual(journal.read_bytes(),unchanged)
+        back=edit("order-selection",elements=[panel,child,LOGO],edge="back")
+        self.assertEqual(set(back["hierarchy"]["order"][:2]),{panel,LOGO})
+        self.assertEqual(back["hierarchy"]["children"][panel],front["hierarchy"]["children"][panel])
+        edit("undo")
+        restored=edit("undo")
+        self.assertEqual(restored["hierarchy"],initial["hierarchy"])
+        edit("lock",element=other,value=True)
+        locked=journal.read_bytes()
+        with self.assertRaises(ValueError):edit("order-selection",elements=[panel,HEADING],edge="front")
+        self.assertEqual(journal.read_bytes(),locked)
+
+    def test_delete_selected_subtrees_repairs_focus_and_preserves_reparented_survivors(self):
+        from authoring import LOGO, INSTANCE, DEFAULT_FOCUS, FOCUS_DIRECTIONS, BACKGROUND_IMAGE
+        folder, edit = self.journal_fixture("delete")
+        journal = folder/"installation.json"
+        def insert(preset, parent):
+            return edit("insert", preset=preset, parent=parent)["history"][-1]["element"]
+        parent = insert("container", MAIN)
+        leaf = insert("button", parent)
+        survivor = insert("text", parent)
+        outside = insert("button", MAIN)
+        for button in (leaf, outside):
+            edit("behavior",element=button,target="MENUPAGE_OPTIONS")
+        edit("hierarchy",elements=[survivor],parent=MAIN,index=0)
+        direction = min(FOCUS_DIRECTIONS)
+        edit("set",element=outside,field=direction,value=leaf)
+        edit("set",element=MAIN,field=DEFAULT_FOCUS,value=leaf)
+        start = journal.read_bytes()
+        captured = apply(folder.parent,dict(command="copy-elements",elements=[outside],identity="delete",
+                                            revision=json.loads(start)["revision"]))
+        with self.assertRaisesRegex(ValueError,"default focus"):
+            edit("delete", elements=[parent])
+        self.assertEqual(journal.read_bytes(),start)
+        edit("set",element=MAIN,field=DEFAULT_FOCUS,value=outside)
+        edit("lock",element=leaf,value=True)
+        for selection in ([parent], [BACKGROUND_IMAGE], [outside]):
+            with self.assertRaises(ValueError):
+                edit("delete",elements=selection)
+        edit("lock",element=leaf,value=False)
+        before = json.loads(journal.read_bytes())
+        deleted = edit("delete",elements=[leaf,LOGO,parent])
+        self.assertEqual(deleted["revision"],before["revision"]+1)
+        self.assertNotIn(leaf,deleted["instances"])
+        self.assertNotIn(parent,deleted["hierarchy"]["preorder"])
+        self.assertNotIn(LOGO,deleted["hierarchy"]["preorder"])
+        self.assertIn(survivor,deleted["instances"])
+        self.assertEqual(deleted["hierarchy"]["parents"][survivor],MAIN)
+        self.assertNotIn(leaf,deleted["focusOrder"])
+        self.assertNotEqual(deleted["interactionOverrides"].get(outside,{}).get(direction),leaf)
+        self.assertEqual(deleted["interactionOverrides"][MAIN][DEFAULT_FOCUS],outside)
+        after=json.loads(journal.read_bytes())
+        self.assertEqual(after["originals"],before["originals"])
+        verify_record(after,"delete")
+        import copy
+        for corrupt in ("missing-event","unrelated-field","stale-source"):
+            altered=copy.deepcopy(after)
+            event=altered["history"][-1]
+            if corrupt=="missing-event":
+                del event["subtree"]
+            elif corrupt=="unrelated-field":
+                event["subtree"]["runtime"][outside]["after"][X]=399
+            else:
+                altered["editor"][LOGO]={"core.name":"stale logo"}
+            with self.assertRaises(ValueError):verify_record(altered,"delete")
+        deleted_bytes = journal.read_bytes()
+        with self.assertRaisesRegex(ValueError,"focus target"):
+            edit("paste",parent=MAIN,clipboard=captured)
+        self.assertEqual(journal.read_bytes(),deleted_bytes)
+        with patch("authoring.verify_dictionary",side_effect=ValueError("Dictionary changed")):
+            with self.assertRaisesRegex(ValueError,"Dictionary changed"):edit("undo",imageDictionary="stale")
+        self.assertEqual(journal.read_bytes(),deleted_bytes)
+        with patch("authoring.verify_dictionary"):
+            undone=edit("undo",imageDictionary="connected")
+        self.assertEqual(undone["hierarchy"]["parents"][survivor],MAIN)
+        self.assertEqual(undone["interactionOverrides"][outside][direction],leaf)
+        restored=json.loads(journal.read_bytes())
+        for key in ("overrides","editor","hierarchy","originals"):
+            self.assertEqual(restored.get(key,{}),before.get(key,{}))
+        redone=edit("redo")
+        self.assertEqual(redone["hierarchy"],deleted["hierarchy"])
+        self.assertEqual(open_record(folder,"delete")["overrides"],after["overrides"])
+        inserted=insert("image",MAIN)
+        self.assertNotEqual(inserted,LOGO)
+        self.assertNotIn(LOGO,edit("duplicate",element=inserted)["hierarchy"]["preorder"])
+
+    def test_subtree_paste_and_deletion_undo_validate_saved_image_bytes(self):
+        import struct
+        import zlib
+        from imported_images import PNG
+        from authoring import IMAGE_SOURCE
+        folder,edit=self.journal_fixture("subtree-image")
+        def chunk(kind,data):
+            return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data))
+        png=folder.parent/"fixture.png"
+        png.write_bytes(PNG+chunk(b"IHDR",struct.pack(">2I5B",1,1,8,6,0,0,0))+
+                        chunk(b"IDAT",zlib.compress(bytes([0,11,22,33,255])))+chunk(b"IEND",b""))
+        asset,=edit("image-import",selected=str(png))["imageAssets"]
+        owner=edit("insert",parent=MAIN,preset="image")["history"][-1]["element"]
+        with patch("authoring.verify_dictionary"):
+            state=edit("set",element=owner,field=IMAGE_SOURCE,value=asset)
+        clip=apply(folder.parent,dict(command="copy-elements",elements=[owner],identity="subtree-image",revision=state["revision"]))
+        path=folder/"assets"/(state["imageAssets"][asset]["raster"]+".rgba")
+        original=path.read_bytes();changed=bytes([original[0]^255])+original[1:]
+        journal=folder/"installation.json";before=journal.read_bytes()
+        with patch("authoring.verify_dictionary"):
+            path.write_bytes(changed)
+            with self.assertRaisesRegex(ValueError,"Replace Image"):edit("paste",parent=MAIN,clipboard=clip)
+            self.assertEqual(journal.read_bytes(),before)
+            path.write_bytes(original)
+            pasted=edit("paste",parent=MAIN,clipboard=clip)["history"][-1]["element"]
+            edit("delete",elements=[pasted])
+            deleted=journal.read_bytes()
+            path.write_bytes(changed)
+            with self.assertRaisesRegex(ValueError,"Replace Image"):edit("undo")
+            self.assertEqual(journal.read_bytes(),deleted)
+            path.write_bytes(original)
+            self.assertIn(pasted,edit("undo")["instances"])
+
+    def test_source_deletion_respects_required_focus_and_rejects_later_edits(self):
+        from authoring import LOGO,DEFAULT_FOCUS,BACKDROP_OWNER
+        folder,edit=self.journal_fixture("source-delete")
+        first,second,last=ROW_IDS
+        initial=edit("rename",element=last,value="Exit menu")
+        for owner in (first,BACKDROP_OWNER):
+            with self.assertRaises(ValueError):edit("delete",elements=[owner])
+        state=edit("delete",elements=[LOGO,last])
+        self.assertEqual(set(state["hierarchy"]["removed"]),{LOGO,last})
+        self.assertNotIn(last,state["focusOrder"])
+        self.assertFalse(any(row["owner"]==LOGO for rows in state["imageUses"].values() for row in rows))
+        self.assertNotIn(last,state["editor"])
+        unchanged=(folder/"installation.json").read_bytes()
+        for command,fields in [("set",dict(element=LOGO,field=X,value=77)),
+                               ("rename",dict(element=last,value="Gone")),("delete",dict(elements=[last])),
+                               ("set",dict(element=MAIN,field=DEFAULT_FOCUS,value=last))]:
+            with self.assertRaises(ValueError):edit(command,**fields)
+            self.assertEqual((folder/"installation.json").read_bytes(),unchanged)
+        edit("hierarchy",elements=[second],parent=MAIN,index=0)
+        token=edit("insert",parent=MAIN,preset="text")["history"][-1]["element"]
+        copied=edit("duplicate",element=token)
+        self.assertEqual(set(copied["hierarchy"]["removed"]),{LOGO,last})
+        for _ in range(3):edit("undo")
+        with patch("authoring.verify_dictionary"):
+            restored=edit("undo",imageDictionary="connected")
+        self.assertEqual(restored["focusOrder"],initial["focusOrder"])
+        self.assertEqual(restored["editor"][last],initial["editor"][last])
+        self.assertEqual(restored["hierarchy"]["preorder"],initial["hierarchy"]["preorder"])
+        self.assertEqual(restored["imageUses"],initial["imageUses"])
+
+    def test_clipboard_keeps_copied_subtrees_and_remaps_each_paste_atomically(self):
+        from authoring import INSTANCE,TEXT_CAPTION,BACKGROUND_IMAGE,FOCUS_DIRECTIONS
+        folder,edit=self.journal_fixture("clipboard")
+        journal=folder/"installation.json"
+        def insert(preset,parent):
+            return edit("insert",parent=parent,preset=preset)["history"][-1]["element"]
+        paper=insert("container",MAIN)
+        button=insert("button",paper)
+        peer=insert("button",MAIN)
+        for item in (button,peer):edit("behavior",element=item,target="MENUPAGE_OPTIONS")
+        edit("set",element=button,field=X,value=86.25)
+        nav=next(iter(sorted(FOCUS_DIRECTIONS)))
+        edit("set",element=button,field=nav,value=peer)
+        bytes_before=journal.read_bytes();raw=json.loads(bytes_before)
+        def capture(ids):
+            return apply(folder.parent,dict(command="copy-elements",identity="clipboard",revision=raw["revision"],elements=ids))
+        with self.assertRaisesRegex(ValueError,"copied"):
+            capture([BACKGROUND_IMAGE])
+        clip=capture([peer,button,paper])
+        self.assertEqual(len(clip["roots"]),2)
+        self.assertEqual(journal.read_bytes(),bytes_before)
+        import copy
+        for slot,change in (("base","other-installation"),("roots",[]),("parentWorld",{})):
+            bad={**clip,slot:change}
+            with self.assertRaises(ValueError):edit("paste",parent=MAIN,clipboard=bad)
+            self.assertEqual(journal.read_bytes(),bytes_before)
+        malformed=copy.deepcopy(clip)
+        malformed["children"][paper].append(paper)
+        with self.assertRaises(ValueError):edit("paste",parent=MAIN,clipboard=malformed)
+        self.assertEqual(journal.read_bytes(),bytes_before)
+        edit("set",element=button,field=X,value=125)
+        dest=insert("container",MAIN)
+        edit("lock",element=dest,value=True)
+        locked=journal.read_bytes()
+        with self.assertRaisesRegex(ValueError,"Unlock"):
+            edit("paste",parent=dest,clipboard=clip)
+        self.assertEqual(journal.read_bytes(),locked)
+        edit("lock",element=dest,value=False)
+        before=json.loads(journal.read_bytes());copied=[]
+        for _ in range(2):
+            state=edit("paste",parent=dest,clipboard=clip);record=json.loads(journal.read_bytes())
+            inserted=set(record["overrides"])-set(before["overrides"])
+            self.assertEqual(len(inserted),3)
+            group=next(key for key in inserted if record["overrides"][key][INSTANCE]["preset"]=="container")
+            child,=state["hierarchy"]["children"][group]
+            other,=inserted-{group,child}
+            self.assertEqual(record["overrides"][child][INSTANCE]["creation"][X],86.25)
+            self.assertEqual(record["overrides"][child][INSTANCE]["creation"][nav],other)
+            self.assertEqual(state["hierarchy"]["parents"][other],dest)
+            self.assertEqual(record["overrides"][button][X],125)
+            caption=record["overrides"][child][TEXT_CAPTION]["key"]
+            self.assertNotIn(caption,copied);copied.append(caption)
+            self.assertEqual(record["revision"],before["revision"]+1)
+            before=record
+        undo=edit("undo")
+        self.assertNotIn(group,undo["instances"])
+        self.assertNotIn(child,undo["instances"])
+        self.assertNotIn(other,undo["instances"])
+        edit("redo")
+        self.assertEqual(open_record(folder,"clipboard")["overrides"],before["overrides"])
+
+    def test_paste_converts_the_captured_parent_frame_without_resizing(self):
+        import visual_hierarchy as visual
+        from authoring import INSTANCE
+        folder,edit=self.journal_fixture("paste-world")
+        def insert(preset,parent):
+            return edit("insert",parent=parent,preset=preset)["history"][-1]["element"]
+        source=insert("container",MAIN);target=insert("container",MAIN);child=insert("image",source)
+        for owner,values in [(source,{X:56,Y:71,"transform.rotation":43}),(target,{X:160,Y:28,"transform.rotation":-24}),
+                             (child,{X:29.25,Y:31.75,WIDTH:47.5,HEIGHT:68.25})]:
+            for field,value in values.items():state=edit("set",element=owner,field=field,value=value)
+        world=state["hierarchy"]["containerWorld"][source]
+        expected=visual.transform_point(world,29.25,31.75)
+        clip=apply(folder.parent,dict(identity="paste-world",revision=state["revision"],command="copy-elements",elements=[child]))
+        edit("set",element=source,field="transform.rotation",value=80)
+        pasted=edit("paste",parent=target,clipboard=clip)
+        owner=pasted["history"][-1]["element"];creation=open_record(folder,"paste-world")["overrides"][owner][INSTANCE]["creation"]
+        current=pasted["hierarchy"]["containerWorld"][target]
+        position=visual.transform_point(current,creation[X],creation[Y])
+        for got,want in zip(position,expected):self.assertAlmostEqual(got,want)
+        self.assertEqual((creation[WIDTH],creation[HEIGHT]),(47.5,68.25))
+        restored=visual.multiply(current,pasted["hierarchy"]["frames"][owner])
+        for got,want in zip(restored,world):self.assertAlmostEqual(got,want)
+
+    def test_pasting_stock_artwork_requires_current_dictionary_without_touching_the_source(self):
+        from authoring import LOGO,INSTANCE,IMAGE_SOURCE
+        folder,edit=self.journal_fixture("clipboard-art")
+        state=edit("set",element=LOGO,field=X,value=15)
+        raw=(folder/"installation.json").read_bytes()
+        clip=apply(folder.parent,dict(command="copy-elements",identity="clipboard-art",revision=state["revision"],elements=[LOGO]))
+        self.assertEqual((folder/"installation.json").read_bytes(),raw)
+        with patch("authoring.verify_dictionary",side_effect=ValueError("Dictionary changed")):
+            with self.assertRaisesRegex(ValueError,"Dictionary changed"):
+                edit("paste",parent=MAIN,clipboard=clip,imageDictionary="obsolete")
+        self.assertEqual((folder/"installation.json").read_bytes(),raw)
+        with patch("authoring.verify_dictionary") as checked:
+            result=edit("paste",parent=MAIN,clipboard=clip,imageDictionary="connected")
+            checked.assert_called_with(folder.parent,"connected")
+        pasted=result["history"][-1]["element"]
+        record=open_record(folder,"clipboard-art")
+        self.assertEqual(record["overrides"][pasted][INSTANCE]["creation"][IMAGE_SOURCE],"FRONTEN1/vc_logo")
+        self.assertEqual(record["overrides"][LOGO][X],15)
+        edit("undo")
+        before=(folder/"installation.json").read_bytes()
+        with patch("authoring.verify_dictionary",side_effect=ValueError("Dictionary changed")):
+            with self.assertRaisesRegex(ValueError,"Dictionary changed"):edit("redo",imageDictionary="obsolete")
+        self.assertEqual((folder/"installation.json").read_bytes(),before)
+        with patch("authoring.verify_dictionary"):
+            restored=edit("redo",imageDictionary="connected")
+            self.assertIn(pasted,restored["instances"])
+
+    def test_shared_highlight_owned_geometry_and_material_respect_source_context(self):
+        from authoring import HIGHLIGHT_AXES,HIGHLIGHT_INSETS,HIGHLIGHT_GEOMETRY,FRAME_TEXTURE,FRAME_UVS
+        folder,edit=self.journal_fixture("shared-highlight-paint")
+        owner=HIGHLIGHT_OWNER
+        design=edit("shared-create",element=owner,value="Focus treatment")["history"][-1]["element"]
+        edit("shared-apply",element=owner,design=design)
+        journal=folder/"installation.json"
+        def shared(field,value):
+            return edit("shared-set",design=design,field=field,value=value)
+        def reject(message,fn):
+            before=journal.read_bytes()
+            with self.assertRaisesRegex(ValueError,message):fn()
+            self.assertEqual(journal.read_bytes(),before)
+        def verify(field,value):
+            state=shared(field,value)
+            self.assertEqual(state["sharedDesigns"][design]["fields"][field],value)
+            self.assertEqual(state["sharedInherited"][owner][field],value)
+            self.assertEqual(set(json.loads(journal.read_bytes())["overrides"]),{owner})
+            return state
+
+        reject("Authored Offsets",lambda:shared(HIGHLIGHT_AXES[0],8))
+        verify(HIGHLIGHT_GEOMETRY,1)
+        for index,field in enumerate((*HIGHLIGHT_AXES,*HIGHLIGHT_INSETS)):
+            verify(field,index+0.5)
+        state=edit("set",element=owner,field=HIGHLIGHT_AXES[0],value=6.75)
+        self.assertEqual(state["overrides"][owner][HIGHLIGHT_AXES[0]],6.75)
+        edit("reset",element=owner,field=HIGHLIGHT_AXES[0],resetTarget="shared")
+        reject("Background Image",lambda:shared("surface.fill",2))
+        reject("Image fill",lambda:shared(FRAME_UVS[0],0.2))
+        reject("border",lambda:shared("surface.borderWidth",3.5))
+        with patch("authoring.verify_dictionary",side_effect=ValueError("Dictionary changed")):
+            reject("Dictionary changed",lambda:shared(FRAME_TEXTURE,"FRONTEN1/background"))
+        with patch("authoring.verify_dictionary"):
+            verify(FRAME_TEXTURE,"FRONTEN1/background")
+            verify("surface.fill",2)
+            verify("image.address",1)
+            verify("image.filter",0)
+            for index,field in enumerate(FRAME_UVS):
+                verify(field,(index+1)/10)
+            edit("set",element=owner,field=FRAME_UVS[0],value=-0.25)
+            reject("Clamp",lambda:shared("image.address",3))
+            edit("reset",element=owner,field=FRAME_UVS[0],resetTarget="shared")
+            verify("image.address",3)
+            verify("surface.border",1)
+            verify("surface.borderWidth",4.25)
+            verify("surface.borderStyle",1)
+            verify("surface.strokePosition",2)
+            final=verify("surface.borderColor",[34,78,91,198])
+            fields=final["sharedDesigns"][design]["fields"]
+            state=edit("shared-detach",element=owner)
+            self.assertEqual(json.loads(journal.read_bytes())["overrides"][owner],fields)
+            edit("undo")
+            self.assertEqual(open_record(folder,"shared-highlight-paint")["sharedDesigns"][design]["fields"],fields)
+
+    def test_shared_backdrop_layout_preserves_child_draws_and_locked_geometry(self):
+        from authoring import BACKDROP_OWNER,BACKGROUND_IMAGE,ASPECT_LOCK,IMAGE_GEOMETRY
+        folder,edit=self.journal_fixture("shared-backdrop-layout")
+        owner=BACKDROP_OWNER
+        journal=folder/"installation.json"
+        design=edit("shared-create",element=owner,value="Backdrop layout")["history"][-1]["element"]
+        edit("shared-apply",element=owner,design=design)
+        before=journal.read_bytes()
+        with self.assertRaisesRegex(ValueError,"Fixed"):
+            edit("shared-set",design=design,field=WIDTH,value=450)
+        self.assertEqual(journal.read_bytes(),before)
+        edit("shared-set",design=design,field=SIZING,value=FIXED)
+        edits={X:18.25,Y:42.75,WIDTH:400,HEIGHT:280,"layout.anchorX":1,"layout.anchorY":1,
+               "transform.rotation":31.25,"transform.flipX":1,"transform.flipY":1,
+               "layout.minWidth":120,"layout.maxWidth":600,"layout.minHeight":85,"layout.maxHeight":420,
+               "layout.overflow":1,PAD_LEFT:18,PAD_RIGHT:9,PAD_TOP:10,PAD_BOTTOM:12}
+        for field,value in edits.items():
+            state=edit("shared-set",design=design,field=field,value=value)
+            self.assertEqual(state["sharedInherited"][owner][field],value)
+        self.assertEqual(len(edits)+1,19)
+        state=edit("shared-set-fields",design=design,fields={PAD_RIGHT:13,PAD_LEFT:13})
+        self.assertEqual(state["sharedInherited"][owner][PAD_RIGHT],13)
+        edit("lock",element=BACKGROUND_IMAGE,value=True)
+        before=journal.read_bytes()
+        with self.assertRaisesRegex(ValueError,"Unlock"):
+            edit("shared-set-fields",design=design,fields={PAD_RIGHT:19,PAD_LEFT:19})
+        with self.assertRaisesRegex(ValueError,"Unlock"):
+            edit("shared-set",design=design,field="transform.rotation",value=22.5)
+        self.assertEqual(journal.read_bytes(),before)
+        edit("lock",element=BACKGROUND_IMAGE,value=False)
+        edit("set",element=owner,field=ASPECT_LOCK,value=1)
+        state=edit("set",element=owner,field=WIDTH,value=375)
+        self.assertEqual(state["overrides"][owner][HEIGHT],262.5)
+        edit("reset",element=owner,field=WIDTH,resetTarget="shared")
+        edit("reset",element=owner,field=HEIGHT,resetTarget="shared")
+        state=edit("resize-selection",elements=[owner],transforms={owner:dict(x=18.25,y=42.75,width=300,height=210)})
+        self.assertEqual(state["overrides"][owner][WIDTH],300)
+        self.assertNotIn(X,state["overrides"][owner])
+        self.assertNotIn(BACKGROUND_IMAGE,state["overrides"])
+        state=edit("undo")
+        self.assertEqual(state["sharedInherited"][owner][WIDTH],400)
+        state=edit("shared-set",design=design,field=SIZING,value=CONTENT)
+        state=edit("shared-set",design=design,field=SIZING,value=FIXED)
+        self.assertEqual(state["sharedInherited"][owner][HEIGHT],280)
+        self.assertEqual(open_record(folder,"shared-backdrop-layout")["sharedDesigns"][design]["fields"][X],18.25)
+
+    @patch("authoring.verify_dictionary")
+    def test_all_source_style_fields_capture_clone_and_recover_without_changing_the_source_tree(self, dictionary):
+        from authoring import SOURCE_STYLE,APPEARANCE_FIELDS
+        folder,edit=self.journal_fixture("source-style-capture")
+        journal=folder/"installation.json"
+        checked=set()
+        for kind,descriptor in SOURCE_STYLE.items():
+            owner=descriptor["owner"]
+            state=edit("shared-create",element=owner,value="Source "+kind)
+            design=state["history"][-1]["element"]
+            hierarchy=state["hierarchy"]
+            captured={}
+            for field in descriptor["fields"]:
+                source=json.loads(journal.read_bytes())["originals"][owner][field]
+                if field=="surface.backImage":
+                    value="FRONTEN1/background"
+                elif field=="surface.fill" and kind=="highlight":
+                    value=2
+                elif field=="image.address":
+                    value=1
+                elif field=="image.filter":
+                    value=0
+                elif field.startswith("uv."):
+                    value=0.25
+                elif field in APPEARANCE_FIELDS:
+                    value=[115,66,187,223]
+                elif field in ("highlight.shadow","motion.style","sp.highlight.fade"):
+                    value=1
+                elif field=="surface.opacity":
+                    value=0.68
+                elif field in ("layout.anchorX","layout.anchorY","layout.overflow"):
+                    value=0
+                elif field.startswith("layout.max"):
+                    value=800 if kind=="backdrop" else 100
+                else:
+                    value=source+1
+                state=edit("shared-set",design=design,field=field,value=value)
+                captured[field]=value
+                self.assertEqual(state["sharedDesigns"][design]["fields"][field],value)
+                self.assertEqual(state["hierarchy"],hierarchy)
+                checked.add((owner,field))
+            copy=edit("shared-duplicate",design=design,value="Second "+kind)["history"][-1]["element"]
+            state=edit("shared-apply",element=owner,design=copy)
+            self.assertEqual(state["sharedDesigns"][copy]["baseline"],captured)
+            self.assertEqual(state["sharedInherited"][owner],captured)
+            before=journal.read_bytes()
+            with self.assertRaisesRegex(ValueError,"Detach"):
+                edit("shared-delete",design=copy)
+            self.assertEqual(journal.read_bytes(),before)
+            edit("lock",element=owner,value=True)
+            with self.assertRaisesRegex(ValueError,"unlock"):
+                edit("shared-detach",element=owner)
+            edit("lock",element=owner,value=False)
+            state=edit("shared-detach",element=owner)
+            self.assertEqual(state["hierarchy"],hierarchy)
+            edit("shared-delete",design=copy)
+            edit("undo")
+            self.assertEqual(open_record(folder,"source-style-capture")["sharedDesigns"][copy]["fields"],captured)
+        dictionary.assert_called()
+        self.assertEqual(len(checked),76)
+
+    def test_shared_cursor_dimensions_respect_local_aspect_hotspot_and_sprite_geometry(self):
+        from authoring import CURSOR_OWNER,ASPECT_LOCK
+        folder,edit=self.journal_fixture("source-cursor-shared-size")
+        journal=folder/"installation.json"
+        owner=CURSOR_OWNER
+        design=edit("shared-create",element=owner,value="Pointer geometry")["history"][-1]["element"]
+        edit("shared-apply",element=owner,design=design)
+        edit("shared-set",design=design,field="sp.cursor.width",value=60)
+        edit("shared-set",design=design,field="sp.cursor.height",value=30)
+        edit("set",element=owner,field=ASPECT_LOCK,value=1)
+        state=edit("set",element=owner,field="sp.cursor.width",value=80)
+        self.assertEqual(state["overrides"][owner]["sp.cursor.height"],40)
+        edit("set",element=owner,field="sp.cursor.hotX",value=72)
+        edit("reset",element=owner,field="sp.cursor.height",resetTarget="shared")
+        before=journal.read_bytes()
+        with self.assertRaisesRegex(ValueError,"Hotspot"):
+            edit("reset",element=owner,field="sp.cursor.width",resetTarget="shared")
+        self.assertEqual(journal.read_bytes(),before)
+        edit("reset",element=owner,field="sp.cursor.hotX",resetTarget="shared")
+        edit("reset",element=owner,field="sp.cursor.width",resetTarget="shared")
+        edit("set",element=owner,field="layout.maxWidth",value=70)
+        before=journal.read_bytes()
+        with self.assertRaisesRegex(ValueError,"fit within its size limits"):
+            edit("shared-set",design=design,field="sp.cursor.width",value=90)
+        self.assertEqual(journal.read_bytes(),before)
+        edit("shared-set",design=design,field="sp.cursor.width",value=67.125)
+        self.assertEqual(open_record(folder,"source-cursor-shared-size")["sharedDesigns"][design]["fields"]["sp.cursor.width"],67.13)
+
+    def test_source_part_shared_style_associations_keep_parent_roles_and_stock_recovery(self):
+        from authoring import BACKDROP_OWNER,CURSOR_OWNER,HIGHLIGHT_SHADOW
+        folder,edit=self.journal_fixture("source-part-shared-styles")
+        journal=folder/"installation.json"
+        styles=[(BACKDROP_OWNER,"backdrop","sp.backdrop.textureTint",[120,98,210,245],[241,156,59,255]),
+                (HIGHLIGHT_OWNER,"highlight","sp.highlight.interval",12.2,18.7),
+                (HIGHLIGHT_SHADOW,"highlight-shadow","surface.shadowOffsetX",-2.25,5.5),
+                (CURSOR_OWNER,"cursor","sp.cursor.hotX",3.75,7.25)]
+        for owner,kind,field,value,local in styles:
+            state=edit("shared-create",element=owner,value="Reusable "+kind)
+            design=state["history"][-1]["element"]
+            self.assertEqual(state["sharedDesigns"][design]["kind"],kind)
+            self.assertEqual(state["sharedDesigns"][design]["baseline"],{})
+            raw=journal.read_bytes()
+            with self.assertRaisesRegex(ValueError,"compatible"):
+                edit("shared-apply",element=ROW_IDS[0],design=design)
+            with self.assertRaisesRegex(ValueError,"compatible"):
+                edit("insert",parent=MAIN,preset="button",sharedDesign=design)
+            self.assertEqual(journal.read_bytes(),raw)
+            edit("shared-apply",element=owner,design=design)
+            if owner==HIGHLIGHT_SHADOW:
+                edit("shared-set",design=design,field="highlight.shadow",value=1)
+            state=edit("shared-set",design=design,field=field,value=value)
+            self.assertEqual(state["sharedInherited"][owner][field],value)
+            capture=state["originals"]
+            state=edit("set",element=owner,field=field,value=local)
+            self.assertNotIn(field,state["sharedInherited"][owner])
+            self.assertEqual(json.loads(journal.read_bytes())["overrides"][owner][field],local)
+            edit("reset",element=owner,field=field,resetTarget="baseline")
+            state=edit("reset",element=owner,field=field,resetTarget="shared")
+            self.assertEqual(state["sharedInherited"][owner][field],value)
+            detached=edit("shared-detach",element=owner)
+            self.assertEqual(detached["originals"],capture)
+            self.assertEqual(json.loads(journal.read_bytes())["overrides"][owner][field],value)
+            edit("undo")
+            state=edit("shared-reset",design=design,field=field)
+            self.assertNotIn(field,state["sharedInherited"][owner])
+            edit("undo")
+            edit("redo")
+        raw=journal.read_bytes()
+        current=open_record(folder,"source-part-shared-styles")
+        self.assertEqual(current["revision"],json.loads(raw)["revision"])
+        self.assertEqual(journal.read_bytes(),raw)
+
+    def test_shared_wording_rejects_unmeasured_or_invalid_content_and_rolls_back_publication(self):
+        from authoring import APPEARANCE
+        folder,edit = self.journal_fixture("shared-wording-hit")
+        journal = folder/"installation.json"
+        owner = ROW_IDS[0]
+        stock = {"FEP_STG":"Start Game","FEP_OPT":"Options"}
+        self.enterContext(patch("authoring.verified_english",return_value=("fixture",stock)))
+        design = edit("shared-create",element=owner,value="Hit label")["history"][-1]["element"]
+        edit("shared-apply",element=owner,design=design)
+        edit("shared-set",design=design,field="text.mode",value="literal")
+        state=edit("shared-set",design=design,field="text.literal",value="Before")
+        key=state["localizedCaptions"][owner]["key"]
+        dictionary=folder/"assets"/"TEXT"/"american.gxt"
+        measure=dict(width=104,height=28)
+        edit("set",element=owner,field=HIT_AREA,value=INSET_HIT,measurement=measure)
+        edit("set",element=owner,field=INSET_LEFT,value=10,measurement=measure)
+        before=journal.read_bytes()
+        published=dictionary.read_bytes()
+        def change(**fields):
+            return edit("shared-set",design=design,field="text.literal",value="After",**fields)
+        with self.assertRaises(ValueError):
+            change()
+        self.assertEqual(journal.read_bytes(),before)
+        original=state["originals"][owner]
+        # A valid rectangle still needs the correct measured font in each preview state.
+        box={**measure,"scale":original["text.scaleX"],"size":original["text.size"],"face":None}
+        samples={sample:dict(box) for sample in APPEARANCE["previewLayers"]}
+        samples["pressed"]["width"]=5
+        with self.assertRaisesRegex(ValueError,"positive hit width"):
+            change(sampleMeasurements={owner:samples})
+        self.assertEqual(dictionary.read_bytes(),published)
+        samples["pressed"]["width"]=104
+        with patch("authoring.save",side_effect=OSError("simulated interrupted save")),self.assertRaises(OSError):
+            change(sampleMeasurements={owner:samples})
+        self.assertEqual(journal.read_bytes(),before)
+        self.assertEqual(dictionary.read_bytes(),published)
+        state=change(sampleMeasurements={owner:samples})
+        self.assertEqual(state["localizedCaptions"][owner]["key"],key)
+        self.assertNotEqual(dictionary.read_bytes(),published)
+        edit("undo")
+        self.assertEqual(dictionary.read_bytes(),published)
+        open_record(folder,"shared-wording-hit")
+
+    def test_captured_multilingual_definition_duplicate_and_dormant_reset(self):
+        from authoring import HEADING
+        folder,edit=self.journal_fixture("captured-caption-wording")
+        self.enterContext(patch("authoring.verified_english",return_value=("fixture",{"FEP_STG":"Start Game"})))
+        (folder.parent/"TEXT"/"FrEnCh.GxT").write_bytes(authored_main({"FEP_STG":"Jouer"}))
+        edit("set",element=HEADING,field="text.mode",value="literal")
+        edit("set",element=HEADING,field="text.literal",value="Seeded")
+        edit("language",value="FrEnCh")
+        edit("set",element=HEADING,field="text.mode",value="formatted")
+        edit("set",element=HEADING,field="text.formatted",value="~r~Rouge~s~",language="FrEnCh")
+        state=edit("shared-create",element=HEADING,value="Bilingual")
+        origin=state["history"][-1]["element"]
+        copied=edit("shared-duplicate",design=origin,value="Bilingual copy")["history"][-1]["element"]
+        edit("shared-set",design=copied,field="text.formatted",value="~g~Vert~s~",language="FrEnCh")
+        state=edit("shared-reset",design=copied,field="text.formatted",language="FrEnCh")
+        self.assertEqual(state["sharedDesigns"][copied]["content"],state["sharedDesigns"][origin]["content"])
+        self.assertEqual(state["sharedDesigns"][copied]["baselineContent"],state["sharedDesigns"][origin]["content"])
+        state=edit("insert",parent=MAIN,preset="text",sharedDesign=copied)
+        new=state["history"][-1]["element"]
+        self.assertEqual(state["localizedCaptions"][new]["translations"]["french"]["values"]["text.formatted"],"~r~Rouge~s~")
+        self.assertNotEqual(state["localizedCaptions"][new]["key"],state["localizedCaptions"][HEADING]["key"])
+        edit("language",value="american")
+        state=edit("shared-detach",element=new)
+        self.assertEqual(state["localizedCaptions"][new]["translations"]["american"]["values"]["text.literal"],"Seeded")
+        open_record(folder,"captured-caption-wording")
+
+    def test_shared_caption_local_and_created_resets_keep_languages_and_keys_independent(self):
+        from authoring import HEADING
+        folder,edit=self.journal_fixture("localized-content-scopes")
+        (folder.parent/"TEXT"/"FrEnCh.GxT").write_bytes(authored_main({"FEP_STG":"Jouer"}))
+        self.enterContext(patch("authoring.verified_english",return_value=("fixture",{"FEP_STG":"Start Game"})))
+        design=edit("shared-create",element=HEADING,value="Heading and Text")["history"][-1]["element"]
+        edit("shared-apply",element=HEADING,design=design)
+        edit("shared-set",design=design,field="text.mode",value="literal")
+        s=edit("shared-set",design=design,field="text.literal",value="Hello")
+        key=s["localizedCaptions"][HEADING]["key"]
+        self.assertEqual(s["localizedCaptions"][HEADING]["translations"]["american"]["values"]["text.literal"],"Hello")
+        s=edit("reset",element=HEADING,field="text.literal",resetTarget="baseline",language="american")
+        self.assertEqual(s["localizedCaptions"][HEADING]["translations"]["american"]["values"]["text.literal"],"")
+        edit("shared-set",design=design,field="text.literal",value="World")
+        s=edit("reset",element=HEADING,field="text.literal",resetTarget="shared",language="american")
+        self.assertEqual(s["localizedCaptions"][HEADING]["translations"]["american"]["values"]["text.literal"],"World")
+        self.assertEqual(s["localizedCaptions"][HEADING]["key"],key)
+        s=edit("insert",parent=MAIN,preset="text",sharedDesign=design)
+        owner=s["history"][-1]["element"]
+        def wording(state,locale="american"):
+            return state["localizedCaptions"][owner]["translations"][locale]["values"]["text.literal"]
+        self.assertEqual(wording(s),"World")
+        created=next(v for v in json.loads((folder/"installation.json").read_bytes())["overrides"][owner].values()
+                     if isinstance(v,dict) and v.get("preset")=="text")
+        initial=created["caption"]["translations"]["american"]["values"]["text.literal"]
+        s=edit("set",element=owner,field="text.literal",value=initial,language="american")
+        self.assertEqual(wording(s),initial)
+        s=edit("shared-set",design=design,field="text.literal",value="Again")
+        self.assertEqual(wording(s),initial)
+        s=edit("reset",element=owner,field="text.literal",language="american",resetTarget="shared")
+        self.assertEqual(wording(s),"Again")
+        edit("language",value="FrEnCh")
+        edit("shared-set",design=design,field="text.literal",value="Encore",language="FrEnCh")
+        s=edit("reset",element=owner,field="text.mode",resetTarget="baseline",language="FrEnCh")
+        s=edit("shared-set",design=design,field="text.mode",value="formatted",language="FrEnCh")
+        self.assertEqual(s["captionOverrides"][owner]["text.languageModes"]["french"],"literal")
+        s=edit("reset",element=owner,field="text.mode",resetTarget="shared",language="FrEnCh")
+        self.assertEqual(s["captionOverrides"][owner]["text.languageModes"]["french"],"formatted")
+        self.assertEqual(wording(s),"Again")
+        self.assertNotEqual(s["localizedCaptions"][owner]["key"],key)
+        open_record(folder,"localized-content-scopes")
+
+    def test_shared_caption_translations_publish_per_use_and_survive_undo_and_detach(self):
+        from gxt import main_strings
+        folder, edit = self.journal_fixture("shared-localized-wording")
+        root = folder.parent
+        stock = {"FEP_STG":"Start Game","FEP_OPT":"Options"}
+        self.enterContext(patch("authoring.verified_english",return_value=("fixture",stock)))
+        french = root/"TEXT"/"FrEnCh.GxT"
+        french.write_bytes(authored_main({"FEP_STG":"Commencer","FEP_OPT":"Options"}))
+        captured = french.read_bytes()
+        journal = folder/"installation.json"
+        first, second, third = ROW_IDS
+        design = edit("shared-create",element=first,value="Language group")["history"][-1]["element"]
+        for owner in (first, second):
+            edit("shared-apply", element=owner, design=design)
+        def shared(field,value,lang):
+            return edit("shared-set",design=design,field=field,value=value,language=lang)
+        def published(name):
+            return main_strings((folder/"assets"/"TEXT"/name).read_bytes(), western=False)[1]
+        shared("text.mode","literal","american")
+        saved=shared("text.literal","Start ~ here","american")
+        keys={owner:saved["localizedCaptions"][owner]["key"] for owner in (first,second)}
+        self.assertEqual(len(set(keys.values())),2)
+        self.assertEqual(published("american.gxt"),{key:"Start ~ here" for key in keys.values()})
+        edit("language",value="FrEnCh")
+        before=journal.read_bytes()
+        with self.assertRaisesRegex(ValueError,"available Language"):
+            shared("text.literal","Stale editor","american")
+        self.assertEqual(journal.read_bytes(),before)
+        shared("text.mode","formatted","FrEnCh")
+        before=journal.read_bytes()
+        with self.assertRaises(ValueError):
+            shared("text.formatted","~invalid~","FrEnCh")
+        self.assertEqual(journal.read_bytes(),before)
+        shared("text.formatted","~r~Jouer~s~","FrEnCh")
+        self.assertEqual(published("FrEnCh.GxT"),{key:"~r~Jouer~s~" for key in keys.values()})
+        edit("set",element=first,field="text.formatted",language="FrEnCh",value="~g~Local~s~")
+        saved=shared("text.formatted","Continuer","FrEnCh")
+        self.assertEqual(published("FrEnCh.GxT"),{keys[first]:"~g~Local~s~",keys[second]:"Continuer"})
+        self.assertEqual(published("american.gxt"),{key:"Start ~ here" for key in keys.values()})
+        edit("reset",element=first,field="text.formatted",resetTarget="shared",language="FrEnCh")
+        self.assertEqual(published("FrEnCh.GxT")[keys[first]],"Continuer")
+        saved=edit("shared-detach",element=first)
+        self.assertEqual(saved["localizedCaptions"][first]["key"],keys[first])
+        edit("shared-reset",design=design,field="text.formatted",language="FrEnCh")
+        self.assertEqual(published("FrEnCh.GxT"),{keys[first]:"Continuer"})
+        edit("undo")
+        self.assertEqual(published("FrEnCh.GxT"),{key:"Continuer" for key in keys.values()})
+        edit("redo")
+        self.assertEqual(published("FrEnCh.GxT"),{keys[first]:"Continuer"})
+        edit("shared-apply",element=third,design=design)
+        self.assertEqual(len(published("american.gxt")),3)
+        self.assertEqual(french.read_bytes(),captured)
+        self.assertEqual(open_record(folder,"shared-localized-wording")["revision"],json.loads(journal.read_bytes())["revision"])
+
+    def test_shared_resource_caption_scopes_keep_source_keys_and_independent_fallbacks(self):
+        from authoring import HEADING, HUD_CAPTIONS
+        folder, edit = self.journal_fixture("shared-caption-resources")
+        first, second, third = ROW_IDS
+        design = edit("shared-create", element=first, value="Shared label")["history"][-1]["element"]
+        for row in (first, second):
+            edit("shared-apply", element=row, design=design)
+        journal = folder / "installation.json"
+        self.enterContext(patch("authoring.verified_english",return_value=("fixture",{"FEP_STG":"Start Game","FEP_OPT":"Options"})))
+        sources = json.loads(journal.read_bytes())["originals"]
+        before = journal.read_bytes()
+        with self.assertRaisesRegex(ValueError, "connected game text"):
+            edit("shared-set", design=design, field="text.key", value="MISSING")
+        self.assertEqual(journal.read_bytes(), before)
+        edit("shared-set", design=design, field="text.key", value="FEP_OPT")
+        state = edit("shared-set", design=design, field="text.fallback", value="Unavailable")
+        for row in (first, second):
+            self.assertEqual(state["sharedInherited"][row]["text.key"], "FEP_OPT")
+            self.assertEqual(state["sharedInherited"][row]["text.fallback"], "Unavailable")
+        self.assertNotIn(third,state["sharedInherited"])
+        edit("set", element=first, field="text.key", value=sources[first]["text.key"])
+        state = edit("shared-set", design=design, field="text.key", value="FEP_STG")
+        self.assertEqual(state["captionOverrides"][first]["text.key"], sources[first]["text.key"])
+        state = edit("reset", element=first, field="text.key", resetTarget="shared")
+        self.assertEqual(state["sharedInherited"][first]["text.key"], "FEP_STG")
+        state = edit("reset", element=second, field="text.key", resetTarget="baseline")
+        self.assertEqual(state["captionOverrides"][second]["text.key"], sources[second]["text.key"])
+        state = edit("shared-detach", element=first)
+        self.assertEqual(state["captionOverrides"][first]["text.fallback"], "Unavailable")
+        edit("undo")
+        state = edit("shared-reset", design=design, field="text.fallback")
+        self.assertNotIn("text.fallback", state["sharedInherited"][first])
+        self.assertEqual(open_record(folder, "shared-caption-resources")["originals"], sources)
+        heading = edit("shared-create", element=HEADING, value="Heading label")["history"][-1]["element"]
+        edit("shared-set", design=heading, field="text.key", value="FEP_OPT")
+        hud = next(iter(HUD_CAPTIONS["owners"]))
+        state = edit("shared-apply", element=hud, design=heading)
+        self.assertNotIn("text.key", state["sharedInherited"][hud])
+
+    def test_shared_caption_size_freezes_each_use_and_keeps_original_measurements(self):
+        folder, edit = self.journal_fixture("linked-caption-sizes")
+        first, second, last = ROW_IDS
+        design = edit("shared-create",element=first,value="Measured buttons")["history"][-1]["element"]
+        for owner in (first,second):
+            edit("shared-apply",element=owner,design=design)
+        measured = {
+            first:dict(width=128.25,height=23,originalWidth=100,originalHeight=21),
+            second:dict(width=93.5,height=31,originalWidth=89,originalHeight=22)
+        }
+        journal = folder/"installation.json"
+        raw = journal.read_bytes()
+        with self.assertRaises(ValueError):
+            edit("shared-set",design=design,field=SIZING,value=FIXED,measurements={first:measured[first]})
+        self.assertEqual(journal.read_bytes(),raw)
+        state = edit("shared-set",design=design,field=SIZING,value=FIXED,measurements=measured)
+        for owner,box in measured.items():
+            self.assertEqual([state["sharedInherited"][owner][k] for k in (SIZING,WIDTH,HEIGHT)],
+                             [FIXED,box["width"],box["height"]])
+            self.assertEqual([state["originals"][owner][k] for k in (WIDTH,HEIGHT)],
+                             [box["originalWidth"],box["originalHeight"]])
+            self.assertFalse({WIDTH,HEIGHT,SIZING} & state["overrides"].get(owner,{}).keys())
+        edit("set",element=second,field="layout.minWidth",value=91)
+        before = journal.read_bytes()
+        with self.assertRaisesRegex(ValueError,"size limits"):
+            edit("shared-set",design=design,field=WIDTH,value=90)
+        self.assertEqual(journal.read_bytes(),before)
+        edit("reset",element=second,field="layout.minWidth",resetTarget="shared")
+        edit("set",element=first,field=WIDTH,value=151)
+        state = edit("shared-set",design=design,field=WIDTH,value=182)
+        self.assertEqual(state["overrides"][first][WIDTH],151)
+        self.assertEqual(state["sharedInherited"][second][WIDTH],182)
+        state = edit("shared-reset",design=design,field=WIDTH)
+        self.assertEqual(state["sharedInherited"][second][WIDTH],93.5)
+        state = edit("reset",element=first,field=WIDTH,resetTarget="shared")
+        self.assertEqual(state["sharedInherited"][first][WIDTH],128.25)
+        after = edit("shared-set",design=design,field=SIZING,value=CONTENT)
+        self.assertNotIn(WIDTH,after["sharedInherited"][second])
+        saved_overrides = json.loads(journal.read_bytes())["overrides"]
+        restored = edit("undo")
+        self.assertEqual(restored["sharedInherited"][second][WIDTH],93.5)
+        edit("redo")
+        reopened = open_record(folder,"linked-caption-sizes")
+        self.assertEqual(reopened["overrides"],saved_overrides)
+        # A later link records its own measured box in the same association transaction.
+        edit("shared-set",design=design,field=SIZING,value=FIXED)
+        later={last:dict(width=110.25,height=27,originalWidth=87,originalHeight=24)}
+        state=edit("shared-apply",element=last,design=design,measurements=later)
+        self.assertEqual(state["sharedInherited"][last][WIDTH],110.25)
+        state=edit("shared-detach",element=last)
+        self.assertEqual(state["overrides"][last][WIDTH],110.25)
+        self.assertEqual(state["overrides"][last][HEIGHT],27)
+
+    def test_shared_sizing_protects_hit_area_and_handles_created_captions(self):
+        from authoring import HEADING, HUD_CAPTIONS
+        folder, edit = self.journal_fixture("shared-size-hits")
+        journal = folder/"installation.json"
+        row = ROW_IDS[0]
+        name = edit("shared-create",element=row,value="Hit box")["history"][-1]["element"]
+        edit("shared-apply",element=row,design=name)
+        measure = dict(width=80,height=31,originalWidth=80,originalHeight=28)
+        edit("set",element=row,field=HIT_AREA,value=ELEMENT_BOUNDS,measurement=measure)
+        before = journal.read_bytes()
+        with self.assertRaises(ValueError):
+            edit("shared-set",design=name,field=SIZING,value=FIXED,measurements={row:{**measure,"width":0}})
+        self.assertEqual(journal.read_bytes(),before)
+        edit("shared-set",design=name,field=SIZING,value=FIXED,measurements={row:measure})
+        before = journal.read_bytes()
+        with self.assertRaises(ValueError):
+            edit("shared-set",design=name,field=HEIGHT,value=0)
+        self.assertEqual(journal.read_bytes(),before)
+        before=journal.read_bytes()
+        with self.assertRaisesRegex(ValueError,"measure"):
+            edit("shared-set",design=name,field=SIZING,value=CONTENT)
+        self.assertEqual(journal.read_bytes(),before)
+        text = edit("insert",parent=MAIN,preset="text")["history"][-1]["element"]
+        style = edit("shared-create",element=HEADING,value="Text box")["history"][-1]["element"]
+        edit("shared-apply",element=text,design=style)
+        hud = next(iter(HUD_CAPTIONS["owners"]))
+        edit("shared-apply",element=hud,design=style)
+        state = edit("shared-set",design=style,field=SIZING,value=FIXED,measurements={text:measure})
+        self.assertFalse({SIZING,WIDTH,HEIGHT} & state["sharedInherited"][hud].keys())
+        edit("shared-set",design=style,field=WIDTH,value=104)
+        state = edit("insert",parent=MAIN,preset="text",sharedDesign=style)
+        added = state["history"][-1]["element"]
+        self.assertEqual(state["sharedInherited"][added][WIDTH],104)
+        self.assertNotIn(hud,state["sharedFixedSizes"])
+        open_record(folder,"shared-size-hits")
+
+    def test_shared_heading_placement_checks_linked_insertions_and_hud_fields(self):
+        from authoring import HEADING, HUD_CAPTIONS
+        folder, edit = self.journal_fixture("shared-heading-position")
+        journal = folder / "installation.json"
+        design = edit("shared-create", element=HEADING, value="Heading pose")["history"][-1]["element"]
+        edit("shared-apply",element=HEADING,design=design)
+        edit("shared-set",design=design,field=PLACEMENT,value=AUTOMATIC)
+        before=journal.read_bytes()
+        with self.assertRaises(ValueError):edit("insert",parent=MAIN,preset="text",sharedDesign=design)
+        self.assertEqual(journal.read_bytes(),before)
+        edit("shared-set",design=design,field=PLACEMENT,value=EXPLICIT)
+        edit("shared-set",design=design,field=X,value=-31.25)
+        edit("shared-set",design=design,field=Y,value=92.125)
+        state=edit("insert",parent=MAIN,preset="text",sharedDesign=design)
+        linked=state["history"][-1]["element"]
+        hud=next(iter(HUD_CAPTIONS["owners"]))
+        state=edit("shared-apply",element=hud,design=design)
+        self.assertFalse({X,Y,PLACEMENT} & state["sharedInherited"][hud].keys())
+        for owner in (linked,HEADING):
+            self.assertEqual([state["sharedInherited"][owner][k] for k in (X,Y)],[-31.25,92.13])
+        before=journal.read_bytes()
+        with self.assertRaises(ValueError):edit("shared-set",design=design,field=PLACEMENT,value=AUTOMATIC)
+        self.assertEqual(journal.read_bytes(),before)
+        edit("set",element=HEADING,field=X,value=0)
+        state=edit("shared-detach",element=HEADING)
+        self.assertEqual([state["overrides"][HEADING][k] for k in (X,Y,PLACEMENT)], [0,92.13,EXPLICIT])
+        self.assertEqual(state["sharedInherited"][linked][X],-31.25)
+        edit("undo")
+        self.assertEqual(edit("redo")["overrides"],state["overrides"])
+
+    def test_shared_caption_positions_keep_automatic_rows_and_local_axes(self):
+        folder, edit = self.journal_fixture("shared-row-positions")
+        first, middle, last = ROW_IDS
+        journal = folder / "installation.json"
+        design = edit("shared-create",element=middle,value="Row position")["history"][-1]["element"]
+        for owner in (middle,last):
+            edit("shared-apply",element=owner,design=design)
+        state = edit("shared-set",design=design,field=PLACEMENT,value=AUTOMATIC_Y)
+        for owner in (middle,last):
+            self.assertEqual(state["sharedInherited"][owner][PLACEMENT],AUTOMATIC_Y)
+        raw = journal.read_bytes()
+        for command,fields in (("shared-set",dict(design=design,field=Y,value=98)),
+                               ("shared-apply",dict(element=first,design=design))):
+            with self.assertRaises(ValueError):
+                edit(command,**fields)
+            self.assertEqual(journal.read_bytes(),raw)
+        edit("shared-set",design=design,field=X,value=88.125)
+        state = edit("shared-set",design=design,field=PLACEMENT,value=EXPLICIT)
+        self.assertEqual(state["sharedInherited"][middle][X],88.13)
+        edit("shared-set",design=design,field=Y,value=144)
+        state = edit("move",element=middle,position={"x":320,"y":144})
+        self.assertEqual(state["overrides"][middle][X],320)
+        self.assertNotIn(Y,state["overrides"][middle])
+        edit("reset",element=middle,field=X,resetTarget="shared")
+        state = edit("set",element=last,field=PLACEMENT,value=AUTOMATIC)
+        self.assertEqual(state["overrides"][last][PLACEMENT],AUTOMATIC)
+        before = journal.read_bytes()
+        with self.assertRaises(ValueError):edit("set",element=last,field=X,value=4)
+        self.assertEqual(journal.read_bytes(),before)
+        edit("reset",element=last,field=PLACEMENT,resetTarget="shared")
+        state=edit("shared-reset",design=design,field=Y)
+        self.assertNotIn(Y,state["sharedInherited"][middle])
+        edit("undo")
+        self.assertEqual(edit("redo")["sharedDesigns"],state["sharedDesigns"])
+
+    def test_shared_position_reset_preserves_dormant_coordinates_and_detaches(self):
+        from authoring import effective_geometry_overrides
+        folder, edit = self.journal_fixture("shared-position-reset")
+        first, row, last = ROW_IDS
+        design = edit("shared-create",element=row,value="Position")["history"][-1]["element"]
+        state = edit("shared-apply",element=row,design=design)
+        original = state["originals"][row]
+        self.assertEqual(original[PLACEMENT], AUTOMATIC)
+        raw = (folder/"installation.json").read_bytes()
+        with self.assertRaises(ValueError):
+            edit("shared-set",design=design,field=X,value=55)
+        self.assertEqual((folder/"installation.json").read_bytes(),raw)
+        edit("shared-set",design=design,field=PLACEMENT,value=EXPLICIT)
+        edit("shared-set",design=design,field=X,value=55)
+        edit("set",element=row,field=Y,value=42)
+        edit("shared-reset",design=design,field=PLACEMENT)
+        state = open_record(folder,"shared-position-reset")
+        self.assertEqual(geometry(row,effective_geometry_overrides(state),state["originals"])[0],AUTOMATIC)
+        state = edit("shared-detach",element=row)
+        self.assertEqual(state["overrides"][row][PLACEMENT],AUTOMATIC)
+        self.assertEqual((state["overrides"][row][X],state["overrides"][row][Y]), (55,42))
+        state = edit("undo")
+        edit("shared-set",design=design,field=PLACEMENT,value=AUTOMATIC_Y)
+        state = open_record(folder,"shared-position-reset")
+        _,x,y = geometry(row,effective_geometry_overrides(state),state["originals"])
+        state = edit("move",element=row,position={"x":x+1,"y":y})
+        self.assertNotIn(PLACEMENT,state["overrides"][row])
+        self.assertEqual(state["overrides"][row][Y],42)
+        self.assertEqual(state["overrides"][row][X],56)
+        edit("shared-set",design=design,field=PLACEMENT,value=EXPLICIT)
+        persisted = open_record(folder,"shared-position-reset")
+        self.assertEqual(geometry(row,effective_geometry_overrides(persisted),persisted["originals"]),(EXPLICIT,56,42))
+
+    def test_shared_row_rules_validate_dependent_rows_and_parent_frames(self):
+        from authoring import effective_geometry_overrides, layout_frames
+        folder, edit = self.journal_fixture("linked-row-chain")
+        first, middle, last = ROW_IDS
+        design = edit("shared-create",element=first,value="Chain")["history"][-1]["element"]
+        edit("shared-apply",element=first,design=design)
+        edit("set",element=MAIN,field="menu.startY",value=65535)
+        raw = (folder/"installation.json").read_bytes()
+        with self.assertRaisesRegex(ValueError,"automatic row Y"):
+            edit("shared-set",design=design,field=PLACEMENT,value=AUTOMATIC)
+        self.assertEqual((folder/"installation.json").read_bytes(),raw)
+        edit("shared-set",design=design,field=PLACEMENT,value=EXPLICIT)
+        edit("shared-set",design=design,field=X,value=184)
+        edit("shared-set",design=design,field=Y,value=121)
+        container = edit("insert",parent=MAIN,preset="container")["history"][-1]["element"]
+        edit("set",element=container,field=X,value=52)
+        edit("hierarchy",elements=[middle],parent=container,index=0)
+        edit("set",element=middle,field=PLACEMENT,value=AUTOMATIC)
+        state = open_record(folder,"linked-row-chain")
+        originals, frames = state["originals"], layout_frames(state)
+        step = originals[MAIN]["menu.lineHeight"]
+        coords = effective_geometry_overrides(state)
+        self.assertEqual(geometry(middle,coords,originals,frames),(AUTOMATIC,132,121+step))
+        self.assertEqual(geometry(last,coords,originals,frames),(AUTOMATIC,184,121+2*step))
+        # Moving the first row through its definition still drives both successors.
+        edit("shared-set",design=design,field=Y,value=135)
+        state = open_record(folder,"linked-row-chain")
+        self.assertEqual(geometry(last,effective_geometry_overrides(state),originals,frames),(AUTOMATIC,184,135+2*step))
+
+    def test_image_definition_size_uses_source_extents_and_supports_local_aspect(self):
+        from authoring import ASPECT_LOCK, BACKGROUND_IMAGE as image, CURSOR_SPRITE, LOGO
+        folder, edit = self.journal_fixture("image-definition-size")
+        journal = folder / "installation.json"
+        design = edit("shared-create", element=image, value="Image extent")["history"][-1]["element"]
+        for owner in (image, LOGO, CURSOR_SPRITE):
+            edit("shared-apply", element=owner, design=design)
+        state = edit("shared-set", design=design, field=SIZING, value=FIXED)
+        self.assertFalse({SIZING, WIDTH, HEIGHT} & state["sharedDesigns"][design]["baseline"].keys())
+        edit("shared-set", design=design, field=WIDTH, value=240)
+        state = edit("shared-set", design=design, field=HEIGHT, value=160)
+        for owner in (image, LOGO):
+            self.assertEqual([state["sharedInherited"][owner][k] for k in (WIDTH,HEIGHT,SIZING)],[240,160,FIXED])
+        self.assertNotIn(WIDTH,state["sharedInherited"][CURSOR_SPRITE])
+        edit("set",element=image,field=ASPECT_LOCK,value=1)
+        state=edit("set",element=image,field=WIDTH,value=120)
+        self.assertEqual((state["overrides"][image][WIDTH],state["overrides"][image][HEIGHT]),(120,80))
+        edit("set",element=image,field=ASPECT_LOCK,value=0)
+        edit("reset",element=image,field=WIDTH,resetTarget="shared")
+        edit("reset",element=image,field=HEIGHT,resetTarget="shared")
+        state=edit("resize",element=image,box={"x":0,"y":0,"width":640,"height":160})
+        self.assertEqual(state["overrides"][image][WIDTH],640)
+        self.assertNotIn(HEIGHT,state["overrides"][image])
+        edit("reset",element=image,field=WIDTH,resetTarget="shared")
+        edit("set",element=image,field="layout.minWidth",value=200)
+        raw=journal.read_bytes()
+        with self.assertRaises(ValueError):
+            edit("shared-set",design=design,field=WIDTH,value=180)
+        self.assertEqual(journal.read_bytes(),raw)
+        edit("shared-set",design=design,field=SIZING,value=CONTENT)
+        raw=journal.read_bytes()
+        for command,fields in (("shared-set",dict(design=design)),("set",dict(element=image))):
+            with self.assertRaises(ValueError):
+                edit(command,field=WIDTH,value=275,**fields)
+            self.assertEqual(journal.read_bytes(),raw)
+        edit("shared-reset",design=design,field=WIDTH)
+        edit("shared-reset",design=design,field=HEIGHT)
+        state=edit("shared-reset",design=design,field=SIZING)
+        self.assertFalse({SIZING,WIDTH,HEIGHT} & state["sharedInherited"][image].keys())
+        edit("undo")
+        self.assertEqual(edit("redo")["sharedDesigns"],state["sharedDesigns"])
+
+    def test_background_image_fixed_size_and_limits_stay_with_its_source_part(self):
+        from authoring import ASPECT_LOCK, BACKGROUND_IMAGE, BACKDROP_OWNER, LOGO
+        folder, edit = self.journal_fixture("source-image-size")
+        image = BACKGROUND_IMAGE
+        state = edit("set", element=BACKDROP_OWNER, field=X, value=11)
+        self.assertEqual(state["originals"][image][SIZING], CONTENT)
+        journal = folder / "installation.json"
+        for field in (WIDTH, HEIGHT, "layout.minWidth"):
+            before = journal.read_bytes()
+            with self.assertRaises(ValueError):
+                edit("set", element=image, field=field, value=300)
+            self.assertEqual(journal.read_bytes(), before)
+        sized = edit("set", element=image, field=SIZING, value=FIXED)
+        self.assertEqual((sized["originals"][image][WIDTH], sized["originals"][image][HEIGHT]), (640, 448))
+        edit("set", element=image, field=ASPECT_LOCK, value=1)
+        changed = edit("set", element=image, field=WIDTH, value=320)
+        self.assertEqual((changed["overrides"][image][WIDTH], changed["overrides"][image][HEIGHT]), (320, 224))
+        self.assertEqual(changed["overrides"][BACKDROP_OWNER], {X: 11})
+        edit("set", element=image, field=ASPECT_LOCK, value=0)
+        edit("set", element=image, field="layout.minWidth", value=200)
+        before = journal.read_bytes()
+        with self.assertRaises(ValueError):
+            edit("set", element=image, field=WIDTH, value=180)
+        self.assertEqual(journal.read_bytes(), before)
+        resized = edit("resize", element=image, box={"x": 10, "y": -5, "width": 240, "height": 138})
+        self.assertEqual(resized["overrides"][image][HEIGHT],138)
+        edit("set", elements=[image,LOGO], field=WIDTH, value=252.125)
+        edit("lock", element=BACKDROP_OWNER, value=True)
+        before = journal.read_bytes()
+        with self.assertRaises(ValueError):
+            edit("set", elements=[image,LOGO], field=WIDTH, value=299)
+        self.assertEqual(journal.read_bytes(),before)
+        edit("lock", element=BACKDROP_OWNER, value=False)
+        cleared = edit("reset", element=image)
+        self.assertFalse(cleared["overrides"].get(image))
+        self.assertEqual(cleared["overrides"][LOGO][WIDTH],252.13)
+        edit("undo")
+        self.assertEqual(edit("redo")["overrides"],cleared["overrides"])
+
+    def test_background_image_moves_in_its_own_parent_space(self):
+        from authoring import BACKDROP_OWNER, LOGO
+        folder, edit = self.journal_fixture("background-position")
+        group = BACKDROP_OWNER
+        image = group + "/image"
+        frame = group + "/frame/left"
+        edit("set", element=group, field="transform.rotation", value=30)
+        edit("set", element=frame, field="transform.flipX", value=1)
+        moved = edit("move", element=image, position={"x": -12.346, "y": 36.25})
+        self.assertEqual(moved["overrides"][image], {X: -12.35, Y: 36.25})
+        self.assertEqual(moved["overrides"][frame], {"transform.flipX": 1})
+        self.assertEqual(moved["overrides"][group], {"transform.rotation": 30})
+        self.assertNotIn(image, moved["hierarchy"]["movable"])
+        self.assertEqual(moved["originals"][image][PLACEMENT], EXPLICIT)
+        edit("set", elements=[image, LOGO], field=X, value=11.5)
+        journal = folder / "installation.json"
+        edit("lock", element=group, value=True)
+        saved = journal.read_bytes()
+        for command, options in (("move", dict(element=image, position={"x": 8, "y": 8})),
+                                 ("set", dict(elements=[LOGO, image], field=Y, value=8))):
+            with self.assertRaises(ValueError):
+                edit(command, **options)
+            self.assertEqual(journal.read_bytes(), saved)
+        edit("lock", element=group, value=False)
+        edit("reset", element=image, field=X)
+        cleared = edit("reset", element=image, field=Y)
+        self.assertFalse(cleared["overrides"].get(image))
+        self.assertEqual(cleared["overrides"][LOGO][X], 11.5)
+        edit("undo")
+        self.assertEqual(edit("redo")["overrides"], cleared["overrides"])
+        earlier = open_record(folder, "background-position")
+        for key in (X, Y, PLACEMENT):
+            del earlier["originals"][image][key]
+        verify_record(earlier, earlier["base"])
+        self.assertEqual([earlier["originals"][image][key] for key in (X, Y, PLACEMENT)], [0, 0, EXPLICIT])
+
+    def test_image_shared_coordinates_preserve_unedited_axes_and_attachment(self):
+        from authoring import BACKGROUND_IMAGE, CURSOR_SPRITE, LOGO
+        folder, edit = self.journal_fixture("shared-position")
+        journal = folder / "installation.json"
+        design = edit("shared-create", element=LOGO, value="Image position")["history"][-1]["element"]
+        for key in (X, Y):
+            self.assertNotIn(key, open_record(folder, "shared-position")["sharedDesigns"][design]["baseline"])
+        for owner in (BACKGROUND_IMAGE, LOGO, CURSOR_SPRITE):
+            edit("shared-apply", element=owner, design=design)
+        edit("shared-set", design=design, field=X, value=28)
+        shared = edit("shared-set", design=design, field=Y, value=14.25)
+        for target in (BACKGROUND_IMAGE, LOGO):
+            self.assertEqual([shared["sharedInherited"][target][key] for key in (X, Y)], [28, 14.25])
+        self.assertNotIn(X, shared["sharedInherited"][CURSOR_SPRITE])
+        local = edit("move", element=BACKGROUND_IMAGE, position={"x": 0, "y": 14.25})
+        self.assertEqual(local["overrides"][BACKGROUND_IMAGE][X], 0)
+        self.assertNotIn(Y, local["overrides"][BACKGROUND_IMAGE])
+        edit("shared-set", design=design, field=Y, value=-7)
+        inherited = edit("reset", element=BACKGROUND_IMAGE, field=X, resetTarget="shared")
+        self.assertEqual(inherited["sharedInherited"][BACKGROUND_IMAGE][X], 28)
+        original = edit("reset", element=BACKGROUND_IMAGE, field=Y, resetTarget="baseline")
+        self.assertEqual(original["overrides"][BACKGROUND_IMAGE][Y], 0)
+        frozen = journal.read_bytes()
+        with self.assertRaises(ValueError):
+            edit("set", element=CURSOR_SPRITE, field=X, value=10)
+        self.assertEqual(journal.read_bytes(), frozen)
+        detached = edit("shared-detach", element=BACKGROUND_IMAGE)
+        self.assertEqual(detached["overrides"][BACKGROUND_IMAGE][X], 28)
+        self.assertEqual(detached["overrides"][BACKGROUND_IMAGE][Y], 0)
+        edit("undo")
+        self.assertEqual(edit("redo")["overrides"], detached["overrides"])
+
     def test_backdrop_clip_visible_and_locked_child_reset(self):
         from authoring import BACKDROP_OWNER, LOGO
         folder, edit = self.journal_fixture("backdrop-overflow")
@@ -364,7 +1540,8 @@ class AuthoringTransactions(unittest.TestCase):
         edit("set",element=second,field="state.pressed.button.art",value=images["logo"])
         rejected("dimensions","reset",element=second,field="state.pressed.image.mask",resetTarget="shared")
         rejected("dimensions","shared-set",design=design,field="image.mask",value=masks["mouse"])
-        stock=edit("shared-apply",element=ROW_IDS[0],design=design)
+        stock=edit("shared-apply",element=ROW_IDS[0],design=design,
+            measurements={ROW_IDS[0]:dict(width=92,height=24,originalWidth=92,originalHeight=24)})
         self.assertNotIn("image.mask",stock["sharedInherited"][ROW_IDS[0]])
         rejected("text-only","set",element=ROW_IDS[0],field="image.mask",value=None)
         edit("reset",element=second,field="state.pressed.button.art",resetTarget="shared")
@@ -411,7 +1588,8 @@ class AuthoringTransactions(unittest.TestCase):
         edit("shared-set",design=design,field="image.cropX",value=0)
         edit("shared-set",design=design,field="image.cropWidth",value=32)
         rejected("source", "shared-reset",design=design,field="image.cropX")
-        guarded = edit("shared-apply",element=ROW_IDS[0],design=design)
+        guarded = edit("shared-apply",element=ROW_IDS[0],design=design,
+            measurements={ROW_IDS[0]:dict(width=92,height=24,originalWidth=92,originalHeight=24)})
         self.assertNotIn(IMAGE_FIT,guarded["sharedInherited"][ROW_IDS[0]])
         rejected("text-only", "set", element=ROW_IDS[0], field="image.cropWidth",value=5)
 
@@ -458,7 +1636,8 @@ class AuthoringTransactions(unittest.TestCase):
         edit("set", element=peer, field=SIZING, value=FIXED)
         linked = edit("shared-apply", element=peer, design=design)
         self.assertEqual(linked["sharedInherited"][peer]["uv.topLeftU"], -3.13)
-        guarded = edit("shared-apply", element=ROW_IDS[0], design=design)
+        guarded = edit("shared-apply", element=ROW_IDS[0], design=design,
+            measurements={ROW_IDS[0]:dict(width=92,height=24,originalWidth=92,originalHeight=24)})
         self.assertFalse(SPRITE_UVS.keys() & guarded["sharedInherited"][ROW_IDS[0]].keys())
         reset = edit("shared-set", design=design, field="uv.topLeftU", value=0.25)
         self.assertEqual(reset["sharedInherited"][peer]["uv.topLeftU"], 0.25)
@@ -508,7 +1687,8 @@ class AuthoringTransactions(unittest.TestCase):
         design = created["history"][-1]["element"]
         for field, value in ((address,1),(filtering,0)):
             self.assertEqual(created["sharedDesigns"][design]["baseline"][field], value)
-        edit("shared-apply", element=ROW_IDS[0], design=design)
+        edit("shared-apply", element=ROW_IDS[0], design=design,
+            measurements={ROW_IDS[0]:dict(width=92,height=24,originalWidth=92,originalHeight=24)})
         peer = edit("insert", parent=MAIN, preset="button")["history"][-1]["element"]
         edit("set", element=peer, field=SIZING, value=FIXED)
         linked = edit("shared-apply", element=peer, design=design)
@@ -574,7 +1754,9 @@ class AuthoringTransactions(unittest.TestCase):
             copy = edit("duplicate", element=source)
             duplicate = copy["history"][-1]["element"]
             self.assertEqual(copy["originals"][duplicate][field], captured)
-            edit("shared-apply", element=peer, design=design)
+            linked = edit("shared-apply", element=peer, design=design, measurements={peer:size})
+            self.assertEqual(linked["sharedInherited"][peer][SIZING], FIXED)
+            edit("set", element=peer, field=SIZING, value=CONTENT, measurement=size)
             before = journal.read_bytes()
             with self.assertRaisesRegex(ValueError, "Fixed"):
                 edit("set", element=peer, field=field, value=1)
@@ -3827,10 +5009,10 @@ class AuthoringTransactions(unittest.TestCase):
             edit("shared-apply", element=LOGO, design=design)
             placed, = edit("insert", parent=MAIN, preset="image", sharedDesign=design)["instances"]
             ui = edit("set", element=placed, field=WIDTH, value=120)
-            for field in (minimum, maximum):
-                self.assertNotIn(field, ui["sharedInherited"][backdrop])
-            for field in ("layout.anchorX", "layout.anchorY"):
+            for field in (minimum, maximum, "layout.anchorX", "layout.anchorY"):
                 self.assertEqual(ui["sharedInherited"][backdrop][field], ui["sharedInherited"][placed][field])
+            self.assertEqual(ui["originals"][backdrop][SIZING], CONTENT)
+            reject("Fixed sizing", "set", element=backdrop, field=WIDTH, value=100)
             for field in (minimum, maximum, "layout.anchorX", "layout.anchorY"):
                 self.assertIn(field, ui["sharedInherited"][placed])
             reject("size limits", "set", element=placed, field=WIDTH, value=124)

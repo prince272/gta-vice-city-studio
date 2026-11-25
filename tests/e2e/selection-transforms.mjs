@@ -285,7 +285,7 @@ try {
     const expectedGroup={x:edgeX,y:edgeY,width:Math.max(copyBox.x+copyBox.width,originalBox.x+originalBox.width)-edgeX,
       height:Math.max(copyBox.y+copyBox.height,originalBox.y+originalBox.height)-edgeY}
     check("New child contributes its resolved edges to Group",matches(combined,expectedGroup),combined,expectedGroup)
-    const eye=row(copy).locator("..").getByRole("button",{name:/^Editor Visibility/})
+    const eye=row(copy).locator("..").getByRole("button",{name:/^(?:Hide|Show) in Designer · /})
     await eye.click()
     const hidden=await persisted(pairUndo)
     check("Hidden child drops out of Group bounds",matches(await single(group),originalBox),await outlines().boundingBox(),originalBox)

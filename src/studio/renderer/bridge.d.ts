@@ -21,6 +21,7 @@ interface Window {
       gameText:import("../../core/game-text").GameTextInventory;
       authored:import("../../core/menu-document").AuthoredRevision;views:Record<string,import("../../core/menu-document").CanvasView>;
       documents:import("../../core/menu-document").DocumentWorkspace } | null>
+    copyElements(session:string,revision:number,elements:string[]):Promise<string>
     edit(command:import("../../core/menu-document").EditCommand & {identity:string;revision:number}):
       Promise<import("../../core/menu-document").AuthoredRevision>
     play(bounds: DOMRectInit): Promise<void>

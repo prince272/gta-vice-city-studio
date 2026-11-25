@@ -101,6 +101,13 @@ class FocusedAcceptance(unittest.TestCase):
         self.assertEqual(studio.verify_editor("first"), 1)
         self.assertEqual(self.runs, [])
 
+    def test_invalid_mapping_in_later_area_is_rejected_before_plan_or_execution(self):
+        self.areas["second"]=("second.mjs",("field/absent",))
+        for plan in (True,False):
+            with self.assertRaisesRegex(ValueError,"A/field/absent"):
+                studio.verify_editor("first","second",plan=plan)
+        self.assertEqual(self.runs,[])
+
     def test_feedback_reuses_formal_evidence_and_keeps_the_formal_index_intact(self):
         self.assertEqual(studio.verify_editor("first", "second", acceptance=True), 0)
         formal = (self.state/"editor-acceptance.json").read_bytes()

@@ -160,7 +160,7 @@ try {
     await input().fill(value)
     await input().press("Enter")
   }
-  async function inspectRootPlacement(){
+  async function inspectSourcePlacement(){
     await search().fill("Placement")
     const placement=panel().getByRole("combobox",{name:"Placement",exact:true})
     assert.equal((await placement.innerText()).trim(),"Explicit")
@@ -174,7 +174,7 @@ try {
   }
   evidence.step="Inspect root placement on the fresh legacy opacity fixture"
   const probeStart=performance.now(),unchanged=await record()
-  await select(backdrop);await inspectRootPlacement()
+  await select(backdrop);await inspectSourcePlacement()
   assert.deepEqual(await record(),unchanged)
   evidence.checks.push({id:"source-backdrop-placement",owner:backdrop,placement:"Explicit",x:0,y:0,
     fromConnectedSeconds:(performance.now()-probeStart)/1000})
@@ -202,13 +202,14 @@ try {
         assert.ok(next.revision<=before.revision+1)
         if(next.revision!==before.revision+1)return false
         assert.deepEqual(next.overrides,before.overrides)
-        assert.equal(next.runtimeRevision,before.runtimeRevision)
+        assert.equal(next.runtimeRevision,before.runtimeRevision??before.revision)
         assert.equal(!!next.editor?.[backdropImage]?.["editor.lock"],value)
         return true
       },"Background Image lock "+value)
     }
-    if(kind==="container"){
-      await inspectRootPlacement()
+    const movableOwner=kind==="container" || kind==="image"
+    if(movableOwner){
+      await inspectSourcePlacement()
       await togglePartLock(true)
       await select(owner);await search().fill("Location")
       assert.ok(await panel().getByLabel("X",{exact:true}).and(page.locator("input")).isDisabled())
@@ -225,9 +226,9 @@ try {
     const identity=await until(()=>editor.connectionId(),"connected editor identity")
     const move={command:"move",identity,revision,element:owner,position:{x:12,y:34}}
     await assert.rejects(page.evaluate(request=>window.studio.edit(request),move),
-      kind==="container"?/Unlock the Menu Backdrop and its parts/:/unavailable for the selected element/)
+      kind==="container"?/Unlock the Menu Backdrop and its parts/:kind==="image"?/Unlock the element or its owner/:/unavailable for the selected element/)
     assert.deepEqual(await record(),protectedBefore)
-    if(kind==="container"){
+    if(movableOwner){
       await togglePartLock(false)
       await select(owner)
     }

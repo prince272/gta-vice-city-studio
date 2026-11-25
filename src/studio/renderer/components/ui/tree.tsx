@@ -41,7 +41,7 @@ function Tree({
 }: TreeProps) {
   const containerProps =
     tree && typeof tree.getContainerProps === "function"
-      ? tree.getContainerProps()
+      ? tree.getContainerProps(props["aria-label"])
       : {}
   const mergedProps = { ...props, ...containerProps }
 

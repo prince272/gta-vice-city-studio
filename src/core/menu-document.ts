@@ -12,7 +12,7 @@ import {highlightNumbers,highlightShadowNumbers,mainHighlight,mainHighlightShado
 import {cursorNumbers,cursorShadowNumbers,cursorSpriteNumbers,cursorTint,cursorShadowTint,cursorShadowX,cursorShadowY,mainCursor,mainCursorShadow,mainCursorSprite,
   type settledCursorCondition} from "./menu-cursor"
 import { hudBankFontSize, hudBankOwner, hudBankOwners, hudScreen } from "./hud-bank-captions"
-import type { CaptionField, CaptionValues, CaptionLines, LocalizedCaption } from "./menu-caption"
+import type { CaptionField, CaptionValues, CaptionLines, LocalizedCaption, CaptionTreatment } from "./menu-caption"
 import type {CaptionEffectNumber} from "./caption-effects"
 import {captionTypographyNumbers,type SharedCaptionLayoutField} from "./caption-typography"
 import type { AppearanceField, AppearanceSample, AppearanceValues, Rgba8, SharedButtonColour, StateField } from "./menu-appearance"
@@ -102,6 +102,7 @@ export function surfaceBackingError(image:ImageId|null,fields:{"image.fit"?:numb
 }
 export function sharedImageOwner(id:string,preset?:ElementPresetId){return !!imageOwner(id) || preset==="image"}
 export function sharedImageTarget(owner:string,field:string) {
+  if(["layout.x","layout.y","layout.sizing","layout.width","layout.height"].includes(field) && owner!==mainLogo && owner!==mainBackground && !authoredInstance(owner))return undefined
   if(field===cursorShadowX || field===cursorShadowY)return owner===mainCursorShadow?field:undefined
   if(owner===mainCursorShadow && field!=="image.tint" && field!==surfaceOpacity &&
       !Object.hasOwn(appearance.imageGeometry.transform,field))return undefined
@@ -240,6 +241,7 @@ export type AuthoredInstance={parent:string;source?:string;screen?:string;preset
 export type AuthoredInstances=Record<string,AuthoredInstance>
 export type AffineFrame=readonly [number,number,number,number,number,number]
 export type MenuHierarchy={
+  removed?:string[];deletable?:string[]
   duplicable:string[]
   parent:string;order:string[];baseline:Record<string,number>;movable:string[];available:string[];parts:Record<string,string[]>
   children:Record<string,string[]>;parents:Record<string,string>;preorder:string[];creationParents:Record<string,string>
@@ -288,8 +290,9 @@ export function isContainerPreset(preset?:ElementPresetId) {
 export function isMenuTextButton(instance?:AuthoredInstance) {
   return instance?.preset==="menu-text-button"
 }
-export function canAssignMenuNavigation(instance?:AuthoredInstance) {
-  return !!instance && elementPresets[instance.preset].capabilities.some(capability=>capability==="registered-navigation")
+export function canAssignMenuNavigation(owner:string,instance?:AuthoredInstance) {
+  const preset=instance?.preset??(owner===mainLogo?"image":owner===mainHeading?"text":undefined)
+  return !!preset && elementPresets[preset].capabilities.some(capability=>capability==="registered-navigation")
 }
 export type NumberSpec={original?:number;min:number;max:number;integer?:boolean}
 type SourceMovable = {[Id in keyof typeof fields]: "layout.x" extends keyof (typeof fields)[Id] ? Id : never}[keyof typeof fields]
@@ -347,14 +350,15 @@ export function movable(id:string):id is MovableElement {
 }
 const containerNumbers={...containerLayout.container,...containerLayout.axis,...imageGeometry.overflow,
   ...Object.fromEntries(Object.entries(fields["MENUPAGE_START_MENU/entry/0"]).filter(([field])=>field.startsWith("layout.padding")))}
+const visualPermissions={[runtimeEnabled]:interactionNumbers[runtimeEnabled],[focusable]:interactionNumbers[focusable]}
 const childNumbers=containerLayout.child
 const presetNumbers=Object.fromEntries((Object.keys(presets) as ElementPresetId[]).map(id=>[id,
   id==="container"?{...containerNumbers,...childNumbers,...Object.fromEntries(Object.entries({...sourceNumbers[mainLogo],...imageAppearanceNumbers,...imageGeometry.aspectLock,...imageSizeLimits})
     .filter(([field])=>Object.hasOwn(presets.container.defaults,field)))}:
-  id==="image"?{...childNumbers,...sourceNumbers[mainLogo],...imageAppearanceNumbers,...imageGeometry.aspectLock,...imageGeometry.logoAnchors,...imageSizeLimits}:
+  id==="image"?{...visualPermissions,...childNumbers,...sourceNumbers[mainLogo],...imageAppearanceNumbers,...imageGeometry.aspectLock,...imageGeometry.logoAnchors,...imageSizeLimits}:
   {...childNumbers,...imageGeometry.transform,...imageGeometry.overflow,...imageGeometry.logoAnchors,...Object.fromEntries(Object.entries(fields["MENUPAGE_START_MENU/entry/0"])
     .filter(([field])=>Object.hasOwn(presets[id].defaults,field))),...captionTypographyNumbers,...imageSizeLimits,...imageGeometry.aspectLock,...visibilityNumber,[surfaceOpacity]:buttonNumbers[surfaceOpacity],
-    ...(presets[id].type==="ButtonElement"?{...interactionNumbers,...buttonNumbers}:{}),
+    ...(presets[id].type==="ButtonElement"?{...interactionNumbers,...buttonNumbers}:visualPermissions),
     ...(hasButtonArtwork(id)?{...Object.fromEntries(buttonImageLayoutFields.map(key=>[key,fields[mainLogo][key]])),...spriteUvNumbers,[textureFilter]:fields[mainLogo][textureFilter],
       [textureAddress]:{...fields[mainLogo][textureAddress],original:TextureAddress.Clamp,choices:[TextureAddress.Clamp,TextureAddress.Wrap]}}:{})}]))
 export function containerElementNumbers(){return presetNumbers.container}
@@ -365,14 +369,14 @@ export function elementNumbers(id:string,preset:ElementPresetId="text"):Record<s
   if (authoredInstance(id)) return presetNumbers[preset]
   if (Object.hasOwn(frameFields,id)) return {...sourceNumbers[id],...frameFields[id],...imagePartNumbers}
   if (id===mainBackdrop) return {...sourceNumbers[id],...imageGeometry.overflow,...imageGeometry.aspectLock,...imageSizeLimits,...imageGeometry.logoAnchors,...imageGeometry.transform,...backdropMotionNumbers,...visibilityNumber}
-  if (id===mainHeading) return {...childNumbers,...imageGeometry.transform,...imageGeometry.overflow,...imageGeometry.logoAnchors,...sourceNumbers[id],...visibilityNumber,...imageSizeLimits,...imageGeometry.aspectLock}
+  if (id===mainHeading) return {...visualPermissions,...childNumbers,...imageGeometry.transform,...imageGeometry.overflow,...imageGeometry.logoAnchors,...sourceNumbers[id],...visibilityNumber,...imageSizeLimits,...imageGeometry.aspectLock}
   if (id===mainHighlight) return {...highlightNumbers,...visibilityNumber}
   if (id===mainHighlightShadow) return {...highlightShadowNumbers,...visibilityNumber}
   if (id===mainCursor) return {...cursorNumbers,...imageGeometry.aspectLock,...imageSizeLimits}
   if (id===mainCursorSprite) return {...cursorSpriteNumbers,...imageAppearanceNumbers}
   if (id===mainCursorShadow) return {...cursorShadowNumbers,...imagePartNumbers}
   if (id===mainBackground || id===mainLogo) return {...sourceNumbers[id],...imageGeometry.logoAnchors,...imageAppearanceNumbers,
-    ...(id===mainLogo?{...childNumbers,...imageGeometry.aspectLock,...imageSizeLimits}:{})}
+    ...imageGeometry.aspectLock,...imageSizeLimits,...(id===mainLogo?{...childNumbers,...visualPermissions}:{})}
   if (mainMenuInteractionOwner(id)) return {...childNumbers,...imageGeometry.transform,...imageGeometry.overflow,...imageGeometry.logoAnchors,...sourceNumbers[id],...captionTypographyNumbers,...interactionNumbers,...buttonNumbers,...imageSizeLimits,...imageGeometry.aspectLock}
   return Object.hasOwn(sourceNumbers,id)?sourceNumbers[id]:undefined
 }
@@ -663,6 +667,8 @@ export interface AuthoredRevision {
   canRedo:boolean
   overrides:FieldValues
   originals:FieldValues
+  captionIndependent?:Record<string,{values:CaptionValues;caption?:LocalizedCaption}>
+  captionLocalFields?:Record<string,CaptionField[]>
   captionOverrides:Record<string,CaptionValues>
   captionOriginals:Record<string,CaptionValues>
   localizedCaptions:Record<string,LocalizedCaption>
@@ -680,20 +686,25 @@ export interface AuthoredRevision {
   sharedDesigns:Record<string,SharedDesign>
   sharedLinks:Record<string,string>
   sharedInherited:Record<string,SharedValues>
+  sharedFixedSizes?:Record<string,Record<"layout.width"|"layout.height",number>>
   sharedBaseline:Record<string,string[]>
   stateFontOverrides:Record<string,Record<string,import("./font-resources").FontFaceId>>
   stateFontOriginals:AuthoredRevision["stateFontOverrides"]
   bindings:NavigationBindings
   bindingOriginals:NavigationBindings
-  history:{element:string;owners?:string[];command:string;fields:string[];revision:number|null;time:string|null;applied:boolean;resetTarget?:string|null}[]
+  history:{element:string;owners?:string[];roots?:string[];command:string;fields:string[];revision:number|null;time:string|null;applied:boolean;resetTarget?:string|null}[]
 }
-export type SharedCaptionField=TransformField|PaddingField|typeof imageOverflow|typeof layoutAnchorX|typeof layoutAnchorY|keyof typeof imageSizeLimits|SharedCaptionLayoutField|CaptionEffectNumber|"header.passColor"|"text.size"|"text.face"|StateField<"text.size">|StateField<"text.face">|SharedButtonField
-export type SharedCaptionFields=Partial<Record<TransformField|PaddingField|typeof imageOverflow|typeof layoutAnchorX|typeof layoutAnchorY|keyof typeof imageSizeLimits|SharedCaptionLayoutField|CaptionEffectNumber|"text.size"|StateField<"text.size">|ButtonNumberField|ButtonStateNumber|ButtonSamplerField,number> &
+export type CaptionPositionField="layout.placement"|"layout.x"|"layout.y"
+type CaptionSizeField="layout.sizing"|"layout.width"|"layout.height"
+export type SharedCaptionField=CaptionField|CaptionPositionField|CaptionSizeField|TransformField|PaddingField|typeof imageOverflow|typeof layoutAnchorX|typeof layoutAnchorY|keyof typeof imageSizeLimits|SharedCaptionLayoutField|CaptionEffectNumber|"header.passColor"|"text.size"|"text.face"|StateField<"text.size">|StateField<"text.face">|SharedButtonField
+export type SharedCaptionFields=Omit<CaptionValues,"text.languageModes"> & Partial<Record<CaptionPositionField|CaptionSizeField|TransformField|PaddingField|typeof imageOverflow|typeof layoutAnchorX|typeof layoutAnchorY|keyof typeof imageSizeLimits|SharedCaptionLayoutField|CaptionEffectNumber|"text.size"|StateField<"text.size">|ButtonNumberField|ButtonStateNumber|ButtonSamplerField,number> &
   Record<"text.face"|StateField<"text.face">,import("./font-resources").FontFaceId> & Record<SharedButtonColour|"header.passColor",Rgba8> &
   Record<Exclude<ButtonResourceField,"image.mask"|StateField<"image.mask">>,ImageId|null> & Record<"image.mask"|StateField<"image.mask">,MaskId|null>>
 export interface SharedCaptionDesign {
   kind:"caption"|"button-caption"
   name:string
+  content?:CaptionTreatment
+  baselineContent?:CaptionTreatment
   fields:SharedCaptionFields
   baseline:SharedCaptionFields
 }
@@ -703,9 +714,28 @@ type SharedImageValues=Partial<Record<Exclude<SharedImageField,ImageColourField|
 type SharedPolygonValues=Partial<Record<Exclude<PolygonField,FrameColourField|"surface.backImage">,number> &
   Record<FrameColourField,Rgba8> & Record<"surface.backImage",ImageId|null>>
 export type SharedPolygonDesign={kind:"polygon";source:string;name:string;fields:SharedPolygonValues;baseline:SharedPolygonValues}
-export type SharedValues=SharedCaptionFields & SharedImageValues & SharedPolygonValues & Partial<Record<ContainerField,number>>
+export const sourceStyleKinds=appearance.sharedSourceStyles
+export type SourceStyleKind=keyof typeof sourceStyleKinds
+export function isSourceStyleKind(kind:string):kind is SourceStyleKind{return Object.hasOwn(sourceStyleKinds,kind)}
+export function sourceStyleKind(owner:string){
+  return (Object.keys(sourceStyleKinds) as SourceStyleKind[]).find(kind=>sourceStyleKinds[kind].owner===owner)
+}
+export type SourceStyleColour="surface.borderColor"|keyof typeof appearance.backdrop.colours|keyof typeof appearance.highlight.colours|keyof typeof appearance.highlight.shadowColours
+type HighlightCorner="topLeft"|"topRight"|"bottomLeft"|"bottomRight"
+export type SourceStyleNumber=`sp.highlight.${HighlightCorner}.delta${"X"|"Y"}`|`sp.highlight.inset${"Left"|"Top"|"Right"|"Bottom"}`|
+  "sp.highlight.geometry"|keyof typeof appearance.frames.numbers|`uv.${HighlightCorner}${"U"|"V"}`|Exclude<CaptionPositionField,"layout.placement">|CaptionSizeField|TransformField|PaddingField|typeof imageOverflow|typeof layoutAnchorX|typeof layoutAnchorY|"motion.style"|"surface.opacity"|keyof typeof appearance.backdrop.motionNumbers|
+  keyof typeof appearance.highlight.motionNumbers|keyof typeof appearance.highlight.numbers|
+  keyof typeof appearance.highlight.shadowNumbers|Exclude<keyof typeof appearance.cursor.numbers,"runtime.visible">|keyof typeof imageSizeLimits
+export type SourceStyleField=SourceStyleNumber|SourceStyleColour|"surface.backImage"
+export function isSourceStyleField(kind:string,field:string):field is SourceStyleField{
+  return isSourceStyleKind(kind) && sourceStyleKinds[kind].fields.includes(field)
+}
+type SourceStyleValues=Partial<Record<SourceStyleNumber,number> & Record<SourceStyleColour,Rgba8> & Record<"surface.backImage",ImageId|null>>
+export type SourceStyleDesign={ [K in SourceStyleKind]:{kind:K;name:string;fields:SourceStyleValues;baseline:SourceStyleValues} }[SourceStyleKind]
+export function isSourceStyleDefinition(definition:SharedDesign):definition is SourceStyleDesign{return isSourceStyleKind(definition.kind)}
+export type SharedValues=SourceStyleValues & SharedCaptionFields & SharedImageValues & SharedPolygonValues & Partial<Record<ContainerField,number>>
 type SharedSurfaceDesign<K extends "image"|"container">={kind:K;name:string;fields:SharedImageValues & Partial<Record<ContainerField,number>>;baseline:SharedImageValues & Partial<Record<ContainerField,number>>}
-export type SharedDesign=SharedCaptionDesign | SharedPolygonDesign | SharedSurfaceDesign<"image"> | SharedSurfaceDesign<"container">
+export type SharedDesign=SourceStyleDesign | SharedCaptionDesign | SharedPolygonDesign | SharedSurfaceDesign<"image"> | SharedSurfaceDesign<"container">
 export type EditorProperties=Record<string,{"core.name"?:string;"editor.lock"?:true;"editor.visible"?:0;"layout.aspectLock"?:1}>
 const mainPartParents=new Map(mainMenuParts.map(part=>["MENUPAGE_START_MENU/"+part.path,
   part.parent?"MENUPAGE_START_MENU/"+part.parent:"MENUPAGE_START_MENU"]))
@@ -735,8 +765,8 @@ export type EditCommand = SharedReplaceColourCommand | TransformCommand | Replac
   {command:"shared-rename";design:string;value:string} |
   {command:"shared-duplicate";design:string;value:string} |
   {command:"shared-delete";design:string} |
-  ({command:"shared-set";design:string;field:SharedCaptionField|SharedImageField|ContainerField|PolygonField;value:number|Rgba8|ImageId|MaskId|null|import("./font-resources").FontFaceId} & SharedButtonMeasurements) |
-  ({command:"shared-reset";design:string;field:SharedCaptionField|SharedImageField|ContainerField|PolygonField} & SharedButtonMeasurements) |
+  ({command:"shared-set";design:string;language?:string;field:SourceStyleField|SharedCaptionField|SharedImageField|ContainerField|PolygonField;value:number|string|Rgba8|null} & SharedButtonMeasurements) |
+  ({command:"shared-reset";design:string;language?:string;field:SourceStyleField|SharedCaptionField|SharedImageField|ContainerField|PolygonField} & SharedButtonMeasurements) |
   {command:"set";element:string;field:typeof runtimeCondition;value:typeof settledMenuCondition|null;measurement?:SizeMeasurement} |
   {command:"set";elements:string[];expectedRevision:number;field:typeof runtimeCondition;value:typeof settledMenuCondition|null} |
   {command:"set";elements:string[];expectedRevision:number;field:"text.face"|StateField<"text.face">;
@@ -745,8 +775,9 @@ export type EditCommand = SharedReplaceColourCommand | TransformCommand | Replac
   {command:"behavior";element:string;target:string|null} |
   {command:"behavior";elements:string[];expectedRevision:number;target:string|null} |
   {command:"insert";parent:string;preset:ElementPresetId;language:string;sharedDesign?:string} |
-  {command:"duplicate";element:string} |
+  {command:"delete";elements:string[];expectedRevision:number} | {command:"duplicate";element:string} | {command:"duplicate";elements:string[];expectedRevision:number} | {command:"paste";parent:string;token:string} |
   {command:"hierarchy";elements:string[];parent:string;index:number;expectedRevision:number} |
+  {command:"order-selection";elements:string[];edge:"front"|"back";expectedRevision:number} |
   {command:"lock";elements:string[];value:boolean;expectedRevision:number} |
   {command:"rename";element:string;value:string|null} | {command:"lock";element:string;value:boolean} | {
   command:"set";element:string;field:"text.face"|StateField<"text.face">;value:import("./font-resources").FontFaceId;measurement?:SizeMeasurement
@@ -838,7 +869,7 @@ export function documentRows(screens: MenuDocument[], search: string, editor?:Ed
     const hud:BrowserRow[]=screen.id===hudScreen?hudBankOwners.map(([id,hudCaption])=>({
       id,label:hudCaption.name,kind:"part",children:[],parent:screen.id,screen,hudCaption,
     })):[]
-    const children=[...parts,...entries,...authored,...hud]
+    const children=[...parts,...entries,...authored,...hud].filter(row=>!hierarchy?.removed?.includes(row.id))
     for(const child of children){
       child.label=editor?.[child.id]?.["core.name"]??child.label
       child.parent=hierarchy?.parents[child.id]??child.parent

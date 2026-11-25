@@ -12,10 +12,15 @@ const tree=id=>page.locator('[data-instance-id="'+id+'"]')
 const canvas=()=>page.locator("canvas.design-surface")
 const field=id=>page.locator('[data-property-id="'+id+'"]:visible')
 const search=text=>page.getByLabel("Search Properties").fill(text)
-async function open(){
+async function open(verifyStock=false){
   page=await editor.launch(path.join(directory,"background-position-profile"))
   await lease.connect(page)
   await page.locator("canvas.design-surface[data-drawn=true]").waitFor()
+  if(verifyStock){
+    const original="eee55ad5f490bbf53a0baa06ab772e8c6630b93b4808973555c15223825770d6"
+    await same(original,"Original source raster before editing")
+    evidence.stockRaster=original
+  }
   for(const owner of [main,backdrop]){
     if(await tree(owner).getAttribute("aria-expanded")==="false")await tree(owner).locator(".disclosure").click()
   }
@@ -83,7 +88,7 @@ function observe(owner,field,scope,steps,options=[]){
   evidence.checks.push({id:"property-observations",owner,field,scope,state:"normal",verified:steps,options,listedOptions:options})
 }
 try{
-  await open();await size(1280,720);await chooseZoom(page,25);await inspect(image);await fixedPlacement()
+  await open(true);await size(1280,720);await chooseZoom(page,25);await inspect(image);await fixedPlacement()
   const baseline=await lease.store(),stock=await designRaster(page),original={}
   for(const id of peers)original[id]=await box(id)
   for(const [i,a] of axes.entries()){
@@ -155,13 +160,28 @@ try{
   await select(main);await button(page,"Add Element").click()
   const inserted=await commit("Insert a linked Image","insert",()=>button(page,"Add linked "+name).click())
   const added=inserted.history.at(-1).element
+  assert.equal(inserted.overrides[added]["core.instance"].creation["image.source"],null)
+  await select(added,"Image")
+  const blank=await designRaster(page)
+  const assigned=await commit("Assign connected artwork to the new Image","set",async()=>{
+    await page.getByRole("combobox",{name:"Image",exact:true}).fill("Background")
+    await page.getByRole("option",{name:"Background",exact:true}).click()
+  })
+  assert.equal(assigned.overrides[added]["image.source"],"FRONTEN1/background")
+  assert.equal(assigned.overrides[image]["sp.backdrop.image.texture"],undefined)
+  await until(async()=>await designRaster(page)!==blank,"Paint assigned artwork on the inserted Image")
   await select(image);await button(page,"Edit Shared").click();await fixedPlacement()
   for(const a of axes){
     await search("Location");assert.equal(await ctrl(a).getAttribute("placeholder"),"Mixed")
     const before=await designRaster(page),raw=await lease.journal(),n=a==="x"?15.5:36.25
+    await ctrl(a).fill("16385");await ctrl(a).press("Enter")
+    assert.equal(await ctrl(a).getAttribute("aria-invalid"),"true");await ctrl(a).press("Escape")
+    assert.deepEqual(await lease.journal(),raw);await same(before,"Reject invalid shared "+a)
     await ctrl(a).fill(String(n))
     const preview=await until(async()=>{const p=await designRaster(page);return p!==before && p},"Preview shared "+a)
     assert.deepEqual(await lease.journal(),raw)
+    await ctrl(a).press("Escape");await same(before,"Cancel shared "+a);assert.deepEqual(await lease.journal(),raw)
+    await ctrl(a).fill(String(n));await same(preview,"Repeat shared preview")
     const saved=await commit("Set shared coordinate "+a,"shared-set",()=>ctrl(a).press("Enter"))
     assert.equal(saved.sharedDesigns[id].fields[key(a)],n);await same(preview,"Shared coordinate pixels")
     for(const owner of [image,logo,added])assert.equal(saved.overrides[owner][key(a)],undefined)
@@ -178,11 +198,16 @@ try{
     for(const a of axes){
       const label=a.toUpperCase(),n=a==="x"?15.5:36.25
       assert.equal(Number(await ctrl(a).inputValue()),n)
+      const linkedBounds=await selectionBounds(owner)
       await set(a,-12.25)
+      const localBounds=await selectionBounds(owner)
+      assert.notDeepEqual(localBounds,linkedBounds,"Move only the local "+owner+" "+a)
+      assert.notEqual(await designRaster(page),sharedHash)
       await button(field(key(a)),"Reset Location "+label).click()
       await commit("Restore linked "+owner+" "+a,"reset",()=>page.getByRole("menuitem",{name:"Reset to Shared",exact:true}).click())
       assert.equal(Number(await ctrl(a).inputValue()),n);await same(sharedHash,"Resume shared coordinates")
-      observe(owner,key(a),"shared-definition",["control","effective-value","setter","preview","single-commit","design","scoped-reset","undo-redo","reopen","sibling-preserved"])
+      assert.deepEqual(await selectionBounds(owner),linkedBounds)
+      observe(owner,key(a),"shared-definition",["control","effective-value","setter","invalid-recovery","cancel","preview","single-commit","design","scoped-reset","undo-redo","reopen","sibling-preserved"])
     }
   }
   observe(image,"layout.placement","instance",["control","effective-value","derived"],["Explicit"])

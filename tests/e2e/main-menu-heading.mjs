@@ -209,7 +209,7 @@ async function duplicateHeading(){
     await control.fill(String(value))
     await edit(copy,field,value,()=>control.press("Enter"))
   }
-  const eye=tree(owner).locator("..").getByRole("button",{name:"Editor Visibility · Main Menu Heading",exact:true})
+  const eye=tree(owner).locator("..").getByRole("button",{name:"Hide in Designer · Main Menu Heading",exact:true})
   const placed=await saved()
   await eye.click()
   await until(async()=>(await saved()).editor?.[owner]?.["editor.visible"]===0,"hide original heading")
