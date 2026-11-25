@@ -1,5 +1,6 @@
 const { app, BrowserWindow, WebContentsView, ipcMain, dialog, nativeTheme, Menu, crashReporter, screen, clipboard, ClipboardItem } = require("electron")
 const path = require("node:path")
+const {listSplashAssets,readSplashPixels}=require("./splash-assets.cjs")
 const { watch } = require("node:fs")
 const fs = require("node:fs/promises")
 const { pathToFileURL } = require("node:url")
@@ -504,7 +505,8 @@ expose("connect", async (selected,id) => {
     connection = { root, manifest, studioFaces, gameText:manifest.gameText, session:randomUUID(), folderId }
     const closeGameText = watchGameText(connection)
     const closeImages = watchImageFiles(connection)
-    connection.closeWatchers = ()=>{closeGameText();closeImages()}
+    const owner=connection
+    connection.closeWatchers = ()=>{closeGameText();closeImages();owner.splashDirectoryWatcher?.()}
     prefs.recent = root
     persist()
     log.info({connectionId:connection.session,assets:manifest.sha256,files:manifest.files},"Connected installation")
@@ -627,8 +629,13 @@ expose("edit", async request => {
         throw new Error(copyBeforePaste)
       request={...request,clipboard:JSON.parse(saved.data).snapshot}
     }
+    const history=connection.manifest.authored.history
+    const replay=request.command==="undo"?history.findLast(event=>event.applied):request.command==="redo"?history.find(event=>!event.applied):undefined
+    const needsStageSources=request.field==="sp.loading.outroImage" || replay?.fields.includes("sp.loading.outroImage")
+    const stageSources=needsStageSources?(await splashIndex(connection)).filter(asset=>!asset.error)
+      .map(({path,sha256})=>({path,sha256})):undefined
     const authored = await python("src/services/authoring.py", [connection.root],
-      {...request,selected,identity:connection.manifest.projectIdentity,imageDictionary:frontendResource(connection.manifest).sha256})
+      {...request,selected,stageSources,identity:connection.manifest.projectIdentity,imageDictionary:frontendResource(connection.manifest).sha256})
     const previous=connection.manifest.authored
     const changedImages=Object.fromEntries(Object.entries(authored.imageAssets).filter(([id,asset])=>
       asset.source!==previous.imageAssets[id]?.source || asset.raster!==previous.imageAssets[id]?.raster ||
@@ -721,6 +728,46 @@ expose("imagePixels",async(session,id,raster)=>{
     }
   }
   return {bytes,width:asset.width,height:asset.height}
+})
+async function splashIndex(owner){
+  if(!owner.splashDirectoryWatcher){
+    const file=owner.manifest.entries.find(entry=>/^txd\//i.test(entry.path))
+    if(file){
+      let delayed
+      const directory=path.join(owner.root,path.dirname(file.path))
+      try{
+        const watcher=watch(directory,(_event,name)=>{
+          if(name && !/\.txd$/i.test(String(name)))return
+          clearTimeout(delayed)
+          delayed=setTimeout(()=>{
+            if(owner!==connection)return
+            owner.splashIndex=undefined
+            win.webContents.send("studio:splashChange",{identity:owner.session})
+          },120)
+        })
+        watcher.on("error",error=>log.warn({error:String(error)},"Splash directory watch failed"))
+        owner.splashDirectoryWatcher=()=>{clearTimeout(delayed);watcher.close()}
+      }catch(error){log.warn({error:String(error)},"Splash directory watch unavailable")}
+    }
+  }
+  owner.splashIndex??=listSplashAssets(owner.root,owner.manifest.entries).catch(error=>{owner.splashIndex=undefined;throw error})
+  return owner.splashIndex
+}
+expose("splashAssets",async session=>{
+  const owner=connection
+  if(!owner || owner.session!==session)throw Error("Reconnect to inspect splash images.")
+  const items=await splashIndex(owner)
+  if(owner!==connection)throw Error("The connected installation changed.")
+  return items
+})
+expose("splashPixels",async(session,id)=>{
+  const owner=connection
+  if(!owner || owner.session!==session)throw Error("Reconnect to inspect splash images.")
+  const item=(await splashIndex(owner)).find(asset=>asset.id===id)
+  if(!item)throw Error("The selected splash is unavailable.")
+  const raster=await readSplashPixels(owner.root,item)
+  if(owner!==connection)throw Error("The connected installation changed.")
+  return raster
 })
 function frontendResource(manifest) {
   return manifest.entries.find(entry => entry.path.toLowerCase() === frontendDictionary)

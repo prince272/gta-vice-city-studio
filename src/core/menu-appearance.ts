@@ -1,3 +1,4 @@
+import outroPaint from "../../resources/catalogue/outro-paint.json"
 import appearance from "../../resources/catalogue/main-menu-appearance.json"
 import {frameColours,type FrameColourField} from "./menu-frame"
 import {highlightColours} from "./menu-highlight"
@@ -27,7 +28,8 @@ export type SharedButtonColour = ButtonColourField | StateField<ButtonColourFiel
 export function isSharedButtonColour(field:string):field is SharedButtonColour {
   return buttonColourFields.some(base=>field===base || fieldState(field,base)!==undefined)
 }
-export type AppearanceField = typeof textColour | typeof imageTint | typeof headingShadowColour | BackdropColourField | FrameColourField |
+export type OutroPaintField = keyof typeof outroPaint.fields
+export type AppearanceField = OutroPaintField | typeof textColour | typeof imageTint | typeof headingShadowColour | BackdropColourField | FrameColourField |
   keyof typeof headingCaptionColours | keyof typeof highlightColours | keyof typeof cursorColours | StateField<ButtonColourField>
 export type Rgba8 = readonly [number, number, number, number]
 export type AppearanceValues = Partial<Record<AppearanceField, Rgba8>>
@@ -48,7 +50,7 @@ export function fieldState(field: string | undefined, base: string): AppearanceS
 }
 
 export function isAppearanceField(field: string | undefined): field is AppearanceField {
-  return field === textColour || field === imageTint || field === headingShadowColour ||
+  return (field!==undefined && Object.hasOwn(outroPaint.fields,field)) || field === textColour || field === imageTint || field === headingShadowColour ||
     (field !== undefined && Object.hasOwn(backdropColours, field)) ||
     (field !== undefined && (Object.hasOwn(frameColours, field) || Object.hasOwn(highlightColours,field) ||
       Object.hasOwn(cursorColours,field) || Object.hasOwn(headingCaptionColours,field))) ||

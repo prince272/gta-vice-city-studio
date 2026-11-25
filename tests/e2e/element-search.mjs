@@ -44,20 +44,34 @@ export async function findMenuEntry(page) {
   await logo.click()
   const header=page.getByRole("tab",{name:"Elements",exact:true})
   const fixed=[await header.boundingBox(),await query.boundingBox()]
-  const scrollStart=await view.evaluate(v=>v.scrollTop)
   await view.hover()
-  const scrollFinished=view.evaluate(v=>new Promise((resolve,reject)=>{
-    const timeout=setTimeout(()=>reject(new Error("Elements viewport did not finish scrolling")),5000)
-    v.addEventListener("scrollend",()=>{clearTimeout(timeout);resolve()},{once:true})
+  const {start,maximum}=await view.evaluate(el=>({start:el.scrollTop,maximum:el.scrollHeight-el.clientHeight}))
+  assert.ok(maximum>30,"The Elements fixture must have scrollable rows")
+  await page.mouse.wheel(0,start>maximum/2?-450:450)
+  // Wait for the observable displacement. Wheel input can finish before a separately
+  // dispatched page.evaluate installs a scrollend listener.
+  await page.waitForFunction(initial=>{
+    const el=document.querySelector('.elements-browser [data-slot="scroll-area-viewport"]')
+    return el && Math.abs(el.scrollTop-initial)>15
+  },start)
+  await view.evaluate(el=>new Promise(resolve=>{
+    let previous=el.scrollTop,stable=0
+    function frame(){
+      const offset=el.scrollTop
+      stable=offset===previous?stable+1:0
+      previous=offset
+      if(stable>=3)resolve();else requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
   }))
-  await page.mouse.wheel(0,scrollStart>50?-450:450)
-  await scrollFinished
-  await page.waitForFunction(start=>Math.abs(document.querySelector('.elements-browser [data-slot="scroll-area-viewport"]').scrollTop-start)>15,scrollStart)
   assert.deepEqual([await header.boundingBox(),await query.boundingBox()],fixed)
   const beforeFilter=await view.evaluate(v=>v.scrollTop)
   await query.fill("Menu Text Button")
   assert.equal(await logo.count(),0)
-  assert.equal(await option.getAttribute("aria-description"),"Menu Text Button · "+await option.getAttribute("title"))
+  assert.equal(await option.getAttribute("aria-label"),"Options")
+  assert.equal(await option.locator(".element-descriptor").innerText(),"Menu Text")
+  assert.equal(await option.getAttribute("aria-description"),"Menu Text · Main Menu / Options")
+  assert.equal(await option.getAttribute("title"),"Main Menu / Options")
   assert.equal(await option.getAttribute("data-owner-screen"),"MENUPAGE_START_MENU")
   assert.equal(await row("MENUPAGE_START_MENU").getAttribute("aria-expanded"),"true")
   await page.getByRole("tab",{name:"Assets",exact:true}).click()

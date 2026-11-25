@@ -1,0 +1,124 @@
+import assert from "node:assert/strict"
+import fs from "node:fs/promises"
+import path from "node:path"
+import {createHash} from "node:crypto"
+import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {inspectMainMenuOwners} from "./main-menu-owners.mjs"
+
+const output=process.argv[2],dir=path.dirname(output),main="MENUPAGE_START_MENU",option=main+"/entry/1",logo=main+"/image/vc_logo"
+const evidence={outcome:"Failed",checks:[],gameplaySessionsStarted:null},editor=stoppedEditor(evidence)
+const lease=privateAuthoringLease(output,"main-menu-placement")
+let page
+const row=id=>page.locator('[data-instance-id="'+id+'"]')
+const panel=()=>page.getByRole("region",{name:"Selected properties"})
+const input=label=>panel().getByLabel(label,{exact:true})
+const canvas=()=>page.locator("canvas.design-surface[data-drawn=true]")
+const stock="eee55ad5f490bbf53a0baa06ab772e8c6630b93b4808973555c15223825770d6"
+async function open(){
+  page=await editor.launch(path.join(dir,"screen-journey-profile"))
+  await lease.connect(page);await canvas().waitFor()
+  if(await row(main).getAttribute("aria-expanded")==="false")await row(main).locator(".disclosure").click()
+}
+async function inspect(id,search){
+  await row(id).click();await panel().getByLabel("Search Properties").fill(search)
+}
+async function capture(name){
+  const uri=await canvas().evaluate(el=>el.toDataURL("image/png"))
+  const bytes=Buffer.from(uri.slice(uri.indexOf(",")+1),"base64")
+  await fs.writeFile(path.join(dir,name+".png"),bytes)
+  return createHash("sha256").update(bytes).digest("hex")
+}
+async function edit(label,perform,delta=1){
+  evidence.step=label
+  const before=await lease.store();await perform()
+  const after=await until(async()=>{const next=await lease.store()
+    assert.ok(next.revision<=before.revision+1,label);return next.revision===before.revision+1 && next},label)
+  assert.equal(after.cursor,before.cursor+delta);assert.deepEqual(after.originals,before.originals)
+  await until(async()=>await canvas().getAttribute("data-design-revision")===String(after.revision),"Paint "+label)
+  evidence.checks.push({action:label,revision:after.revision,owner:after.history[Math.min(before.cursor,after.cursor)].element})
+  return after
+}
+async function hitPoint(){
+  await inspect(option,"Hit Area")
+  // Stock Source hit testing has no Insets overlay. Probe the centre of the actual selected caption.
+  const bounds=await page.locator(`.design-selection[data-owner="${option}"]`).boundingBox()
+  assert.ok(bounds && bounds.width>0 && bounds.height>0)
+  const surface=await canvas().boundingBox()
+  return {x:(bounds.x+bounds.width/2-surface.x)/surface.width,y:(bounds.y+bounds.height/2-surface.y)/surface.height}
+}
+async function pick(point){
+  await row(main).click()
+  const surface=await canvas().boundingBox()
+  await page.mouse.click(surface.x+point.x*surface.width,surface.y+point.y*surface.height)
+  return page.locator('[data-instance-id][aria-selected=true]').evaluateAll(nodes=>nodes.map(n=>n.dataset.instanceId))
+}
+async function type(label,value){await input(label).fill(value);await input(label).press("Enter")}
+try{
+  await open();await until(async()=>await designRaster(page)===stock,"Verified stock canvas")
+  const baseline=await lease.store(),untouched=await lease.journal()
+  assert.equal(await capture("01-stock-main-menu"),stock)
+  const owners=await inspectMainMenuOwners(page);assert.equal(owners.length,17)
+  assert.deepEqual(await lease.journal(),untouched)
+  evidence.checks.push({action:"Verified stock pixels and all 17 source identities",owners})
+  evidence.step="Probe the original Options caption"
+  const former=await hitPoint();assert.deepEqual(await pick(former),[option])
+  await inspect(option,"Location")
+  const placement=panel().getByRole("combobox",{name:"Placement",exact:true})
+  await placement.click()
+  await edit("Use Explicit placement",()=>page.getByRole("option",{name:"Explicit",exact:true}).click())
+  const savedPlacement=await lease.journal(),originalPixels=await designRaster(page)
+  await input("Y").fill("-");await input("Y").press("Tab");assert.equal(await input("Y").getAttribute("aria-invalid"),"true")
+  assert.deepEqual(await lease.journal(),savedPlacement)
+  await input("Y").press("Escape");assert.equal(await designRaster(page),originalPixels)
+  await input("Y").fill("320.25")
+  const trial=await until(async()=>{const hash=await designRaster(page);return hash!==originalPixels && hash},"Preview moved Options")
+  assert.deepEqual(await lease.journal(),savedPlacement)
+  await edit("Commit moved Options",()=>input("Y").press("Enter"))
+  assert.equal(await designRaster(page),trial)
+  const moved=await hitPoint()
+  assert.ok(!(await pick(former)).includes(option));assert.deepEqual(await pick(moved),[option])
+  await inspect(option,"Typography")
+  const size=input("Font Size")
+  const oldSize=await size.inputValue(),nextSize=Number(oldSize.replaceAll(",",""))+6
+  const sized=await edit("Restyle the moved Options caption",()=>type("Font Size",String(nextSize)))
+  assert.equal(sized.overrides[option]["text.size"],nextSize)
+  await inspect(logo,"Opacity")
+  const changed=await edit("Dim independent source artwork",()=>type("Opacity","65"))
+  assert.equal(changed.overrides[logo]["surface.opacity"],.65)
+  const mixed=await capture("02-edited-main-menu")
+  assert.notEqual(mixed,trial)
+  await edit("Undo artwork opacity",()=>button(page,"Undo").click(),-1)
+  assert.notEqual(await designRaster(page),mixed)
+  await edit("Redo artwork opacity",()=>button(page,"Redo").click())
+  assert.equal(await designRaster(page),mixed)
+  const saved=await lease.journal();await editor.close();await open()
+  assert.deepEqual(await lease.journal(),saved);assert.equal(await capture("03-reopened-main-menu"),mixed)
+  assert.ok(!(await pick(former)).includes(option));assert.deepEqual(await pick(moved),[option])
+  await row(option).click({button:"right"});await page.getByRole("menuitem",{name:"Open Assigned Screen",exact:true}).click()
+  const tabs=page.getByRole("tablist",{name:"Open documents"})
+  await tabs.locator('[data-screen-id="MENUPAGE_OPTIONS"][aria-selected=true]').waitFor()
+  await tabs.locator('[data-screen-id="'+main+'"]').click()
+  assert.deepEqual(await lease.journal(),saved);assert.equal(await designRaster(page),mixed)
+  await inspect(logo,"Opacity")
+  await edit("Restore stock Logo opacity",()=>button(panel(),"Reset Opacity to Original").click())
+  await inspect(option,"Typography")
+  await edit("Restore original Options font size",()=>button(panel(),"Reset Font Size to Original").click())
+  await inspect(option,"Location")
+  await edit("Restore original Options Y",()=>button(panel(),"Reset Location Y to Original").click())
+  const restored=await edit("Restore Automatic placement",()=>button(panel(),"Reset Placement to Original").click())
+  assert.deepEqual(restored.overrides,baseline.overrides)
+  await until(async()=>await designRaster(page)===stock,"Stock raster after both restored owners")
+  assert.deepEqual(await pick(former),[option]);assert.ok(!(await pick(moved)).includes(option))
+  const finalBytes=await lease.journal();await editor.close();await open();assert.deepEqual(await lease.journal(),finalBytes)
+  await until(async()=>await designRaster(page)===stock,"Restored stock after reopening")
+  assert.equal(await capture("04-restored-main-menu"),stock)
+  evidence.checks.push({action:"Saved, reopened, navigated and restored the same multi-owner revision",editedSHA:mixed,stockSHA:stock,former,moved})
+  evidence.outcome="Passed";delete evidence.step
+}catch(error){
+  evidence.failure=String(error.stack??error)
+  if(page && !page.isClosed()){evidence.editor=await editorFailure(page);await page.screenshot({path:path.join(dir,"screen-journey-failure.png")})}
+  console.error(evidence.step,error);process.exitCode=1
+}finally{
+  try{await editor.close();await lease.close()}catch(error){evidence.outcome="Failed";evidence.cleanupError=String(error);process.exitCode=1}
+  await fs.writeFile(output,JSON.stringify(evidence,null,2)+"\n")
+}

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { documentRows, mainHeading, mainLogo, resolveDesignNavigationTarget, type AuthoredInstances, type BrowserRow, type DocumentWorkspace, type MenuDocument, type EditorProperties, type NavigationBindings, type MenuHierarchy } from "../../core/menu-document"
+import { documentRows, resolveDesignNavigationTarget, type AuthoredInstances, type BrowserRow, type DocumentWorkspace, type MenuDocument, type EditorProperties, type NavigationBindings, type MenuHierarchy } from "../../core/menu-document"
 import { AppWindow, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuGroup, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu"
@@ -9,7 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 
 export function useDocuments(identity:string, report:(message:string)=>void, pendingEdit:()=>Promise<boolean>|null,
                              editor?:EditorProperties, dictionary?:Readonly<Record<string,string>>, instances?:AuthoredInstances,
-                             bindings?:NavigationBindings,hierarchy?:MenuHierarchy) {
+                             bindings?:NavigationBindings,hierarchy?:MenuHierarchy,sharedScope?:string) {
   const [sourceScreens,setScreens] = useState<MenuDocument[]>([])
   const removed=hierarchy?.removed
   const screens=useMemo(()=>sourceScreens.map(screen=>({
@@ -40,8 +40,32 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
     setActive(id)
     return true
   }
-  function open(id:string){
-    if(showScreen(id))navigation.current++
+  async function finishInspection(targetName:string){
+    const unfinished=[sharedScope,selected,...Object.keys(numericDrafts)].find(owner=>owner && numericDrafts[owner] &&
+      (owner===sharedScope || owners.get(owner)?.screen?.id===active))
+    if(unfinished){
+      if(unfinished!==sharedScope){
+        const key=Object.keys(numericDrafts[unfinished])[0]
+        const batch=key.match(/^[^@]+@(\[.*\])$/)?.[1]
+        setSelectionBatch(batch?{primary:unfinished,ids:JSON.parse(batch)}:undefined)
+        setSelection(previous=>({...previous,[active]:unfinished}))
+      }
+      setBlocked("Finish or cancel the invalid property value before opening "+targetName+".")
+      requestAnimationFrame(()=>document.querySelector<HTMLElement>('.properties-panel [aria-invalid="true"]:is(input,textarea)')?.focus())
+      return false
+    }
+    const pending=pendingEdit()
+    if(pending && !(await pending))return false
+    return true
+  }
+  async function open(id:string,inspection?:string){
+    const target=screens.find(screen=>screen.id===id)
+    if(!target)return false
+    const request=++navigation.current
+    if(id!==active && !(await finishInspection(target.name)))return false
+    if(navigation.current!==request || !showScreen(id))return false
+    if(inspection)setSelection(previous=>({...previous,[id]:inspection}))
+    return true
   }
   function selectBatch(batch:DocumentWorkspace["selectionBatch"]){
     navigation.current++
@@ -49,8 +73,7 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
   }
   function select(item:BrowserRow) {
     if (!item.screen) return
-    open(item.screen.id)
-    setSelection(old=>({...old,[item.screen!.id]:item.id}))
+    void open(item.screen.id,item.id)
   }
   function selectInstance(id:string) {
     const item=owners.get(id)
@@ -67,27 +90,7 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
     const resolved=resolveDesignNavigationTarget(screens,row,bindings?.[instance])
     if(resolved.status==="none")return
     if(resolved.status==="unavailable"){report(resolved.reason);return}
-    const target=resolved.screen
-    const editableOwners=[selected,instance,...row.screen.entries.map(entry=>entry.id),
-      ...Object.entries(instances??{}).filter(([,item])=>(item.screen??item.parent)===owner).map(([id])=>id)]
-    if(owner==="MENUPAGE_START_MENU") editableOwners.push(mainLogo,mainHeading)
-    const unfinished=editableOwners.find(id=>numericDrafts[id])
-    if(unfinished){
-      const first=Object.keys(numericDrafts[unfinished])[0]
-      const batchKey=first.match(/^(?:layout\.(?:x|y|width|height)|transform\.rotation)@(\[.*\])$/)
-      setSelectionBatch(batchKey?{primary:unfinished,ids:JSON.parse(batchKey[1])}:undefined)
-      if(unfinished!==selected){
-        open(owner)
-        setSelection(previous=>({...previous,[owner]:unfinished}))
-      }
-      setBlocked("Finish or cancel the invalid property value before opening "+target.name+".")
-      requestAnimationFrame(()=>document.querySelector<HTMLElement>('.properties-panel [aria-invalid="true"]:is(input,textarea)')?.focus())
-      return
-    }
-    const request=++navigation.current
-    const pending=pendingEdit()
-    if(pending && !(await pending)) return
-    if(navigation.current===request) open(target.id)
+    await open(resolved.screen.id)
   }
   function connect(list:MenuDocument[], workspace:DocumentWorkspace) {
     navigation.current++;setBlocked("")
@@ -127,7 +130,7 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
       target?.focus()
     })
   }
-  return {navigation,selectBatch,screens,tabs,screen,active,selected,selectedOwner,owners,editor,open,close,connect,disconnect,select,selectInstance,navigate,blocked,elementsExpanded,setElementsExpanded,
+  return {navigation,finishInspection,selectBatch,screens,tabs,screen,active,selected,selectedOwner,owners,editor,open,close,connect,disconnect,select,selectInstance,navigate,blocked,elementsExpanded,setElementsExpanded,
     fieldDrafts:numericDrafts[selected]??{},numericDrafts,setFieldDraft,selectionBatch,setSelectionBatch,revealInstance,previewSize,setPreviewSize}
 }
 export function DocumentsBar({docs}:{docs:ReturnType<typeof useDocuments>}) {

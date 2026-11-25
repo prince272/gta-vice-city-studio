@@ -12,7 +12,7 @@ const tree=id=>page.locator('[data-instance-id="'+id+'"]')
 const tabs=()=>page.getByRole("tablist",{name:"Open documents"})
 const tab=id=>tabs().locator('[data-screen-id="'+id+'"]')
 const active=()=>tabs().getByRole("tab",{selected:true}).getAttribute("data-screen-id")
-const y=()=>page.locator('[data-property-id="layout.y"]:visible input')
+const y=()=>page.getByRole("region",{name:"Selected properties"}).getByLabel("Y",{exact:true})
 const alert=()=>page.getByText(/Finish or cancel the invalid property value before opening/)
 async function open(){
   page=await editor.launch(path.join(directory,"transition-profile"));await lease.connect(page)
@@ -21,13 +21,19 @@ async function open(){
 }
 try{
   await open()
-  const original=await lease.journal()
   await tree(options).click()
   if(await tree(options).getAttribute("aria-expanded")==="false")await tree(options).locator(".disclosure").click()
   const destination=page.locator('[data-owner-screen="'+options+'"][aria-level="2"]').first()
   const target=await destination.getAttribute("data-instance-id")
   await tree(source).click()
   await page.getByLabel("Search Properties").fill("Location")
+  evidence.step="Set source Options to Explicit placement"
+  const setup=await lease.store()
+  await page.getByRole("combobox",{name:"Placement",exact:true}).click()
+  await page.getByRole("option",{name:"Explicit",exact:true}).click()
+  await until(async()=>(await lease.store()).revision===setup.revision+1,"Commit explicit placement")
+  await page.locator('canvas[data-design-revision="'+(setup.revision+1)+'"]').waitFor()
+  const original=await lease.journal()
   await y().fill("-");assert.equal(await y().getAttribute("aria-invalid"),"true")
   const attempts=[["screen row",()=>tree(options).click()],["entry keyboard activation",()=>destination.press("Enter")],
     ["document tab",()=>tab(options).click()],["Ctrl+Tab",()=>tab(main).press("Control+Tab")]]

@@ -12,7 +12,7 @@ import { createPortal } from "react-dom"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { FieldError, FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { eligibleHierarchyParent,hierarchyMoveRoots,authoredInstance, changeMenuAction, documentRows, editorVisibility, elementPresets, eligiblePresets, isMenuTextButton, lockingOwner, rowDescriptor, validInstanceName,
+import { eligibleHierarchyParent,hierarchyMoveRoots,authoredInstance, changeMenuAction, resolveDesignNavigationTarget, documentRows, editorVisibility, elementPresets, eligiblePresets, isMenuTextButton, lockingOwner, rowDescriptor, validInstanceName,
   PlacementMode,type EditCommand,type SharedDesign,type MenuHierarchy,type AuthoredInstances, type BrowserRow, type ElementPresetId, type MenuDocument, type EditorProperties, type NavigationBindings } from "../../../../../core/menu-document"
 
 type Expansion = {expanded:string[];setExpanded:Dispatch<SetStateAction<string[]>>}
@@ -29,15 +29,15 @@ type ElementCommands={
   copy:(ids:string[])=>void;canCopy:(ids:string[])=>boolean
   paste:(id:string)=>void;canPaste:(id:string)=>boolean
 }
-type ReusableDesign={id:string;name:string;kind:SharedDesign["kind"];placement?:number}
-type Insert=(preset:ElementPresetId,sharedDesign?:string,parent?:string)=>Promise<boolean>
-function Rows({ batch,setBatch,rows,hierarchy,revision,moveHierarchy, selected, select, navigate, rename, editor,setLock,setVisible,duplicate,commands,bindings,manageShared,searching, expanded,setExpanded,onReady }: Expansion & EditorAccess & {
+type ReusableDesign={id:string;name:string;kind:SharedDesign["kind"];insertionPreset?:"button"|"menu-text-button";placement?:number}
+type Insert=(preset:ElementPresetId,sharedDesign?:string,parent?:string,mode?:"linked"|"copy")=>Promise<boolean>
+function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, selected, select, navigate, rename, editor,setLock,setVisible,duplicate,commands,bindings,manageShared,searching, expanded,setExpanded,onReady }: Expansion & EditorAccess & {
   rename?:Rename
   commands?:ElementCommands
   duplicate?:Duplicate
   bindings?:NavigationBindings
   manageShared?:(row:BrowserRow)=>void
-  rows: Map<string, BrowserRow>; selected: string
+  screens:MenuDocument[]; rows: Map<string, BrowserRow>; selected: string
   select: (row: BrowserRow) => void; navigate?: (row: BrowserRow) => void; searching: boolean; onReady:()=>void
 }) {
   const [searchExpanded,setSearchExpanded]=useState(()=>[...rows.values()].filter(row=>row.children.length).map(row=>row.id))
@@ -80,7 +80,7 @@ function Rows({ batch,setBatch,rows,hierarchy,revision,moveHierarchy, selected, 
     isItemFolder: item => item.getItemData().instance?.preset==="container" || item.getItemData().children.length > 0,
     dataLoader: {getItem: id => rows.get(id)!, getChildren: id => rows.get(id)?.children || []},
     onPrimaryAction: item => select(item.getItemData()),
-    canRename:item=>!!rename && item.getItemData().screen?.id==="MENUPAGE_START_MENU" && !lockingOwner(item.getId(),editor,hierarchy),
+    canRename:item=>!!rename && !!item.getItemData().screen && !lockingOwner(item.getId(),editor,hierarchy),
     onRename:(item,value)=>{if(validInstanceName(value) && value!==item.getItemName())rename?.(item.getId(),value)},
     isSearchMatchingItem:(prefix,item)=>Boolean(prefix) && item.getItemName().toLocaleLowerCase().startsWith(prefix.toLocaleLowerCase()),
     hotkeys:{
@@ -163,7 +163,7 @@ function Rows({ batch,setBatch,rows,hierarchy,revision,moveHierarchy, selected, 
       const Icon = row.kind === "workflow" || row.instance?.preset==="container" ? Folder : row.kind === "screen" ? AppWindow :
         row.entry?.action===changeMenuAction || isMenuTextButton(row.instance) ? MousePointerClick : partIcons[descriptor]??Type
       const toggle = () => item.isExpanded() ? item.collapse() : item.expand()
-      const assigned=navigate && (row.entry?.action===changeMenuAction || bindings?.[row.id]?.["behavior.action"]===changeMenuAction)
+      const assigned=navigate && resolveDesignNavigationTarget(screens,row,bindings?.[row.id]).status==="ready"
       const canManage=manageShared && row.screen
       const selectedRoots=picked.includes(row.id)?picked:[row.id]
       const canDuplicate=!!duplicate && selectedRoots.every(id=>hierarchy?.duplicable.includes(id))
@@ -259,14 +259,14 @@ function ElementPicker({parent,instances,insert,reusable}:{parent:string;instanc
   const groups=[...new Set(filtered.map(id=>elementPresets[id].group))]
   const linked=reusable.flatMap(definition=>{
     if(definition.kind!=="button-caption" && definition.kind!=="caption" && definition.kind!=="image" && definition.kind!=="container")return []
-    const preset:ElementPresetId=definition.kind==="button-caption"?"menu-text-button":definition.kind==="caption"?"text":definition.kind
+    const preset:ElementPresetId=definition.kind==="button-caption"?definition.insertionPreset??"menu-text-button":definition.kind==="caption"?"text":definition.kind
     return eligible.includes(preset) && definition.name.toLowerCase().includes(query.trim().toLowerCase())?
       [{...definition,preset}]:[]
   })
-  async function add(preset:ElementPresetId,design?:string){
+  async function add(preset:ElementPresetId,design?:string,mode?:"linked"|"copy"){
     if(!insert)return
     setSaving(true);setFailed(false)
-    try { if(await insert(preset,design,parent))setOpen(false);else setFailed(true) }
+    try { if(await insert(preset,design,parent,mode))setOpen(false);else setFailed(true) }
     finally { setSaving(false) }
   }
   return <Popover open={open} onOpenChange={next=>{
@@ -297,10 +297,17 @@ function ElementPicker({parent,instances,insert,reusable}:{parent:string;instanc
           })}
         </FieldSet>)}
         {!!linked.length && <FieldSet><FieldLegend>Reusable</FieldLegend>
-          {linked.map(({id,name,preset,placement})=><Button key={id} variant="ghost" className="justify-start"
-            disabled={!insert||saving||placement!==undefined && placement!==PlacementMode.Explicit}
-            title={placement!==undefined && placement!==PlacementMode.Explicit?"Placed captions require Explicit placement.":undefined} aria-label={`Add linked ${name}`} onClick={()=>void add(preset,id)}>
-            <Link2 data-icon="inline-start"/><span className="truncate">{name}</span></Button>)}
+          {linked.map(({id,name,preset,placement})=>{
+            const incompatible=placement!==undefined && placement!==PlacementMode.Explicit
+            const disabled=!insert || saving || incompatible
+            return <div key={id} className="grid grid-cols-[1fr_auto_auto] items-center gap-1" title={incompatible?"Placed captions require Explicit placement.":name}>
+              <span className="truncate">{name}</span>
+              <Button size="sm" variant="ghost" disabled={disabled} aria-label={`Add linked ${name}`}
+                onClick={()=>void add(preset,id,"linked")}><Link2/>Link</Button>
+              <Button size="sm" variant="ghost" disabled={disabled} aria-label={`Add independent copy of ${name}`}
+                onClick={()=>void add(preset,id,"copy")}><Copy/>Copy</Button>
+            </div>
+          })}
         </FieldSet>}
         {!filtered.length && !linked.length && <p role="status">No matching element types.</p>}
         {failed && <FieldError>Studio couldn’t add the element. Check Diagnostics and try again.</FieldError>}
@@ -375,12 +382,12 @@ export function Elements({header,batch,setBatch,screens,hierarchy,revision,moveH
         <InputGroupButton aria-label="Clear element search" onClick={()=>{search("");input.current?.focus()}}><X/></InputGroupButton>
       </InputGroupAddon>}
     </InputGroup></div>
-    {header && createPortal(<ElementPicker parent={destination} instances={instances} reusable={reusable} insert={insert && !lockingOwner(destination,editor,hierarchy) ? (async (preset,design,parent)=>{
-      const added=await insert(preset,design,parent)
+    {header && createPortal(<ElementPicker parent={destination} instances={instances} reusable={reusable} insert={insert && !lockingOwner(destination,editor,hierarchy) ? (async (preset,design,parent,mode)=>{
+      const added=await insert(preset,design,parent,mode)
       if(added)setQuery("")
       return added
     }):undefined}/>,header)}
-    <ScrollArea className="min-h-0 flex-1"><Rows batch={batch} setBatch={setBatch} key={query} hierarchy={hierarchy} revision={revision} moveHierarchy={moveHierarchy} rows={rows} selected={selected} select={select} bindings={bindings}
+    <ScrollArea className="min-h-0 flex-1"><Rows screens={screens} batch={batch} setBatch={setBatch} key={query} hierarchy={hierarchy} revision={revision} moveHierarchy={moveHierarchy} rows={rows} selected={selected} select={select} bindings={bindings}
       expanded={expanded} setExpanded={setExpanded} navigate={navigate} rename={rename} editor={editor} setLock={setLock} setVisible={setVisible}
       duplicate={duplicate} commands={commands} manageShared={manageShared} searching={!!query} onReady={restoreViewport}/></ScrollArea>
   </div>

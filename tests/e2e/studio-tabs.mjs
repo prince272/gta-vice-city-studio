@@ -147,33 +147,29 @@ async function checkDesignWorkspaceScrollbar(page) {
   const viewport = area.locator(':scope > [data-slot="scroll-area-viewport"]')
   const bar = area.locator(':scope > [data-slot="scroll-area-scrollbar"][data-orientation="horizontal"]')
   const toolbar = area.locator(".design-toolbar")
-  const opacity = () => bar.evaluate(el=>getComputedStyle(el).opacity)
-  assert.deepEqual(await viewport.evaluate(el=>({
-    nativePanelScroll:el.parentElement.parentElement.scrollWidth > el.parentElement.parentElement.clientWidth,
+  const metrics=()=>viewport.evaluate(el=>({
+    nativePanelScroll:el.parentElement.parentElement.scrollWidth>el.parentElement.parentElement.clientWidth,
     nativeScrollbar:getComputedStyle(el).scrollbarWidth,
     horizontalOverflow:el.scrollWidth>el.clientWidth,
-  })), {nativePanelScroll:false,nativeScrollbar:"none",horizontalOverflow:true})
-  await button(page,"Play Game").hover()
-  await until(async ()=>(await opacity())==="0", "idle Design workspace scrollbar hidden")
-  await toolbar.hover({position:{x:10,y:10}})
-  await until(async ()=>(await opacity())==="1", "hovered Design workspace scrollbar visible")
-  await page.mouse.wheel(200,0)
-  await until(()=>viewport.evaluate(el=>el.scrollLeft>0), "horizontal Design workspace scroll")
-  await button(page,"Preview Size").click()
+  }))
+  const compact={nativePanelScroll:false,nativeScrollbar:"none",horizontalOverflow:false}
+  assert.deepEqual(await metrics(),compact)
+  await bar.waitFor({state:"detached"})
+  const more=button(toolbar,"More")
+  await more.press("Enter")
+  assert.equal(await button(toolbar,"Preview Size").count(),0)
+  const size=page.getByRole("menuitem",{name:"Preview Size",exact:true})
+  await size.press("ArrowRight")
   await page.getByRole("menuitemradio",{name:"1280 × 720",exact:true}).waitFor()
-  await page.keyboard.press("Escape")
-  await button(page,"Play Game").focus()
-  await button(page,"Play Game").hover()
-  await until(async ()=>(await opacity())==="0", "Design workspace scrollbar hidden after leaving")
-  await viewport.evaluate(el=>{el.scrollLeft=0})
-  // Use a document without canvas tools to observe the scroll area shrink.
-  // Start Game now displays the standard menu canvas and its tools.
+  await page.keyboard.press("Escape");await page.keyboard.press("Escape")
   await page.locator('[data-instance-id="MENUPAGE_STATS"]').press("Enter")
   await page.getByRole("tab",{name:"Stats",exact:true,selected:true}).waitFor()
-  await bar.waitFor({state:"detached"})
+  await button(toolbar,"Navigation Map").waitFor()
+  assert.deepEqual(await metrics(),compact)
   await button(page,"Close Stats").click()
-  await bar.waitFor()
-  return {shadcn:true,hover:true,horizontalWheel:true,previewSizeReachable:true,idleHidden:true,overflowRemeasured:true}
+  await more.waitFor()
+  assert.deepEqual(await metrics(),compact)
+  return {shadcn:true,compactCommands:true,previewSizeReachable:true,overflowRemeasured:true}
 }
 
 try {

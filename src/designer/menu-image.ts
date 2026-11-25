@@ -108,7 +108,7 @@ function addressedImage(source:Raster,wrap:boolean) {
   return padded
 }
 
-function tintImage(source:Raster,tint:Rgba8,ownerTint:Rgba8):Raster {
+export function tintImage(source:Raster,tint:Rgba8,ownerTint:Rgba8=[255,255,255,255]):Raster {
   const r=tint[0]*ownerTint[0]/65025
   const g=tint[1]*ownerTint[1]/65025
   const b=tint[2]*ownerTint[2]/65025

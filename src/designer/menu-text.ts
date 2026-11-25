@@ -73,6 +73,7 @@ const textStyles = {
   heading: {align:"right",heightScale:headingNumberFields["text.scaleY"].original,shadow:sourceHeadingShadow,weight:900},
   helper: {align:"right",heightScale:0.7,shadow:null,weight:600},
   sample: {align:"center",heightScale:1,shadow:null,weight:600},
+  status: {...rowStyle,heightScale:0.9,weight:600},
   prompt: {...rowStyle,align:"left",heightScale:1.2,weight:600},
   bank: {...rowStyle,align:"right",weight:400},
 }
@@ -296,9 +297,10 @@ export function inspectMenuGlyphs(presenter:TextPresenter,text:string,face:numbe
 export function measureMenuText(presenter:TextPresenter,raster:Raster,caption:CaptionLines,scale:number,
                                 role:MenuTextRole,size:number,face:DesignFace,verticalScale=textStyles[role].heightScale,
                                 typography?:TextLayout) {
-  if (face===null) return {width:0,height:0,top:0}
+  if (face===null) return {width:0,height:0,top:0,lines:0}
   let width=0,top=Infinity,bottom=-Infinity
-  textLines(presenter,raster,caption,scale,size,face,typography).forEach((line,index)=>{
+  const lines=textLines(presenter,raster,caption,scale,size,face,typography)
+  lines.forEach((line,index)=>{
     if (!line.length) return
     const y=typography?index*lineAdvance(raster,size,verticalScale,typography):index*size*raster.height/448*verticalScale
     const {count,start}=shape(presenter,raster,line.map(run=>run.text).join(""),0,y,scale,size,face,typography)
@@ -311,8 +313,8 @@ export function measureMenuText(presenter:TextPresenter,raster:Raster,caption:Ca
     top=Math.min(top,vertical.top)
     bottom=Math.max(bottom,vertical.bottom)
   })
-  return Number.isFinite(top)?{width,height:(bottom-top)*448/raster.height,top:top*448/raster.height}:
-    {width:0,height:0,top:0}
+  return Number.isFinite(top)?{width,lines:lines.length,height:(bottom-top)*448/raster.height,top:top*448/raster.height}:
+    {width:0,height:0,top:0,lines:lines.length}
 }
 
 // Glyph positions, metrics, and coverage come from the C++ font engine.

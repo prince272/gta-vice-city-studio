@@ -27,6 +27,9 @@ interface Window {
     play(bounds: DOMRectInit): Promise<void>
     bounds(bounds: DOMRectInit): Promise<void>
     imagePixels(session:string,asset:string,raster:string):Promise<{bytes:Uint8Array<ArrayBuffer>|null;width:number;height:number}>
+    splashAssets(session:string):Promise<import("../../core/splash-assets").SplashAsset[]>
+    splashPixels(session:string,id:string):Promise<{width:number;height:number;rgba:Uint8Array<ArrayBuffer>}>
+    splashChange(callback:(event:{identity:string})=>void):()=>void
     fontFaces(session:string):Promise<import("../../core/font-resources").StudioFontFace[]>
     design(session:string): Promise<{module:Uint8Array<ArrayBuffer>; dictionary:Uint8Array<ArrayBuffer>;
       fonts:import("../../core/font-resources").StudioFontData[]}>

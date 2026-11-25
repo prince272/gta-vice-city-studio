@@ -18,7 +18,7 @@ from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 from storage import linked, save
-from installation import verified_english
+from installation import textures, verified_english
 from gxt import authored_main, discover, is_dictionary_name, main_strings
 import visual_hierarchy as visual
 from imported_images import new_id, publish_image, stage, validate_asset
@@ -28,6 +28,18 @@ from image_resources import (IMAGE_SOURCE, MASK_FIELD, OWNERS as IMAGE_OWNERS, R
 CATALOGUE = Path(__file__).resolve().parents[2] / "resources/catalogue"
 FIELDS = json.loads((CATALOGUE / "main-menu-fields.json").read_text())
 HUD_CAPTIONS = json.loads((CATALOGUE / "hud-bank-captions.json").read_text())
+STANDARD_PRESENTATION = json.loads((CATALOGUE / "standard-menu-text.json").read_text())
+STANDARD_MENU_TEXT = STANDARD_PRESENTATION["owners"]
+FILE_STATUS_PANELS = {owner.rsplit("/", 1)[0] for owner, role in STANDARD_MENU_TEXT.items() if role == "message"}
+FIELDS.update({owner: {} for owner in FILE_STATUS_PANELS})
+OUTRO_PAINT = json.loads((CATALOGUE / "outro-paint.json").read_text())
+FIELDS.update({owner: {} for owner in OUTRO_PAINT["owners"]})
+OUTRO_ART = "MENUPAGE_OUTRO/image/outro"
+OUTRO_IMAGE = "sp.loading.outroImage"
+STOCK_OUTRO_IMAGE = "splash:outro"
+SPLASH_REFERENCE = re.compile(r"splash:(outro|loadsc(?:[0-9]|1[0-3])|splash[1-3])")
+STYLE_ONLY_CAPTIONS = set(STANDARD_MENU_TEXT) | HUD_CAPTIONS["owners"].keys()
+FIELDS.update({owner: {"text.size": FIELDS["MENUPAGE_START_MENU/entry/1"]["text.size"]} for owner in STANDARD_MENU_TEXT})
 FIELDS.update({element: {"text.size": HUD_CAPTIONS["fontSize"]} for element in HUD_CAPTIONS["owners"]})
 SOURCE_MOVABLE = {element for element, specs in FIELDS.items() if "layout.x" in specs}
 PRESETS = json.loads((CATALOGUE / "element-presets.json").read_text())
@@ -38,12 +50,18 @@ GAME = "game"
 LANGUAGE = "game.language"
 DEFAULT_LANGUAGE = "american"
 SCOPE_STORES = {"runtime": "overrides", "editor": "editor", "project": "project", "shared": "sharedDesigns", "asset": "imageAssets", "hierarchy": "hierarchy"}
-MENU = next(screen for screen in json.loads((CATALOGUE / "wasm-menus.json").read_text())["screens"] if screen["id"] == MAIN)
+MENU_SCREENS = json.loads((CATALOGUE / "wasm-menus.json").read_text())["screens"]
+MENU = next(screen for screen in MENU_SCREENS if screen["id"] == MAIN)
+# A Studio alias can address every registered screen and source occurrence.
+# Other editor and gameplay fields retain their own capability checks.
+SOURCE_NAME_OWNERS = {screen["id"] for screen in MENU_SCREENS} | {
+    entry["id"] for screen in MENU_SCREENS for entry in screen["entries"]
+} | {HUD_CAPTIONS["screen"]["id"]} | STANDARD_MENU_TEXT.keys()
 ROW_IDS = [entry["id"] for entry in MENU["entries"]]
 HEADING = MAIN + "/heading"
 CONTENT_SIZED = {*ROW_IDS, HEADING}
 CAPTION_KEYS = {HEADING: MENU["titleKey"], **{entry["id"]: entry["captionKey"] for entry in MENU["entries"]}}
-FONT_OWNERS = CAPTION_KEYS.keys() | HUD_CAPTIONS["owners"].keys()
+FONT_OWNERS = CAPTION_KEYS.keys() | STYLE_ONLY_CAPTIONS
 TEXT_MODE, TEXT_KEY, TEXT_LITERAL, TEXT_FORMATTED, TEXT_FALLBACK = (
     "text.mode", "text.key", "text.literal", "text.formatted", "text.fallback")
 TEXT_FIELDS = {TEXT_MODE, TEXT_KEY, TEXT_LITERAL, TEXT_FORMATTED, TEXT_FALLBACK}
@@ -53,6 +71,7 @@ INSTANCE = "core.instance"
 ACTION, TRIGGER, TARGET = "behavior.action", "behavior.trigger", "behavior.target"
 BEHAVIOR_FIELDS = {ACTION, TRIGGER, TARGET}
 CHANGE_MENU = "MENUACTION_CHANGEMENU"
+VISUAL_COMMANDS = json.loads((CATALOGUE / "menu-commands.json").read_text())
 MENU_TARGETS = {entry["target"] for entry in MENU["entries"] if entry["action"] == CHANGE_MENU}
 TRANSLATABLE_FIELDS = {TEXT_LITERAL, TEXT_FORMATTED}
 RESOURCE_CAPTION_FIELDS = {TEXT_KEY, TEXT_FALLBACK}
@@ -203,7 +222,7 @@ BUTTON_DEFAULTS = {**{field: spec["original"] for field, spec in BUTTON_NUMBERS.
                    **BUTTON["colours"], **dict.fromkeys(BUTTON_RESOURCES - {MASK_FIELD})}
 APPEARANCE_FIELDS = {
     TEXT_COLOUR, IMAGE_TINT, HEADING_SHADOW_COLOUR, *BACKDROP_COLOURS, *FRAME["colours"], *HIGHLIGHT_COLOURS,
-    *CURSOR_COLOURS, *STATE_COLOURS, *CAPTION_EFFECT_COLOURS
+    *CURSOR_COLOURS, *STATE_COLOURS, *CAPTION_EFFECT_COLOURS, *OUTRO_PAINT["fields"]
 }
 CAPTION_FORMAT = json.loads((CATALOGUE / "menu-caption-format.json").read_text())
 CAPTION_TOKENS = {*CAPTION_FORMAT["colours"], CAPTION_FORMAT["lineBreak"], CAPTION_FORMAT["resetColour"]}
@@ -250,6 +269,7 @@ CAPTION_SIZE = {SIZING, WIDTH, HEIGHT}
 SHARED_CAPTION_LAYOUT_FIELDS = {*CAPTION_WRAP_FIELDS, "text.proportional", FONT_SCALE_Y, "text.charSpace", "text.lineHeight", "text.lineSpace", "text.slant", *CAPTION_SLANT_REFERENCES}
 SELECTION_CAPTION_LAYOUT_FIELDS = {FONT_SIZE, FONT_SCALE_X, *SHARED_CAPTION_LAYOUT_FIELDS}
 FONT_FACE = "text.face"
+ROLE_FACES = json.loads((CATALOGUE / "font-roles.json").read_bytes())
 SELECTION_CAPTION_COLOURS = {TEXT_COLOUR, *(key for key, base in BUTTON_STATE_BASE.items() if base == TEXT_COLOUR)}
 STATE_OPACITIES = {key for key, base in BUTTON_STATE_BASE.items() if base == OPACITY}
 BUTTON_STROKE_FIELDS = {"surface.strokePosition", "surface.border", "surface.borderColor", "surface.borderWidth", "surface.borderStyle",
@@ -642,9 +662,11 @@ def inherited_fields(definitions, local, owner):
     supports_artwork = definition.get("kind") != "button-caption" or button_artwork(local.get(INSTANCE, {}).get("preset"))
     numbers = numeric_fields(owner, local.get(INSTANCE, {}).get("preset"))
     return {field: value for field, value in fields.items() if field not in local and field not in pinned
+            and (owner not in STANDARD_MENU_TEXT or field in (FONT_FACE, FONT_SIZE, TEXT_COLOUR))
             and (field not in FREE_IMAGE_LAYOUT or field in numbers)
             and (field not in {*PADDING, CAPTION_OVERFLOW, *CAPTION_TRANSFORMS} or field in numbers)
-            and (owner not in HUD_CAPTIONS["owners"] or field not in TEXT_FIELDS | CAPTION_POSITION | CAPTION_SIZE | SHARED_CAPTION_LAYOUT_FIELDS | CAPTION_EFFECT_FIELDS | {TEXT_COLOUR, OPACITY, FONT_SCALE_X})
+            and (owner not in STYLE_ONLY_CAPTIONS or owner in STANDARD_MENU_TEXT and field == TEXT_COLOUR
+                 or field not in TEXT_FIELDS | CAPTION_POSITION | CAPTION_SIZE | SHARED_CAPTION_LAYOUT_FIELDS | CAPTION_EFFECT_FIELDS | {TEXT_COLOUR, OPACITY, FONT_SCALE_X})
             and (field not in HEADING_PASS or heading_pass_owner(owner, local))
             and (supports_artwork or BUTTON_STATE_BASE.get(field, field) not in BUTTON_ARTWORK_FIELDS)}
 
@@ -800,12 +822,25 @@ def validate_source_style_change(kind,state,previous,following,request,*,linked=
         raise ValueError("Enable Shadow Visible before editing its colour and offsets.")
 
 
+def reusable_definition(definition):
+    if definition["kind"] != "button-caption" or "insertionPreset" in definition:
+        return definition
+    # Older definitions recorded appearance only. Artwork fields require a Button with an image part.
+    fields = definition["fields"].keys() | definition["baseline"].keys()
+    artwork = any(BUTTON_STATE_BASE.get(key,key) in BUTTON_ARTWORK_FIELDS for key in fields)
+    return {**definition,"insertionPreset":"button" if artwork else "menu-text-button"}
+
+
 def validate_shared_definition(element, definition):
     if not isinstance(element, str) or not SHARED_ID.fullmatch(element) or not isinstance(definition, dict):
         raise ValueError("Invalid Shared Design identity.")
     if not definition:
         return
     keys = {"name", "kind", "fields", "baseline"}
+    if "insertionPreset" in definition:
+        if definition.get("kind") != "button-caption" or definition["insertionPreset"] not in ("button","menu-text-button"):
+            raise ValueError("Invalid reusable Button preset.")
+        keys.add("insertionPreset")
     if definition.get("kind") in ("caption","button-caption"):
         for slot in ("content","baselineContent"):
             if slot in definition:
@@ -1012,7 +1047,7 @@ def padding_axis_edit(request, state, root, dictionaries):
 
 
 def freeze_shared_caption_size(request, state, owner, local):
-    if owner in HUD_CAPTIONS["owners"] or SHARED_FIXED_SIZE in local:
+    if owner in STYLE_ONLY_CAPTIONS or SHARED_FIXED_SIZE in local:
         return local
     instance = local.get(INSTANCE)
     original = creation_defaults(instance) if instance else state["originals"][owner]
@@ -1039,7 +1074,7 @@ def freeze_shared_caption_size(request, state, owner, local):
 def validate_shared_caption_size(state, owner, prior, old_definitions, request):
     local = state["overrides"][owner]
     definition = state["sharedDesigns"][local[SHARED_LINK]]
-    if definition["kind"] not in ("caption","button-caption") or owner in HUD_CAPTIONS["owners"]:
+    if definition["kind"] not in ("caption","button-caption") or owner in STYLE_ONLY_CAPTIONS:
         return
     original = creation_defaults(local[INSTANCE]) if INSTANCE in local else state["originals"][owner]
     active = {**inherited_fields(state["sharedDesigns"],local,owner),**local}
@@ -1092,6 +1127,8 @@ def shared_edit(request, state, root, dictionaries):
                 detached.pop(LOCAL_WORDING,None)
             detached.pop(SHARED_LINK, None)
             detached.pop(SHARED_BASELINE, None)
+            if owner in STANDARD_MENU_TEXT and TEXT_COLOUR not in local and detached.get(TEXT_COLOUR) == state["originals"][owner][TEXT_COLOUR]:
+                detached.pop(TEXT_COLOUR)
             if owner in ROW_IDS and (X in detached or Y in detached):
                 original = state["originals"][owner]
                 store_mode(detached, original, detached.get(PLACEMENT, original[PLACEMENT]))
@@ -1188,6 +1225,8 @@ def shared_edit(request, state, root, dictionaries):
             if tint in overrides:
                 fields[IMAGE_TINT] = overrides[tint]
         definition = dict(name=request.get("value"), kind=kind, baseline=deepcopy(fields), fields=fields)
+        if kind == "button-caption":
+            definition["insertionPreset"] = instance["preset"] if instance else "menu-text-button"
         if kind in ("caption","button-caption") and TEXT_MODE in original:
             content = resolved_caption_content(state,owner,local)
             if instance:
@@ -1263,7 +1302,7 @@ def shared_edit(request, state, root, dictionaries):
             mode = modes.get(TEXT_LANGUAGE_MODES,{}).get(language,modes.get(TEXT_MODE))
             if mode is None:
                 uses = {saved_caption_mode(local,creation_defaults(local[INSTANCE]) if INSTANCE in local else state["originals"][owner],state)
-                        for owner,local in state["overrides"].items() if local.get(SHARED_LINK) == design and owner not in HUD_CAPTIONS["owners"]}
+                        for owner,local in state["overrides"].items() if local.get(SHARED_LINK) == design and owner not in STYLE_ONLY_CAPTIONS}
                 mode = "gxt" if not uses or uses == {"gxt"} else None
             if mode != "gxt":
                 raise ValueError("Switch Text Mode before editing this field.")
@@ -1273,7 +1312,7 @@ def shared_edit(request, state, root, dictionaries):
             mode = before["fields"].get(SIZING)
             if mode is None:
                 modes = {local.get(SIZING, creation_defaults(local[INSTANCE])[SIZING] if INSTANCE in local else state["originals"][owner][SIZING])
-                         for owner,local in state["overrides"].items() if local.get(SHARED_LINK) == design and owner not in HUD_CAPTIONS["owners"]}
+                         for owner,local in state["overrides"].items() if local.get(SHARED_LINK) == design and owner not in STYLE_ONLY_CAPTIONS}
                 mode = FIXED if modes == {FIXED} else None
             if mode != FIXED:
                 raise ValueError("Select Fixed sizing before editing shared dimensions.")
@@ -1437,13 +1476,18 @@ def sample_font_value(values, original, field, sample):
     return value
 
 
-def can_assign_menu_navigation(preset, element=None):
+def can_assign_menu_navigation(preset, element=None, capability="registered-navigation"):
     if not preset:
         preset = {LOGO:"image", HEADING:"text"}.get(element)
-    return "registered-navigation" in PRESETS.get(preset, {}).get("capabilities", ())
+    return capability in PRESETS.get(preset, {}).get("capabilities", ())
 
 
 def validate_binding(binding, preset, element=None):
+    if isinstance(binding, dict) and binding.keys() == {ACTION, TRIGGER}:
+        command = VISUAL_COMMANDS.get(binding[ACTION]) if isinstance(binding[ACTION], str) else None
+        if command and binding[TRIGGER] == command["trigger"] and can_assign_menu_navigation(preset, element, "registered-command"):
+            return
+        raise ValueError("Choose an installed command compatible with this element.")
     if (not can_assign_menu_navigation(preset, element) or not isinstance(binding, dict) or binding.keys() != BEHAVIOR_FIELDS
             or binding[ACTION] != CHANGE_MENU
             or binding[TRIGGER] != "activate" or not isinstance(binding[TARGET], str)
@@ -1827,6 +1871,13 @@ def include_caption_baselines(originals):
 
 
 def include_appearance_baselines(originals):
+    for owner in STANDARD_MENU_TEXT:
+        originals.setdefault(owner, {}).setdefault(TEXT_COLOUR, STANDARD_PRESENTATION["normalColour"].copy())
+    for panel in FILE_STATUS_PANELS:
+        originals.setdefault(panel, {}).setdefault("surface.color", STANDARD_PRESENTATION["statusPanelColour"].copy())
+    originals.setdefault(OUTRO_ART, {}).setdefault(OUTRO_IMAGE, STOCK_OUTRO_IMAGE)
+    for element, field in OUTRO_PAINT["owners"].items():
+        originals.setdefault(element, {}).setdefault(field, OUTRO_PAINT["fields"][field]["original"].copy())
     for element in ROW_IDS:
         baseline = originals[element]
         for field, value in BUTTON_DEFAULTS.items():
@@ -1926,7 +1977,13 @@ def validate_frame_texture(element, value, preset=None):
 
 
 def validate_appearance_field(element, field, value, preset=None):
-    if field == IMAGE_TINT:
+    if element in FILE_STATUS_PANELS:
+        eligible = field == "surface.color"
+    elif element in STANDARD_MENU_TEXT and field == TEXT_COLOUR:
+        eligible = True
+    elif field in OUTRO_PAINT["fields"]:
+        eligible = OUTRO_PAINT["owners"].get(element) == field
+    elif field == IMAGE_TINT:
         eligible = element in IMAGE_OWNERS and element != CURSOR_SPRITE or preset == "image" or button_artwork(preset)
     elif field in BACKDROP_COLOURS:
         eligible = element == BACKDROP_OWNER
@@ -2127,6 +2184,8 @@ def create_instance(request, state, inventory, occupied, *, hierarchy=None, copi
     source_owner = None
     explicit_limits = []
     if request["command"] == "insert":
+        if "sharedInsertion" in request and (not request.get("sharedDesign") or request["sharedInsertion"] not in ("linked","copy")):
+            raise ValueError("Choose a Shared Design and a supported insertion mode.")
         parent = request.get("parent")
         preset = request.get("preset")
         descriptor = PRESETS.get(preset) if isinstance(preset, str) else None
@@ -2262,6 +2321,30 @@ def create_instance(request, state, inventory, occupied, *, hierarchy=None, copi
         if definition["kind"] in ("caption","button-caption") and definition["fields"].get(SIZING) == FIXED:
             values = freeze_shared_caption_size(request,state,element,values)
         values = reserve_caption_key(state,element,values,definition,occupied)
+        if request.get("sharedInsertion") == "copy":
+            # Validate the same effective treatment as a linked insertion before recording it as creation defaults.
+            validate_shared_links({**state,"overrides":{**state["overrides"],element:values}})
+            inherited = inherited_fields(state["sharedDesigns"], values, element)
+            if preset == "image":
+                _, crop = crop_baseline(element, inherited, creation)
+                creation.update(crop)
+            creation.update(deepcopy(inherited))
+            explicit = [key for key,spec in IMAGE_SIZE_LIMITS.items()
+                        if key in inherited and inherited[key] == spec["original"]]
+            if explicit:
+                metadata["explicitSizeLimits"] = explicit
+            content = resolved_caption_content(state,element,values)
+            values = {INSTANCE:metadata}
+            if TEXT_MODE in content:
+                creation[TEXT_MODE] = content[TEXT_MODE]
+            if TEXT_CAPTION in content:
+                caption = deepcopy(content[TEXT_CAPTION])
+                language = caption["original"]["language"]
+                variant = caption["translations"][language]
+                caption["original"] = dict(language=language,field=variant["field"],value=variant["values"][variant["field"]])
+                metadata["caption"] = deepcopy(caption)
+                values[TEXT_CAPTION] = caption
+            modes = metadata["modes"] = deepcopy(content.get(TEXT_LANGUAGE_MODES,{}))
     if modes:
         values[TEXT_LANGUAGE_MODES] = modes
     return element, values
@@ -2378,6 +2461,36 @@ def validate_element_clipboard(clip,base):
         if not isinstance(matrix,(list,tuple)) or len(matrix)!=6 or any(type(v) not in (float,int) or not math.isfinite(v) for v in matrix):
             raise ValueError("The copied selection contains an invalid transform.")
         visual.inverse(matrix)
+
+
+def validate_outro_reference(owner, value):
+    if owner != OUTRO_ART or not isinstance(value, str) or not (SPLASH_REFERENCE.fullmatch(value) or value in images()):
+        raise ValueError("Choose a compatible stage image.")
+
+
+def verify_outro_artwork(root, value, request):
+    validate_outro_reference(OUTRO_ART, value)
+    member = SPLASH_REFERENCE.fullmatch(value)
+    if not member:
+        validate_subtree_resources(root, [{IMAGE_SOURCE: value}], request.get("imageDictionary"))
+        return
+    filename = "txd/" + member[1] + ".txd"
+    record = next((entry for entry in request.get("stageSources", [])
+                   if isinstance(entry, dict) and isinstance(entry.get("path"), str)
+                   and entry["path"].lower() == filename), None)
+    if not record:
+        raise ValueError("The stage artwork is unavailable. Reconnect to refresh it.")
+    path = root / record["path"]
+    if path.resolve() != path or linked(path.parent.lstat()) or linked(path.lstat()):
+        raise ValueError("The stage artwork path changed. Reconnect to refresh it.")
+    with path.open("rb") as handle:
+        data = handle.read(16 * 1024 * 1024 + 1)
+    if len(data) > 16 * 1024 * 1024 or hashlib.sha256(data).hexdigest() != record.get("sha256"):
+        raise ValueError("The stage artwork changed. Reconnect to refresh it.")
+    if not any(item["name"].lower() == member[1] and item["rasterFormat"] in (0x2500, 0x2600)
+               and item["depth"] == 8 and item["compression"] == 0 and item["mips"] > 0
+               and 0 < item["width"] <= 4096 and 0 < item["height"] <= 4096 for item in textures(data)):
+        raise ValueError("The stage artwork has no compatible native texture.")
 
 
 def validate_subtree_resources(root, records, dictionary):
@@ -2643,7 +2756,7 @@ def edit_definition_content(request,state,design,definition,dictionaries):
             if mode is None:
                 modes = {saved_caption_mode(local,creation_defaults(local[INSTANCE]) if INSTANCE in local else
                                             state["originals"][owner],state) for owner,local in state["overrides"].items()
-                         if local.get(SHARED_LINK) == design and owner not in HUD_CAPTIONS["owners"]}
+                         if local.get(SHARED_LINK) == design and owner not in STYLE_ONLY_CAPTIONS}
                 mode = next(iter(modes)) if len(modes) == 1 else "gxt" if not modes else None
             if CAPTION_CONTENT.get(mode) != field:
                 raise ValueError("Switch Text Mode before editing this field.")
@@ -2706,7 +2819,7 @@ def verify_content_edit(before,after,language,field):
 def resolved_caption_content(state,owner,local):
     own = {field:local[field] for field in (TEXT_MODE,TEXT_LANGUAGE_MODES,TEXT_CAPTION) if field in local}
     shared = state.get("sharedDesigns",{}).get(local.get(SHARED_LINK),{}).get("content",{})
-    if not shared or owner in HUD_CAPTIONS["owners"]:
+    if not shared or owner in STYLE_ONLY_CAPTIONS:
         return own
     effective = {**shared,**own}
     modes = {**shared.get(TEXT_LANGUAGE_MODES,{}),**own.get(TEXT_LANGUAGE_MODES,{})}
@@ -2740,7 +2853,7 @@ def caption_origins(state,owner,local,language):
     definition = state.get("sharedDesigns",{}).get(local.get(SHARED_LINK),{})
     content = definition.get("content",{})
     inherited = {k:v for k,v in definition.get("fields",{}).items() if k in RESOURCE_CAPTION_FIELDS}
-    if owner in HUD_CAPTIONS["owners"]:
+    if owner in STYLE_ONLY_CAPTIONS:
         return [],{}
     mode = content.get(TEXT_LANGUAGE_MODES,{}).get(language,content.get(TEXT_MODE))
     if mode is not None:
@@ -3661,21 +3774,33 @@ def valid_language(value):
             not any(char in '<>:"/\\|?*' or unicodedata.category(char) in ("Cc", "Cs") for char in value))
 
 
-def image_uses(state):
+def asset_uses(state, include_fonts=False):
+    fields_to_index = RESOURCE_FIELDS | {OUTRO_IMAGE}
+    if include_fonts:
+        fields_to_index |= {FONT_FACE, *STATE_FONT_FACES}
     uses = {}
 
     def index(owner, fields, scope):
         for field, value in fields.items():
-            if field in RESOURCE_FIELDS and isinstance(value, str):
+            if field in fields_to_index and isinstance(value, str):
                 uses.setdefault(value, []).append(dict(owner=owner, field=field, scope=scope))
 
     definitions = state.get("sharedDesigns", {})
     for key, design in definitions.items():
         index(key, design["fields"], "Shared Design")
         index(key, {k:v for k,v in design["baseline"].items() if design["fields"].get(k)!=v}, "Shared baseline")
-    for owner in (state["originals"].keys() | state["overrides"].keys()) - set(removed_source(state)):
+    for owner in sorted((state["originals"].keys() | state["overrides"].keys()) - set(removed_source(state))):
         local = state["overrides"].get(owner, {})
-        baseline = local.get(INSTANCE, {}).get("creation", state["originals"].get(owner, {}))
+        instance = local.get(INSTANCE, {})
+        baseline = instance.get("creation", state["originals"].get(owner, {}))
+        if include_fonts and FONT_FACE not in baseline and (owner in FONT_OWNERS or instance.get("preset") in CAPTION_PRESETS):
+            if owner in HUD_CAPTIONS["owners"]:
+                role = "Bank"
+            elif owner == HEADING or STANDARD_MENU_TEXT.get(owner) == "heading" or instance:
+                role = "Heading"
+            else:
+                role = "Standard"
+            baseline = {**baseline, FONT_FACE: ROLE_FACES[role]}
         inherited = inherited_fields(definitions, local, owner)
         index(owner, local, "Instance")
         index(owner, inherited, "Inherited")
@@ -3684,7 +3809,13 @@ def image_uses(state):
     return uses
 
 
+def image_uses(state):
+    return asset_uses(state)
+
+
 def state_for_ui(state):
+    indexed_assets = asset_uses(state, include_fonts=True)
+
     def project(store, include):
         projection = {}
         for element, values in store.items():
@@ -3756,8 +3887,12 @@ def state_for_ui(state):
         shared_paints[design] = {sample: paints for sample in samples if (paints := shared_colour_fields(state,design,sample))}
     return dict(sharedPaints=shared_paints, revision=state["revision"], runtimeRevision=state.get("runtimeRevision",state["revision"]),
                 editor=state.get("editor",{}), hierarchy=hierarchy,
-                imageAssets=state.get("imageAssets", {}), imageUses=image_uses(state),
-                sharedDesigns=definitions, sharedLinks=shared_links,
+                imageAssets=state.get("imageAssets", {}),
+                outroImage=state["overrides"].get(OUTRO_ART, {}).get(OUTRO_IMAGE, STOCK_OUTRO_IMAGE),
+                imageUses={key:uses for key,uses in indexed_assets.items() if not key.startswith(("font:", "splash:"))},
+                fontUses={key:uses for key,uses in indexed_assets.items() if key.startswith("font:")},
+                sharedDesigns={design:reusable_definition(definition) for design,definition in definitions.items()},
+                sharedLinks=shared_links,
                 sharedInherited={element:{**inherited_fields(definitions,state["overrides"][element],element),
                                           **origins.get(element,([],{}))[1]} for element in shared_links},
                 captionLocalFields={element:local for element,(local,_) in origins.items()}, captionIndependent=independent,
@@ -3915,7 +4050,8 @@ def verify_catalogued_record(state, identity):
                 raise ValueError("Invalid saved shared game property")
             return
         if scope == "editor":
-            if (element not in PARENTS and not authored_instance(element) or not isinstance(values,dict)
+            name_only = element not in PARENTS and not authored_instance(element)
+            if (not isinstance(values,dict) or name_only and (element not in SOURCE_NAME_OWNERS or values.keys()-{"core.name"})
                     or any(not (k=="core.name" and valid_name(v) or
                                 k=="editor.lock" and element!=MAIN and v is True or
                                 k==EDITOR_VISIBLE and element.startswith(MAIN+"/") and type(v) is int and v==0 or
@@ -4009,6 +4145,8 @@ def verify_catalogued_record(state, identity):
                 validate_number(HEADING, key, value)
             elif source_owner == HEADING and key == HEADING_SHADOW_COLOUR:
                 validate_appearance_field(HEADING, key, value)
+            elif key == OUTRO_IMAGE:
+                validate_outro_reference(element, value)
             elif key in APPEARANCE_FIELDS:
                 validate_appearance_field(element, key, value, preset)
             elif key == FRAME_TEXTURE:
@@ -4055,6 +4193,14 @@ def verify_catalogued_record(state, identity):
             original = originals.setdefault(element, {})
             # Existing records need the source baselines for newly editable paint.
             known = set(specs)
+            if element in STANDARD_MENU_TEXT:
+                known.add(TEXT_COLOUR)
+            if element in FILE_STATUS_PANELS:
+                known.add("surface.color")
+            if element == OUTRO_ART:
+                known.add(OUTRO_IMAGE)
+            if element in OUTRO_PAINT["owners"]:
+                known.add(OUTRO_PAINT["owners"][element])
             if element == HEADING:
                 known.update((HEADING_SHADOW_COLOUR, *CAPTION_EFFECT_COLOURS))
                 for field, spec in specs.items():
@@ -4703,6 +4849,13 @@ def edit_element(request, state, root, dictionaries):
         target = request.get("target")
         if command == "reset":
             binding = (instance or {}).get("binding", {})
+        elif "action" in request:
+            if "target" in request:
+                raise ValueError("A parameterless command cannot have a Target Screen.")
+            binding = {ACTION: request["action"], TRIGGER: "activate"}
+            validate_binding(binding, instance and instance["preset"], element)
+        elif "target" not in request:
+            raise ValueError("Choose a registered Action.")
         elif target is None:
             binding = {}
         else:
@@ -4727,6 +4880,11 @@ def edit_element(request, state, root, dictionaries):
                 store_field(values, original, field, authored_number(HEADING, field, request["value"]))
             else:
                 values.pop(field, None)
+    elif field == OUTRO_IMAGE and command in ("set", "reset"):
+        value = request.get("value") if command == "set" else STOCK_OUTRO_IMAGE
+        validate_outro_reference(element, value)
+        values = dict(before)
+        store_field(values, original, field, value)
     elif is_appearance:
         values = appearance_edit(request, before, original)
     elif is_font_edit:
@@ -4911,7 +5069,11 @@ def selection_colour_fields(state, owner, sample="normal"):
                 fields.add("surface.borderColor")
     if button and button_artwork(preset) and button_sample_value(explicit, original, BUTTON_ART, sample):
         fields.add(IMAGE_TINT)
-    if TEXT_COLOUR in original and owner not in HUD_CAPTIONS["owners"] and (button or shared_kind(owner, preset) == "caption"):
+    if owner in STANDARD_MENU_TEXT:
+        fields.add(TEXT_COLOUR)
+    if owner in FILE_STATUS_PANELS:
+        fields.add("surface.color")
+    if TEXT_COLOUR in original and owner not in STYLE_ONLY_CAPTIONS and (button or shared_kind(owner, preset) == "caption"):
         fields.add(TEXT_COLOUR)
         if uses_authored_caption_typography(local, original, state):
             fields.update(field for field in CAPTION_EFFECT_COLOURS if current.get(CAPTION_EFFECT_DEPENDENCIES[field], 0)>0)
@@ -5014,7 +5176,7 @@ def edit_selection(request, state, root, dictionaries):
         return transform_selection(request, state, root, dictionaries, view, roots)
     if request["command"] != "move":
         field = ACTION if request["command"] == "behavior" else request.get("field")
-        if field == ACTION and not (request["command"] == "reset" or request["command"] == "behavior" and "target" in request):
+        if field == ACTION and not (request["command"] == "reset" or request["command"] == "behavior" and ("target" in request or "action" in request)):
             raise ValueError("Choose an Action and Target Screen.")
         measurements = request.get("measurements", {})
         faces = request.get("faceValues")
@@ -5048,7 +5210,7 @@ def edit_selection(request, state, root, dictionaries):
             if field in SELECTION_CAPTION_COLOURS or field in STATE_OPACITIES:
                 preset = state["overrides"].get(key, {}).get(INSTANCE, {}).get("preset")
                 kind = shared_kind(key, preset)
-                if (key in HUD_CAPTIONS["owners"] or kind not in ("caption","button-caption") or
+                if (key in STYLE_ONLY_CAPTIONS or kind not in ("caption","button-caption") or
                         field != TEXT_COLOUR and kind != "button-caption"):
                     raise ValueError("Select captions that support this appearance state.")
             if field in SELECTION_CAPTION_LAYOUT_FIELDS:
@@ -5399,7 +5561,7 @@ def apply(root, request):
         elif command == "rename":
             element = request["element"]
             value = request["value"]
-            if element not in PARENTS and INSTANCE not in state["overrides"].get(element, {}):
+            if element not in PARENTS and element not in SOURCE_NAME_OWNERS and INSTANCE not in state["overrides"].get(element, {}):
                 raise ValueError("Unknown editor element")
             scope="editor"
             before=state.get("editor",{}).get(element,{})
@@ -5460,6 +5622,8 @@ def apply(root, request):
         previous = overrides.get(element, {})
         if scope == "runtime" and not placements and (element == MAIN or element in ROW_IDS):
             validate_screen_layout(effective_geometry_overrides(state, {**overrides, element: values}), state["originals"], layout_frames(state))
+        if scope == "runtime" and element == OUTRO_ART and previous.get(OUTRO_IMAGE) != values.get(OUTRO_IMAGE):
+            verify_outro_artwork(root, values.get(OUTRO_IMAGE, STOCK_OUTRO_IMAGE), request)
         check_button_rasters = "imageDictionary" in request
         if scope == "runtime":
             resource_changes = [(previous, values, element)]

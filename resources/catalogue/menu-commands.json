@@ -1,0 +1,26 @@
+{
+  "MENUACTION_SUBTITLES": {
+    "label": "Toggle Subtitles",
+    "trigger": "activate",
+    "actionValue": 10,
+    "sourceOwners": [
+      "MENUPAGE_DISPLAY_SETTINGS/entry/9"
+    ],
+    "handler": "CMenuManager::ProcessOnOffMenuOptions()",
+    "dispatchLine": 5419,
+    "preference": "m_PrefsShowSubtitles",
+    "savesSettings": true
+  },
+  "MENUACTION_LEGENDS": {
+    "label": "Toggle Map Legend",
+    "trigger": "activate",
+    "actionValue": 31,
+    "sourceOwners": [
+      "MENUPAGE_DISPLAY_SETTINGS/entry/6"
+    ],
+    "handler": "CMenuManager::ProcessOnOffMenuOptions()",
+    "dispatchLine": 5429,
+    "preference": "m_PrefsShowLegends",
+    "savesSettings": false
+  }
+}

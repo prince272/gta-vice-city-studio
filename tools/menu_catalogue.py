@@ -81,6 +81,72 @@ def english_extensions(engine):
     return {key: compiled[key] for key in keys if key in compiled and not key.startswith("FEL_")}
 
 
+def navigation_profile():
+    """Read the active Frontend.cpp definitions through its actual compilation command."""
+    commands = json.loads((BUILD / "compile_commands.json").read_bytes())
+    unit = next(entry for entry in commands if Path(entry["file"]).name == "Frontend.cpp")
+    args = arguments(unit["command"])
+    flags = args[1:args.index("-o")]
+    call = [sys.executable, SDK / "upstream/emscripten/em++.py", *flags, "-E", "-dM", unit["file"]]
+    defines = subprocess.run(call, cwd=unit["directory"], check=True, capture_output=True, text=True,
+                             env=dict(os.environ, EM_CONFIG=str(SDK / ".emscripten"))).stdout
+    defined = {line.split()[1] for line in defines.splitlines() if line.startswith("#define ")}
+    features = ("XBOX_MESSAGE_SCREEN", "MISSION_REPLAY", "CUSTOM_FRONTEND_OPTIONS", "STUDIO_ENGLISH_ONLY")
+    return dict(table=digest(ROOT / "engine/revc/src/core/MenuScreensCustom.cpp"),
+                dispatcher=digest(Path(unit["file"])), compileCommands=digest(BUILD / "compile_commands.json"),
+                features={name:name in defined for name in features})
+
+
+def visual_commands(screens):
+    """Project parameterless Select commands backed by the compiled menu and its real toggle handler."""
+    dispatcher = (ROOT / "engine/revc/src/core/Frontend.cpp").read_text()
+    handler = "CMenuManager::ProcessOnOffMenuOptions()"
+    start = dispatcher.index(handler)
+    commands = {}
+    for action, label, preference in (
+            ("MENUACTION_SUBTITLES", "Toggle Subtitles", "m_PrefsShowSubtitles"),
+            ("MENUACTION_LEGENDS", "Toggle Map Legend", "m_PrefsShowLegends")):
+        sources = [row for screen in screens for row in screen["entries"] if row["action"] == action]
+        if not sources:
+            continue
+        matches = re.search(r"case " + action + r":\s*" + preference + " = !" + preference +
+                            r";\s*(SaveSettings\(\);\s*)?break;", dispatcher[start:])
+        if not matches or len({row["actionValue"] for row in sources}) != 1:
+            raise ValueError("Review the compiled toggle command " + action)
+        commands[action] = dict(label=label, trigger="activate", actionValue=sources[0]["actionValue"],
+            sourceOwners=[row["id"] for row in sources], handler=handler,
+            dispatchLine=dispatcher.count("\n", 0, start + matches.start()) + 1, preference=preference,
+            savesSettings=bool(matches.group(1)))
+    return commands
+
+
+def standard_menu_text(screens):
+    """Font consumers in the standard centered menus and source-label presenter."""
+    centered = {"MENUPAGE_OPTIONS", "MENUPAGE_NEW_GAME", "MENUPAGE_PAUSE_MENU"}
+    centered_actions = {"MENUACTION_CHANGEMENU", "MENUACTION_GOBACK", "MENUACTION_RESUME",
+                        "MENUACTION_LOADRADIO", "MENUACTION_PLAYERSETUP"}
+    choices = {"MENUACTION_NO", "MENUACTION_YES", "MENUACTION_NEWGAME", "MENUACTION_CHANGEMENU",
+               "MENUACTION_RESUME_FROM_SAVEZONE", "MENUACTION_GOBACK", "MENUACTION_DONTCANCEL",
+               "MENUACTION_CANCELGAME", "MENUACTION_REJECT_RETRY"}
+    owners = {}
+    for screen in screens:
+        entries = screen["entries"]
+        if not screen["titleKey"] or not entries:
+            continue
+        if any(row["slot"] != slot or not row["captionKey"] for slot, row in enumerate(entries)):
+            continue
+        centered_menu = screen["id"] in centered and all(
+            row["align"] == "MENUALIGN_CENTER" and row["action"] in centered_actions for row in entries)
+        prompt_menu = entries[0]["action"] == "MENUACTION_LABEL" and all(
+            row["action"] in choices and row["align"] in (0, "MENUALIGN_CENTER") for row in entries[1:])
+        if not (centered_menu or prompt_menu):
+            continue
+        owners[screen["id"] + "/heading"] = "heading"
+        for row in entries:
+            owners[row["id"]] = "prompt" if row["action"] == "MENUACTION_LABEL" else "row"
+    return {"owners": owners}
+
+
 def project():
     declarations = {}
     for symbol in ("aScreens", "eMenuScreen", "eMenuAction", "eSaveSlot"):
@@ -142,6 +208,9 @@ def project():
          englishExtensions=english_extensions(ROOT / "engine/revc")))
     save(STATE / "catalogue-build.json", dict(table=digest(ROOT / "engine/revc/src/core/MenuScreensCustom.cpp"),
          flags=digest(BUILD / "compile_commands.json"), output=digest(output)))
+    save(output.with_name("menu-navigation-profile.json"), navigation_profile())
+    save(output.with_name("standard-menu-text.json"), standard_menu_text(layouts))
+    save(output.with_name("menu-commands.json"), visual_commands(layouts))
     print(f"{len(layouts)} active layouts; {sum(len(s['entries']) for s in layouts)} static rows")
 
 

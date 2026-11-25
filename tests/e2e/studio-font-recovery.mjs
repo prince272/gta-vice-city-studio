@@ -133,14 +133,14 @@ async function sample(scope,id){
 async function asset(item,missing){
   await tab("Assets").click()
   const assets=page.getByRole("region",{name:"Font assets"})
-  await assets.getByLabel("Search font assets").fill(item.label)
+  await page.getByRole("textbox",{name:"Search Assets",exact:true}).fill(item.label)
   if(missing){
     await assets.getByText("No matching fonts",{exact:true}).waitFor()
     assert.equal(await assets.locator(`[data-font-sample="${item.id}"]`).count(),0)
     return
   }
   await button(assets,item.label).click()
-  return sample(assets,item.id)
+  return sample(page.getByRole("region",{name:"Selected font"}),item.id)
 }
 async function reconnect(){
   const previous=editor.connectionId()

@@ -1,0 +1,27 @@
+{
+  "fields": {
+    "sp.outro.sides": {
+      "label": "Side Fill",
+      "original": [
+        0,
+        0,
+        0,
+        255
+      ]
+    },
+    "sp.loading.imageTint": {
+      "label": "Stage Image Tint",
+      "original": [
+        255,
+        255,
+        255,
+        255
+      ]
+    }
+  },
+  "owners": {
+    "MENUPAGE_OUTRO/side-fill/left": "sp.outro.sides",
+    "MENUPAGE_OUTRO/side-fill/right": "sp.outro.sides",
+    "MENUPAGE_OUTRO/image/outro": "sp.loading.imageTint"
+  }
+}

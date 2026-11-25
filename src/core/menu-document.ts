@@ -1,6 +1,9 @@
+import visualCommands from "../../resources/catalogue/menu-commands.json" with {type:"json"}
+import {fileProgressParts,standardMenuTextRole} from "./standard-menu-preview"
 import type {RectangleRadius} from "./rectangle-radius"
 import type {FrameColourField,PolygonField} from "./menu-frame"
 import fields from "../../resources/catalogue/main-menu-fields.json"
+import {outroParts,outroScreen} from "./outro-stage"
 import mainMenuParts from "../../resources/catalogue/main-menu-parts.json"
 import presets from "../../resources/catalogue/element-presets.json"
 import appearance from "../../resources/catalogue/main-menu-appearance.json"
@@ -20,6 +23,8 @@ import { stockImages, frontendImages, imageMaskError, imageOwner, type ImageId, 
 import {buttonNumbers,buttonImageLayoutFields,buttonSampler,buttonReferences,type ButtonSamplerField,type ButtonNumberField,type ButtonResourceField,type ButtonStateNumber,type SharedButtonField} from "./menu-button"
 
 export interface MenuEntry {
+  sourceLine?:number
+  saveSlotValue?:number
   id: string
   slot: number
   captionKey: string
@@ -32,6 +37,8 @@ export interface MenuEntry {
 }
 
 export interface MenuDocument {
+  sourceLine?:number
+  previous?:string|number
   id: string
   name: string
   screenNumber: number
@@ -290,9 +297,9 @@ export function isContainerPreset(preset?:ElementPresetId) {
 export function isMenuTextButton(instance?:AuthoredInstance) {
   return instance?.preset==="menu-text-button"
 }
-export function canAssignMenuNavigation(owner:string,instance?:AuthoredInstance) {
+export function canAssignMenuNavigation(owner:string,instance?:AuthoredInstance,capability:"registered-navigation"|"registered-command"="registered-navigation") {
   const preset=instance?.preset??(owner===mainLogo?"image":owner===mainHeading?"text":undefined)
-  return !!preset && elementPresets[preset].capabilities.some(capability=>capability==="registered-navigation")
+  return !!preset && elementPresets[preset].capabilities.some(value=>value===capability)
 }
 export type NumberSpec={original?:number;min:number;max:number;integer?:boolean}
 type SourceMovable = {[Id in keyof typeof fields]: "layout.x" extends keyof (typeof fields)[Id] ? Id : never}[keyof typeof fields]
@@ -365,6 +372,7 @@ export function containerElementNumbers(){return presetNumbers.container}
 export function elementNumbers(id:MovableElement,preset?:ElementPresetId):Record<string,NumberSpec>
 export function elementNumbers(id:string,preset?:ElementPresetId):Record<string,NumberSpec>|undefined
 export function elementNumbers(id:string,preset:ElementPresetId="text"):Record<string,NumberSpec>|undefined {
+  if (standardMenuTextRole(id)) return {"text.size":fields[mainOptions]["text.size"]}
   if (hudBankOwner(id)) return {"text.size":hudBankFontSize}
   if (authoredInstance(id)) return presetNumbers[preset]
   if (Object.hasOwn(frameFields,id)) return {...sourceNumbers[id],...frameFields[id],...imagePartNumbers}
@@ -627,10 +635,19 @@ export interface CanvasView {zoom:number|null;panX:number;panY:number;smartGuide
 export const fitView:CanvasView={zoom:null,panX:0,panY:0}
 export const zoomPresets=[0.125,0.25,0.5,0.75,1,1.5,2,3,4,8]
 export const changeMenuAction="MENUACTION_CHANGEMENU"
+export type VisualCommandId=keyof typeof visualCommands
+export const registeredVisualCommands=visualCommands
+export function isVisualCommand(value:string|undefined):value is VisualCommandId {
+  return !!value && Object.hasOwn(visualCommands,value)
+}
 export type NavigationBinding={
   "behavior.action":typeof changeMenuAction;
   "behavior.trigger":"activate";
   "behavior.target":string;
+} | {
+  "behavior.action":VisualCommandId;
+  "behavior.trigger":"activate";
+  "behavior.target"?:never;
 }
 export type NavigationBindings=Record<string,NavigationBinding>
 export function supportedMenuTargets(screens:MenuDocument[],owner:MenuDocument) {
@@ -638,18 +655,9 @@ export function supportedMenuTargets(screens:MenuDocument[],owner:MenuDocument) 
   return screens.filter(screen=>ids.has(screen.id))
 }
 
-export function resolveDesignNavigationTarget(screens:MenuDocument[],row:BrowserRow,binding?:NavigationBinding) {
-  const action=row.entry?.action??binding?.["behavior.action"]
-  if(action==="MENUACTION_GOBACK") return {status:"unavailable" as const,reason:"Back depends on the active game screen."}
-  if(action!==changeMenuAction) return {status:"none" as const}
-  const target=row.entry?.target??(binding?.["behavior.trigger"]==="activate"?binding["behavior.target"]:undefined)
-  if(!row.entry && (!row.screen || !supportedMenuTargets(screens,row.screen).some(screen=>screen.id===target))){
-    return {status:"unavailable" as const,reason:"The assigned screen is unavailable in this installation."}
-  }
-  const screen=screens.find(screen=>screen.id===target)
-  return screen?{status:"ready" as const,screen}:
-    {status:"unavailable" as const,reason:"The assigned screen is unavailable in this installation."}
-}
+export {resolveDesignNavigationTarget} from "./navigation-graph"
+
+export type AssetUse = {owner:string;field:string;scope:string}
 
 export interface AuthoredRevision {
   cursorCondition?: typeof settledCursorCondition | null
@@ -677,7 +685,9 @@ export interface AuthoredRevision {
   appearanceOverrides:Record<string,AppearanceValues>
   appearanceOriginals:Record<string,AppearanceValues>
   imageAssets:Partial<Record<ImageId,import("./image-resources").ImportedImage>>
-  imageUses:Record<string,import("./image-resources").ImageUse[]>
+  imageUses:Record<string,AssetUse[]>
+  outroImage:import("./outro-stage").StageImageRef
+  fontUses:Record<string,AssetUse[]>
   imageIssues?:Record<string,string>
   imageOverrides:Record<string,ImageResourceValues>
   imageOriginals:Record<string,ImageResourceValues>
@@ -701,6 +711,7 @@ export type SharedCaptionFields=Omit<CaptionValues,"text.languageModes"> & Parti
   Record<"text.face"|StateField<"text.face">,import("./font-resources").FontFaceId> & Record<SharedButtonColour|"header.passColor",Rgba8> &
   Record<Exclude<ButtonResourceField,"image.mask"|StateField<"image.mask">>,ImageId|null> & Record<"image.mask"|StateField<"image.mask">,MaskId|null>>
 export interface SharedCaptionDesign {
+  insertionPreset?:"button"|"menu-text-button"
   kind:"caption"|"button-caption"
   name:string
   content?:CaptionTreatment
@@ -754,7 +765,7 @@ type ReplaceColourCommand={command:"replace-colour";elements:string[];expectedRe
   ({value:Rgba8}|{resetTarget:"baseline"|"shared"})
 type SharedReplaceColourCommand={command:"shared-replace-colour";design:string;sample:AppearanceSample;source:Rgba8;fields:AppearanceField[]} &
   ({value:Rgba8}|{resetTarget:"baseline"})
-export type EditCommand = SharedReplaceColourCommand | TransformCommand | ReplaceColourCommand | {command:"image-import"} | {command:"image-delete"|"image-replace"|"image-restore";asset:string} | {command:"language";value:string|null} |
+export type EditCommand = {command:"set";element:string;field:"sp.loading.outroImage";value:import("./outro-stage").StageImageRef} | SharedReplaceColourCommand | TransformCommand | ReplaceColourCommand | {command:"image-import"} | {command:"image-delete"|"image-replace"|"image-restore";asset:string} | {command:"language";value:string|null} |
   {command:"set-fields";element:string;fields:Record<string,number>} |
   {command:"set-fields";elements:string[];expectedRevision:number;fields:Record<string,number>} |
   ({command:"shared-set-fields";design:string;fields:Record<string,number>} & SharedButtonMeasurements) |
@@ -772,9 +783,9 @@ export type EditCommand = SharedReplaceColourCommand | TransformCommand | Replac
   {command:"set";elements:string[];expectedRevision:number;field:"text.face"|StateField<"text.face">;
     faceValues:Record<string,FontFaceId|null>;value?:never;resetTarget?:"baseline"|"shared";measurements?:Record<string,SizeMeasurement>} |
   {command:"set";element:string;field:FocusReference;value:string|null;measurement?:SizeMeasurement} |
-  {command:"behavior";element:string;target:string|null} |
-  {command:"behavior";elements:string[];expectedRevision:number;target:string|null} |
-  {command:"insert";parent:string;preset:ElementPresetId;language:string;sharedDesign?:string} |
+  ({command:"behavior"} & ({element:string}|{elements:string[];expectedRevision:number}) &
+    ({target:string|null;action?:never}|{action:VisualCommandId;target?:never})) |
+  {command:"insert";parent:string;preset:ElementPresetId;language:string;sharedDesign?:string;sharedInsertion?:"linked"|"copy"} |
   {command:"delete";elements:string[];expectedRevision:number} | {command:"duplicate";element:string} | {command:"duplicate";elements:string[];expectedRevision:number} | {command:"paste";parent:string;token:string} |
   {command:"hierarchy";elements:string[];parent:string;index:number;expectedRevision:number} |
   {command:"order-selection";elements:string[];edge:"front"|"back";expectedRevision:number} |
@@ -816,9 +827,13 @@ export interface BrowserRow {
   instance?: AuthoredInstance
   parent?: string
 }
+function rowPreset(row:BrowserRow){
+  return row.instance?.preset??(row.kind==="entry" && mainMenuInteractionOwner(row.id)?"menu-text-button":undefined)
+}
 export function rowDescriptor(row:BrowserRow) {
-  if(row.hudCaption) return "Text"
-  if(row.instance) return isContainerPreset(row.instance.preset)?"Container":isMenuTextButton(row.instance)?presets["menu-text-button"].visualDescriptor:presets[row.instance.preset].label
+  if(rowPreset(row)==="menu-text-button")return presets["menu-text-button"].visualDescriptor
+  if(row.hudCaption || row.entry?.action==="MENUACTION_LABEL" || standardMenuTextRole(row.id)==="heading") return "Text"
+  if(row.instance) return isContainerPreset(row.instance.preset)?"Container":presets[row.instance.preset].label
   if(row.part) return row.part.type
   if(row.kind==="screen") return "Screen"
   if(row.kind==="image") return "Image"
@@ -829,13 +844,14 @@ export function rowDescriptor(row:BrowserRow) {
 export function sourceProperties(row:BrowserRow) {
   if(!row.screen) return []
   const screen=row.screen, entry=row.entry,part=row.part,instance=row.instance
-  const type=part?.type??(row.hudCaption?"Text":entry?entry.action==="MENUACTION_CHANGEMENU"?"Button":"Menu Entry":"Screen")
+  const sourceLabel=entry?.action==="MENUACTION_LABEL" || standardMenuTextRole(row.id)==="heading"
+  const type=part?.type??(row.hudCaption||sourceLabel?"Text":entry?entry.action==="MENUACTION_CHANGEMENU"?"Button":"Menu Entry":"Screen")
   const menuButton=isMenuTextButton(instance)
   const descriptor=menuButton || entry?.action===changeMenuAction?"Text / Menu Text":rowDescriptor(row)
   const source=instance?"Created in Studio":row.hudCaption?.source??part?.source??
     (entry?`${screen.id} · slot ${entry.slot} · ${entry.captionKey}`:screen.titleKey?`${screen.id} · ${screen.titleKey}`:screen.id)
   const role=instance?(presets[instance.preset].type==="ButtonElement"?"Activation":"Display"):
-    part?.role??(row.hudCaption?"Display":entry?entry.action:"Screen document")
+    part?.role??(row.hudCaption||sourceLabel?"Display":entry?entry.action:"Screen document")
   return [
     {id:"core.id",label:row.kind==="screen"?"Screen ID":"Element ID",value:row.id},
     {id:"core.type",label:"Technical Type",value:instance?presets[instance.preset].type:
@@ -859,16 +875,20 @@ export function documentRows(screens: MenuDocument[], search: string, editor?:Ed
       id: entry.id, label: entry.caption || entry.captionKey || entry.action,
       kind: "entry" as const, children: [], screen, entry,parent:screen.id,
     }))
-    const parts:BrowserRow[]=screen.id==="MENUPAGE_START_MENU"?mainMenuParts.map(part=>({
+    const sourceParts=screen.id==="MENUPAGE_START_MENU"?mainMenuParts:screen.id===outroScreen?outroParts:fileProgressParts(screen.id)
+    const parts:BrowserRow[]=sourceParts.map(part=>({
       id:screen.id+"/"+part.path, parent:part.parent?screen.id+"/"+part.parent:screen.id,
       label:part.name,kind:part.type==="Image"?"image":"part",children:[],screen,part,
-    })):[]
+    }))
     const authored:BrowserRow[]=Object.entries(instances??{}).filter(([,item])=>(item.screen??item.parent)===screen.id).map(([id,instance])=>({
       id, label:instance.name, kind:"instance", children:[], parent:instance.parent, screen, instance,
     }))
     const hud:BrowserRow[]=screen.id===hudScreen?hudBankOwners.map(([id,hudCaption])=>({
       id,label:hudCaption.name,kind:"part",children:[],parent:screen.id,screen,hudCaption,
     })):[]
+    if(standardMenuTextRole(screen.id+"/heading")==="heading"){
+      parts.push({id:screen.id+"/heading",label:"Screen Heading",kind:"part",children:[],screen,parent:screen.id})
+    }
     const children=[...parts,...entries,...authored,...hud].filter(row=>!hierarchy?.removed?.includes(row.id))
     for(const child of children){
       child.label=editor?.[child.id]?.["core.name"]??child.label
@@ -884,7 +904,9 @@ export function documentRows(screens: MenuDocument[], search: string, editor?:Ed
     const screenMatch = (screenLabel+" "+screen.name+" Screen").toLowerCase().includes(query)
     const visible=new Set<string>()
     for(const child of children) {
-      if(screenMatch || (child.label+" "+rowDescriptor(child)).toLowerCase().includes(query)){
+      const preset=rowPreset(child)
+      const names=[child.label,rowDescriptor(child),...(preset?[presets[preset].label,presets[preset].type]:[])]
+      if(screenMatch || names.join(" ").toLowerCase().includes(query)){
         let ancestor:BrowserRow|undefined=child
         while(ancestor && !visible.has(ancestor.id)){visible.add(ancestor.id);ancestor=byId.get(ancestor.parent!)}
       }

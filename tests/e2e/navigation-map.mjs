@@ -1,0 +1,170 @@
+import assert from "node:assert/strict"
+import fs from "node:fs/promises"
+import {execFile} from "node:child_process"
+import {promisify} from "node:util"
+import {fileURLToPath} from "node:url"
+import path from "node:path"
+import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+
+const output=process.argv[2],dir=path.dirname(output),main="MENUPAGE_START_MENU",options="MENUPAGE_OPTIONS"
+const evidence={outcome:"Failed",checks:[],gameplaySessionsStarted:null},editor=stoppedEditor(evidence)
+const lease=privateAuthoringLease(output,"main-menu-placement")
+let page
+try{
+  page=await editor.launch(path.join(dir,"map-profile"));await lease.connect(page)
+  const tree=id=>page.locator('[data-instance-id="'+id+'"]'),launcher=button(page,"Navigation Map")
+  if(await tree(main).getAttribute("aria-expanded")==="false")await tree(main).locator(".disclosure").click()
+  await tree(main+"/entry/1").click()
+  const initial=await lease.journal(),stock=await designRaster(page)
+  const tabs=page.getByRole("tablist",{name:"Open documents"})
+  const before=await tabs.getByRole("tab").evaluateAll(nodes=>nodes.map(n=>n.dataset.screenId))
+  evidence.step="Find the Navigation Map command on the stopped Design toolbar"
+  const bar=page.locator(".design-toolbar")
+  const more=bar.getByRole("button",{name:"More",exact:true})
+  async function activateMap(){
+    if(await more.isVisible()){
+      assert.equal(await launcher.count(),0)
+      await more.press("Enter")
+      const item=page.getByRole("menuitemcheckbox",{name:"Navigation Map",exact:true})
+      assert.equal(await item.count(),1,"Exactly one compact Navigation Map command")
+      await item.press("Enter")
+    }else{
+      assert.equal(await launcher.count(),1,"Exactly one Navigation Map command")
+      assert.equal(await launcher.evaluate(el=>!!el.closest(".design-toolbar")),true)
+      await launcher.press("Enter")
+    }
+  }
+  await activateMap()
+  const graph=page.getByRole("region",{name:"Navigation Map"}),node=id=>graph.locator('.react-flow__node[data-id="'+id+'"]')
+  await node(main).waitFor({timeout:20000})
+  const screens=await graph.locator(".react-flow__node").evaluateAll(nodes=>nodes.map(n=>n.dataset.id))
+  assert.equal(new Set(screens).size,screens.length)
+  for(const id of [main,options,"MENUPAGE_PAUSE_MENU","MENUPAGE_MAP"])assert.ok(screens.includes(id),id)
+  for(const id of ["MENUPAGE_NONE","MENUPAGE_DISABLED","MENUPAGE_LANGUAGE_SETTINGS"])assert.ok(!screens.includes(id))
+  const edge=main+"/entry/1|MENUACTION_CHANGEMENU|"+options
+  const arrow=graph.locator('.react-flow__edge[data-id="'+edge+'"] path.react-flow__edge-path')
+  await arrow.waitFor({state:"attached"});assert.ok(await arrow.getAttribute("marker-end"))
+  evidence.checks.push({action:"Source-backed screen IDs and directed Options connector",screens,edge})
+  const matrix=()=>graph.locator(".react-flow__viewport").evaluate(el=>{
+    const m=new DOMMatrixReadOnly(getComputedStyle(el).transform)
+    return {x:m.e,y:m.f,zoom:m.a}
+  })
+  const point=await graph.evaluate(el=>{
+    const bounds=el.getBoundingClientRect()
+    for(let y=bounds.top+30;y<bounds.bottom-65;y+=15)for(let x=bounds.left+30;x<bounds.right-65;x+=15){
+      if(document.elementFromPoint(x,y)?.classList.contains("react-flow__pane"))return {x,y}
+    }
+  })
+  assert.ok(point,"A visible blank graph area is available for panning")
+  const nodePositions=()=>graph.locator(".react-flow__node").evaluateAll(nodes=>nodes.map(n=>[n.dataset.id,n.style.transform]))
+  const positions=await nodePositions(),beforeDrag=await matrix()
+  await page.mouse.move(point.x,point.y);await page.mouse.down()
+  try{await page.mouse.move(point.x+40,point.y+30,{steps:6})}finally{await page.mouse.up()}
+  const dragged=await until(async()=>{const v=await matrix();return Math.abs(v.x-beforeDrag.x)>15 && v},"Primary background drag pans the graph")
+  assert.deepEqual(await nodePositions(),positions)
+  assert.equal(dragged.zoom,beforeDrag.zoom)
+  await page.mouse.wheel(0,120)
+  const wheeled=await until(async()=>{const v=await matrix();return Math.abs(v.y-dragged.y)>2 && v},"Wheel pans the graph")
+  assert.equal(wheeled.zoom,dragged.zoom)
+  await page.keyboard.down("Control")
+  try{await page.mouse.wheel(0,-90)}finally{await page.keyboard.up("Control")}
+  const zoomed=await until(async()=>{const v=await matrix();return v.zoom>wheeled.zoom+.001 && v},"Ctrl+wheel zooms the graph")
+  assert.deepEqual(await nodePositions(),positions)
+  evidence.checks.push({action:"Primary drag and wheel pan, Ctrl+wheel zooms, node positions stay fixed",beforeDrag,dragged,wheeled,zoomed})
+  await button(bar,"Zoom").click()
+  await page.getByRole("menuitem",{name:"100%",exact:true}).click()
+  await until(async()=>(await matrix()).zoom===1,"Toolbar changes graph zoom to 100%")
+  await button(bar,"Fit").click()
+  await until(async()=>(await matrix()).zoom<1,"Fit presents the complete graph")
+  await node(options).focus();await node(options).press("Space")
+  await until(async()=>Number(await arrow.evaluate(el=>getComputedStyle(el).strokeWidth.replace("px","")))>2,"Options selection emphasizes the real incoming path")
+  await graph.getByRole("region",{name:"Navigation details"}).getByText("Options",{exact:true}).waitFor()
+  assert.deepEqual(await tabs.getByRole("tab").evaluateAll(nodes=>nodes.map(n=>n.dataset.screenId)),before)
+  assert.equal(await tree(main+"/entry/1").getAttribute("aria-selected"),"true")
+  evidence.step="Read the selected Options node and directed routes through Windows UI Automation"
+  const probe=fileURLToPath(new URL("./navigation-accessibility.ps1",import.meta.url))
+  const {stdout}=await promisify(execFile)("powershell.exe",["-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass",
+    "-File",probe,String(await editor.processId())],{windowsHide:true,timeout:20000})
+  const uia=JSON.parse(stdout.trim())
+  assert.equal(uia.name,"Options");assert.equal(uia.control,"ControlType.Button")
+  assert.equal(uia.keyboardFocusable,true);assert.equal(uia.toggle,"On")
+  for(const name of ["Options","Main Menu","Pause Menu"])assert.ok(uia.buttons.includes(name),name)
+  assert.ok(uia.buttons.some(name=>name.includes("MENUPAGE_OPTIONS to MENUPAGE_PAUSE_MENU") && name.includes("back")))
+  evidence.checks.push({action:"Windows UI Automation node, selected state and contextual Back meaning",uia})
+  await fs.writeFile(path.join(dir,"navigation-map.png"),await graph.screenshot())
+  await node(options).press("Shift+F10")
+  const context=page.getByRole("menuitem",{name:"Open Screen",exact:true})
+  await context.waitFor();await context.press("Escape")
+  await node(options).focus();await node(options).press("Escape")
+  await launcher.or(more).and(page.locator(":focus")).waitFor()
+  await until(async()=>await designRaster(page)===stock,"Return to the previous source Design raster")
+  assert.deepEqual(await lease.journal(),initial)
+  const bounds=await editor.constrainWindow(1.25)
+  await more.waitFor()
+  assert.equal(await launcher.count(),0)
+  evidence.checks.push({action:"Single compact toolbar command after native resize",bounds})
+  await activateMap();await node(options).waitFor()
+  await graph.getByRole("region",{name:"Navigation details"}).getByText("Options",{exact:true}).waitFor()
+  await node(options).focus();await node(options).press("Enter")
+  await tabs.locator('[data-screen-id="'+options+'"][aria-selected=true]').waitFor()
+  assert.deepEqual(await lease.journal(),initial)
+  assert.equal(await graph.count(),0)
+  evidence.checks.push({action:"Inspect, dismiss, reopen and deliberately open one source document",screen:options})
+  evidence.step="Publish and recover an assigned Logo route through Actions, Undo, Redo and reconnect"
+  const logo=main+"/image/vc_logo",assignedEdge=logo+"|MENUACTION_CHANGEMENU|"+options
+  await tabs.locator('[data-screen-id="'+main+'"]').press("Enter")
+  await tree(logo).click();await page.getByRole("tab",{name:"Actions",exact:true}).click()
+  const actions=page.getByRole("region",{name:"Selected actions"})
+  await actions.getByRole("combobox",{name:"Action",exact:true}).click()
+  await page.getByRole("option",{name:"Change Menu",exact:true}).click()
+  await actions.getByRole("combobox",{name:"Target Screen",exact:true}).click()
+  await page.getByRole("option",{name:"Options",exact:true}).click()
+  const initialRevision=JSON.parse(initial).revision
+  const revision=async expected=>until(async()=>{
+    const saved=await lease.store();return saved.revision===expected && saved
+  },"Journal reached "+expected)
+  const assigned=await revision(initialRevision+1)
+  assert.equal(assigned.overrides[logo]["behavior.target"],options)
+  async function observeRoute(expected){
+    const toolbar=page.locator(".design-toolbar"),menu=button(toolbar,"More")
+    if(await menu.isVisible()){
+      await menu.press("Enter");await page.getByRole("menuitemcheckbox",{name:"Navigation Map",exact:true}).press("Enter")
+    }else await button(toolbar,"Navigation Map").press("Enter")
+    const map=page.getByRole("region",{name:"Navigation Map"})
+    await map.locator('.react-flow__edge[data-id="'+edge+'"] path').first().waitFor({state:"attached"})
+    const route=map.locator('.react-flow__edge[data-id="'+assignedEdge+'"]')
+    assert.equal(await route.count(),Number(expected))
+    const focus=map.locator('.react-flow__node[data-id="'+main+'"]')
+    if(expected){
+      await route.focus();await route.press("Space")
+      await map.getByRole("region",{name:"Navigation details"}).getByText("Authored binding",{exact:true}).waitFor()
+    }
+    const before=await lease.journal()
+    await focus.focus();await focus.press("Control+z");await focus.press("Delete");await focus.press("Escape")
+    await map.waitFor({state:"detached"})
+    assert.deepEqual(await lease.journal(),before)
+  }
+  await observeRoute(true)
+  await button(page,"Undo").click()
+  const undone=await revision(initialRevision+2)
+  assert.equal(undone.overrides[logo]?.["behavior.target"],undefined)
+  await observeRoute(false)
+  await button(page,"Redo").click()
+  const redone=await revision(initialRevision+3)
+  assert.equal(redone.overrides[logo]["behavior.target"],options)
+  await observeRoute(true)
+  await editor.close();page=await editor.launch(path.join(dir,"map-profile"));await lease.connect(page)
+  await page.getByRole("tablist",{name:"Open documents"}).locator('[data-screen-id="'+main+'"]').press("Enter")
+  await observeRoute(true)
+  assert.deepEqual(await lease.store(),redone)
+  evidence.checks.push({action:"Authored Logo route, graph shortcut isolation, Undo, Redo and reconnect",assignedEdge,
+    revisions:[assigned.revision,undone.revision,redone.revision]})
+  evidence.outcome="Passed";delete evidence.step
+}catch(error){
+  evidence.failure=String(error.stack??error);process.exitCode=1
+  if(page && !page.isClosed()){evidence.editor=await editorFailure(page);await page.screenshot({path:path.join(dir,"navigation-map-failure.png")})}
+}finally{
+  try{await editor.close();await lease.close()}catch(error){evidence.outcome="Failed";evidence.cleanupError=String(error);process.exitCode=1}
+  await fs.writeFile(output,JSON.stringify(evidence,null,2)+"\n")
+}
+

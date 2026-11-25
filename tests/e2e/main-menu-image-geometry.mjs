@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto"
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
@@ -99,6 +100,9 @@ async function transaction(owner,changes,action,{step=1,store="overrides"}={}) {
   const peerStore=store==="editor"?"overrides":"editor"
   assert.deepEqual(after[peerStore]??{},before[peerStore]??{})
   assert.deepEqual(after.project??{},before.project??{})
+  // The service can finish writing before the Design canvas paints the change.
+  await until(async()=>await surface().getAttribute("data-design-revision")===String(after.revision),
+    `Design publishes revision ${after.revision} for ${owner}`)
   return after
 }
 
@@ -200,6 +204,7 @@ async function cursorSample(name,visible) {
 async function reset(owner,field,value,{before,after,store="overrides",label=labels[field]}={}) {
   await search().fill(label.replace(/^Size /u,""))
   await transaction(owner,{[field]:undefined},()=>button(property(field),`Reset ${label} to Original`).click(),{store})
+  if(field==="editor.visible" || field==="runtime.visible")await captureVisibility(owner,field,"reset",before)
   if(before) await same(before,label+" Reset")
   await transaction(owner,{[field]:value},()=>button(page,"Undo").click(),{step:-1,store})
   if(after) await same(after,label+" Undo")
@@ -347,6 +352,18 @@ async function textureMapping(){
   await reset(background,address,1)
 }
 
+const visibilityDiagnostic=path.parse(output).name==="image-visibility-recovery"
+async function captureVisibility(owner,field,stage,expected) {
+  if(!visibilityDiagnostic)return
+  const view=await surface().evaluate(el=>({png:el.toDataURL("image/png"),revision:el.dataset.designRevision,
+    cursor:el.dataset.cursorRectangles,position:el.dataset.pointerPosition,raster:el.dataset.raster}))
+  const {png,...paint}=view,bytes=Buffer.from(png.slice(png.indexOf(",")+1),"base64")
+  const file=[field,owner.slice(screen.length+1).replaceAll("/","-"),stage].join("-")+".png"
+  await fs.writeFile(path.join(path.dirname(output),file),bytes)
+  const sampled=createHash("sha256").update(bytes).digest("hex")
+  evidence.visibilityPaints??=[]
+  evidence.visibilityPaints.push({owner,field,stage,expected,sampled,file,...paint})
+}
 async function imageVisibility(){
   const owners=[logo,background,...frames,sprite,shadow]
   for(const [field,store] of [["editor.visible","editor"],["runtime.visible","overrides"]]){
@@ -369,6 +386,7 @@ async function imageVisibility(){
         await transaction(owner,{[field]:0},()=>controlNode.press("Space"),{store})
       }
       const hidden=await changed(pixels,`${owner} visibility removes its paint`)
+      await captureVisibility(owner,field,"hidden",hidden)
       snapshots.set(owner,{before:pixels,after:hidden})
       pixels=hidden
       if(owner===logo)assert.equal(await page.locator(`.design-selection[data-owner="${logo}"]`).count(),0)
@@ -971,6 +989,7 @@ try {
     await toggle(logo,flipX)
     await changed(edited,"horizontal flip paints the rotated source logo")
   }else if(path.parse(output).name==="cursor-flip-recovery")await transforms([sprite,shadow])
+  else if(visibilityDiagnostic)await imageVisibility()
   else if(strokeReset)await strokeResetAfterReconnect()
   else await completeGeometry()
   await editor.close()

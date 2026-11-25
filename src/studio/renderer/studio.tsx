@@ -22,6 +22,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { ConnectDialog } from "./connect-dialog"
 import { useDocuments, DocumentsBar } from "./documents"
 import {arrangeHierarchy,axisPolicy,containerEdges} from "../../designer/container-scene"
+import {OutroDesignCanvas} from "./outro-stage"
+import {outroArt,stockOutroImage,type StageImageRef,outroSamples,outroScreen} from "../../core/outro-stage"
 import { DesignCanvas,HudBankDesignCanvas,loadDesignFace,StandardMenuDesignCanvas,setUsedImages,releaseDesignResources,useDesignBackdrop,useDesignContent,useDesignGlyphCoverage,type DesignImageDraw,type DesignTextRow } from "./design-canvas"
 import type {MenuTextPaint,TextLayout} from "../../designer/menu-text"
 import {BackdropPreviewMenu,useBackdropPreview} from "./backdrop-preview"
@@ -31,8 +33,11 @@ import {cursorWidth,cursorHeight,cursorHotspotX,cursorHotspotY,cursorShadowX,cur
   cursorShadowTint,cursorVisible,cursorCondition,mainCursor,mainCursorSprite,mainCursorShadow,
   type CursorAppearance} from "../../core/menu-cursor"
 import { ElementActions, ElementProperties, GameLanguageProperty, SelectionProperties, SharedDesignProperties, SharedDesignPicker, type SurfaceItem } from "./element-properties"
-import { ImageAssets } from "./image-assets"
-import { FontAssets } from "./font-assets"
+import {Workflow,Ellipsis} from "lucide-react"
+import {lazy,Suspense} from "react"
+import {navigationGraph} from "../../core/navigation-graph"
+import type {GraphView,MapCommands} from "./navigation-map"
+import { AssetsBrowser, type AssetSelection } from "./assets-browser"
 import {History} from "./history"
 import { formatStudioNumber,normalizeAuthoredNumber } from "../../core/number-format"
 import { authoredInstance, canAssignMenuNavigation, mainMenuInteractionOwner, hasButtonArtwork, mainHeading, mainBackdrop, mainBackground, mainFrames, mainMenuPadding,
@@ -48,11 +53,11 @@ import { captionContent, captionError, defaultMenuFontSize, headingNumberFields,
 import {captionEffectColours,captionEffectNumbers,headingPassOffsets,isCaptionEffect} from "../../core/caption-effects"
 import {alignmentFraction,captionTypography,captionTypographyFields,selectionCaptionMetrics,sharedCaptionLayoutFields,isSharedCaptionLayoutField,type SharedCaptionLayoutField,isCaptionWrapField,captionWrapError,usesAuthoredCaptionTypography,textBackground,textBackgroundOnly,textOutlineWidth,textShadowOffset,TextAlign,TextWrap,
   typographyValue,lineSpacingError,type TypographyField} from "../../core/caption-typography"
-import { defaultGameLanguage, gameLanguage, type GameTextInventory } from "../../core/game-text"
+import { defaultGameLanguage, dictionaryAssets, gameLanguage, type GameTextInventory } from "../../core/game-text"
 import {defaultFaceIds, unavailableAssignedFace, textFace, type FontFaceId, type StudioFontFace } from "../../core/font-resources"
-import { hasStandardMenuPreview, optionsScreen } from "../../core/standard-menu-preview"
+import { fileMessageKey,hasStandardMenuPreview, optionsScreen, hasSourcePrompt, promptKey, promptStates, standardMenuTextRole, type PromptState } from "../../core/standard-menu-preview"
 import { hudBankFontSize, hudBankOwners, hudBankScale, hudScreen } from "../../core/hud-bank-captions"
-import { installImageCatalogue, imageMaskError, imageRepeatable, imageTileError, imageWrapError, imageOwner, frontendImages, isImageResourceField, resolveImage, type ImageId, type MaskId,
+import { installImageCatalogue, imageMaskError, imageRepeatable, imageTileError, imageWrapError, imageOwner, frontendImages, frontendMasks, isImageResourceField, resolveImage, type ImageId, type MaskId,
   type ImageResourceField, type ImageResourceValues } from "../../core/image-resources"
 import { appearanceSamples, colourChannels, colourHex, fieldState, headingShadowColour, imageTint, isAppearanceField, resolveSampleField,
   resolveStateField,sampleLayers,sampleTextColour,stateField,stateTextColour,textColour,textBackgroundColour,textOutlineColour,textShadowColour,
@@ -139,6 +144,69 @@ function Menu({ label, children, name, tooltip, overlay }: {
     <DropdownMenuContent finalFocus={overlay?false:undefined} align="start" className="w-max min-w-36">
     {children}</DropdownMenuContent></DropdownMenu>
 }
+function CanvasViewCommands({zoom,changeZoom,fit,previewId,changePreview,canZoom,mapOpen,canOpen,switchMap,trigger}:{
+  zoom:number;changeZoom:(value:number)=>void;fit:()=>void;previewId?:keyof typeof previewSizes
+  changePreview:(value:keyof typeof previewSizes)=>void;canZoom:boolean;mapOpen:boolean;canOpen:boolean
+  switchMap:()=>void;trigger:React.RefObject<HTMLButtonElement|null>
+}){
+  const host=useRef<HTMLDivElement>(null),widths=useRef(new Map<string,number>())
+  const [overflow,setOverflow]=useState<0|1|2>(0)
+  useLayoutEffect(()=>{
+    const group=host.current,bar=group?.parentElement,workspace=bar?.closest<HTMLElement>(".design-workspace")
+    if(!group || !bar || !workspace)return
+    function measure(){
+      if(!group || !bar || !workspace)return
+      for(const child of group.querySelectorAll<HTMLElement>(":scope > [data-command]")){
+        const w=child.getBoundingClientRect().width
+        if(w)widths.current.set(child.dataset.command!,w)
+      }
+      const style=getComputedStyle(bar),gap=parseFloat(style.columnGap)||0
+      const left=[...bar.children].filter(el=>el!==group)
+      const available=workspace.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-
+        left.reduce((sum,el)=>sum+el.getBoundingClientRect().width+gap,0)
+      function width(keys:string[]){
+        return keys.reduce((sum,k)=>sum+(widths.current.get(k)??widths.current.get("map")??0),0)+gap*Math.max(0,keys.length-1)
+      }
+      const levels=canZoom?["zoom","fit"]:[]
+      const all=[...(previewId?["size"]:[]),...levels,"map"]
+      setOverflow(width(all)<=available?0:width([...levels,"more"])<=available?1:2)
+    }
+    measure()
+    const observer=new ResizeObserver(measure)
+    observer.observe(workspace);observer.observe(group)
+    for(const el of bar.children)if(el!==group)observer.observe(el)
+    return ()=>observer.disconnect()
+  },[canZoom,previewId,mapOpen,zoom,overflow])
+  const zoomItems=zoomPresets.filter(level=>!mapOpen||level<=3).map(level=>
+    <DropdownMenuItem key={level} onClick={()=>changeZoom(level)}>{formatStudioNumber(level*100)}%</DropdownMenuItem>)
+  const sizeItems=previewId && <DropdownMenuRadioGroup value={previewId} onValueChange={value=>{
+    if(value==="standard"||value==="wide")changePreview(value)
+  }}>{Object.entries(previewSizes).map(([id,size])=><DropdownMenuRadioItem key={id} value={id} closeOnClick>
+    {formatStudioNumber(size.width)} × {formatStudioNumber(size.height)}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup>
+  return <div ref={host} className="ms-auto flex shrink-0 items-center gap-1">
+    {!overflow && previewId && <span data-command="size"><Menu name="Preview Size" label={<><Monitor/>
+      {formatStudioNumber(previewSizes[previewId].width)} × {formatStudioNumber(previewSizes[previewId].height)}<ChevronDown/></>}>{sizeItems}</Menu></span>}
+    {canZoom && overflow!==2 && <><span data-command="zoom"><Menu name="Zoom" label={<><ZoomIn/>
+      {formatStudioNumber(zoom*100)}%<ChevronDown/></>}>{zoomItems}</Menu></span><Button data-command="fit" variant="ghost" size="sm" onClick={fit}><Scan/>Fit</Button></>}
+    {!overflow?<Tooltip><TooltipTrigger render={<Button data-command="map" ref={trigger} variant={mapOpen?"secondary":"ghost"}
+      size="icon-sm" aria-label="Navigation Map" aria-pressed={mapOpen} disabled={!canOpen} onClick={switchMap}/>}>
+      <Workflow/></TooltipTrigger><TooltipContent>Navigation Map</TooltipContent></Tooltip>:
+      <DropdownMenu><DropdownMenuTrigger render={<Button data-command="more" ref={trigger} variant="ghost" size="icon-sm" aria-label="More"/>}>
+        <Ellipsis/></DropdownMenuTrigger><DropdownMenuContent align="end">
+          {previewId && <DropdownMenuSub><DropdownMenuSubTrigger>Preview Size</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>{sizeItems}</DropdownMenuSubContent></DropdownMenuSub>}
+          {canZoom && overflow===2 && <><DropdownMenuSub><DropdownMenuSubTrigger>Zoom</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>{zoomItems}</DropdownMenuSubContent></DropdownMenuSub>
+            <DropdownMenuItem onClick={fit}>Fit</DropdownMenuItem></>}
+          <DropdownMenuCheckboxItem checked={mapOpen} disabled={!canOpen} closeOnClick onCheckedChange={switchMap}>
+            <Workflow/>Navigation Map</DropdownMenuCheckboxItem>
+        </DropdownMenuContent></DropdownMenu>}
+  </div>
+}
+
+
+const NavigationMap=lazy(()=>import("./navigation-map").then(module=>({default:module.NavigationMap})))
+
 function Pane({ label, names, content, selection, headerAction }: {
   label:string; names:string[]; content?:Record<string,ReactNode>
   headerAction?:{tab:string;mount:(node:HTMLDivElement|null)=>void}
@@ -157,7 +225,7 @@ function Pane({ label, names, content, selection, headerAction }: {
       {tabList}{active===headerAction.tab && <div className="flex shrink-0 items-center" ref={headerAction.mount}/>}
     </div>:tabList}
     {names.map(s => <TabsContent value={s} keepMounted={s==="Elements" || s==="Assets"}
-      className={s==="Properties" || s==="Elements"?"min-h-0 overflow-hidden":"studio-native-scroll overflow-auto"} key={s}>{content?.[s]}</TabsContent>)}
+      className={s==="Properties" || s==="Elements" || s==="Assets"?"min-h-0 overflow-hidden":"studio-native-scroll overflow-auto"} key={s}>{content?.[s]}</TabsContent>)}
   </Tabs>
 }
 function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["preferences"]>>}) {
@@ -250,6 +318,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     }
     return ()=>{current=false}
   },[identity,fontOverrides,originalFonts,stateFonts,originalStateFonts,playing,rememberDesignFace])
+  const englishSourceDigest=useRef("")
   const [english,setEnglish] = useState<Readonly<Record<string,string>>>({})
   const [inventory,setInventory] = useState<GameTextInventory>(emptyGameText)
   const pendingGameText=useRef<{identity:string;gameText:GameTextInventory}|null>(null)
@@ -272,7 +341,9 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     }
     return choices
   },[english,localized])
-  const docs = useDocuments(identity,setMessage,()=>pendingEdit.current,authored?.editor,localized,authored?.instances,authored?.bindings,authored?.hierarchy)
+  const [sharedEditing,setSharedEditing]=useState<{identity:string;design:string;screen:string;element:string;view:CanvasView}>()
+  const activeShared=sharedEditing?.identity===identity?sharedEditing.design:undefined
+  const docs = useDocuments(identity,setMessage,()=>pendingEdit.current,authored?.editor,localized,authored?.instances,authored?.bindings,authored?.hierarchy,activeShared)
   const focusAfterPartOpen=useRef<string|null>(null)
   const {selectionBatch,setSelectionBatch}=docs
   const locked=(element:string)=>!!lockingOwner(element,authored?.editor,authored?.hierarchy)
@@ -283,19 +354,59 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const [appearance,setAppearance]=useState<StudioAppearance>(preferences)
   const viewport = useRef<HTMLDivElement>(null)
   const [views,setViews]=useState<Record<string,CanvasView>>({})
-  const [sharedEditing,setSharedEditing]=useState<{identity:string;design:string;screen:string;element:string;view:CanvasView}>()
   const [sharedManager,setSharedManager]=useState<string>()
   const [inspector,setInspector]=useState("Properties")
+  const [navigationSession,setNavigationSession]=useState("")
+  const navigationOpen=!!identity && navigationSession===identity
+  const navigationViews=useRef(new Map<string,GraphView>())
+  const mapCommands=useRef<MapCommands|null>(null),mapTrigger=useRef<HTMLButtonElement>(null)
+  const [mapZoom,setMapZoom]=useState(1)
+  const graph=useMemo(()=>navigationOpen?navigationGraph(docs.screens,docs.owners,authored?.editor,authored?.bindings,authored??undefined):undefined,
+    [navigationOpen,docs.screens,docs.owners,authored])
+  function closeNavigation(){
+    setNavigationSession("")
+    requestAnimationFrame(()=>mapTrigger.current?.focus({preventScroll:true}))
+  }
+  function switchNavigation(){
+    if(navigationOpen){closeNavigation();return}
+    const key=activeFolder.current
+    if(!navigationViews.current.has(key))navigationViews.current.set(key,{})
+    setNavigationSession(identity)
+  }
+  async function openMappedScreen(id:string){
+    if(await docs.open(id,id))closeNavigation()
+  }
+  const [browserTab,setBrowserTab]=useState("Elements")
+  const [assetTarget,setAssetTarget]=useState<HTMLDivElement|null>(null)
+  const [assetContext,setAssetContext]=useState<{asset:AssetSelection;session:string;navigation:number}>()
+  const asset=assetContext?.session===identity && assetContext.navigation===docs.navigation.current && browserTab==="Assets"?
+    assetContext.asset:undefined
+  const inspectingAsset=asset && (asset.kind==="font"?fontCatalogue?.session===identity && (fontCatalogue.faces?.some(face=>face.id===asset.id) || !!authored?.fontUses[asset.id]?.length):
+    asset.kind==="splash"?true:asset.kind==="dictionary"?dictionaryAssets(inventory).some(item=>item.path===asset.id):
+    Object.hasOwn(asset.kind==="mask"?frontendMasks:frontendImages,asset.id))
+  async function inspectAsset(resource:AssetSelection){
+    const request=++docs.navigation.current
+    if(!(await docs.finishInspection("asset properties")) || request!==docs.navigation.current)return
+    setAssetContext({asset:resource,session:identity,navigation:request})
+    setInspector("Properties")
+  }
+  function changeBrowserTab(tab:string){
+    if(tab==="Elements"){docs.navigation.current++;setAssetContext(undefined)}
+    setBrowserTab(tab)
+  }
   const [sharedChoice,setSharedChoice]=useState<{owner:string;design:string}>()
   const [newSharedName,setNewSharedName]=useState("")
   const [sharedDraft,setSharedDraft]=useState<{design:string;field:string;value:number|string|Rgba8|null;language?:string}>()
   const [fitZoom,setFitZoom]=useState(0.5)
   const [appearanceSample,setAppearanceSample]=useState<{identity:string;element:string;sample:AppearanceSample}|null>(null)
   const [interactionPreviewFor,setInteractionPreviewFor]=useState("")
+  const [outroImageDraft,setOutroImageDraft]=useState<{identity:string;revision:number;value:StageImageRef}>()
+  useEffect(()=>setOutroImageDraft(undefined),[identity,docs.selected,docs.active,map,playing])
+  const [outroPreview,setOutroPreview]=useState<{session:string;id:string}>()
+  const [messagePreview,setMessagePreview]=useState<{session:string;screen:string;state:PromptState}>()
   const [optionsAudioUnavailableFor,setOptionsAudioUnavailableFor]=useState<string|null>(null)
   const camera=views[docs.active]??fitView
   const [sharedSample,setSharedSample]=useState<AppearanceSample>("normal")
-  const activeShared=sharedEditing?.identity===identity?sharedEditing.design:undefined
   const sharedDefinition=activeShared?authored?.sharedDesigns[activeShared]:undefined
   const selectedShared=authored?.sharedLinks[docs.selected]
   useEffect(()=>{
@@ -312,26 +423,32 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     setSharedEditing(previous=>previous?.identity===identity?
       {...previous,design}:{identity,design,screen:docs.active,element:docs.selected,view:camera})
   }
-  function leaveShared(){
+  async function leaveShared(){
     if(sharedEditing && sharedEditing.identity===identity){
       const {screen,element,view}=sharedEditing
+      if((screen!==docs.active || element!==docs.selected) && !(await docs.open(screen,element)))return
       setViews(previous=>({...previous,[screen]:view}))
       void window.studio.camera(identity,screen,view).catch(error=>setMessage(String(error)))
-      if(screen!==docs.active || element!==docs.selected){
-        docs.open(screen)
-        docs.selectInstance(element)
-      }
     }
     setSharedEditing(undefined)
     setSharedDraft(undefined)
   }
   const zoom=camera.zoom??fitZoom
+  const sourcePromptStates=promptStates(docs.active)
+  const sourcePromptState=messagePreview?.session===identity && messagePreview.screen===docs.active?
+    messagePreview.state:sourcePromptStates?.[0].id
+  const selectedStatusKey=docs.selected===docs.active+"/small-message/text"?fileMessageKey(docs.active):undefined
+  const selectedPromptKey=selectedStatusKey??(docs.screen && docs.selectedOwner?.entry?.action==="MENUACTION_LABEL" && hasSourcePrompt(docs.screen)?
+    promptKey(docs.screen,sourcePromptState):undefined)
+  const selectedPrompt=selectedPromptKey?resolveCaption({"text.key":selectedPromptKey},dictionary,english):undefined
   const optionsActive=docs.active===optionsScreen
   const optionsAudioSelected=optionsActive && docs.selectedOwner?.entry?.action==="MENUACTION_LOADRADIO"
   const optionsAudioUnavailable=optionsAudioUnavailableFor===identity
+  const outroActive=docs.active===outroScreen
+  const outroSample=outroSamples.find(sample=>outroPreview?.session===identity && sample.id===outroPreview.id)??outroSamples[2]
   const standardMenuActive=hasStandardMenuPreview(docs.screen)
   const hudActive=docs.active===hudScreen
-  const hasCanvas=!!name && !map && !playing && !busy && (hudActive || standardMenuActive || docs.active==="MENUPAGE_START_MENU")
+  const hasCanvas=!!name && !navigationOpen && !map && !playing && !busy && (hudActive || standardMenuActive || outroActive || docs.active==="MENUPAGE_START_MENU")
   function changeView(view:CanvasView){
     if(!hasCanvas) return
     setViews(all=>({...all,[docs.active]:view}))
@@ -695,6 +812,15 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const face=fontStatus(id)
     return typeof face==="number"?face:id?null:undefined
   }
+  const previousDocument=mainMenuDesign?docs.screens.find(screen=>screen.id===previousCaptionScreen):undefined
+  const standardDocument=standardMenuActive?docs.screen:previousDocument
+  const standardType=Object.fromEntries((standardDocument?
+    [standardDocument.id+"/heading",...standardDocument.entries.map(row=>row.id),...(fileMessageKey(standardDocument.id)?[standardDocument.id+"/small-message/text"]:[])]:[]).map(id=>{
+    const reference=fontOverrides?.[id],status=fontStatus(reference)
+    const colour=designAppearance[id]?.[textColour]??authored?.appearanceOriginals[id]?.[textColour]
+    return [id,{colour:colour && colourHex(colour),size:design[id]?.[textSize]??originals?.[id]?.[textSize]??defaultMenuFontSize,
+      face:fontHandle(reference),pending:!!reference && status===undefined}]
+  }))
   const rowSelection=movable(docs.selected) && docs.selected!==mainLogo && docs.selected!==mainBackdrop && docs.selected!==mainBackground && !isHeading(docs.selected) && !isContainer(docs.selected) && !isAuthoredImage(docs.selected)
     ?docs.selected:undefined
   const buttonSelection=rowSelection && mainMenuInteractionOwner(rowSelection,authored?.instances[rowSelection]?.preset)?rowSelection:undefined
@@ -727,8 +853,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const hudSelection=hudCaptions.find(sample=>sample.id===docs.selected)
   const selectedCaption=hudSelection??(authored?.captionOriginals[docs.selected] && caption(docs.selected,designCaptions[docs.selected]))
   const standardEntry=standardMenuActive && docs.screen?.entries.find(entry=>entry.id===docs.selected)
-  const standardHeading=standardMenuActive && docs.screen?.id===docs.selected
-  const standardKey=standardEntry?standardEntry.captionKey:standardHeading?docs.screen?.titleKey:undefined
+  const standardHeading=standardMenuActive && (docs.screen?.id===docs.selected || docs.screen?.id+"/heading"===docs.selected)
+  const standardKey=selectedStatusKey??(standardEntry?standardEntry.captionKey:standardHeading?docs.screen?.titleKey:undefined)
   const coverageText=!playing && (!selectedFaceId || typeof selectedFontStatus==="number")
     ?(standardKey?resolveCaption({"text.key":standardKey},dictionary,english):selectedCaption)?.lines.flat().map(run=>run.text).join(""):undefined
   const glyphCoverage=useDesignGlyphCoverage(identity,coverageText,
@@ -1499,6 +1625,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       const target=e.target instanceof HTMLElement?e.target:null
       if(!target || target.closest('input,textarea,select,[contenteditable=true],[role=menu],[role=dialog],[role=combobox]')) return
       const key=e.key.toLowerCase()
+      if(navigationOpen && target.closest(".navigation-map,.design-toolbar")){
+        if(e.ctrlKey && ["z","y","c","v","d","w","tab"].includes(key))e.preventDefault()
+        return
+      }
       if(!e.ctrlKey){
         if(key==="delete" && !e.shiftKey && (target.matches("canvas.design-surface") || target.closest('[role="tree"]')) && canDeleteElements(selectionIds)){
           e.preventDefault()
@@ -1532,8 +1662,9 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         e.preventDefault()
         if(!e.repeat){
           const at=docs.tabs.indexOf(docs.active)
-          docs.open(docs.tabs[(at+(e.shiftKey?-1:1)+docs.tabs.length)%docs.tabs.length])
-          requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('.document-tab[data-active=true] button')?.focus())
+          void docs.open(docs.tabs[(at+(e.shiftKey?-1:1)+docs.tabs.length)%docs.tabs.length]).then(opened=>{
+            if(opened)requestAnimationFrame(()=>document.querySelector<HTMLElement>('.document-tab[data-active=true] [role=tab]')?.focus())
+          })
         }
       }else if(key==="w" && !e.shiftKey && docs.active){e.preventDefault();if(!e.repeat)docs.close(docs.active)}
     }
@@ -1544,7 +1675,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     if (!name || busy) return
     if (playing) { await window.studio.hide(); setPlaying(false); return }
     setBusy(true); setMessage("")
-    try { await edits.current; await window.studio.play(rect()); setPlaying(true) }
+    try { await edits.current;setNavigationSession("");await window.studio.play(rect()); setPlaying(true) }
     catch (e) { setMessage(String(e)) }
     finally { setBusy(false) }
   }
@@ -1606,7 +1737,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     return {fields,polygon,button,radiusLimit:size?Math.min(size.width,size.height)/2:0}
   }
   function inspectorFace(id:string,sample:AppearanceSample,target?:"baseline"|"shared"){
-    const role=docs.owners.get(id)?.hudCaption?"Bank":isHeading(id)||authored?.instances[id]?"Heading":"Standard"
+    const role=docs.owners.get(id)?.hudCaption?"Bank":isHeading(id)||standardMenuTextRole(id)==="heading"||authored?.instances[id]?"Heading":"Standard"
     const source=authored?.fontOriginals[id]??defaultFaceIds[role]
     if(!authored)return source
     const fields:Record<string,FontFaceId|undefined>={...sharedStateFaces(authored.sharedInherited[id]),...authored.stateFontOverrides[id],
@@ -1692,8 +1823,9 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     remember:(field,text)=>docs.setFieldDraft(selectionDraftKey(field),text,sortedSelection[0]),
   }:undefined
   const sharedKind=sourceStyleKind(docs.selected)??(mainFrames.includes(docs.selected)?"polygon":isContainer(docs.selected)?"container":sharedImageOwner(docs.selected,sharedOwner?.instance?.preset)?"image":buttonSelection?"button-caption":
-    supportsCaptionTypography(docs.selected,sharedOwner?.instance?.preset) || hudSelection?"caption":undefined)
+    supportsCaptionTypography(docs.selected,sharedOwner?.instance?.preset) || hudSelection || standardMenuTextRole(docs.selected)?"caption":undefined)
   const sharedOptions=Object.entries(authored?.sharedDesigns??{}).map(([id,definition])=>({id,name:definition.name,kind:definition.kind,
+    insertionPreset:definition.kind==="button-caption"?definition.insertionPreset:undefined,
     placement:definition.kind==="caption" || definition.kind==="button-caption"?definition.fields["layout.placement"]:undefined}))
   const choice=sharedChoice?.owner===docs.selected?sharedChoice.design:selectedShared??""
   const chosenDefinition=choice?authored?.sharedDesigns[choice]:undefined
@@ -1708,7 +1840,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       return exact?[exact]:[]
     }
     const references=sharedUses.map(id=>{
-      const role=docs.owners.get(id)?.hudCaption?"Bank":isHeading(id) || authored?.instances[id]?"Heading":"Standard"
+      const role=docs.owners.get(id)?.hudCaption?"Bank":isHeading(id) || standardMenuTextRole(id)==="heading" || authored?.instances[id]?"Heading":"Standard"
       const base=authored?.fontOriginals[id]??defaultFaceIds[role]
       return resolveSampleField(base,textFace,faces,sharedSample,authored?.stateFontOriginals[id])
     })
@@ -2108,12 +2240,12 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       defaultLayout={layouts.current.down} onLayoutChanged={saveLayout("down")}>
       <ResizablePanel id="work" defaultSize="78%" minSize="45%"><ResizablePanelGroup id="interface-columns" orientation="horizontal"
         defaultLayout={layouts.current.across} onLayoutChanged={saveLayout("across")}>
-        <ResizablePanel id="browser" defaultSize="21%" minSize="13%"><Pane label="Interface Browser" names={["Elements","Assets"]} headerAction={{tab:"Elements",mount:setElementHeader}} content={{
+        <ResizablePanel id="browser" defaultSize="21%" minSize="13%"><Pane label="Interface Browser" names={["Elements","Assets"]} selection={{value:browserTab,change:changeBrowserTab}} headerAction={{tab:"Elements",mount:setElementHeader}} content={{
           Elements: name && <Elements header={elementHeader} batch={selectionBatch} setBatch={docs.selectBatch} hierarchy={authored?.hierarchy} revision={authored?.revision} moveHierarchy={playing||busy?undefined:edit} key={identity} screens={docs.screens} editor={authored?.editor} instances={authored?.instances}
             bindings={authored?.bindings}
             active={docs.active} selected={docs.selected} select={docs.select}
-            insert={playing||busy||!availableLanguage?undefined:(preset,sharedDesign,parent)=>edit(
-              {command:"insert",parent:parent??docs.active,preset,language:game.saved,sharedDesign})}
+            insert={playing||busy||!availableLanguage?undefined:(preset,sharedDesign,parent,sharedInsertion)=>edit(
+              {command:"insert",parent:parent??docs.active,preset,language:game.saved,sharedDesign,...(sharedInsertion && {sharedInsertion})})}
             reusable={sharedOptions}
             commands={{ordering:orderingItems,remove:deleteElements,canDelete:canDeleteElements,copy:copyElements,canCopy:canCopyElements,paste:pasteElements,canPaste:canOfferPaste}}
             duplicate={playing||busy?undefined:duplicate}
@@ -2129,7 +2261,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             setVisible={playing||busy?undefined:(element,value)=>void edit({command:"set",element,field:editorVisibility,value:Number(value)})}
             navigate={playing||busy?undefined:item=>{if(item.screen) void docs.navigate(item.screen.id,item.id)}}
             expanded={docs.elementsExpanded} setExpanded={docs.setElementsExpanded}/>,
-          Assets: name && authored && <div key={identity}><ImageAssets identity={identity} saved={authored}
+          Assets: name && authored && <AssetsBrowser key={identity} stageTarget={!activeShared && docs.selected===outroArt && !locked(outroArt)} identity={identity} inventory={inventory} englishDigest={englishSourceDigest.current} ownerName={id=>docs.owners.get(id)?.label} inspect={inspectAsset} selection={inspectingAsset?asset:undefined} properties={assetTarget} saved={authored}
             edit={edit} disabled={playing||busy} assignment={(id,mask)=>{
               if(activeShared && (sharedDefinition?.kind==="container" || sharedDefinition?.kind==="polygon" || sharedDefinition?.kind==="highlight")){
                 if(mask)return
@@ -2141,6 +2273,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 field:sharedSample==="normal"?"button.art":`state.${sharedSample}.button.art`,value:id}
               if(activeShared && sharedDefinition?.kind!=="image")return
               if(!activeShared && locked(docs.selected))return
+              if(!activeShared && docs.selected===outroArt){
+                if(mask || !Object.hasOwn(frontendImages,id) || authored.imageIssues?.[id] || id===authored.outroImage)return
+                return {command:"set",element:outroArt,field:"sp.loading.outroImage",value:id as ImageId}
+              }
               if(activeShared && authored.sharedDesigns[activeShared]?.kind==="image" && sharedResourceError(mask?"image.mask":"image.source",id))return
               if(activeShared && authored.sharedDesigns[activeShared]?.kind==="image")
                 return {command:"shared-set",design:activeShared,field:mask?"image.mask":"image.source",value:id}
@@ -2157,16 +2293,17 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 (activeSample==="normal"?"button.art":`state.${activeSample}.button.art` as const):polygon?frameTexture:undefined
               if(source && field && resourceError(element,field,id))return
               return field?{command:"set",element,field,value:id}:undefined
-            }}/><FontAssets identity={identity}
+            }}
             faces={fontCatalogue?.session===identity?fontCatalogue.faces:undefined}
-            error={fontCatalogue?.session===identity?fontCatalogue.error:undefined}/></div>
+            error={fontCatalogue?.session===identity?fontCatalogue.error:undefined}/>
         }}/></ResizablePanel>
         <ResizableHandle aria-label="Resize Elements pane"/><ResizablePanel id="documents" minSize="30%" style={{overflow:"clip"}}>
           <ScrollArea className="design-workspace size-full" scrollbarOrientation="horizontal">
             <Tabs value={docs.active} onValueChange={value=>{if(typeof value==="string") docs.open(value)}} className="work-area gap-0">
               {!playing && (name ? <DocumentsBar docs={docs}/> : <div className="studio-tab-strip" aria-hidden="true"/>)}
-              <ScrollAreaContent className="design-toolbar-content" style={{minWidth:"max-content"}}>
-                {hasCanvas && <div className="pane-tabs design-toolbar">
+              <ScrollAreaContent className="design-toolbar-content" style={{minWidth:"100%"}}>
+                {!playing && !busy && <div className="pane-tabs design-toolbar">
+                  {hasCanvas && <>
                   {(activeShared || selectedShared) && <Menu name="Editing Scope" label={<>{activeShared?"Shared Design":"This Screen"}<ChevronDown/></>}>
                     <DropdownMenuRadioGroup value={activeShared?"shared":"screen"} onValueChange={value=>{
                       if(value==="screen")leaveShared()
@@ -2178,13 +2315,16 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                   </Menu>}
                   <Menu name="View Options" label={<><SlidersHorizontal/>View Options<ChevronDown/></>}>
                   <DropdownMenuSub>
-                    <DropdownMenuSubTrigger disabled={!buttonSelection && !optionsAudioSelected}>Preview State</DropdownMenuSubTrigger>
+                    <DropdownMenuSubTrigger disabled={!buttonSelection && !optionsAudioSelected && !sourcePromptStates && !outroActive}>Preview State</DropdownMenuSubTrigger>
                     <DropdownMenuSubContent><DropdownMenuRadioGroup
-                      value={optionsActive?(optionsAudioUnavailable?"disabled":"normal"):activeSample} onValueChange={value=>{
+                      value={outroActive?outroSample.id:sourcePromptState??(optionsActive?(optionsAudioUnavailable?"disabled":"normal"):activeSample)} onValueChange={value=>{
+                        if(outroActive){setOutroPreview({session:identity,id:value});return}
+                        const prompt=sourcePromptStates?.find(state=>state.id===value)
+                        if(prompt){setMessagePreview({session:identity,screen:docs.active,state:prompt.id});return}
                         if(optionsAudioSelected){setOptionsAudioUnavailableFor(value==="disabled"?identity:null);return}
                         const sample=appearanceSamples.find(sample=>sample.id===value)
                         if(rowSelection && sample) setAppearanceSample({identity,element:rowSelection,sample:sample.id})
-                      }}>{(optionsActive?optionsAudioSamples:appearanceSamples).map(sample=><DropdownMenuRadioItem key={sample.id} value={sample.id} closeOnClick>
+                      }}>{(outroActive?outroSamples:sourcePromptStates??(optionsActive?optionsAudioSamples:appearanceSamples)).map(sample=><DropdownMenuRadioItem key={sample.id} value={sample.id} closeOnClick>
                       {sample.label}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup></DropdownMenuSubContent>
                   </DropdownMenuSub>
                   {mainMenuDesign && <DropdownMenuGroup><DropdownMenuCheckboxItem checked={camera.smartGuides!==false} closeOnClick
@@ -2194,16 +2334,13 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                   {mainMenuDesign && <BackdropPreviewMenu {...backdropPreview}/>}
                   {mainMenuDesign && <HighlightPreviewMenu {...highlightPreview}/>}
                   {mainMenuDesign && <CursorPreviewMenu sample={cursorSample} select={selectCursorSample}/>}
-                </Menu><Menu name="Zoom" label={<><ZoomIn/>{formatStudioNumber(zoom*100)}%<ChevronDown/></>}>
-                  {zoomPresets.map(value=><DropdownMenuItem key={value} onClick={()=>changeView({...camera,zoom:value})}>
-                    {formatStudioNumber(value*100)}%</DropdownMenuItem>)}</Menu>
-                  <Button variant="ghost" size="sm" onClick={()=>changeView({...camera,...fitView})}><Scan/>Fit</Button>
-                  <Menu name="Preview Size" label={<><Monitor/>{formatStudioNumber(preview.width)} × {formatStudioNumber(preview.height)}<ChevronDown/></>}>
-                    <DropdownMenuRadioGroup value={docs.previewSize} onValueChange={value=>{
-                      if(value==="standard"||value==="wide") docs.setPreviewSize(value)
-                    }}>{Object.entries(previewSizes).map(([id,size])=><DropdownMenuRadioItem key={id} value={id} closeOnClick>
-                      {formatStudioNumber(size.width)} × {formatStudioNumber(size.height)}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup>
-                  </Menu></div>}
+                </Menu></>}
+                  <CanvasViewCommands canZoom={hasCanvas||navigationOpen} zoom={navigationOpen?mapZoom:zoom}
+                    changeZoom={value=>navigationOpen?mapCommands.current?.zoomTo(value):changeView({...camera,zoom:value})}
+                    fit={()=>navigationOpen?mapCommands.current?.fit():changeView({...camera,...fitView})}
+                    previewId={hasCanvas?docs.previewSize:undefined} changePreview={docs.setPreviewSize}
+                    mapOpen={navigationOpen} canOpen={!!name&&!!docs.screen} switchMap={switchNavigation} trigger={mapTrigger}/>
+                </div>}
               </ScrollAreaContent>
               {playing && <div className="pane-tabs">
               <Button size="icon-sm" variant="ghost" aria-label="Stop" onClick={async () => {
@@ -2213,8 +2350,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 <EmptyMedia variant="icon"><FolderOpen/></EmptyMedia><EmptyTitle>No Game Connected</EmptyTitle>
                 <EmptyDescription>Connect an existing GTA Vice City installation to begin editing.</EmptyDescription>
               </EmptyHeader></Empty>}{busy && <p role="status"><Spinner/>Starting game…</p>}
-              {!playing && !busy && docs.screen && <TabsContent value={docs.active} className="flex-none">
-                {docs.active === "MENUPAGE_START_MENU" && logo ? <DesignCanvas hierarchy={authored!.hierarchy} containerFields={design} containerOriginals={originals!} visualOrder={paintOrder} identity={identity} revision={authored?.revision??0} x={logo.x} y={logo.y}
+              {!playing && !busy && docs.screen && <TabsContent value={docs.active} className={graph?"absolute inset-0 min-h-0":"flex-none"}>
+                {graph?<Suspense fallback={<p role="status">Opening Navigation Map…</p>}><NavigationMap graph={graph}
+                  view={navigationViews.current.get(activeFolder.current)!} commands={mapCommands} onZoom={setMapZoom}
+                  close={closeNavigation} open={id=>void openMappedScreen(id)}/></Suspense>:docs.active === "MENUPAGE_START_MENU" && logo ? <DesignCanvas hierarchy={authored!.hierarchy} containerFields={design} containerOriginals={originals!} visualOrder={paintOrder} identity={identity} revision={authored?.revision??0} x={logo.x} y={logo.y}
                 logoOpacity={opacity(mainLogo)}
                 logoAnchorX={paintValue(mainLogo,layoutAnchorX)??LayoutAnchor.Source}
                 logoAnchorY={paintValue(mainLogo,layoutAnchorY)??LayoutAnchor.Source}
@@ -2233,7 +2372,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 }}
                 inspectHighlight={inspectHighlight}
                 headings={headings} dictionary={dictionary} english={english}
-                previousScreen={docs.screens.find(screen=>screen.id===previousCaptionScreen)}
+                previousScreen={previousDocument} previousTypography={standardType}
                 arranging={arranging} hidden={hiddenInDesign} resolveRows={resolveRows} extent={element=>layoutSize(element,extent(element,design,designCaptions,sampleFor(element)))} locked={id=>locked(id) || (id===mainBackdrop || !!authored?.hierarchy.children[id]) && !authored!.hierarchy.available.includes(id)}
                 paddingFor={element=>mainMenuPadding(element,design,originals!)}
                 hitSettings={element=>mainMenuHitSettings(element,design,originals!)}
@@ -2263,11 +2402,14 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                   docs.revealInstance(primary,mainMenu,hierarchyAncestors(primary,authored!.hierarchy.parents))
                 }} select={id=>{setSelectionBatch(undefined);docs.selectInstance(id)}}/> : hudActive ?
                 <HudBankDesignCanvas identity={identity} captions={hudCaptions} selected={docs.selected}
-                  preview={preview} view={camera} zoom={zoom} select={docs.selectInstance} changeView={changeView}/> : standardMenuActive ?
+                  preview={preview} view={camera} zoom={zoom} select={docs.selectInstance} changeView={changeView}/> : outroActive ?
+                <OutroDesignCanvas identity={identity} preview={preview} view={camera} zoom={zoom} selected={docs.selected}
+                  image={docs.selected===outroArt && outroImageDraft?.identity===identity && outroImageDraft.revision===authored?.revision?outroImageDraft.value:authored?.outroImage??stockOutroImage}
+                  alpha={outroSample.alpha} colours={designAppearance} select={docs.selectInstance} changeView={changeView}/> : standardMenuActive ?
                 <StandardMenuDesignCanvas key={docs.screen.id} identity={identity} screen={docs.screen} dictionary={dictionary} english={english}
                   preview={preview} view={camera} zoom={zoom} selected={docs.selected} measure={content?.measure}
                   changeView={changeView}
-                  audioUnavailable={optionsActive && optionsAudioUnavailable} select={docs.selectInstance}
+                  typography={standardType} statusFill={designAppearance[docs.screen.id+"/small-message"]?.["surface.color"]} promptState={sourcePromptState} audioUnavailable={optionsActive && optionsAudioUnavailable} select={docs.selectInstance}
                   navigate={id=>void docs.navigate(docs.active,id)}/> :
                 <p className="p-4 text-muted-foreground">Design preview is unavailable for {docs.screen.name}. Select an entry in Elements to inspect its source properties.</p>}
               </TabsContent>}
@@ -2279,8 +2421,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           </ScrollArea>
         </ResizablePanel>
         <ResizableHandle aria-label="Resize Properties pane"/><ResizablePanel id="inspector" defaultSize="24%" minSize="16%"><Pane label="Inspector" names={["Properties","Actions"]}
-          selection={{value:inspector,change:setInspector,disabled:activeShared?"Actions":undefined}} content={{
-          Properties: activeShared && sharedDefinition?<SharedDesignProperties sourceStyles={isSourceStyleDefinition(sharedDefinition) && authored?{
+          selection={{value:inspector,change:setInspector,disabled:activeShared||inspectingAsset?"Actions":undefined}} content={{
+          Properties: <><div className="h-full min-h-0" hidden={!!inspectingAsset}>{activeShared && sharedDefinition?<SharedDesignProperties sourceStyles={isSourceStyleDefinition(sharedDefinition) && authored?{
               geometryLocked:field=>sharedDefinition.kind==="backdrop" && sharedUses.includes(mainBackdrop)
                 && !authored.hierarchy.available.includes(mainBackdrop) && inherits(mainBackdrop,field),
               measureBackdrop:values=>originals?mainMenuSize(mainBackdrop,{[mainBackdrop]:values},originals,{
@@ -2402,7 +2544,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               docs.revealInstance(id,child.screen.id,[docs.selected,...hierarchyAncestors(docs.selected,authored?.hierarchy.parents??{})])
             }}
             game={game} condition={conditionInspector(docs.selected)}
-            hudSample={hudSelection}
+            stageImage={docs.selected===outroArt && authored?{value:authored.outroImage,preview:value=>setOutroImageDraft(value?{value,identity,revision:authored.revision}:undefined)}:undefined}
+            hudSample={hudSelection} outroAlpha={outroActive?outroSample.alpha:undefined} sourcePrompt={selectedPromptKey && selectedPrompt?{key:selectedPromptKey,text:selectedPrompt.unavailable?"Unavailable":selectedPrompt.text}:undefined}
             fonts={fontCatalogue?.session===identity?fontCatalogue:undefined}
             fontFace={designFaceOverrides[docs.selected]}
             originalFace={authored?.fontOriginals[docs.selected]} resetFaceFor={(sample,target)=>inspectorFace(docs.selected,sample,target)}
@@ -2453,9 +2596,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             previewField={(field,next)=>setTyped(previous=>next===null?
               previous?.field===field && previous.element===docs.selected && previous.identity===identity?null:previous:
               {identity,element:docs.selected,field,value:next,language:isTranslationField(field)?captionLanguage:undefined})}/> || (name && <div className="property-fields">
-                <GameLanguageProperty game={game} readOnly={playing||busy} edit={edit}/></div>),
+                <GameLanguageProperty game={game} readOnly={playing||busy} edit={edit}/></div>)}</div>
+            {inspectingAsset && <ScrollArea className="h-full"><div className="p-2" ref={setAssetTarget}/></ScrollArea>}</>,
           Actions: !activeShared && sharedOwner && authored && selectionIds.every(id=>docs.owners.has(id)) &&
-            <ElementActions key={identity+"/"+selectionKey} revision={authored.revision} screens={docs.screens}
+            <ElementActions key={identity+"/"+selectionKey} revision={authored.revision} screens={docs.screens} editor={authored.editor}
             selection={selectionIds.map(id=>({owner:docs.owners.get(id)!,binding:authored.bindings[id],originalBinding:authored.bindingOriginals[id]}))}
             disabled={playing||busy||selectionIds.some(locked)}
             edit={edit} navigate={playing||busy?undefined:()=>void docs.navigate(docs.active,docs.selected)}/>,
@@ -2483,7 +2627,12 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       <AlertAction><Button variant="ghost" size="icon-xs" aria-label="Dismiss" onClick={() => setInfo("")}><X/></Button></AlertAction>
     </Alert>}
     <ConnectDialog open={open} setOpen={setOpen} folder={folder} setFolder={setFolder} closed={dialogClosed}
-      finalFocus={()=>dialogLease.current?false:document.querySelector<HTMLButtonElement>(".global-toolbar button")}
+      finalFocus={()=>{
+        const active=document.activeElement
+        if(dialogLease.current || active instanceof HTMLElement && active!==document.body &&
+          active!==document.documentElement && !active.closest('[data-slot="dialog-content"]'))return false
+        return document.querySelector<HTMLButtonElement>(".global-toolbar button")
+      }}
       connected={value => {
         dialogLease.current=null
         owner.current={identity:value.identity,state:value.authored}
@@ -2494,6 +2643,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         pendingGameText.current=null
         installImageCatalogue(value.authored.imageAssets,value.authored.imageIssues)
         setUsedImages(value.authored.imageAssets,value.authored.imageUses,value.authored.imageIssues)
+        englishSourceDigest.current=value.gameText.languages.find(language=>language.normalizedId===defaultGameLanguage)?.sha256??""
         setIdentity(value.identity);setViews(value.views);setAuthored(value.authored);setEnglish(value.englishText)
         setName(value.name);setPlaying(false);setMap(false);setMessage("")
       }}/>

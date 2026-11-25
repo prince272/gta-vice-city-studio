@@ -2272,6 +2272,7 @@
         "source.pointerPosition",
         "source.inputOwner",
         "source.rasterSize",
+        "source.promptKey",
         "source.resolvedCaption"
       ],
       "firstPhase": 6,

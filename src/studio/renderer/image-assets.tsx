@@ -1,25 +1,24 @@
 import {useState} from "react"
+import {createPortal} from "react-dom"
+import type {AssetInspection} from "./assets-browser"
 import {Button} from "@/components/ui/button"
-import {Input} from "@/components/ui/input"
 import {FieldError} from "@/components/ui/field"
 import {frontendDictionary,stockImages,frontendImages,frontendMasks,type ImageId,type MaskId} from "../../core/image-resources"
 import type {AuthoredRevision,EditCommand} from "../../core/menu-document"
 import {formatStudioNumber} from "../../core/number-format"
 import {ResourceThumbnail} from "./image-resource-picker"
 
-export function ImageAssets({identity,saved,disabled,edit,assignment}:{
-  identity:string;saved:AuthoredRevision;disabled:boolean;edit:(request:EditCommand)=>Promise<boolean>;
+export function ImageAssets({query,identity,saved,disabled,edit,assignment,selection,inspect,properties}:AssetInspection & {
+  query:string;identity:string;saved:AuthoredRevision;disabled:boolean;edit:(request:EditCommand)=>Promise<boolean>;
   assignment:(id:ImageId|MaskId,mask:boolean)=>EditCommand|undefined
 }){
-  const [query,setQuery]=useState("")
-  const [selection,select]=useState<string>()
   const [detail,setDetail]=useState<"uses"|"replace">()
   const rows=[
     ...Object.entries(frontendImages).map(([id,resource])=>({id,label:resource.label,image:id as ImageId,mask:false})),
     ...Object.entries(frontendMasks).map(([id,resource])=>({id,label:resource.label,image:resource.carrier as ImageId,mask:true})),
   ]
   const matches=rows.filter(item=>(item.label+" "+item.id).toLowerCase().includes(query.trim().toLowerCase()))
-  const selected=rows.find(item=>item.id===selection)
+  const selected=rows.find(item=>item.id===selection?.id && selection.kind===(item.mask?"mask":"image"))
   const metadata=selected && (selected.mask?stockImages[selected.image as keyof typeof stockImages]:frontendImages[selected.image])
   const stock=selected && Object.hasOwn(stockImages,selected.id)
   const imported=selected && saved.imageAssets[selected.id as keyof typeof saved.imageAssets]
@@ -28,14 +27,13 @@ export function ImageAssets({identity,saved,disabled,edit,assignment}:{
   return <section aria-label="Image assets" className="flex min-w-0 flex-col gap-2 p-2">
     <div className="flex items-center justify-between gap-1"><h2 className="text-sm font-medium">Images</h2>
       <Button variant="outline" size="sm" disabled={disabled} onClick={()=>void edit({command:"image-import"})}>Import Image</Button></div>
-    <Input aria-label="Search image assets" placeholder="Search images and masks" value={query} onChange={e=>setQuery(e.target.value)}/>
     {matches.length===0?<p className="text-xs">No matching images</p>:
       <ul className="grid gap-1">{matches.map(item=><li key={item.id}>
-        <Button variant={selection===item.id?"secondary":"ghost"} size="sm" aria-pressed={selection===item.id}
-          aria-description={item.id} className="w-full justify-start" onClick={()=>{select(item.id);setDetail(undefined)}}>
+        <Button variant={selected?.id===item.id?"secondary":"ghost"} size="sm" aria-pressed={selected?.id===item.id}
+          aria-description={item.id} className="w-full justify-start" onClick={()=>{inspect({kind:item.mask?"mask":"image",id:item.id});setDetail(undefined)}}>
           <ResourceThumbnail identity={identity} image={item.image} mask={item.mask}/><span className="truncate">{item.label}</span>
         </Button></li>)}</ul>}
-    {selected && metadata && <section aria-label="Selected image" className="grid gap-2 rounded-md border p-2 text-xs">
+    {selected && metadata && properties && createPortal(<section aria-label="Selected image" className="grid gap-2 rounded-md border p-2 text-xs">
       <p className="font-medium">{selected.label}</p><p className="break-all">{selected.id}</p>
       <p>{formatStudioNumber(metadata.width)} × {formatStudioNumber(metadata.height)} texels · {selected.mask?"Mask":imported?"Imported PNG":"FRONTEN1"}</p>
       {Object.hasOwn(stockImages,selected.image) && <details><summary>Installed source</summary>
@@ -61,6 +59,6 @@ export function ImageAssets({identity,saved,disabled,edit,assignment}:{
           {(saved.sharedDesigns[owner] || saved.instances[owner] || saved.editor[owner]?.["core.name"]) && <div>{owner}</div>}
           <div>{scope} · {field}</div></li>)}</ul>:<p>No uses</p>}
         {detail==="replace" && <Button size="sm" disabled={disabled} onClick={()=>void edit({command:"image-replace",asset:selected.id})}>Choose Replacement</Button>}</>}
-    </section>}
+    </section>,properties)}
   </section>
 }

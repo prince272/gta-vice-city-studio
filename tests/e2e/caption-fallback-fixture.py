@@ -125,14 +125,20 @@ def lease(parent, scenario):
                     raise ValueError(f"Expected an existing read-only QA input: {relative}")
                 target = root / relative
                 target.parent.mkdir(exist_ok=True, parents=True)
-                os.link(source, target)
-                aliases.callback(release_alias, target, source)
+                if scenario == "splash-assets" and relative.as_posix().casefold() == "txd/loadsc0.txd":
+                    shutil.copyfile(source, target)
+                    if target.stat().st_nlink != 1 or os.path.samefile(source, target):
+                        raise ValueError("The live reload fixture needs a separate writable texture file.")
+                else:
+                    os.link(source, target)
+                    aliases.callback(release_alias, target, source)
             overrides, history = {"unavailable-caption": seed_caption, "game-language": seed_language,
                                   "caption-translations": seed_language,
                                   "main-menu-text": lambda: ({}, []),
                                   "main-menu-image-geometry": lambda: ({}, []),
                                   "main-menu-appearance": lambda: ({}, []),
                                   "main-menu-placement": lambda: ({}, []),
+                                  "splash-assets": lambda: ({}, []),
                                   "main-menu-layout": lambda: ({}, []),
                                   "main-menu-button": lambda: ({}, []),
                                   "main-menu-sizing": lambda: ({}, []),

@@ -50,7 +50,13 @@ export function privateAuthoringLease(output, scenario) {
         })])
         installation=JSON.parse(message).path
       }
-      await page.getByLabel("Installation Folder").fill(installation)
+      const folder=page.getByLabel("Installation Folder")
+      await folder.or(button(page,"Not Connected")).first().waitFor()
+      if(!await folder.isVisible()){
+        await button(page,"File").press("Enter")
+        await page.getByRole("menuitem",{name:"Connect Game",exact:true}).press("Enter")
+      }
+      await folder.fill(installation)
       await connect(page,false,{keyboard:true})
     },
     async close() {

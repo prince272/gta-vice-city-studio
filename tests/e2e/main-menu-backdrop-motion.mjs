@@ -38,19 +38,25 @@ const differentRaster=(previous,label)=>until(async()=>{
   return next!==previous && next
 },label)
 
-async function viewCommand(path, name, role="menuitem"){
+async function viewCommand(path, name, role="menuitem", pointer=false){
   const view=button(page,"View Options")
-  await view.click()
-  for(const entry of ["Backdrop Transition",...path])
-    await page.getByRole("menuitem",{name:entry,exact:true}).press("ArrowRight")
-  await page.getByRole(role,{name,exact:true}).click()
+  if(pointer)await view.click()
+  else await view.press("Enter")
+  for(const entry of ["Backdrop Transition",...path]){
+    const submenu=page.getByRole("menuitem",{name:entry,exact:true})
+    if(pointer)await submenu.hover()
+    else await submenu.press("ArrowRight")
+  }
+  const item=page.getByRole(role,{name,exact:true})
+  if(pointer)await item.click()
+  else await item.press("Enter")
   await until(async()=>await view.getAttribute("aria-expanded")==="false",name+" closed View Options")
 }
 const phases=[
   [0,"Previous (0%)"],[64,"First quarter"],[128,"Midpoint"],[191,"Third quarter"],[255,"Target (100%)"],
 ]
-async function fixed(alpha){
-  await viewCommand(["Fixed Phase"],phases.find(([value])=>value===alpha)[1],"menuitemradio")
+async function fixed(alpha,pointer=false){
+  await viewCommand(["Fixed Phase"],phases.find(([value])=>value===alpha)[1],"menuitemradio",pointer)
   await until(async()=>Number(await canvas().getAttribute("data-backdrop-alpha"))===alpha,"painted phase "+alpha)
   await canvas().evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
   return fingerprint()
@@ -172,7 +178,7 @@ try{
   }
   assert.equal(await row(phase).locator("dd").innerText(),"Target (100%)")
   assert.equal(await row(phase).locator("input,button").count(),0)
-  const stock=await fixed(255)
+  const stock=await fixed(255,true)
   const source=new Map()
   for(const [alpha] of phases){
     source.set(alpha,await fixed(alpha))

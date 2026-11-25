@@ -1,0 +1,92 @@
+import assert from "node:assert/strict"
+import fs from "node:fs/promises"
+import path from "node:path"
+import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+
+const output=process.argv[2],dir=path.dirname(output),screen="MENUPAGE_OPTIONS",row=screen+"/entry/4"
+const evidence={outcome:"Failed",checks:[],gameplaySessionsStarted:null},editor=stoppedEditor(evidence)
+const lease=privateAuthoringLease(output,"main-menu-placement")
+let page
+try{
+  page=await editor.launch(path.join(dir,"source-name-profile"));await lease.connect(page)
+  const tree=id=>page.locator('[data-instance-id="'+id+'"]')
+  const panel=()=>page.getByRole("region",{name:"Selected properties"})
+  const documents=()=>page.getByRole("tablist",{name:"Open documents"})
+  async function open(id){
+    await tree(id).press("Enter")
+    await page.getByRole("tab",{name:"Properties",exact:true}).press("Enter")
+    await panel().getByLabel("Search Properties").fill("Name")
+  }
+  await open(screen)
+  await page.locator('canvas[data-standard-screen="MENUPAGE_OPTIONS"][data-drawn=true]').waitFor()
+  const original=await lease.store(),stock=await designRaster(page)
+  const gxt=path.join(lease.folder(),"TEXT","american.gxt"),dictionary=await fs.readFile(gxt)
+  const doc=()=>panel().getByRole("textbox",{name:"Document Name",exact:true})
+  const item=()=>panel().getByRole("textbox",{name:"Instance Name",exact:true})
+  evidence.step="Rename a compiled Options screen independently of its game caption"
+  assert.equal(await doc().count(),1,"A registered source screen exposes its Document Name")
+  const originalName=await doc().inputValue(),alias="Réglages QA",control="Skin chooser QA"
+  let revision=original.revision
+  async function committed(){
+    const next=++revision
+    const saved=await until(async()=>{const s=await lease.store();return s.revision===next && s},"Expected one name transaction")
+    assert.deepEqual(saved.overrides,original.overrides)
+    assert.deepEqual(saved.project,original.project)
+    return saved
+  }
+  await doc().fill(" ");await doc().press("Enter")
+  assert.equal(await doc().getAttribute("aria-invalid"),"true")
+  await doc().press("Escape");assert.deepEqual(await lease.store(),original)
+  await doc().fill(alias);await doc().press("Enter")
+  assert.equal((await committed()).editor[screen]["core.name"],alias)
+  await documents().getByRole("tab",{name:alias,exact:true}).waitFor()
+  await until(async()=>await tree(screen).getAttribute("aria-label")===alias,"Elements published the document alias")
+  if(await tree(screen).getAttribute("aria-expanded")==="false")await tree(screen).locator(".disclosure").click()
+  await open(row)
+  const oldControl=await item().inputValue()
+  await tree(row).click({button:"right"})
+  await page.getByRole("menuitem",{name:"Rename",exact:true}).click()
+  const inline=page.getByRole("textbox",{name:"Rename "+oldControl,exact:true})
+  await inline.fill(control);await inline.press("Enter")
+  assert.equal((await committed()).editor[row]["core.name"],control)
+  await until(async()=>await item().inputValue()===control && await tree(row).getAttribute("aria-label")===control,
+    "Tree Rename published in Properties and Elements")
+  assert.equal(await designRaster(page),stock)
+  const search=page.getByRole("textbox",{name:"Search Elements",exact:true})
+  await search.fill(control);await tree(row).waitFor()
+  await search.fill("")
+  await button(page,"Navigation Map").press("Enter")
+  const map=page.getByRole("region",{name:"Navigation Map"})
+  const node=map.locator('.react-flow__node[data-id="'+screen+'"]')
+  await node.waitFor();assert.equal(await node.getAttribute("aria-label"),alias)
+  const route=map.locator('.react-flow__edge[data-id="'+row+'|MENUACTION_PLAYERSETUP|MENUPAGE_SKIN_SELECT"]')
+  assert.ok((await route.getAttribute("aria-label")).startsWith(control))
+  await node.focus();await node.press("Escape")
+  await button(page,"Undo").click();await committed()
+  await until(async()=>await item().inputValue()===oldControl,"Undo restored source control name")
+  await button(page,"Redo").click();const renamed=await committed()
+  await editor.close();page=await editor.launch(path.join(dir,"source-name-profile"));await lease.connect(page)
+  await open(row);await until(async()=>await item().inputValue()===control,"Reconnect published the saved instance name")
+  await until(async()=>await tree(screen).getAttribute("aria-label")===alias,"Elements published the document alias")
+  assert.deepEqual(await lease.store(),renamed)
+  await button(panel(),"Restore Original Name").click();await committed()
+  await open(screen);await button(panel(),"Restore Original Name").click()
+  const reset=await committed()
+  assert.deepEqual(reset.editor??{},original.editor??{})
+  evidence.step="Await the published original document name in Properties, Elements and the tab"
+  await until(async()=>await doc().inputValue()===originalName &&
+    await tree(screen).getAttribute("aria-label")===originalName &&
+    await documents().getByRole("tab",{name:originalName,exact:true}).count()===1,
+    "Restore Original Name published across the document")
+  assert.deepEqual(await fs.readFile(gxt),dictionary)
+  assert.equal(await designRaster(page),stock)
+  evidence.checks.push({action:"Compiled screen and row aliases, typed target, graph, search, invalid draft, Undo/Redo, reopen and contextual name restoration",
+    screen,row,originalName,oldControl,alias,control,stock,revision})
+  evidence.outcome="Passed";delete evidence.step
+}catch(error){
+  evidence.failure=String(error.stack??error);process.exitCode=1
+  if(page && !page.isClosed()){evidence.editor=await editorFailure(page);await page.screenshot({path:path.join(dir,"source-name-failure.png")})}
+}finally{
+  try{await editor.close();await lease.close()}catch(error){evidence.cleanupError=String(error);evidence.outcome="Failed";process.exitCode=1}
+  await fs.writeFile(output,JSON.stringify(evidence,null,2)+"\n")
+}

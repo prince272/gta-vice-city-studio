@@ -5,7 +5,6 @@ import {appearanceStates,stateField,type StateField} from "./menu-appearance"
 export type ImportedImageId = `image/${string}`
 export type ImageId = keyof typeof resources.images | ImportedImageId
 export type ImportedImage = {label:string;source:string;raster:string;width:number;height:number;size:number;repeatable:boolean;alpha:boolean}
-export type ImageUse = {owner:string;field:string;scope:string}
 type RasterMetadata = {entry:string;label:string;width:number;height:number;compression:number;embeddedMask:string|null;repeatable:boolean;raster?:string;issue?:string}
 export type MaskId = keyof typeof resources.masks
 export type ButtonImageField = "button.art" | "image.mask" | typeof frameTexture

@@ -18,6 +18,7 @@ let page
 const click=name=>button(page,name).click()
 const tab=name=>page.getByRole("tab",{name,exact:true}).click()
 const tree=id=>page.locator('[data-instance-id="'+id+'"]')
+const imageDetails=()=>page.getByRole("region",{name:"Selected image"})
 const assets=()=>page.getByRole("region",{name:"Image assets"})
 const choose=async(label,value)=>{
   await page.getByRole("combobox",{name:label,exact:true}).fill(value)
@@ -75,7 +76,7 @@ async function transaction(action,command,perform,step=1){
 }
 async function inspect(){
   await tab("Assets")
-  await assets().getByLabel("Search image assets").fill(label)
+  await page.getByRole("textbox",{name:"Search Assets",exact:true}).fill(label)
   await button(assets(),label).click()
 }
 async function replace(){
@@ -93,7 +94,7 @@ async function wideCrop(){
   const added=await transaction("Import the 1024 by 4 crop fixture","image-import",()=>native("Import Image","Import Image"))
   const id=added.history[added.cursor-1].element
   assert.equal(added.imageAssets[id].width,1024)
-  await assets().getByLabel("Search image assets").fill(id)
+  await page.getByRole("textbox",{name:"Search Assets",exact:true}).fill(id)
   await button(assets(),label).press("Enter")
   await transaction("Assign the wide raster to Background Image","set",()=>click("Use Image"))
   await select(background)
@@ -220,11 +221,11 @@ async function journey(){
   assert.equal(await designRaster(page),linkedPixels)
   await inspect()
   await click("Find Uses")
-  const uses=assets().getByRole("list",{name:"Image uses"})
+  const uses=imageDetails().getByRole("list",{name:"Image uses"})
   assert.match(await uses.innerText(),/Inherited/)
   assert.match(await uses.innerText(),/Imported artwork/)
   assert.match(await uses.innerText(),/sp\.backdrop\.image\.texture/)
-  assert.ok(await button(assets(),"Delete Image").isDisabled())
+  assert.ok(await button(imageDetails(),"Delete Image").isDisabled())
   const rejectedDelete=await page.evaluate(async({id,session,revision})=>{
     try {await window.studio.edit({command:"image-delete",asset:id,identity:session,revision});return "accepted"}
     catch(error){return String(error)}
@@ -279,17 +280,17 @@ async function journey(){
   const source=path.join(folder,sha(second)+".png")
   await fs.writeFile(source,Buffer.from("corrupt saved source"))
   await inspect()
-  await assets().getByText(/missing or changed saved bytes/).waitFor()
+  await imageDetails().getByText(/missing or changed saved bytes/).waitFor()
   assert.equal(await designRaster(page),after)
   await editor.close()
   await launch()
   await inspect()
-  await assets().getByText(/missing or changed saved bytes/).waitFor()
+  await imageDetails().getByText(/missing or changed saved bytes/).waitFor()
   assert.equal(await designRaster(page),after)
   await fs.writeFile(file,second)
   const repairJournal=await lease.journal()
   await replace()
-  await until(async()=>!(await assets().getByText(/missing or changed saved bytes/).count()),"same-content repair")
+  await until(async()=>!(await imageDetails().getByText(/missing or changed saved bytes/).count()),"same-content repair")
   assert.deepEqual(await lease.journal(),repairJournal)
   assert.deepEqual(await fs.readFile(source),second)
   await editor.close()
@@ -303,7 +304,7 @@ async function journey(){
   await editor.close()
   await launch()
   await inspect()
-  await assets().getByText(/missing or changed saved bytes/).waitFor()
+  await imageDetails().getByText(/missing or changed saved bytes/).waitFor()
   assert.equal(await designRaster(page),after)
   await replace()
   await until(async()=>sha(await fs.readFile(rasterFile))===changed.imageAssets[id].raster,"restored RGBA bytes")
@@ -311,7 +312,7 @@ async function journey(){
   // A dictionary member keeps its original ID, mask carrier and pristine TXD.
   const installed=path.join(lease.folder(),"models","fronten1.txd")
   const dictionary=sha(await fs.readFile(installed))
-  await assets().getByLabel("Search image assets").fill("Vice City Logo")
+  await page.getByRole("textbox",{name:"Search Assets",exact:true}).fill("Vice City Logo")
   await button(assets(),"Vice City Logo").click()
   await transaction("Replace source dictionary member","image-replace",replace)
   const replacedStock=await designRaster(page)
@@ -324,7 +325,7 @@ async function journey(){
   const unused=duplicate.history.at(-1).element
   assert.notEqual(unused,id)
   assert.equal(duplicate.imageAssets[unused].source,duplicate.imageAssets[id].source)
-  await assets().getByLabel("Search image assets").fill(unused)
+  await page.getByRole("textbox",{name:"Search Assets",exact:true}).fill(unused)
   await button(assets(),label).press("Enter")
   const removed=await transaction("Delete the unused logical resource","image-delete",()=>click("Delete Image"))
   assert.ok(!removed.imageAssets[unused] && removed.imageAssets[id])

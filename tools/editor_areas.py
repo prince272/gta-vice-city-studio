@@ -81,6 +81,13 @@ EDITOR_AREAS = {
     "number-format": ("tests/e2e/number-format.mjs",
                       ("case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-10")),
     "canvas-wheel-controls": ("tests/e2e/canvas-wheel-verify.mjs", ("case/KBD-10", "case/KBD-11")),
+    "standard-menu-typography": ("tests/e2e/standard-menu-typography.mjs", ("field/text.face", "field/text.size", "case/PROP-UX-06")),
+    "source-names": ("tests/e2e/source-names.mjs", ("field/core.name", "case/ELTREE-03", "case/NAV-12")),
+    "confirmation-design": ("tests/e2e/confirmation-design.mjs", ("case/THMB-02", "case/THMB-03", "case/NAV-07")),
+    "design-navigation-targets": ("tests/e2e/design-navigation-targets.mjs", ("case/NAV-07", "case/NAV-14", "case/THMB-10")),
+    "navigation-map": ("tests/e2e/navigation-map.mjs", ("case/NAV-01", "case/NAV-02", "case/NAV-05", "case/NAV-09")),
+    "assets-search": ("tests/e2e/assets-search.mjs", ("case/ASSET-UX-01", "case/ASSET-01")),
+    "main-menu-screen-journey": ("tests/e2e/main-menu-screen-journey.mjs", ("field/layout.y", "field/text.size", "field/surface.opacity", "case/THMB-03", "case/PROP-UX-06")),
     "main-menu-source": ("tests/e2e/main-menu-source.mjs", ("case/PROP-UX-01", "case/PROP-UX-06")),
     "main-menu-heading": ("tests/e2e/main-menu-heading.mjs", (
         "case/KBD-05", "case/THMB-03", "field/text.key",
@@ -199,6 +206,30 @@ EDITOR_AREAS = {
         "field/layout.overflow", "field/focus.eligible", "field/focus.order", "field/behavior.target")),
     "canvas-selection": ("tests/e2e/canvas-selection.mjs", (
         "case/ELTREE-03", "case/KBD-07", "field/core.order")),
+    "source-asset-uses": ("tests/e2e/source-asset-uses.mjs", (
+        "case/ASSET-01", "case/ASSET-04", "case/GXT-01")),
+    "file-status-paint": ("tests/e2e/file-status-paint.mjs", (
+        "field/surface.color", "field/text.color", "section/saving-in-progress", "case/PROP-UX-06")),
+    "file-progress": ("tests/e2e/file-progress.mjs", (
+        "section/loading-in-progress", "section/deleting-in-progress", "section/saving-in-progress", "case/ELTREE-03")),
+    "stage-asset-use": ("tests/e2e/stage-asset-use.mjs", (
+        "field/sp.loading.outroImage", "case/ASSET-01", "case/ASSET-04")),
+    "outro-image": ("tests/e2e/outro-image.mjs", (
+        "field/sp.loading.outroImage", "case/ASSET-01", "case/ASSET-04")),
+    "outro-paint": ("tests/e2e/outro-paint.mjs", (
+        "field/sp.loading.imageTint", "field/sp.outro.sides", "case/PROP-UX-06")),
+    "outro-stage": ("tests/e2e/outro-stage.mjs", (
+        "field/sp.outro.alpha", "field/sp.outro.sides", "field/sp.outro.timer", "case/ELTREE-03")),
+    "splash-assets": ("tests/e2e/splash-assets.mjs", (
+        "case/ASSET-01", "case/ASSET-02", "case/ASSET-04")),
+    "dictionary-assets": ("tests/e2e/dictionary-assets.mjs", (
+        "case/ASSET-01", "case/ASSET-02", "case/ASSET-04", "case/GXT-01")),
+    "font-uses": ("tests/e2e/font-uses.mjs", (
+        "case/ASSET-02", "case/ASSET-04", "field/text.face")),
+    "previous-screen-typography": ("tests/e2e/previous-screen-typography.mjs", (
+        "field/text.size", "case/PROP-UX-06")),
+    "visual-command": ("tests/e2e/visual-command.mjs", (
+        "field/behavior.action", "field/behavior.trigger", "field/focus.eligible")),
     "visual-actions": ("tests/e2e/visual-actions.mjs", (
         "field/behavior.action", "field/behavior.target", "field/behavior.trigger", "field/focus.order",
         "field/focus.eligible", "field/runtime.enabled", "family/text-screen-title-prompt-helper-text")),
@@ -334,6 +365,7 @@ EDITOR_AREAS = {
                                 "field/image.alignY", "field/image.filter", "field/image.cropX", "field/image.cropY",
                                 "field/image.cropWidth", "field/image.cropHeight", "case/APPEAR-01",
                                 "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-05")),
+    "image-visibility-recovery": ("tests/e2e/main-menu-image-geometry.mjs", ("field/editor.visible", "field/runtime.visible", "case/PROP-UX-06")),
     "cursor-flip-recovery": ("tests/e2e/main-menu-image-geometry.mjs", ("case/PROP-UX-03", "case/PROP-UX-06")),
     "main-menu-image-geometry": ("tests/e2e/main-menu-image-geometry.mjs", (
         "field/layout.aspectLock", "field/layout.overflow", "field/layout.anchorX", "field/layout.anchorY",
