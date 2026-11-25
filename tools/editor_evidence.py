@@ -72,7 +72,7 @@ LEASED_AREAS = frozenset({
     "main-menu-imported-images", "main-menu-image-resources", "main-menu-selection-transforms",
     "main-menu-containers", "main-menu-button", "main-menu-frames", "main-menu-highlight", "main-menu-visual-conditions",
     "authored-visual-conditions",
-    "main-menu-container-surface", "shared-container-design", "container-size-limits", "caption-anchors", "caption-transforms", "backdrop-transforms", "backdrop-anchors", "backdrop-size", "backdrop-padding", "backdrop-overflow", "caption-size-limits", "container-flow", "shared-caption-padding", "caption-overflow", "button-artwork-size", "button-artwork-sampling", "button-artwork-uv", "button-artwork-layout", "button-artwork-mask", "button-artwork-composition",
+    "main-menu-container-surface", "shared-container-design", "container-size-limits", "caption-anchors", "caption-transforms", "backdrop-transforms", "backdrop-anchors", "backdrop-size", "backdrop-padding", "backdrop-overflow", "background-position", "caption-size-limits", "container-flow", "shared-caption-padding", "caption-overflow", "button-artwork-size", "button-artwork-sampling", "button-artwork-uv", "button-artwork-layout", "button-artwork-mask", "button-artwork-composition",
 })
 
 

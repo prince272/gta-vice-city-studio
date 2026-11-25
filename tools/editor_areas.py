@@ -180,6 +180,9 @@ EDITOR_AREAS = {
     "shared-caption-padding": ("tests/e2e/shared-caption-padding.mjs", (
         *(f"field/layout.padding{edge}" for edge in ("Left","Top","Right","Bottom")),
         "field/core.shared", "case/PROP-UX-03", "case/PROP-UX-04", "case/SHARED-02")),
+    "background-position": ("tests/e2e/background-position.mjs", (
+        "field/layout.x", "field/layout.y", "field/layout.placement", "field/core.shared",
+        "case/PROP-UX-04", "case/PROP-UX-05", "case/SHARED-02", "case/KBD-07")),
     "backdrop-overflow": ("tests/e2e/backdrop-overflow.mjs", (
         "field/layout.overflow", "case/PROP-UX-04", "case/PROP-UX-05", "case/THMB-10")),
     "backdrop-padding": ("tests/e2e/backdrop-padding.mjs", (
