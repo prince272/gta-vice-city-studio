@@ -42,10 +42,31 @@ try {
   await lease.connect(page)
   await expand(main)
   let initial = await lease.store()
-  const group = Object.keys(initial.overrides).find(id => initial.overrides[id]["core.instance"]?.preset === "group")
+  const group = Object.keys(initial.overrides).find(id => initial.overrides[id]["core.instance"]?.preset === "container")
   await expand(group)
   const backdrop=main+"/backdrop",gameCursor=main+"/cursor",surface=page.locator("canvas.design-surface")
   await chooseZoom(page,50)
+  // Free flow with both axes set to Hug is the descendant-sized Container.
+  // Its creation defaults instead give it a fixed box of its own.
+  await single(group)
+  for(const axis of ["Width","Height"]){
+    const label=axis+" Policy"
+    await page.getByLabel("Search Properties").fill(label)
+    await page.getByRole("combobox",{name:label,exact:true}).press("Enter")
+    await page.getByRole("option",{name:"Hug",exact:true}).click()
+    const revision=initial.revision+1
+    initial=await until(async()=>{
+      const saved=await lease.store()
+      return saved.revision===revision && saved
+    },"Save "+label)
+    assert.equal(initial.overrides[group]["layout."+axis.toLowerCase()+"Policy"],0)
+    await until(async()=>await surface.getAttribute("data-design-revision")===String(revision),"Paint "+label)
+  }
+  await page.getByLabel("Search Properties").fill("")
+  const groupBounds=await single(group),childBounds=await single(logo)
+  assert.ok(matches(groupBounds,childBounds),"Free/Hug Container outlines its sole child")
+  await single(group)
+  assert.equal(await handles().count(),8,"Free/Hug Container exposes its eligible descendant resize handles")
   await expand(backdrop)
   await expand(gameCursor)
   await button(page,"View Options").click()

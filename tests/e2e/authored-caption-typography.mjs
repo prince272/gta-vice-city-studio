@@ -151,7 +151,7 @@ async function presetResource(id,key,wording){
 
 async function effectSwitch(id,field,label,value){
   await search(label)
-  const control=row(field).getByRole("switch",{name:label,exact:true})
+  const control=row(field).getByLabel(label,{exact:true}).and(row(field).getByRole("switch"))
   const before=await raster()
   await transact(label,()=>control.press("Space"),{id,field,value})
   await until(async()=>await control.getAttribute("aria-checked")===String(value===1),label+" effective value")
@@ -246,6 +246,7 @@ async function verifyPresets(){
   await verifyFixedSpacing(menuButton)
   await number(menuButton,"text.lineSpace","Line Spacing",-15.126,-15.13,-25)
   await appearanceState("Focused")
+  await search("Focused Font Size")
   const focused=row("state.focused.text.size").getByLabel("Focused Font Size",{exact:true})
   const beforeState=await record()
   await focused.fill("10")

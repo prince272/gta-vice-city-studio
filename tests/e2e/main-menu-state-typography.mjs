@@ -46,6 +46,8 @@ async function inspect(state){
   await search().fill("Appearance States")
   await panel().getByRole("combobox",{name:"State",exact:true}).click()
   await option(state).click()
+  const font=button(panel(),state==="Normal"?"Font":state+" Font")
+  if(await font.getAttribute("aria-expanded")==="false")await font.press("Enter")
   await until(()=>family(state).isEnabled(),`${state} font picker`)
 }
 

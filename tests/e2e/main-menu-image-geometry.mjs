@@ -59,7 +59,9 @@ async function select(id) {
 
 async function control(field,label=labels[field]) {
   await search().fill(label)
-  const node=property(field).getByLabel(label,{exact:true}).and(page.locator(':not([aria-hidden="true"])'))
+  const axis=field===alignX?"X":field===alignY?"Y":undefined
+  const node=axis?property(field).getByRole("combobox",{name:axis+" "+label,exact:true}):
+    property(field).getByLabel(label,{exact:true}).and(page.locator(':not([aria-hidden="true"])'))
   await node.waitFor()
   return node
 }
@@ -610,7 +612,8 @@ async function cursorImageLayout(){
   },"Rendered Sprite dimensions")
   const stretch=await raster()
   await select(sprite)
-  for(const field of [alignX,alignY])assert.ok(await (await control(field)).isDisabled())
+  await search().fill("Image Layout")
+  for(const field of [alignX,alignY])assert.equal(await property(field).count(),0,"Stretch hides "+labels[field])
   const fitOptions=await openChoice(await control(fit),labels[fit])
   assert.deepEqual(await fitOptions.getByRole("option").allTextContents(),["Fit","Fill/Crop","Stretch","Center"])
   await page.keyboard.press("Escape")

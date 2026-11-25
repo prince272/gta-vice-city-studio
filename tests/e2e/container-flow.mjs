@@ -1,0 +1,432 @@
+import assert from "node:assert/strict"
+import fs from "node:fs/promises"
+import path from "node:path"
+import {button, chooseZoom, designRaster, editorFailure, expectedNumber, privateAuthoringLease, stoppedEditor, until} from "./stopped-editor.mjs"
+
+const output = process.argv[2], profile = path.join(path.dirname(output), "arranging-containers-profile")
+const evidence = {outcome:"Failed", gameplaySessionsStarted:null, checks:[]}
+const editor = stoppedEditor(evidence), lease = privateAuthoringLease(output, "main-menu-container-surface")
+const screen = "MENUPAGE_START_MENU"
+const palette = [[36, 183, 112, 255], [219, 54, 166, 255], [51, 103, 222, 255]]
+const free = [[6, 10], [68, 22], [22, 56]]
+const width = 40, height = 20
+let page
+const tree = id => page.locator('[data-instance-id="' + id + '"]')
+const choiceText = async locator => (await locator.innerText()).replace(/\s*▼\s*$/, "").trim()
+const props = () => page.getByRole("region", {name:"Selected properties"})
+const input = label => props().getByLabel(label, {exact:true})
+const field = key => props().locator('[data-property-id="' + key + '"]')
+const canvas = () => page.locator('canvas[aria-label="Main Menu Design canvas"][data-drawn=true]')
+const search = label => props().getByLabel("Search Properties").fill(label)
+
+async function expand(id) {
+  if (await tree(id).getAttribute("aria-expanded") === "false") await tree(id).locator(".disclosure").click()
+}
+
+async function launch() {
+  page = await editor.launch(profile)
+  await lease.connect(page)
+  await canvas().waitFor()
+  await expand(screen)
+}
+
+async function select(id, query = "") {
+  await tree(id).click()
+  await until(async () => await tree(id).getAttribute("aria-selected") === "true", "Select " + id)
+  await search(query)
+}
+
+async function commit(label, command, act, owners, step = 1) {
+  const before = await lease.store()
+  evidence.step = label
+  await act()
+  const result = await until(async () => {
+    const state = await lease.store()
+    assert.ok(state.revision <= before.revision + 1, label + " wrote more than one revision")
+    return state.revision === before.revision + 1 && state
+  }, label)
+  assert.equal(result.cursor, before.cursor + step)
+  const event = result.history[Math.min(before.cursor, result.cursor)]
+  assert.equal(event.command, command)
+  // Flow repositions children inside the presenter. Their explicit journal coordinates survive.
+  for (const id of new Set([...Object.keys(before.overrides), ...Object.keys(result.overrides)])) {
+    if (owners.includes(id) || command === "insert" && id === event.element) continue
+    assert.deepEqual(result.overrides[id], before.overrides[id], "Preserve authored owner " + id)
+  }
+  assert.deepEqual(result.project ?? {}, before.project ?? {})
+  await until(async () => await canvas().getAttribute("data-design-revision") === String(result.revision), "Render " + label)
+  evidence.checks.push({action:label, command, owners, revision:result.revision})
+  return result
+}
+
+async function insert(parent, label) {
+  await select(parent)
+  await button(page, "Add Element").click()
+  const state = await commit("Insert " + label + " under " + parent, "insert",
+    () => button(page.getByRole("dialog"), label).click(), [])
+  const id = state.history[state.cursor - 1].element
+  assert.equal(state.overrides[id]["core.instance"].parent, parent)
+  assert.equal(state.overrides[id]["core.instance"].preset, label.toLowerCase())
+  await expand(parent)
+  await tree(id).click()
+  return id
+}
+
+async function setNumber(id, key, label, typed, expected = typed) {
+  await select(id, label)
+  const value = input(label)
+  if (await value.inputValue() === expectedNumber(expected)) return
+  const state = await commit("Set " + label + " on " + id, "set", async () => {
+    await value.fill(String(typed))
+    await value.press("Enter")
+  }, [id])
+  const own = state.overrides[id]
+  assert.equal(own[key] ?? own["core.instance"].creation[key], expected)
+  await until(async () => await value.inputValue() === expectedNumber(expected), "Displayed " + label)
+}
+
+async function tint(id, index) {
+  await select(id, "Fill Style")
+  const style = field("surface.fill").getByRole("combobox", {name:"Fill Style", exact:true})
+  if ((await style.innerText()).trim() !== "Solid") {
+    await commit("Enable optional surface for child " + index, "set", async () => {
+      await style.press("Enter")
+      await page.getByRole("option", {name:"Solid", exact:true}).click()
+    }, [id])
+  }
+  await select(id, "Fill Colour")
+  await button(props(), "Fill Colour").click()
+  const hex = page.locator('[data-slot="color-picker-panel"]:visible').getByRole("textbox", {name:"Hex", exact:true})
+  const colour = palette[index]
+  await commit("Identify child " + index + " by its fill", "set", async () => {
+    await hex.fill(colour.map(c => c.toString(16).padStart(2, "0")).join(""))
+    await hex.press("Enter")
+  }, [id])
+  if (await hex.isVisible()) await hex.press("Escape")
+}
+
+async function choose(id, key, label, option, value) {
+  await select(id, label)
+  const buttonChoice = button(field(key), option)
+  if (await buttonChoice.getAttribute("aria-pressed") === "true") return
+  const state = await commit("Choose " + option + " for " + id, "set", () => buttonChoice.press("Space"), [id])
+  const own = state.overrides[id]
+  assert.equal(own[key] ?? own["core.instance"].creation[key], value)
+  assert.equal(await buttonChoice.getAttribute("aria-pressed"), "true")
+}
+
+async function sample(id) {
+  await select(id)
+  return page.locator('.design-selection[data-owner="' + id + '"]').evaluate(outline => {
+    const canvas = document.querySelector("canvas.design-surface")
+    const rect = canvas.getBoundingClientRect(), box = outline.getBoundingClientRect()
+    const scale = canvas.height * Number(canvas.dataset.zoom)
+    const px = (box.left - rect.left + box.width / 2) * canvas.width / rect.width
+    const py = (box.top - rect.top + box.height / 2) * canvas.height / rect.height
+    return {
+      x:320 + (box.left - rect.left - rect.width / 2) * 480 / scale,
+      y:(box.top - rect.top) * 448 / scale,
+      width:box.width * 480 / scale, height:box.height * 448 / scale,
+      rgba:Array.from(canvas.getContext("2d").getImageData(Math.floor(px), Math.floor(py), 1, 1).data),
+    }
+  })
+}
+
+
+function assertBox(actual, expected, label) {
+  for (const [i, key] of ["x", "y", "width", "height"].entries()) {
+    assert.ok(Math.abs(actual[key] - expected[i]) < 0.08, label + " " + key + " = " + actual[key] + ", expected " + expected[i])
+  }
+}
+
+async function geometry(fixture, expected, label) {
+  const measured = []
+  for (const [i, child] of fixture.children.entries()) {
+    const box = await sample(child)
+    const [w, h] = fixture.childSizes?.[i] ?? [width, height]
+    assertBox(box, [fixture.x + expected[i][0], fixture.y + expected[i][1], w, h], label + " child " + i)
+    assert.deepEqual(box.rgba, palette[i], "The rendered surface coincides with the selected child")
+    measured.push(box)
+  }
+  evidence.checks.push({action:label, owner:fixture.parent, children:fixture.children, measured})
+}
+
+async function reject(id, label, text) {
+  await select(id, label)
+  const bytes = await lease.journal(), hash = await designRaster(page), control = input(label)
+  await control.fill(text)
+  assert.equal(await control.getAttribute("aria-invalid"), "true")
+  await control.press("Enter")
+  await control.press("Escape")
+  assert.deepEqual(await lease.journal(), bytes)
+  assert.equal(await designRaster(page), hash)
+}
+
+async function build(label, x, y) {
+  const parent = await insert(screen, label)
+  await setNumber(parent, "layout.x", "X", x)
+  await setNumber(parent, "layout.y", "Y", y)
+  if (label === "Container") {
+    await setNumber(parent, "layout.width", "Width", 160)
+    await setNumber(parent, "layout.height", "Height", 90)
+  }
+  const children = []
+  for (const [i, [cx, cy]] of free.entries()) {
+    const id = await insert(parent, "Container")
+    children.push(id)
+    await setNumber(id, "layout.x", "X", cx)
+    await setNumber(id, "layout.y", "Y", cy)
+    await setNumber(id, "layout.width", "Width", width)
+    await setNumber(id, "layout.height", "Height", height)
+    await select(id, "Fill Style")
+    await commit("Enable optional surface for child " + i, "set", async () => {
+      await field("surface.fill").getByRole("combobox", {name:"Fill Style", exact:true}).press("Enter")
+      await page.getByRole("option", {name:"Solid", exact:true}).click()
+    }, [id])
+    await tint(id, i)
+  }
+  return {parent, children, x, y}
+}
+
+
+async function axisPolicy(id, axis, choice, expected) {
+  const label = axis + " Policy"
+  const key = "layout." + axis.toLowerCase() + "Policy"
+  await select(id, label)
+  const trigger = field(key).getByRole("combobox", {name:label, exact:true})
+  const current = await lease.store()
+  const saved = current.overrides[id]?.[key] ?? current.overrides[id]?.["core.instance"]?.creation?.[key]
+  if (saved === expected) {
+    await until(async () => await choiceText(trigger) === choice, label + " reflects its saved value")
+    return
+  }
+  assert.notEqual(await choiceText(trigger), choice, label + " changed policy needs a journal edit")
+  await trigger.press("Enter")
+  const state = await commit("Set " + label + " to " + choice, "set", () =>
+    page.getByRole("option", {name:choice, exact:true}).click(), [id])
+  assert.equal(state.overrides[id][key] ?? state.overrides[id]["core.instance"].creation[key], expected)
+  await until(async () => await choiceText(trigger) === choice, label)
+}
+
+async function openPadding(id) {
+  await select(id)
+  const toggle = button(props(), "Padding")
+  if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click()
+  assert.equal(await toggle.getAttribute("aria-expanded"), "true")
+  return toggle
+}
+
+function paddingMode(mode) {
+  return button(props().getByRole("group", {name:"Padding view", exact:true}), mode)
+}
+
+const edges = ["Left", "Top", "Right", "Bottom"]
+
+async function checkSides(values) {
+  assert.equal(await paddingMode("Sides").getAttribute("aria-pressed"), "true")
+  for (const [index, edge] of edges.entries()) {
+    assert.equal(await input("Padding " + edge).inputValue(), expectedNumber(values[index]))
+  }
+}
+
+async function checkAxes() {
+  assert.equal(await paddingMode("Axes").getAttribute("aria-pressed"), "true")
+  for (const axis of ["Horizontal", "Vertical"]) {
+    const control = input("Padding " + axis)
+    assert.equal(await control.inputValue(), "")
+    assert.equal(await control.getAttribute("placeholder"), "Mixed")
+  }
+}
+
+async function anchoredGeometry(fixture, positions, parentHeight, label) {
+  const parent = await sample(fixture.parent)
+  assertBox(parent, [fixture.x, fixture.y, 160, parentHeight], label + " parent")
+  await search("Width Policy")
+  assert.equal(await input("Width").inputValue(), "160")
+  assert.equal((await input("Height").textContent()).trim(), expectedNumber(parentHeight))
+  assert.equal(await choiceText(input("Width Policy")), "Fixed")
+  assert.equal(await choiceText(input("Height Policy")), "Hug")
+  await geometry(fixture, positions, label)
+  evidence.checks.at(-1).measuredParent = parent
+}
+
+async function paddingViews(fixture, values) {
+  const {parent} = fixture
+  const toggle = await openPadding(parent)
+  await paddingMode("Sides").click()
+  const before = await lease.journal(), pixels = await designRaster(page)
+  await checkSides(values)
+  await toggle.press("Space")
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false")
+  await toggle.press("Space")
+  assert.equal(await toggle.getAttribute("aria-expanded"), "true")
+  await checkSides(values)
+  await paddingMode("Axes").press("Space")
+  await checkAxes()
+  await paddingMode("Sides").press("Space")
+  await checkSides(values)
+  assert.deepEqual(await lease.journal(), before)
+  assert.equal(await designRaster(page), pixels)
+  evidence.checks.push({action:"Padding disclosure and both views preserve the four sides and rendered layout", owner:parent, values})
+}
+
+async function anchoredColumn() {
+  const parent = await insert(screen, "Container")
+  const x = 230, y = 101, childSizes = [[40, 20], [60, 30]], children = []
+  await setNumber(parent, "layout.x", "X", x)
+  await setNumber(parent, "layout.y", "Y", y)
+  await axisPolicy(parent, "Width", "Fixed", 1)
+  await setNumber(parent, "layout.width", "Width", 160)
+  for (const [i, [w, h]] of childSizes.entries()) {
+    const id = await insert(parent, "Container")
+    children.push(id)
+    await setNumber(id, "layout.width", "Width", w)
+    await setNumber(id, "layout.height", "Height", h)
+    await tint(id, i)
+  }
+  const fixture = {parent, children, x, y, childSizes}
+  await choose(parent, "layout.flow", "Flow", "Column", 1)
+  await axisPolicy(parent, "Height", "Hug", 0)
+  await choose(parent, "layout.childAlignment", "Child Alignment", "Top Right", 2)
+  await openPadding(parent)
+  await paddingMode("Sides").click()
+  for (const [i, side] of edges.entries()) await setNumber(parent, "layout.padding" + side, "Padding " + side, [8, 5, 12, 9][i])
+  await setNumber(parent, "layout.gap", "Gap", 6)
+  await anchoredGeometry(fixture, [[108, 5], [88, 31]], 70, "Prompt Column with asymmetric padding and Gap 6")
+  await paddingViews(fixture, [8, 5, 12, 9])
+  const initialPaint = await designRaster(page)
+  await setNumber(parent, "layout.paddingRight", "Padding Right", 16)
+  await anchoredGeometry(fixture, [[104, 5], [84, 31]], 70, "Right 16 moves both children four pixels left")
+  const insetPaint = await designRaster(page)
+  assert.notEqual(insetPaint, initialPaint)
+  await setNumber(parent, "layout.gap", "Gap", 10)
+  await anchoredGeometry(fixture, [[104, 5], [84, 35]], 74, "Gap 10 grows the Hug parent and moves only the second child down")
+  const finalPaint = await designRaster(page)
+  assert.notEqual(finalPaint, insetPaint)
+  await paddingViews(fixture, [8, 5, 16, 9])
+  await openPadding(parent)
+  await paddingMode("Axes").press("Space")
+  await checkAxes()
+  const beforeAxis = await lease.store()
+  const both = await commit("Set both horizontal edges to 7.25", "set-fields", async () => {
+    const control = input("Padding Horizontal")
+    await control.fill("7.25")
+    await control.press("Enter")
+  }, [parent])
+  const expected = structuredClone(beforeAxis.overrides)
+  expected[parent]["layout.paddingLeft"] = 7.25
+  expected[parent]["layout.paddingRight"] = 7.25
+  assert.deepEqual(both.overrides, expected)
+  assert.equal(await input("Padding Horizontal").inputValue(), "7.25")
+  const undone = await commit("Undo the single horizontal padding transaction", "set-fields",
+    () => button(page, "Undo").click(), [parent], -1)
+  assert.deepEqual(undone.overrides, beforeAxis.overrides)
+  await checkAxes()
+  await paddingMode("Sides").press("Space")
+  await checkSides([8, 5, 16, 9])
+  const beforeReset = await lease.store()
+  const reset = await commit("Reset only Padding Right on the authored Column", "reset",
+    () => button(props(), "Reset Padding Right to Creation Defaults").click(), [parent])
+  const originalSide = structuredClone(beforeReset.overrides)
+  delete originalSide[parent]["layout.paddingRight"]
+  assert.deepEqual(reset.overrides, originalSide)
+  await checkSides([8, 5, 0, 9])
+  const restored = await commit("Undo the selected side reset", "reset", () => button(page, "Undo").click(), [parent], -1)
+  assert.deepEqual(restored.overrides, beforeReset.overrides)
+  await anchoredGeometry(fixture, [[104, 5], [84, 35]], 74, "Undo restores authored Right without changing other sides or Gap")
+  assert.equal(await designRaster(page), finalPaint)
+  return fixture
+}
+
+async function flow(fixture) {
+  const {parent, children} = fixture
+  await select(parent, "Flow")
+  assert.equal(await button(field("layout.flow"), "Free").getAttribute("aria-pressed"), "true")
+  await search("Gap")
+  assert.equal(await input("Gap").count(), 0)
+  await geometry(fixture, free, "Free restores the three explicit positions")
+  const initial = await designRaster(page)
+  await choose(parent, "layout.flow", "Flow", "Column", 1)
+  await choose(parent, "layout.childAlignment", "Child Alignment", "Top Left", 0)
+  await setNumber(parent, "layout.gap", "Gap", 6.126, 6.13)
+  await reject(parent, "Gap", "-1")
+  const column = [[0, 0], [0, 26.13], [0, 52.26]]
+  await geometry(fixture, column, "Column uses one fixed gap between ordered children")
+  await choose(parent, "layout.flow", "Flow", "Row", 2)
+  const row = [[0, 0], [46.13, 0], [92.26, 0]]
+  await geometry(fixture, row, "Row uses horizontal gaps")
+  await select(children[1], "Absolute")
+  await commit("Keep the middle child's explicit position", "set", () =>
+    props().getByRole("switch", {name:"Absolute", exact:true}).press("Space"), [children[1]])
+  await geometry(fixture, [[0, 0], free[1], [46.13, 0]], "Absolute child keeps its free coordinates outside the row spacing calculation")
+  await select(children[1], "Absolute")
+  await commit("Restore flow participation", "reset", () => button(props(), "Reset Absolute to Creation Defaults").click(), [children[1]])
+  await geometry(fixture, row, "Restored middle child participates in the row")
+  await select(children[2], "Visual Order")
+  const order = input("Visual Order")
+  assert.equal(await order.inputValue(), "2")
+  await commit("Move the last sibling to the front of the row", "hierarchy", async () => {
+    await order.fill("0")
+    await order.press("Enter")
+  }, [])
+  await geometry(fixture, [row[1], row[2], row[0]], "Participating children follow stored order")
+  await commit("Undo sibling order", "hierarchy", () => button(page, "Undo").click(), [], -1)
+  await geometry(fixture, row, "Undo restored the former row order")
+
+  await choose(parent, "layout.flow", "Flow", "Grid", 3)
+  await setNumber(parent, "layout.gridColumns", "Columns", 3)
+  await setNumber(parent, "layout.gridColumns", "Columns", 2)
+  await setNumber(parent, "layout.columnGap", "Column Gap", 9.5)
+  await setNumber(parent, "layout.rowGap", "Row Gap", 4.75)
+  await reject(parent, "Columns", "1.5")
+  await reject(parent, "Columns", "0")
+  const grid = [[0, 0], [49.5, 0], [0, 24.75]]
+  await geometry(fixture, grid, "Two content-width grid tracks with independent gaps")
+  const gridPaint = await designRaster(page)
+  await select(parent, "Flow")
+  await commit("Reset flow at the selected container", "reset", () => button(props(), "Reset Flow to Creation Defaults").click(), [parent])
+  await geometry(fixture, free, "Reset restored authored free poses")
+  assert.equal(await designRaster(page), initial)
+  await commit("Undo Flow Reset", "reset", () => button(page, "Undo").click(), [parent], -1)
+  await geometry(fixture, grid, "Undo restored grid geometry")
+  assert.equal(await designRaster(page), gridPaint)
+  await commit("Redo Flow Reset", "reset", () => button(page, "Redo").click(), [parent])
+  await geometry(fixture, free, "Redo restored free poses")
+  assert.equal(await designRaster(page), initial)
+}
+
+try {
+  await launch()
+  await chooseZoom(page, 75)
+  const focus = await canvas().getAttribute("data-focus-order")
+  const containers = []
+  const fixture = await build("Container", 56, 265)
+  containers.push(fixture)
+  await flow(fixture)
+  assert.equal(await canvas().getAttribute("data-focus-order"), focus)
+  const anchored = await anchoredColumn()
+  assert.equal(await canvas().getAttribute("data-focus-order"), focus)
+  const finalRaster = await designRaster(page), bytes = await lease.journal()
+  await editor.close()
+  await launch()
+  for (const fixture of containers) {
+    await expand(fixture.parent)
+    await geometry(fixture, free, "Reopened free placement and identity")
+  }
+  await expand(anchored.parent)
+  await anchoredGeometry(anchored, [[104, 5], [84, 35]], 74, "Reopened the Prompt fixture with both original child identities")
+  await paddingViews(anchored, [8, 5, 16, 9])
+  assert.equal(await canvas().getAttribute("data-focus-order"), focus)
+  assert.deepEqual(await lease.journal(), bytes)
+  assert.equal(await designRaster(page), finalRaster)
+  evidence.outcome = "Passed"
+} catch (error) {
+  evidence.error = String(error.stack ?? error)
+  evidence.diagnostic = await editorFailure(page).catch(String)
+  if (page && !page.isClosed()) await page.screenshot({path:path.join(path.dirname(output), "container-flow-failure.png")}).catch(() => {})
+} finally {
+  try { await editor.close() } catch (error) { evidence.closeError = String(error); evidence.outcome = "Failed" }
+  try { await lease.close() } catch (error) { evidence.cleanupError = String(error); evidence.outcome = "Failed" }
+  await fs.writeFile(output, JSON.stringify(evidence, null, 2) + "\n")
+}
+if (evidence.outcome !== "Passed") process.exitCode = 1

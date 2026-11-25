@@ -117,7 +117,7 @@ async function checkSource(source,owner,language){
   assert.equal(await panel().locator('[data-property-id="source.sampleKey"] dd').innerText(),sample.key)
   await search().fill("Typography")
   const role=panel().locator('[data-property-id="text.font"]')
-  assert.equal(await role.innerText(),"Source Font Role\nBank")
+  assert.equal(await role.innerText(),"Source Role\nBank")
   assert.equal(await role.locator("input,button,[contenteditable]").count(),0)
   assert.equal(await panel().locator('[data-property-id="source.fontScale"] dd').innerText(),
     `X ${expectedNumber(sample.scale[0])} · Y ${expectedNumber(sample.scale[1])}`)

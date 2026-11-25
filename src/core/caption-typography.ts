@@ -27,26 +27,55 @@ export const textWrapOptions = [
   {value:TextWrap.Ellipsis,label:"Ellipsis"},
 ]
 export const wrapBounds = [
-  {field:"text.wrapLeftPath",label:"Left Text Wrap Edge"},
-  {field:"text.wrapCenter",label:"Centered Text Width"},
-  {field:"text.wrapRightPath",label:"Right Text Wrap Edge"},
+  {field:"text.wrapLeftPath",label:"Left Text Wrap Edge",step:0.01},
+  {field:"text.wrapCenter",label:"Centered Text Width",step:0.01},
+  {field:"text.wrapRightPath",label:"Right Text Wrap Edge",step:0.01},
 ] as const
+export const captionLayoutChoices = [
+  {field:textAlign,label:"Text Alignment",options:textAlignOptions},
+  {field:wrapRule,label:"Wrapping",options:textWrapOptions},
+  {field:proportionalSpacing,label:"Proportional Spacing"},
+] as const
+type CaptionWrapBound = typeof wrapBounds[number]["field"]
+type CaptionLayoutChoiceField = typeof captionLayoutChoices[number]["field"]
+export function isCaptionWrapField(field:string):field is CaptionWrapBound|CaptionLayoutChoiceField {
+  return captionLayoutChoices.some(item=>item.field===field) || wrapBounds.some(item=>item.field===field)
+}
+export function activeWrapBound(alignment:number,wrapping:number){
+  return wrapping===TextWrap.NoWrap?undefined:wrapBounds[alignment]
+}
+export function captionWrapError(values:Record<string,number>,x:number){
+  const alignment=values[textAlign],bound=activeWrapBound(alignment,values[wrapRule])
+  if(bound && (alignment===TextAlign.Left && values[bound.field]<=x || alignment===TextAlign.Right && values[bound.field]>=x))
+    return "The wrap edge must leave room for text on the selected side."
+  return null
+}
 export const spacingFields = [
   {field:charSpace,label:"Character Spacing",step:0.1},
   {field:lineHeight,label:"Line Height",step:0.25},
   {field:lineSpace,label:"Line Spacing",step:0.1},
   {field:slant,label:"Slant",step:0.01},
 ] as const
-export const selectionCaptionMetrics = [
-  {field:"text.size",label:"Font Size",step:0.25},
+export const captionScaleFields = [
   {field:"text.scaleX",label:"Horizontal Font Scale",step:0.01},
   {field:"text.scaleY",label:"Vertical Font Scale",step:0.01},
-  ...spacingFields,
 ] as const
 export const slantReferences = [
   {field:slantRefX,label:"Slant Reference X",step:0.01},
   {field:slantRefY,label:"Slant Reference Y",step:0.01},
 ] as const
+export const sharedCaptionLayoutMetrics = [...captionScaleFields,...spacingFields,...slantReferences,...wrapBounds] as const
+export const selectionCaptionMetrics = [
+  {field:"text.size",label:"Font Size",step:0.25},
+  ...sharedCaptionLayoutMetrics,
+] as const
+export const sharedCaptionLayoutFields: readonly SharedCaptionLayoutField[] = [
+  ...sharedCaptionLayoutMetrics.map(item=>item.field),...captionLayoutChoices.map(item=>item.field)
+]
+export type SharedCaptionLayoutField = typeof sharedCaptionLayoutMetrics[number]["field"]|CaptionLayoutChoiceField
+export function isSharedCaptionLayoutField(field:string):field is SharedCaptionLayoutField {
+  return sharedCaptionLayoutFields.some(key=>key===field)
+}
 type NumericField = (typeof wrapBounds | typeof spacingFields | typeof slantReferences)[number]["field"]
 export type TypographyField = NumericField | typeof textAlign | typeof wrapRule | typeof proportionalSpacing | typeof textBackground |
   typeof textBackgroundOnly | typeof textShadowOffset | typeof textOutlineWidth

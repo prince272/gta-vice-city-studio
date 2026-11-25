@@ -1,4 +1,27 @@
 {
+  "containerLayout": {
+    "container": {
+      "layout.flow": {"original": 0, "min": 0, "max": 3, "choices": [0,1,2,3]},
+      "layout.childAlignment": {"original": 0, "min": 0, "max": 8, "integer": true},
+      "layout.spacing": {"original": 0, "min": 0, "max": 3, "choices": [0,1,2,3]},
+      "layout.gap": {"original": 0, "min": 0, "max": 16384},
+      "layout.gridColumns": {"original": 2, "min": 1, "max": 16384, "integer": true},
+      "layout.gridTracks": {"original": 0, "min": 0, "max": 1, "choices": [0,1]},
+      "layout.rowGap": {"original": 0, "min": 0, "max": 16384},
+      "layout.columnGap": {"original": 0, "min": 0, "max": 16384}
+    },
+    "child": {
+      "layout.absolute": {"original": 0, "min": 0, "max": 1, "choices": [0,1]},
+      "layout.marginLeft": {"original": 0, "min": -16384, "max": 16384},
+      "layout.marginTop": {"original": 0, "min": -16384, "max": 16384},
+      "layout.marginRight": {"original": 0, "min": -16384, "max": 16384},
+      "layout.marginBottom": {"original": 0, "min": -16384, "max": 16384}
+    },
+    "axis": {
+      "layout.widthPolicy": {"original": 0, "min": 0, "max": 2, "choices": [0,1,2]},
+      "layout.heightPolicy": {"original": 0, "min": 0, "max": 2, "choices": [0,1,2]}
+    }
+  },
   "button": {
     "options": {
       "button.treatment": ["Transparent", "Flat", "Filled"],
@@ -16,19 +39,24 @@
       "surface.fill": {"original": 0, "min": 0, "max": 2, "integer": true},
       "surface.opacity": {"original": 1, "min": 0, "max": 1},
       "surface.border": {"original": 0, "min": 0, "max": 1, "integer": true},
+      "surface.strokePosition": {"original": 0, "min": 0, "max": 2, "integer": true},
       "surface.borderWidth": {"original": 1, "min": 0, "max": 256},
       "surface.borderStyle": {"original": 0, "min": 0, "max": 2, "integer": true},
       "surface.corner": {"original": 0, "min": 0, "max": 1, "integer": true},
-      "surface.radius": {"original": 0, "min": 0, "max": 8192}
+      "surface.radius": {"original": 0, "min": 0, "max": 8192},
+      "surface.radiusTopLeft": {"original": -1, "min": 0, "max": 8192, "uniform": -1},
+      "surface.radiusTopRight": {"original": -1, "min": 0, "max": 8192, "uniform": -1},
+      "surface.radiusBottomRight": {"original": -1, "min": 0, "max": 8192, "uniform": -1},
+      "surface.radiusBottomLeft": {"original": -1, "min": 0, "max": 8192, "uniform": -1}
     },
     "colours": {
       "surface.color": [65, 34, 83, 255],
       "surface.borderColor": [255, 150, 225, 255],
       "image.tint": [255, 255, 255, 255]
     },
-    "resources": ["button.art", "surface.backImage"],
+    "resources": ["button.art", "image.mask", "surface.backImage"],
     "stateFields": ["text.color", "text.backgroundColor", "text.shadowColor", "text.outlineColor",
-      "surface.fill", "surface.color", "surface.opacity", "surface.borderColor", "surface.backImage", "button.art", "image.tint"],
+      "surface.fill", "surface.color", "surface.opacity", "surface.borderColor", "surface.backImage", "button.art", "image.mask", "image.tint"],
     "pressedScale": 0.97
   },
   "interaction": {
@@ -103,6 +131,13 @@
     "shadowColours": {"surface.shadowColor": [0, 0, 0, 128]}
   },
   "imageGeometry": {
+    "alignmentPresentation": {
+      "label": "Image Alignment", "section": "Image Layout", "scopes": ["instance","selection","shared-definition"],
+      "axes": {
+        "image.alignX": {"label":"Horizontal Alignment","axis":"X","options":["Left","Center","Right"]},
+        "image.alignY": {"label":"Vertical Alignment","axis":"Y","options":["Top","Middle","Bottom"]}
+      }
+    },
     "spriteUvBias": 0.0009765625,
     "sharedFields": {
       "layout.anchorX": "Horizontal Anchor",
@@ -139,13 +174,19 @@
       "surface.strokePosition": "Stroke Position",
       "surface.corner": "Corner Shape",
       "surface.radius": "Corner Radius",
+      "surface.radiusTopLeft": "Top Left Radius",
+      "surface.radiusTopRight": "Top Right Radius",
+      "surface.radiusBottomRight": "Bottom Right Radius",
+      "surface.radiusBottomLeft": "Bottom Left Radius",
       "surface.opacity": "Opacity",
       "image.filter": "Texture Filter",
       "image.tint": "Image Tint",
       "transform.rotation": "Rotation",
       "transform.flipX": "Flip Horizontally",
       "transform.flipY": "Flip Vertically",
-      "layout.overflow": "Overflow"
+      "layout.overflow": "Overflow",
+      "sp.cursor.shadowX": "Shadow X Offset",
+      "sp.cursor.shadowY": "Shadow Y Offset"
     },
     "visibility": {
       "editor.visible": {"original": 1, "min": 0, "max": 1, "choices": [0, 1]},
@@ -171,7 +212,11 @@
     "rectangleAppearance": {
       "surface.fill": {"original": 0, "min": 0, "max": 2, "choices": [0, 1, 2]},
       "surface.corner": {"original": 0, "min": 0, "max": 1, "choices": [0, 1]},
-      "surface.radius": {"original": 0, "min": 0, "max": 8192}
+      "surface.radius": {"original": 0, "min": 0, "max": 8192},
+      "surface.radiusTopLeft": {"original": -1, "min": 0, "max": 8192, "uniform": -1},
+      "surface.radiusTopRight": {"original": -1, "min": 0, "max": 8192, "uniform": -1},
+      "surface.radiusBottomRight": {"original": -1, "min": 0, "max": 8192, "uniform": -1},
+      "surface.radiusBottomLeft": {"original": -1, "min": 0, "max": 8192, "uniform": -1}
     }
   },
   "frames": {
@@ -213,6 +258,23 @@
     "sprite": "MENUPAGE_START_MENU/cursor/sprite",
     "shadow": "MENUPAGE_START_MENU/cursor/shadow",
     "settledCondition": "menu.settled",
+    "geometryPresentation": {
+      "size": {
+        "label": "Cursor Size", "section": "Sprite", "order": 0, "owner": "owner",
+        "scopes": ["instance"], "space": "Sprite dimensions in design pixels",
+        "fields": {"sp.cursor.width": {"label": "Cursor Width", "marker": "W"}, "sp.cursor.height": {"label": "Cursor Height", "marker": "H"}}
+      },
+      "hotspot": {
+        "label": "Hotspot", "section": "Sprite", "order": 1, "owner": "owner",
+        "scopes": ["instance"], "space": "Design pixels from the sprite origin",
+        "fields": {"sp.cursor.hotX": {"label": "Hotspot X", "marker": "X"}, "sp.cursor.hotY": {"label": "Hotspot Y", "marker": "Y"}}
+      },
+      "shadowOffset": {
+        "label": "Shadow Offset", "section": "Effects", "order": 0, "owner": "shadow",
+        "scopes": ["instance", "shared-definition"], "space": "Design pixels from the sprite to its shadow",
+        "fields": {"sp.cursor.shadowX": {"label": "Shadow X Offset", "marker": "X"}, "sp.cursor.shadowY": {"label": "Shadow Y Offset", "marker": "Y"}}
+      }
+    },
     "numbers": {
       "sp.cursor.width": {"original": 35, "min": 0.01, "max": 16384},
       "sp.cursor.height": {"original": 35, "min": 0.01, "max": 16384},

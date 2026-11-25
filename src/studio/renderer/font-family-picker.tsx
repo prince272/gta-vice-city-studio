@@ -1,11 +1,32 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
+import { createContext,useContext,useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { formatStudioNumber } from "../../core/number-format"
 import { textFace, unavailableAssignedFace, type FontFaceId, type StudioFontFace } from "../../core/font-resources"
-import { paintFontSample } from "./design-canvas"
+import { paintFontChoice,paintFontSample } from "./design-canvas"
 
 type Choice={id:FontFaceId|null;label:string;face?:StudioFontFace}
+export const FocusedFontEditor=createContext(false)
+
+function FontChoicePreview({identity,face,label}:{identity:string;face:StudioFontFace;label:string}){
+  const surface=useRef<HTMLCanvasElement>(null)
+  const [rendered,setRendered]=useState<"name"|"specimen">()
+  const name=face.family+" "+face.style
+  useEffect(()=>{
+    const controller=new AbortController()
+    const decorative=face.family==="Kaushan Script" || face.weight<200
+    paintFontChoice(identity,face.id,surface.current!,name,decorative,controller.signal)
+      .then(mode=>{if(!controller.signal.aborted)setRendered(mode)})
+      .catch(()=>{if(!controller.signal.aborted)setRendered(undefined)})
+    return ()=>controller.abort()
+  },[identity,face.id,face.family,face.weight,name])
+  const designation=label.replace(name,"").replace(/[·()]/g,"").trim()
+  return <span className="font-choice-preview" data-font-display={rendered} title={[name,designation].filter(Boolean).join(" · ")} aria-hidden="true">
+    {rendered!=="name" && <span>{name}</span>}
+    <canvas ref={surface} data-font-preview={face.id} hidden={!rendered} className="brightness-0 dark:brightness-100"/>
+    {designation && <small>{designation}</small>}
+  </span>
+}
 
 export function FontSample({identity,face}:{identity:string;face:StudioFontFace}) {
   const sampleCanvas=useRef<HTMLCanvasElement>(null)
@@ -29,43 +50,55 @@ export function FontSample({identity,face}:{identity:string;face:StudioFontFace}
   </div>
 }
 
-export function FontFamilyPicker({identity,label,field=textFace,fieldLabel="Font Family",defaultFace,faces,value,availability,glyphCoverage,disabled,commit,reset}:{
-  identity:string;label:string;field?:string;fieldLabel?:string;defaultFace?:StudioFontFace;faces:readonly StudioFontFace[];value?:FontFaceId;availability?:string;
-  glyphCoverage?:readonly string[];disabled:boolean;commit:(value:FontFaceId|null)=>Promise<boolean>;reset:ReactNode;
+export function FontFamilyPicker({identity,label,field=textFace,fieldLabel="Font Family",caption=fieldLabel,defaultFace,faces,value,mixed=false,origin,availability,glyphCoverage,disabled,commit,reset}:{
+  identity:string;label:string;field?:string;fieldLabel?:string;caption?:string;defaultFace?:StudioFontFace;faces:readonly StudioFontFace[];value?:FontFaceId;availability?:string;
+  glyphCoverage?:readonly string[];mixed?:boolean;origin?:string;disabled:boolean;commit:(value:FontFaceId|null)=>Promise<boolean>;reset:ReactNode;
 }) {
   const id=useId()
   const [highlight,setHighlight]=useState<Choice>()
   const [saving,setSaving]=useState(false)
-  const items=useMemo<Choice[]>(()=>[{id:null,label},
-    ...faces.map(face=>({id:face.id,label:`${face.family} ${face.style}`,face}))],[faces,label])
+  const [open,setOpen]=useState(false)
+  const focused=useContext(FocusedFontEditor)
+  const defaultName=defaultFace?defaultFace.family+" "+defaultFace.style:undefined
+  const defaultLabel=defaultName && !label.includes(defaultName)?defaultName+" ("+label+")":label
+  const items=useMemo<Choice[]>(()=>[{id:null,label:defaultLabel},
+    ...faces.map(face=>({id:face.id,label:`${face.family} ${face.style}`,face}))],[faces,defaultLabel])
   const selected=useMemo<Choice>(()=>items.find(item=>item.id===(value??null))??
     {id:value??null,label:"Unavailable font"},[items,value])
   const preview=highlight??selected
   const sample=preview.id===null?defaultFace:preview.face
   const error=availability??(value && !selected.face && !disabled?unavailableAssignedFace:undefined)
-  const describedBy=[error && id+"-error",glyphCoverage?.length && id+"-coverage"].filter(Boolean).join(" ")
+  const describedBy=[origin && id+"-origin",error && id+"-error",glyphCoverage?.length && id+"-coverage"].filter(Boolean).join(" ")
   return <Field className="property-row" data-property-id={field} data-invalid={!!error}>
-    <FieldLabel htmlFor={id}>{fieldLabel}</FieldLabel>
+    <FieldLabel htmlFor={id}>{caption}</FieldLabel>
     <div className="property-value-action">
-      <Combobox<Choice> items={items} value={selected} disabled={disabled||saving} limit={32}
+      <Combobox<Choice> items={items} value={mixed?null:selected} disabled={disabled||saving} limit={32}
         isItemEqualToValue={(item,current)=>item.id===current.id}
         itemToStringLabel={item=>item.label} itemToStringValue={item=>item.id??""}
         filter={(item,query)=>`${item.label} ${item.face?.weight??""} ${item.face?"Studio":""}`
           .toLowerCase().includes(query.trim().toLowerCase())}
         onItemHighlighted={item=>setHighlight(item??undefined)}
-        onOpenChange={open=>{if(!open)setHighlight(undefined)}}
+        onInputValueChange={(_text,details)=>{
+          if(!open && details.reason==="escape-key"){
+            details.cancel()
+            details.allowPropagation()
+          }
+        }}
+        onOpenChange={open=>{setOpen(open);if(!open)setHighlight(undefined)}}
         onValueChange={item=>{
-          if (!item || item.id===selected.id) return
+          if (!item || !mixed && item.id===selected.id) return
           setSaving(true)
           void commit(item.id).finally(()=>setSaving(false))
         }}>
-        <ComboboxInput id={id} className="min-w-0 flex-1" placeholder="Search fonts" disabled={disabled||saving}
+        <ComboboxInput id={id} aria-label={fieldLabel} className="min-w-0 flex-1" title={mixed?"Mixed":selected.label}
+          placeholder={mixed && !open?"Mixed":"Search fonts"} disabled={disabled||saving}
           aria-invalid={!!error} aria-describedby={describedBy||undefined}/>
-        <ComboboxContent>
+        <ComboboxContent align="end" className="property-font-options">
           <ComboboxEmpty>No matching fonts</ComboboxEmpty>
           <ComboboxList>{(item:Choice)=><ComboboxItem key={item.id??"role"} value={item} aria-label={item.label}>
             <span className="min-w-0">
-              <span className="block truncate">{item.label}</span>
+              {item.face || defaultFace?<FontChoicePreview key={identity+(item.face??defaultFace)!.id}
+                identity={identity} face={(item.face??defaultFace)!} label={item.label}/>:<span className="block truncate">{item.label}</span>}
               {item.face && <span className="block text-xs text-muted-foreground">
                 Studio · {formatStudioNumber(item.face.weight)}
               </span>}
@@ -75,7 +108,8 @@ export function FontFamilyPicker({identity,label,field=textFace,fieldLabel="Font
       </Combobox>
       {reset}
     </div>
-    {sample && <FontSample identity={identity} face={sample}/>}
+    {origin && <FieldDescription id={id+"-origin"}>{origin}</FieldDescription>}
+    {focused && sample && (!mixed || highlight) && <FontSample key={identity+sample.id} identity={identity} face={sample}/>}
     {error && <FieldError id={id+"-error"}>{error}</FieldError>}
     {!!glyphCoverage?.length && <FieldDescription id={id+"-coverage"} data-font-coverage>
       {glyphCoverage.join(" ")}

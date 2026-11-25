@@ -1,5 +1,6 @@
 import type { LayoutSize, LayoutBox, Point, ImageCrop, ImageLayout, ImageTransform, ImageSurface, ImageSizeBounds } from "../core/menu-document"
 import { ImageFit, ImageOverflow, TextureAddress, TextureFilter } from "../core/menu-document"
+import { fittedRadius,largestRadius,type RectangleRadius } from "../core/rectangle-radius"
 import { colourHex, type Rgba8 } from "../core/menu-appearance"
 import type { ImageSelection } from "../core/image-resources"
 import type { FramePoint } from "../core/menu-frame"
@@ -247,13 +248,58 @@ export function drawMenuImage(ctx:PaintContext,image:ImageBitmap|undefined,origi
   ctx.restore()
 }
 
+// Canvas rasterizes a fully square rect and a partly rounded rect differently
+// at their square vertices. Clip each curved corner locally so editing it cannot
+// change antialiasing at an unrelated corner.
+function rectangleCornerCuts(width:number,height:number,radius:RectangleRadius):Path2D[] {
+  if(!largestRadius(radius))return []
+  const padding=Math.max(width,height,1)
+  const radii=typeof radius==="number"?[radius,radius,radius,radius]:radius
+  const cuts:Path2D[]=[]
+  radii.forEach((r,index)=>{
+    if(!r)return
+    const local=new Path2D()
+    local.moveTo(-padding,-padding)
+    local.lineTo(r,-padding)
+    local.lineTo(r,0)
+    local.arcTo(0,0,0,r,r)
+    local.lineTo(-padding,r)
+    local.closePath()
+    const right=index===1 || index===2,bottom=index>=2
+    const cut=new Path2D()
+    cut.addPath(local,new DOMMatrix([right?-1:1,0,0,bottom?-1:1,right?width:0,bottom?height:0]))
+    cuts.push(cut)
+  })
+  return cuts
+}
+
+export function rectangleOutline(width:number,height:number,radius:RectangleRadius) {
+  const corner=new Path2D()
+  const [tl,tr,br,bl]=typeof radius==="number"?[radius,radius,radius,radius]:radius
+  corner.moveTo(width/2,0)
+  // A straight Bézier keeps the square outline on the same canvas raster path as a curved outline.
+  corner.quadraticCurveTo((width/2+width-tr)/2,0,width-tr,0)
+  if(tr)corner.arcTo(width,0,width,tr,tr)
+  corner.lineTo(width,height-br)
+  if(br)corner.arcTo(width,height,width-br,height,br)
+  corner.lineTo(bl,height)
+  if(bl)corner.arcTo(0,height,0,height-bl,bl)
+  corner.lineTo(0,tl)
+  if(tl)corner.arcTo(0,0,tl,0,tl)
+  corner.closePath()
+  return corner
+}
+
 function drawImageSurface(ctx:PaintContext,image:ImageBitmap|undefined,origin:Point,destination:LayoutSize,
                           logical:LayoutSize,layout:ImageLayout,surface:ImageSurface,ownerTint:Rgba8,
                           raster?:(selection:ImageSelection)=>ImageBitmap) {
   const {stroke,fill,background}=surface
   const alpha=ctx.globalAlpha
-  const composite=alpha<1 && (!!stroke || !!fill)
   if(alpha===0)return
+  const {width,height}=logical
+  const radius=fittedRadius(surface.radius,width,height)
+  const cuts=rectangleCornerCuts(width,height,radius)
+  const composite=!!fill || !!stroke || cuts.length>0
   let target=ctx
   if(composite){
     let layer=surfaceLayers.get(ctx)
@@ -267,10 +313,8 @@ function drawImageSurface(ctx:PaintContext,image:ImageBitmap|undefined,origin:Po
     target=layer
   }
   const matrix=imageRectMatrix(origin,destination,logical,layout.transform)
-  const {width,height}=logical
-  const radius=Math.min(surface.radius,width/2,height/2)
-  const corner=new Path2D()
-  corner.roundRect(0,0,width,height,radius)
+  const bounds=new Path2D()
+  bounds.rect(0,0,width,height)
   const position={x:0,y:0}
   const inner={...layout,transform:undefined,surface:undefined}
   target.save()
@@ -281,20 +325,30 @@ function drawImageSurface(ctx:PaintContext,image:ImageBitmap|undefined,origin:Po
   if(fill){
     if(background && raster){
       target.save()
-      target.clip(corner)
+      target.clip(bounds)
       drawMenuImage(target,raster(background),position,logical,logical,{
         ...inner,crop:undefined,uvs:undefined,tint:fill,overflow:ImageOverflow.Clip,
       })
       target.restore()
     }else{
       target.fillStyle=colourHex(fill)
-      target.fill(corner)
+      target.fill(bounds)
     }
   }
-  if(radius>0)target.clip(corner)
+  if(largestRadius(radius)>0)target.clip(bounds)
   drawMenuImage(target,image,position,logical,logical,inner,ownerTint)
   target.restore()
+  if(cuts.length){
+    target.save()
+    target.globalCompositeOperation="destination-out"
+    target.fillStyle="#000"
+    for(const cut of cuts)target.fill(cut)
+    target.restore()
+  }
   if(stroke){
+    // Preserve the native perimeter's dash phase on dashed and dotted strokes.
+    const corner=stroke.style?new Path2D():rectangleOutline(width,height,radius)
+    if(stroke.style)corner.roundRect(0,0,width,height,radius)
     if(stroke.position===0)target.clip(corner)
     if(stroke.position===2){
       const outside=new Path2D()

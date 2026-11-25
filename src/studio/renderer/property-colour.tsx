@@ -1,9 +1,10 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import {PropertyLabel,propertyLabelIds} from "./property-label"
 import {
   ColorPicker, ColorPickerArea, ColorPickerContent, ColorPickerFields,
   ColorPickerPanel, ColorPickerSlider, ColorPickerSwatch, ColorPickerTrigger,
 } from "@/components/ui/color-picker"
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
+import { Field, FieldDescription, FieldError } from "@/components/ui/field"
 import { colourChannels, colourHex, parsePickerColour, type Rgba8 } from "../../core/menu-appearance"
 import { formatStudioNumber } from "../../core/number-format"
 
@@ -58,13 +59,13 @@ export function PropertyColour({field,label,value,mixed,origin,disabled,reset,pr
   }
 
   return <Field className="property-row" data-property-id={field}>
-    <FieldLabel htmlFor={id}>{label}</FieldLabel>
+    <PropertyLabel id={id} term={label}/>
     <div className="property-value-action">
       <ColorPicker id={id} value={mixed && !shown?null:display} alpha format="hex" disabled={disabled} i18n={labels}
         aria-label={label} aria-describedby={id+"-origin"} invalid={invalid} open={open && !disabled}
         onOpenChange={next=>{setOpen(next); if(!next)clearPreview()}}
         onValueChange={update} onValueCommit={accept}>
-        <ColorPickerTrigger className="min-w-0 flex-1 justify-start gap-1.5" aria-label={label}>
+        <ColorPickerTrigger className="min-w-0 flex-1 justify-start gap-1.5" aria-label={label} aria-labelledby={propertyLabelIds(id,label)}>
           {(!mixed || shown) && <ColorPickerSwatch data-icon="inline-start" aria-hidden="true"/>}
           <span className="flex-1 truncate text-left tabular-nums">{mixed && !shown?"Mixed":display.slice(0,7).toUpperCase()}</span>
           {(!mixed || shown) && <span className="shrink-0 text-muted-foreground tabular-nums">{formatStudioNumber(current[3]*100/255)}%</span>}

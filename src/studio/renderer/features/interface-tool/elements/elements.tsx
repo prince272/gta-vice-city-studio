@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { FieldError, FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { eligibleHierarchyParent,hierarchyMoveRoots,authoredInstance, changeMenuAction, documentRows, editorVisibility, elementPresets, eligiblePresets, isMenuTextButton, lockingOwner, rowDescriptor, validInstanceName,
-  type EditCommand,type MenuHierarchy,type AuthoredInstances, type BrowserRow, type ElementPresetId, type MenuDocument, type EditorProperties, type NavigationBindings } from "../../../../../core/menu-document"
+  type EditCommand,type SharedDesign,type MenuHierarchy,type AuthoredInstances, type BrowserRow, type ElementPresetId, type MenuDocument, type EditorProperties, type NavigationBindings } from "../../../../../core/menu-document"
 
 type Expansion = {expanded:string[];setExpanded:Dispatch<SetStateAction<string[]>>}
 const partIcons:Record<string,typeof Type>={Group:Folder,Backdrop:Layers,Image,Polygon:Pentagon,Text:Type,Highlight:Focus,Shadow:Layers,Cursor:MousePointer2}
@@ -22,7 +22,7 @@ type EditorAccess={batch:SelectionBatch|undefined;setBatch:(batch?:SelectionBatc
   moveHierarchy?:(command:Extract<EditCommand,{command:"hierarchy"}>)=>Promise<boolean>;setLock?:(element:string,value:boolean)=>void;
   setVisible?:(element:string,value:boolean)=>void}
 type Duplicate=(owner:string)=>void
-type ReusableDesign={id:string;name:string;kind:"caption"|"button-caption"|"image"}
+type ReusableDesign={id:string;name:string;kind:SharedDesign["kind"]}
 type Insert=(preset:ElementPresetId,sharedDesign?:string,parent?:string)=>Promise<boolean>
 function Rows({ batch,setBatch,rows,hierarchy,revision,moveHierarchy, selected, select, navigate, rename, editor,setLock,setVisible,duplicate,bindings,manageShared,searching, expanded,setExpanded,onReady }: Expansion & EditorAccess & {
   rename?:Rename
@@ -67,7 +67,7 @@ function Rows({ batch,setBatch,rows,hierarchy,revision,moveHierarchy, selected, 
     },
     setExpandedItems:searching?setSearchExpanded:setExpanded,
     getItemName: item => item.getItemData().label,
-    isItemFolder: item => item.getItemData().instance?.preset==="group" || item.getItemData().children.length > 0,
+    isItemFolder: item => item.getItemData().instance?.preset==="container" || item.getItemData().children.length > 0,
     dataLoader: {getItem: id => rows.get(id)!, getChildren: id => rows.get(id)?.children || []},
     onPrimaryAction: item => select(item.getItemData()),
     canRename:item=>!!rename && item.getItemData().screen?.id==="MENUPAGE_START_MENU" && !lockingOwner(item.getId(),editor,hierarchy),
@@ -116,7 +116,7 @@ function Rows({ batch,setBatch,rows,hierarchy,revision,moveHierarchy, selected, 
     {items.map(item => {
       const row = item.getItemData()
       const descriptor=rowDescriptor(row)
-      const Icon = row.kind === "workflow" || row.instance?.preset==="group" ? Folder : row.kind === "screen" ? AppWindow :
+      const Icon = row.kind === "workflow" || row.instance?.preset==="container" ? Folder : row.kind === "screen" ? AppWindow :
         row.entry?.action===changeMenuAction || isMenuTextButton(row.instance) ? MousePointerClick : partIcons[descriptor]??Type
       const toggle = () => item.isExpanded() ? item.collapse() : item.expand()
       const assigned=navigate && (row.entry?.action===changeMenuAction || bindings?.[row.id]?.["behavior.action"]===changeMenuAction)
@@ -206,7 +206,8 @@ function ElementPicker({parent,instances,insert,reusable}:{parent:string;instanc
   const filtered=eligible.filter(id=>elementPresets[id].label.toLowerCase().includes(query.trim().toLowerCase()))
   const groups=[...new Set(filtered.map(id=>elementPresets[id].group))]
   const linked=reusable.flatMap(definition=>{
-    const preset:ElementPresetId=definition.kind==="button-caption"?"menu-text-button":definition.kind==="image"?"image":"text"
+    if(definition.kind==="polygon")return []
+    const preset:ElementPresetId=definition.kind==="button-caption"?"menu-text-button":definition.kind==="caption"?"text":definition.kind
     return eligible.includes(preset) && definition.name.toLowerCase().includes(query.trim().toLowerCase())?
       [{...definition,preset}]:[]
   })
@@ -231,7 +232,8 @@ function ElementPicker({parent,instances,insert,reusable}:{parent:string;instanc
           <InputGroupAddon><Search aria-hidden="true"/></InputGroupAddon></InputGroup>
         {groups.map(group=><FieldSet key={group}><FieldLegend>{group}</FieldLegend>
           {filtered.filter(id=>elementPresets[id].group===group).map(id=>{
-            const Icon=id==="group"?Folder:elementPresets[id].type==="ButtonElement"?MousePointerClick:Type
+            const type=elementPresets[id].type
+            const Icon=type==="ContainerElement"?Folder:type==="ButtonElement"?MousePointerClick:Type
             return <Button key={id} variant="ghost"
             className="justify-start" disabled={!insert || saving} onClick={()=>void add(id)}>
               <Icon data-icon="inline-start"/>{elementPresets[id].label}</Button>
@@ -301,8 +303,8 @@ export function Elements({batch,setBatch,screens,hierarchy,revision,moveHierarch
     setQuery("")
   }
   const selection=full.get(selected)
-  const destination=selection?.instance?.preset==="group"?selected:
-    selection?.parent && instances?.[selection.parent]?.preset==="group"?selection.parent:active
+  const destination=selection?.instance?.preset==="container"?selected:
+    selection?.parent && instances?.[selection.parent]?.preset==="container"?selection.parent:active
   return <div ref={region} className="elements-browser flex h-full min-h-0 flex-col">
     <div className="m-2 flex items-center gap-1"><InputGroup>
       <InputGroupInput ref={input} aria-label="Search Elements" placeholder="Search Elements" value={query}

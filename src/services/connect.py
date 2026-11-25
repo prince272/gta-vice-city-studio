@@ -92,9 +92,7 @@ def refresh_dictionaries(root, candidate):
     folder = root / ".vice-city-studio"
     try:
         with transaction(folder, wait=True):
-            record = folder / "installation.json"
-            plain(record)
-            stored = verify_record(json.loads(record.read_text(encoding="utf-8")), candidate["projectIdentity"])
+            stored = open_record(folder, candidate["projectIdentity"])
             with caption_publication(folder, stored, game_text, occupied):
                 pass
     except (ValueError, KeyError, OSError) as error:

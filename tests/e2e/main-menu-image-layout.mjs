@@ -28,7 +28,7 @@ const logo=main+"/image/vc_logo"
 const tree=id=>page.locator('[data-instance-id="'+id+'"]')
 const panel=()=>page.getByRole("region",{name:"Selected properties"})
 const search=()=>panel().getByLabel("Search Properties")
-const combo=({label})=>panel().getByRole("combobox",{name:label,exact:true})
+const combo=({label})=>panel().getByLabel(label,{exact:true}).and(panel().getByRole("combobox"))
 const surface=()=>page.locator('canvas[aria-label="Main Menu Design canvas"][data-drawn="true"]')
 const fit={field:"image.fit",label:"Image Fit",choices:[["Fit",1],["Fill/Crop",2],["Stretch",0],["Center",3]],
   original:"Stretch"}
@@ -613,8 +613,8 @@ try {
     }
     await search().fill("Image Layout")
     await value(fit,"Stretch")
-    assert.equal(await combo(horizontal).isDisabled(),true)
-    assert.equal(await combo(vertical).isDisabled(),true)
+    assert.equal(await combo(horizontal).count(),0)
+    assert.equal(await combo(vertical).count(),0)
     const contextualFit=owner===background?repeatableFit:fit
     await listAndCancel(contextualFit,"Stretch")
     const initial=await record()
@@ -637,6 +637,34 @@ try {
       if(label!=="Stretch"){
         assert.equal(await combo(horizontal).isEnabled(),true)
         assert.equal(await combo(vertical).isEnabled(),true)
+        if(label==="Fit" && owner===logo){
+          const before=await record(),ordinary=(await panel().boundingBox()).width
+          const group=panel().getByRole("group",{name:"Image Alignment",exact:true})
+          const separator=page.getByRole("separator",{name:"Resize Properties pane"})
+          for(const width of [520,320,ordinary]){
+            const current=(await panel().boundingBox()).width,handle=await separator.boundingBox()
+            const x=handle.x+handle.width/2,y=handle.y+handle.height/2
+            await page.mouse.move(x,y)
+            await page.mouse.down()
+            await page.mouse.move(x+current-width,y,{steps:8})
+            await page.mouse.up()
+            await until(async()=>Math.abs((await panel().boundingBox()).width-width)<=1,"Resize image inspector to "+width)
+            if(width!==520 && width!==320)continue
+            const first=await group.getByRole("combobox",{name:"X "+horizontal.label,exact:true}).boundingBox()
+            const second=await group.getByRole("combobox",{name:"Y "+vertical.label,exact:true}).boundingBox()
+            assert.ok(width===520?Math.abs(first.y-second.y)<=1 && first.x+first.width<=second.x+1:
+              first.y+first.height<=second.y+1)
+            const overflow=await group.evaluate(node=>node.scrollWidth-node.clientWidth)
+            assert.ok(overflow<=1)
+            evidence.checks.push({action:"Direct Image Alignment axes",owner,width,first,second,overflow})
+          }
+          for(const query of ["Image Alignment",horizontal.field,vertical.label]){
+            await search().fill(query)
+            assert.equal(await group.getByRole("combobox").count(),2)
+          }
+          await search().fill("Image Layout")
+          assert.deepEqual(await record(),before)
+        }
         await proveChange(owner,stock,current,label,prefix+"-"+propertyFile(label))
       }else assert.equal(current.hash,stock.hash)
       if(label==="Center")center=current

@@ -116,7 +116,7 @@ try {
   })])
   installation=JSON.parse(ready).path
   await open(true)
-  assert.equal(await properties().locator('[data-property-id="text.font"]').innerText(),"Vice City Style Preset\nStandard")
+  assert.equal(await properties().locator('[data-property-id="text.font"]').innerText(),"Style Preset\nStandard")
   evidence.checks.push({id:"property-observations",owner:target,field:"text.font",scope:"source",state:"normal",
     verified:["read-only Standard provenance"]})
   const defaultLabel=await input().inputValue()
@@ -148,9 +148,15 @@ try {
     const bounds=await dimensions()
     return JSON.stringify(bounds)!==JSON.stringify(stockBounds) && bounds
   },"selected exact face reflow")
-  await until(async()=>await properties().locator(`[data-property-id="text.face"] canvas[data-font-sample="${reference}"]`).evaluate(canvas=>
+  assert.equal(await input().inputValue(),choice)
+  assert.equal(await properties().locator('[data-property-id="text.face"] canvas').count(),0)
+  await search(choice)
+  await until(async()=>await option(choice).locator(`canvas[data-font-preview="${reference}"]`).evaluate(canvas=>
     canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data.some((value,index)=>index%4===3 && value!==0)),
-    "actual selected font sample")
+    "Exact bundled font option painted")
+  await input().press("Escape")
+  await until(async()=>await input().inputValue()===choice,"Restore plain selected font")
+  assert.deepEqual(await saved(),selected)
   evidence.checks.push({label:"Exact Studio face, independent size and native reflow",reference,stock,rendered,stockBounds,reflow})
 
   await transaction("Undo face assignment",()=>button(page,"Undo").click(),-1)

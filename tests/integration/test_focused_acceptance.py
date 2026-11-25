@@ -55,7 +55,7 @@ class FocusedAcceptance(unittest.TestCase):
         self.interrupt = "second"
         with self.assertRaises(KeyboardInterrupt):
             studio.verify_editor("first", "second", resume=True)
-        latest = studio.latest_editor_report()["focusedChecks"]
+        latest = studio.latest_editor_feedback_report()["focusedChecks"]
         self.assertEqual(latest["first"]["outcome"], "Passed")
         self.assertEqual(latest["second"]["outcome"], "Running")
         self.assertEqual(studio.verify("final"), 1)
@@ -64,26 +64,28 @@ class FocusedAcceptance(unittest.TestCase):
         self.candidate = "candidate-two"
         self.assertEqual(studio.verify_editor("first", "second", "first", resume=True), 0)
         self.assertEqual(self.runs, ["first", "second", "second"])
-        self.assertEqual(studio.latest_editor_report()["focusedChecks"]["first"], latest["first"])
+        self.assertEqual(studio.latest_editor_feedback_report()["focusedChecks"]["first"], latest["first"])
         self.assertEqual(studio.verify("A"), 1)
         self.inventory.assert_not_called()
-        self.assertEqual(studio.verify_editor("second", "first", resume=True, exact=True), 0)
-        self.assertEqual(self.runs[-1], "first")
+        self.assertEqual(studio.verify_editor("second", "first", resume=True, acceptance=True), 0)
+        self.assertEqual(self.runs, ["first", "second", "second", "second", "first"])
+        formal = studio.latest_editor_report()["focusedChecks"]
+        self.assertTrue(all(item["candidate"] == self.candidate for item in formal.values()))
         with self.assertRaisesRegex(RuntimeError, "product stage"):
             studio.verify("A")
 
     def test_mismatched_failed_missing_and_damaged_receipts(self):
-        self.assertEqual(studio.verify_editor("first", "second"), 0)
+        self.assertEqual(studio.verify_editor("first", "second", acceptance=True), 0)
         self.failed = "first"
-        self.assertEqual(studio.verify_editor("first"), 1)
+        self.assertEqual(studio.verify_editor("first", acceptance=True), 1)
         self.assertEqual(studio.verify("A"), 1)
         self.failed = None
-        self.assertEqual(studio.verify_editor("first"), 0)
+        self.assertEqual(studio.verify_editor("first", acceptance=True), 0)
         latest = studio.latest_editor_report()["focusedChecks"]
         path = self.root / latest["second"]["evidence"]
         (path.parent / "frame.png").unlink()
         self.assertEqual(studio.verify("A"), 1)
-        self.assertEqual(studio.verify_editor("second"), 0)
+        self.assertEqual(studio.verify_editor("second", acceptance=True), 0)
         path = self.root / studio.latest_editor_report()["focusedChecks"]["second"]["evidence"]
         path.write_text("changed")
         self.assertEqual(studio.verify("A"), 1)
@@ -94,27 +96,113 @@ class FocusedAcceptance(unittest.TestCase):
     def test_plan_and_stale_build(self):
         self.assertEqual(studio.verify_editor("first", plan=True), 0)
         self.assertFalse((self.state/"editor-acceptance.json").exists())
+        self.assertFalse((self.state/"editor-feedback.json").exists())
         self.built.return_value = False
         self.assertEqual(studio.verify_editor("first"), 1)
         self.assertEqual(self.runs, [])
+
+    def test_feedback_reuses_formal_evidence_and_keeps_the_formal_index_intact(self):
+        self.assertEqual(studio.verify_editor("first", "second", acceptance=True), 0)
+        formal = (self.state/"editor-acceptance.json").read_bytes()
+        self.candidate = "candidate-two"
+        self.assertEqual(studio.verify_editor("first", "second", resume=True), 0)
+        self.assertEqual(self.runs, ["first", "second"])
+        self.failed = "first"
+        self.assertEqual(studio.verify_editor("first"), 1)
+        self.assertEqual(studio.latest_editor_feedback_report()["checks"]["first"]["outcome"], "Failed")
+        self.failed = None
+        self.assertEqual(studio.verify_editor("first", "second", resume=True), 0)
+        self.assertEqual(self.runs, ["first", "second", "first", "first"])
+        feedback = studio.latest_editor_feedback_report()["focusedChecks"]
+        self.assertEqual(feedback["first"]["candidate"], "candidate-two")
+        self.assertEqual(feedback["second"]["candidate"], "candidate-one")
+        self.assertEqual((self.state/"editor-acceptance.json").read_bytes(), formal)
+
+    def test_feedback_reuses_newer_formal_pass_after_feedback_failure(self):
+        self.failed = "first"
+        self.assertEqual(studio.verify_editor("first"), 1)
+        feedback_path = self.state/"editor-feedback.json"
+        old_feedback = feedback_path.read_bytes()
+        self.failed = None
+        self.assertEqual(studio.verify_editor("first", acceptance=True), 0)
+        newer = studio.latest_editor_report()["checks"]["first"]
+        # Copying an older index does not create a new attempt.
+        feedback_path.write_bytes(old_feedback)
+        self.candidate = "next-candidate-with-matching-area-inputs"
+        self.assertEqual(studio.verify_editor("first", resume=True), 0)
+        self.assertEqual(self.runs, ["first", "first"])
+        self.assertEqual(studio.latest_editor_checks(True)["first"], newer)
+
+    def test_later_formal_failure_supersedes_matching_feedback_pass(self):
+        self.assertEqual(studio.verify_editor("first"), 0)
+        self.failed = "first"
+        self.assertEqual(studio.verify_editor("first", acceptance=True), 1)
+        self.assertEqual(studio.verify_editor("first", resume=True), 1)
+        self.assertEqual(self.runs, ["first"] * 3)
+
+    def test_interrupted_formal_attempt_supersedes_matching_feedback_pass(self):
+        self.assertEqual(studio.verify_editor("first", "second"), 0)
+        self.interrupt = "first"
+        with self.assertRaises(KeyboardInterrupt):
+            studio.verify_editor("first", acceptance=True)
+        self.interrupt = None
+        self.assertEqual(studio.verify_editor("first", "second", resume=True), 0)
+        self.assertEqual(self.runs, ["first", "second", "first", "first"])
+
+    def remove_attempt_numbers(self):
+        # Reproduce the original receipt format and rewrite the older snapshot last.
+        for store in ["editor-acceptance.json", "editor-feedback.json"]:
+            index = self.state/store
+            report = json.loads(index.read_bytes())
+            for section in ["focusedChecks", "checks"]:
+                report[section]["first"].pop("attempt", None)
+            original = report["checks"]["first"]
+            archive = (self.root/original["evidence"]).with_suffix(".receipt.json")
+            if archive.is_file():
+                studio.save(archive, original)
+            studio.save(index, report)
+
+    def test_pre_sequence_receipts_keep_the_order_of_their_original_runs(self):
+        self.failed = "first"
+        self.assertEqual(studio.verify_editor("first"), 1)
+        self.failed = None
+        self.assertEqual(studio.verify_editor("first", acceptance=True), 0)
+        self.remove_attempt_numbers()
+        self.assertEqual(studio.verify_editor("first", resume=True), 0)
+        self.assertEqual(self.runs, ["first", "first"])
+        self.assertEqual(studio.latest_editor_checks(True)["first"], studio.latest_editor_report()["checks"]["first"])
+
+    def test_missing_legacy_attempt_cannot_resurrect_an_earlier_pass(self):
+        self.assertEqual(studio.verify_editor("first", acceptance=True), 0)
+        self.interrupt = "first"
+        with self.assertRaises(KeyboardInterrupt):
+            studio.verify_editor("first")
+        self.remove_attempt_numbers()
+        running = studio.latest_editor_feedback_report()["checks"]["first"]
+        area = (self.root/running["evidence"]).parent
+        area.rename(area.with_name("unavailable"))
+        self.interrupt = None
+        self.assertEqual(studio.verify_editor("second"), 0)
+        self.assertEqual(studio.verify_editor("first", resume=True), 0)
+        self.assertEqual(self.runs, ["first", "first", "second", "first"])
 
     def test_unrelated_edit_during_area_keeps_development_receipt(self):
         self.drift = "first"
         self.assertEqual(studio.verify_editor("first", "second", resume=True), 0)
         self.assertEqual(self.runs, ["first", "second"])
-        report = studio.latest_editor_report()
+        report = studio.latest_editor_feedback_report()
         self.assertEqual(report["changedAreaDependencies"], [])
         self.assertEqual(report["checks"]["first"]["candidate"], "candidate-one")
         self.assertEqual(report["checks"]["second"]["candidate"], "drifted")
         self.assertEqual(studio.verify("A"), 1)
         self.inventory.assert_not_called()
-        self.assertEqual(studio.verify_editor("first", "second", resume=True, exact=True), 0)
-        self.assertEqual(self.runs, ["first", "second", "first"])
+        self.assertEqual(studio.verify_editor("first", "second", resume=True, acceptance=True), 0)
+        self.assertEqual(self.runs, ["first", "second", "first", "second"])
 
     def test_direct_area_run_accepts_unrelated_edits(self):
         self.drift = "first"
         self.assertEqual(studio.verify_editor("first"), 0)
-        receipt = studio.latest_editor_report()["checks"]["first"]
+        receipt = studio.latest_editor_feedback_report()["checks"]["first"]
         self.assertEqual(receipt["candidate"], "candidate-one")
         self.assertEqual(receipt["outcome"], "Passed")
 
@@ -127,7 +215,7 @@ class FocusedAcceptance(unittest.TestCase):
 
         with patch.object(studio.subprocess, "call", side_effect=edit_first):
             self.assertEqual(studio.verify_editor("first", "second", resume=True), 1)
-        report = studio.latest_editor_report()
+        report = studio.latest_editor_feedback_report()
         self.assertEqual(report["changedAreaDependencies"], ["first"])
         self.assertEqual(report["checks"]["first"]["outcome"], "Invalidated")
         self.assertEqual(report["checks"]["second"]["outcome"], "Passed")
@@ -136,7 +224,7 @@ class FocusedAcceptance(unittest.TestCase):
 
     def test_skipped_batch_rechecks_retained_artifacts(self):
         self.assertEqual(studio.verify_editor("first"), 0)
-        latest = studio.latest_editor_report()["focusedChecks"]
+        latest = studio.latest_editor_feedback_report()["focusedChecks"]
         observation = self.root / latest["first"]["evidence"]
         def remove_evidence():
             observation.unlink(missing_ok=True)
@@ -148,7 +236,7 @@ class FocusedAcceptance(unittest.TestCase):
         self.assertEqual(self.runs, ["first"])
 
     def test_runtime_witness_does_not_reopen_editor_milestone(self):
-        self.assertEqual(studio.verify_editor("first", "second"), 0)
+        self.assertEqual(studio.verify_editor("first", "second", acceptance=True), 0)
         def add_runtime_witness(gate, fresh, rows, previous, candidate, spec, validate, services):
             rows["A/increment/embedded-navigation"] = {"gate":"A"}
             self.assertEqual(set(validate(candidate)), set(self.areas))
@@ -176,7 +264,7 @@ class FocusedAcceptance(unittest.TestCase):
         self.assertFalse(product_gate.verified_rows(rows, "B", self.root))
 
     def test_mapping_and_stage_are_independent_of_execution(self):
-        self.assertEqual(studio.verify_editor("first"), 0)
+        self.assertEqual(studio.verify_editor("first", acceptance=True), 0)
         self.keys["first"] = "new inputs"
         self.assertEqual(studio.verify("A"), 1)
         rows = {**self.rows, "A/case/HOST-03": {"gate": "A"}, "A/case/LOAD-UX-12": {"gate": "B"},

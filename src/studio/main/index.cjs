@@ -229,7 +229,8 @@ expose("camera",(session,id,view)=>{
   cameras[id]={zoom:view.zoom,panX:view.panX,panY:view.panY,...(view.smartGuides!==undefined && {smartGuides:view.smartGuides})}
   persist()
 })
-function restoreDocuments(saved, screens, instances = {}) {
+function restoreDocuments(saved, screens, authored) {
+  const {instances,sharedDesigns}=authored
   const ids=new Set(screens.map(screen=>screen.id))
   const tabs=Array.isArray(saved?.tabs) ? [...new Set(saved.tabs.filter(id=>ids.has(id)))] : ["MENUPAGE_START_MENU"]
   const active=tabs.includes(saved?.active) ? saved.active : tabs[0] || ""
@@ -240,7 +241,8 @@ function restoreDocuments(saved, screens, instances = {}) {
        (screen.id==="MENUPAGE_START_MENU" && mainMenuParts.some(part=>id===screen.id+"/"+part.path)) ||
        (screen.id===hudBank.screen.id && Object.hasOwn(hudBank.owners,id))) selection[screen.id]=id
   }
-  const branches=new Set([...ids,...Object.keys(instances).filter(id=>instances[id].preset==="group")])
+  const containerOwners=new Set(Object.keys(instances).filter(id=>instances[id].preset==="container"))
+  const branches=new Set([...ids,...containerOwners])
   if(ids.has("MENUPAGE_START_MENU")){
     for(const part of mainMenuParts) if(part.parent) branches.add("MENUPAGE_START_MENU/"+part.parent)
   }
@@ -257,17 +259,67 @@ function restoreDocuments(saved, screens, instances = {}) {
   const hudCatalogue=Object.fromEntries(Object.keys(hudBank.owners).map(id=>[id,{"text.size":hudBank.fontSize}]))
   const layoutOwners=new Set([...Object.keys(instances),...Object.keys(propertyCatalogue).filter(id=>
     Object.hasOwn(propertyCatalogue[id],"layout.x"))])
+  const containerDraftFields=new Set(["layout.gap","layout.gridColumns","layout.rowGap","layout.columnGap",
+    "layout.paddingHorizontal","layout.paddingVertical"])
+  const paddingSides=Object.keys(propertyCatalogue["MENUPAGE_START_MENU/entry/0"]).filter(field=>field.startsWith("layout.padding"))
+  const marginFields=Object.keys(menuAppearance.containerLayout.child).filter(field=>field.startsWith("layout.margin"))
   const menuOwners=new Set([...layoutOwners,...mainMenuParts.map(part=>"MENUPAGE_START_MENU/"+part.path)])
   const validOwners=(ids,supported)=>Array.isArray(ids) && ids.length>1 && ids.length<=supported.size &&
     ids.every(id=>supported.has(id)) && new Set(ids).size===ids.length
+  const captionMetrics=["text.size","text.scaleX","text.scaleY","text.charSpace","text.lineHeight","text.lineSpace","text.slant","text.slantRefX","text.slantRefY",
+    "text.wrapLeftPath","text.wrapCenter","text.wrapRightPath"]
+  const captions=screens.find(screen=>screen.id==="MENUPAGE_START_MENU")
+  const captionOwners=new Set(captions?[captions.id+"/heading",...captions.entries.map(entry=>entry.id),
+    ...Object.keys(instances).filter(id=>["TextElement","ButtonElement"].includes(elementPresets[instances[id].preset].type))]:[])
+  const headingOwners=new Set([...captionOwners].filter(id=>id===captions.id+"/heading" || instances[id]?.source===captions.id+"/heading"))
+  const buttonOwners=new Set([...captionOwners].filter(id=>!headingOwners.has(id) && (!instances[id] || elementPresets[instances[id].preset].type==="ButtonElement")))
+  const effectNumbers=["text.shadowOffset","text.outlineWidth"]
+  const passNumbers=["header.passX","header.passY"]
+  const effectColours=Object.keys(menuAppearance.heading.captionColours)
+  const stateColours=effectColours.flatMap(field=>menuAppearance.states.map(({id})=>`state.${id}.${field}`))
+  function draftColour(field){
+    return field.match(/^(.+)\.draft\.(hex|red|green|blue|alpha)$/)?.[1]
+  }
+  function registeredDraft(owner,key){
+    const colour=draftColour(key),field=colour??key
+    const scoped=field.match(/^state\.([^.]+)\.(.+)$/)
+    const base=scoped?scoped[2]:field
+    if(scoped && (!buttonOwners.has(owner) || !menuAppearance.states.some(state=>state.id===scoped[1]) ||
+        !menuAppearance.button.stateFields.includes(base) && base!=="text.size"))return false
+    const value=(colour?authored.appearanceOriginals:authored.originals)?.[owner]?.[base]
+    return colour?Array.isArray(value) && value.length===4:typeof value==="number"
+  }
+  for(const owner of ["MENUPAGE_START_MENU",...menuOwners]){
+    const name=saved?.numericDrafts?.[owner]?.["core.name"]
+    if(typeof name==="string")(numericDrafts[owner]??={})["core.name"]=name
+  }
   for(const [owner,fields] of Object.entries(saved?.numericDrafts??{})){
     if(!menuOwners.has(owner) || !fields || typeof fields!=="object")continue
     for(const [key,text] of Object.entries(fields)){
-      const match=key.match(/^(?:layout\.(?:x|y|width|height|(?:min|max)(?:Width|Height)|padding(?:Left|Top|Right|Bottom))|input\.inset(?:Left|Top|Right|Bottom)|transform\.rotation)@(\[.*\])$/)
-      if(!match || typeof text!=="string" || text.length>128)continue
+      const match=key.match(/^([^@]+)@(\[.*\])$/)
+      if(typeof text!=="string" || text.length>(draftColour(key.split("@")[0])?9:128))continue
+      if(!match){
+        if(registeredDraft(owner,key))(numericDrafts[owner]??={})[key]=text
+        continue
+      }
+      const [,field,selectionKey]=match
+      const colour=draftColour(field)
+      const supported=passNumbers.includes(field) || colour==="header.passColor"?headingOwners:
+        stateColours.includes(colour)?buttonOwners:effectColours.includes(colour) || effectNumbers.includes(field)?captionOwners:
+        containerDraftFields.has(field)?containerOwners:marginFields.includes(field)?layoutOwners:captionMetrics.includes(field)?captionOwners:
+        /^(?:layout\.(?:x|y|width|height|(?:min|max)(?:Width|Height)|padding(?:Left|Top|Right|Bottom))|input\.inset(?:Left|Top|Right|Bottom)|transform\.rotation)$/.test(field)?menuOwners:null
       let ids
-      try{ids=JSON.parse(match[1])}catch{continue}
-      if(validOwners(ids,menuOwners) && ids[0]===owner && JSON.stringify(ids.sort())===match[1])
+      try{ids=JSON.parse(selectionKey)}catch{continue}
+      const palette=field.match(/^selectionColour\.(normal|selected|hovered|focused|pressed|disabled)\.([0-9a-f]{8})\.draft\.(hex|red|green|blue|alpha)$/)
+      if(palette){
+        if(Array.isArray(ids) && ids.length && ids.length<=menuOwners.size && ids[0]===owner &&
+            ids.every(id=>menuOwners.has(id)) && new Set(ids).size===ids.length && JSON.stringify(ids.sort())===selectionKey &&
+            ids.some(id=>Object.values(authored.selectionPaints?.[id]?.[palette[1]]??{}).some(colour=>
+              colour.map(channel=>channel.toString(16).padStart(2,"0")).join("")===palette[2])))
+          (numericDrafts[owner]??={})[key]=text
+        continue
+      }
+      if(validOwners(ids,supported??menuOwners) && (supported || ids.every(id=>registeredDraft(id,field))) && ids[0]===owner && JSON.stringify(ids.sort())===selectionKey)
         (numericDrafts[owner]??={})[key]=text
     }
   }
@@ -282,6 +334,34 @@ function restoreDocuments(saved, screens, instances = {}) {
   }
   for(const [element,specs] of Object.entries({...propertyCatalogue,...authoredCatalogue,...hudCatalogue}))
     restoreNumberDrafts(element,Object.keys(specs))
+  for(const element of layoutOwners)restoreNumberDrafts(element,marginFields)
+  for(const element of containerOwners)restoreNumberDrafts(element,containerDraftFields)
+  for(const [design,definition] of Object.entries(sharedDesigns)){
+    for(const [sample,colours] of Object.entries(authored.sharedPaints?.[design]??{})){
+      const fields=Object.values(colours).map(value=>"selectionColour."+sample+"."+value.map(v=>v.toString(16).padStart(2,"0")).join(""))
+      restoreColourDrafts(design,fields)
+    }
+    const examples=Object.keys(authored.sharedLinks??{}).filter(id=>authored.sharedLinks[id]===design)
+    if(definition.source)examples.push(definition.source)
+    for(const [key,text] of Object.entries(saved?.numericDrafts?.[design]??{})){
+      const colour=draftColour(key),field=colour??key
+      const value=definition.fields[field]??definition.baseline[field]
+      const registered=colour?Array.isArray(value) && value.length===4:typeof value==="number"
+      if(typeof text==="string" && text.length<=(colour?9:128) && (registered || examples.some(id=>registeredDraft(id,key))))
+        (numericDrafts[design]??={})[key]=text
+    }
+    if(definition.kind==="container")restoreNumberDrafts(design,[...containerDraftFields,...paddingSides])
+    if(definition.kind==="caption" || definition.kind==="button-caption"){
+      restoreNumberDrafts(design,[...captionMetrics,...effectNumbers])
+      restoreColourDrafts(design,effectColours)
+      if(definition.kind==="button-caption")restoreColourDrafts(design,stateColours)
+      if(definition.kind==="caption"){
+        restoreNumberDrafts(design,passNumbers)
+        restoreColourDrafts(design,["header.passColor"])
+      }
+      if(definition.kind==="button-caption")restoreNumberDrafts(design,menuAppearance.states.map(({id})=>`state.${id}.text.size`))
+    }
+  }
   function restoreColourDrafts(element,fields){
     for(const field of fields){
       for(const channel of ["hex","red","green","blue","alpha"]){
@@ -307,7 +387,7 @@ function restoreDocuments(saved, screens, instances = {}) {
   restoreNumberDrafts(logo,imageLimits)
   restoreNumberDrafts(cursor.owner,imageLimits)
   for(const [element,item] of Object.entries(instances)){
-    if(item.preset!=="image")continue
+    if(!["image","container"].includes(item.preset))continue
     restoreNumberDrafts(element,[...Object.keys(propertyCatalogue[logo]),...transformFields,...rectangleNumbers,...imageLimits])
     restoreColourDrafts(element,[menuAppearance.imageTint.field,"surface.color","surface.borderColor"])
   }
@@ -324,11 +404,10 @@ function restoreDocuments(saved, screens, instances = {}) {
     restoreColourDrafts(element,Object.keys(menuAppearance.frames.colours))
     restoreNumberDrafts(element,frameNumericFields)
   }
-  const captions=screens.find(screen=>screen.id==="MENUPAGE_START_MENU")
   if(captions){
-    const elements=[captions.id+"/heading",...captions.entries.map(entry=>entry.id),
-      ...Object.keys(instances).filter(id=>instances[id].preset!=="image")]
-    for(const element of elements){
+    for(const element of captionOwners){
+      restoreNumberDrafts(element,[...imageLimits,...captionMetrics,...effectNumbers])
+      if(headingOwners.has(element))restoreNumberDrafts(element,passNumbers)
       for(const field of ["text.literal","text.formatted","text.fallback"]){
         const text=saved?.numericDrafts?.[element]?.[field]
         if(typeof text==="string" && text.length<=8192) (numericDrafts[element]??={})[field]=text
@@ -337,10 +416,10 @@ function restoreDocuments(saved, screens, instances = {}) {
         if(/^text\.(literal|formatted)@.{1,502}$/u.test(field) && typeof text==="string" && text.length<=8192)
           (numericDrafts[element]??={})[field]=text
       }
-      const appearanceFields=[menuAppearance.baseField]
-      const instance=instances[element]
-      if(element!==captions.id+"/heading" && (!instance || elementPresets[instance.preset].type==="ButtonElement")){
-        appearanceFields.push(...menuAppearance.states.map(state=>`state.${state.id}.${menuAppearance.baseField}`))
+      const appearanceFields=[menuAppearance.baseField,...effectColours]
+      if(headingOwners.has(element))appearanceFields.push("header.passColor")
+      if(buttonOwners.has(element)){
+        appearanceFields.push(...stateColours,...menuAppearance.states.map(state=>`state.${state.id}.${menuAppearance.baseField}`))
       }
       restoreColourDrafts(element,appearanceFields)
     }
@@ -350,7 +429,7 @@ function restoreDocuments(saved, screens, instances = {}) {
 }
 expose("documentWorkspace",(session,state)=>{
   if(!connection || session!==connection.session) throw new Error("The document workspace changed")
-  prefs.workspaces[connection.folderId]=restoreDocuments(state,connection.manifest.screens,connection.manifest.authored.instances)
+  prefs.workspaces[connection.folderId]=restoreDocuments(state,connection.manifest.screens,connection.manifest.authored)
   persist()
 })
 expose("theme", theme => {
@@ -432,7 +511,7 @@ expose("connect", async (selected,id) => {
     return { name: path.basename(root), files: manifest.files, identity: connection.session,
       screens: manifest.screens, englishText:manifest.englishText, gameText:manifest.gameText,
       authored: manifest.authored,views:prefs.documentViews[folderId]??{},
-      documents:restoreDocuments(prefs.workspaces[folderId],manifest.screens,manifest.authored.instances) }
+      documents:restoreDocuments(prefs.workspaces[folderId],manifest.screens,manifest.authored) }
   } catch(error) {
     if (pending.controller.signal.aborted) return null
     throw error
@@ -496,8 +575,14 @@ expose("edit", async request => {
     if (request.command === "language" && request.value !== null &&
         !connection.gameText.languages.some(language=>language.id === request.value))
       throw new Error("This language is unavailable. Choose a validated dictionary.")
-    if ((request.command === "set" || request.command === "shared-set") && fontFaceFields.has(request.field))
-      fonts.requireStudioFace(connection.studioFaces,request.value)
+    if ((request.command === "set" || request.command === "shared-set") && fontFaceFields.has(request.field)) {
+      const assigned = request.command === "set" && Array.isArray(request.elements) && request.faceValues
+        ? request.elements.map(owner => request.faceValues[owner]) : [request.value]
+      for (const face of new Set(assigned)) {
+        if (face === null && request.faceValues && ["baseline", "shared"].includes(request.resetTarget)) continue
+        fonts.requireStudioFace(connection.studioFaces,face)
+      }
+    }
     let selected
     if (request.command === "image-import" || request.command === "image-replace") {
       selected = await choosePath({title:request.command === "image-import" ? "Import Image" : "Replace Image",

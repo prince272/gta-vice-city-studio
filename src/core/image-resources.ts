@@ -8,7 +8,7 @@ export type ImportedImage = {label:string;source:string;raster:string;width:numb
 export type ImageUse = {owner:string;field:string;scope:string}
 type RasterMetadata = {entry:string;label:string;width:number;height:number;compression:number;embeddedMask:string|null;repeatable:boolean;raster?:string;issue?:string}
 export type MaskId = keyof typeof resources.masks
-export type ButtonImageField = "button.art" | typeof frameTexture
+export type ButtonImageField = "button.art" | "image.mask" | typeof frameTexture
 export type ImageResourceField = "sp.backdrop.image.texture" | "sp.menu.logo.texture" | "sp.cursor.image.texture" | "image.source" | "image.mask" |
   ButtonImageField | StateField<ButtonImageField>
 export type ImageResourceValues = Partial<Record<ImageResourceField, ImageId | MaskId | null>>
@@ -29,7 +29,7 @@ export const frontendMasks = resources.masks
 export const maskField = "image.mask"
 export const imageSource="image.source"
 const resourceFields = new Set<string>([imageSource, maskField, "button.art", frameTexture,
-  ...appearanceStates.flatMap(({id})=>[stateField(id,"button.art"),stateField(id,frameTexture)]), ...Object.values(resources.owners)
+  ...appearanceStates.flatMap(({id})=>[stateField(id,"button.art"),stateField(id,"image.mask"),stateField(id,frameTexture)]), ...Object.values(resources.owners)
   .flatMap(owner=>owner.field?[owner.field]:[])])
 
 export function isImageResourceField(field:string|undefined):field is ImageResourceField {

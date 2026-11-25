@@ -66,9 +66,13 @@ def runtime_packages():
 # caption-fallback-fixture lease. verify_editor checks the path at every
 # Connect Game, including reconnects. Unreviewed journeys use both journals.
 LEASED_AREAS = frozenset({
-    "shared-caption-typography", "shared-image-design", "main-menu-image-geometry", "main-menu-image-layout",
+    "inspector-appearance-measures", "inspector-visual-pickers", "inspector-stroke", "main-menu-owned-parts", "inspector-selection-colours", "shared-frame-design",
+    "shared-caption-typography", "shared-caption-metrics", "shared-caption-layout", "shared-caption-font-hit", "shared-caption-effects",
+    "shared-heading-passes", "shared-caption-font-variants", "shared-image-design", "shared-image-cursor-parts", "shared-cursor-shadow-offsets", "main-menu-image-geometry", "main-menu-image-layout",
     "main-menu-imported-images", "main-menu-image-resources", "main-menu-selection-transforms",
-    "main-menu-containers", "main-menu-button", "main-menu-frames", "main-menu-highlight",
+    "main-menu-containers", "main-menu-button", "main-menu-frames", "main-menu-highlight", "main-menu-visual-conditions",
+    "authored-visual-conditions",
+    "main-menu-container-surface", "shared-container-design", "container-size-limits", "caption-anchors", "caption-transforms", "backdrop-transforms", "backdrop-anchors", "backdrop-size", "backdrop-padding", "backdrop-overflow", "caption-size-limits", "container-flow", "shared-caption-padding", "caption-overflow", "button-artwork-size", "button-artwork-sampling", "button-artwork-uv", "button-artwork-layout", "button-artwork-mask", "button-artwork-composition",
 })
 
 

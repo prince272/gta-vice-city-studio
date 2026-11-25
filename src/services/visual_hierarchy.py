@@ -26,11 +26,11 @@ def transform_point(matrix, x, y):
     return a*x+c*y+tx, b*x+d*y+ty
 
 
-def group_pose(values):
-    angle = math.radians(values["transform.rotation"])
+def container_pose(values):
+    angle = math.radians(values.get("transform.rotation", 0))
     sine, cosine = math.sin(angle), math.cos(angle)
-    scale_x = -1 if values["transform.flipX"] else 1
-    scale_y = -1 if values["transform.flipY"] else 1
+    scale_x = -1 if values.get("transform.flipX", 0) else 1
+    scale_y = -1 if values.get("transform.flipY", 0) else 1
     return (cosine*scale_x, sine*scale_x, -sine*scale_y, cosine*scale_y,
             values["layout.x"], values["layout.y"])
 
@@ -38,11 +38,11 @@ def group_pose(values):
 def validate_record(saved, root, source_roots, is_authored):
     if not isinstance(saved, dict) or saved.keys() - {"core.order", "children", "frames"}:
         raise ValueError("Invalid saved visual hierarchy.")
-    groups, frames = saved.get("children", {}), saved.get("frames", {})
-    if not isinstance(groups, dict) or not isinstance(frames, dict) or any(not is_authored(key) for key in groups):
-        raise ValueError("Invalid saved Group containment.")
+    contained, frames = saved.get("children", {}), saved.get("frames", {})
+    if not isinstance(contained, dict) or not isinstance(frames, dict) or any(not is_authored(key) for key in contained):
+        raise ValueError("Invalid saved Container containment.")
     seen = set()
-    for parent, order in {root: saved.get("core.order", []), **groups}.items():
+    for parent, order in {root: saved.get("core.order", []), **contained}.items():
         if not isinstance(order, list):
             raise ValueError("Invalid saved sibling order.")
         for key in order:
@@ -66,7 +66,7 @@ def resolve_children(root, defaults, saved, insertion_anchors, fixed):
     by_default = {child: parent for parent, order in defaults.items() for child in order}
     assigned = {child: parent for parent, order in saved_orders.items() for child in order}
     if assigned.keys() - by_default.keys() or saved_orders.keys() - defaults.keys():
-        raise ValueError("The hierarchy references a missing Group or element.")
+        raise ValueError("The hierarchy references a missing Container or element.")
     for parent, order in defaults.items():
         if parent not in saved_orders:
             children[parent] = [key for key in order if assigned.get(key, parent) == parent]
@@ -88,18 +88,26 @@ def resolve_children(root, defaults, saved, insertion_anchors, fixed):
         to_visit.extend(reversed(children.get(key, [])))
     # Each element has one incoming edge. A cycle is necessarily disconnected from the Screen.
     if len(preorder) != len(parents):
-        raise ValueError("A Group cannot contain itself or one of its ancestors.")
+        raise ValueError("A Container cannot contain itself or one of its ancestors.")
     return children, parents, preorder
 
 
-def parent_frames(root, preorder, parents, frames, group_values):
+def parent_frames(root, preorder, parents, frames, container_values):
     world = {root: IDENTITY}
     for key in preorder:
-        if key in group_values:
+        if key in container_values:
             frame = frames.get(key, IDENTITY)
             # XY is stored in the effective parent's local coordinates. Carry
-            # only the inherited linear basis into the Group's orientation.
-            a, b, c, d, x, y = group_pose(group_values[key])
+            # only the inherited linear basis into the Container's orientation.
+            a, b, c, d, x, y = container_pose(container_values[key])
             local = multiply((1, 0, 0, 1, x, y), (*frame[:4], 0, 0))
-            world[key] = multiply(world[parents[key]], multiply(local, (a, b, c, d, 0, 0)))
+            # A Container rotates about its declared layout extent, even when
+            # its optional surface is transparent.
+            values = container_values[key]
+            width = values.get("layout.width", 0)
+            height = values.get("layout.height", 0)
+            cx = width / 2 if width > 0 else 0
+            cy = height / 2 if height > 0 else 0
+            pose = (a, b, c, d, cx - a*cx - c*cy, cy - b*cx - d*cy)
+            world[key] = multiply(world[parents[key]], multiply(local, pose))
     return world

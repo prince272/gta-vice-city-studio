@@ -30,6 +30,7 @@ HUD_CAPTIONS = json.loads((CATALOGUE / "hud-bank-captions.json").read_text())
 FIELDS.update({element: {"text.size": HUD_CAPTIONS["fontSize"]} for element in HUD_CAPTIONS["owners"]})
 SOURCE_MOVABLE = {element for element, specs in FIELDS.items() if "layout.x" in specs}
 PRESETS = json.loads((CATALOGUE / "element-presets.json").read_text())
+CAPTION_PRESETS = {preset for preset, descriptor in PRESETS.items() if descriptor["type"] in ("TextElement", "ButtonElement")}
 MAIN = "MENUPAGE_START_MENU"
 LOGO = MAIN + "/image/vc_logo"
 GAME = "game"
@@ -58,10 +59,11 @@ APPEARANCE = json.loads((CATALOGUE / "main-menu-appearance.json").read_text())
 INTERACTION = APPEARANCE["interaction"]
 INTERACTION_NUMBERS = INTERACTION["numbers"]
 RUNTIME_VISIBLE, RUNTIME_ENABLED, FOCUSABLE = "runtime.visible", "runtime.enabled", "focus.eligible"
+RUNTIME_CONDITION = "runtime.condition"
 FOCUS_ORDER, DEFAULT_FOCUS = "focus.order", "focus.initial"
 FOCUS_DIRECTIONS = set(INTERACTION["directions"].values())
 FOCUS_REFERENCES = {DEFAULT_FOCUS, *FOCUS_DIRECTIONS}
-INTERACTION_FIELDS = {FOCUS_ORDER, "runtime.condition", *FOCUS_REFERENCES, RUNTIME_ENABLED, FOCUSABLE}
+INTERACTION_FIELDS = {FOCUS_ORDER, RUNTIME_CONDITION, *FOCUS_REFERENCES, RUNTIME_ENABLED, FOCUSABLE}
 TEXT_COLOUR = APPEARANCE["baseField"]
 HEADING_SHADOW_COLOUR = "header.passColor"
 HEADING_OFFSETS = {"header.passX", "header.passY"}
@@ -78,6 +80,7 @@ FIELDS[BACKDROP_OWNER].update(BACKDROP_MOTION)
 FRAME = APPEARANCE["frames"]
 FRAME_OWNERS = {f"{BACKDROP_OWNER}/frame/{side}": points for side, points in FRAME["sample"].items()}
 FRAME_AXES = [f"polygon.{corner['id']}{axis}" for corner in FRAME["corners"] for axis in "XY"]
+FRAME_VERTEX_COLOURS = {f"color.{corner['id']}" for corner in FRAME["corners"]}
 FRAME_UVS = [f"uv.{corner['id']}{axis}" for corner in FRAME["corners"] for axis in "UV"]
 FRAME_TEXTURE = FRAME["texture"]
 HIGHLIGHT = APPEARANCE["highlight"]
@@ -116,9 +119,11 @@ SPRITE_UVS = {
 ASPECT_LOCK = "layout.aspectLock"
 IMAGE_SIZE_LIMITS = IMAGE_GEOMETRY["sizeLimits"]
 SHARED_IMAGE_FIELDS = IMAGE_GEOMETRY["sharedFields"].keys()
+CORNER_RADII = {field for field, spec in IMAGE_GEOMETRY["rectangleAppearance"].items() if "uniform" in spec}
+RADIUS_FIELDS = {"surface.radius", *CORNER_RADII}
 IMAGE_LIMIT_DEFAULTS = {field: spec["original"] for field, spec in IMAGE_SIZE_LIMITS.items()}
 FREE_IMAGE_LAYOUT = IMAGE_SIZE_LIMITS.keys() | IMAGE_GEOMETRY["logoAnchors"].keys()
-IMAGE_LIMIT_OWNERS = (LOGO, CURSOR_OWNER)
+IMAGE_LIMIT_OWNERS = (BACKDROP_OWNER, LOGO, CURSOR_OWNER)
 IMAGE_LIMIT_AXES = (("layout.minWidth", "layout.maxWidth", "Width"), ("layout.minHeight", "layout.maxHeight", "Height"))
 EDITOR_VISIBLE = "editor.visible"
 IMAGE_PARTS = {*IMAGE_OWNERS, CURSOR_SHADOW, *FRAME_OWNERS}
@@ -133,14 +138,23 @@ for element in IMAGE_PARTS:
     FIELDS[element].update({**IMAGE_GEOMETRY["transform"], **IMAGE_GEOMETRY["visibility"]})
 for element in IMAGE_OWNERS:
     FIELDS[element].update({**IMAGE_GEOMETRY["overflow"], **RECTANGLE_SURFACE, **SPRITE_UVS})
-for element in IMAGE_LIMIT_OWNERS:
+for element in (*IMAGE_LIMIT_OWNERS, *CONTENT_SIZED):
     FIELDS[element].update({**IMAGE_GEOMETRY["aspectLock"], **IMAGE_SIZE_LIMITS})
-FIELDS[LOGO].update(IMAGE_GEOMETRY["logoAnchors"])
-CURSOR_CONDITION = "runtime.condition"
+CAPTION_OVERFLOW = "layout.overflow"
+CAPTION_TRANSFORMS = IMAGE_GEOMETRY["transform"]
+FIELDS[BACKDROP_OWNER].update({**IMAGE_GEOMETRY["transform"], **IMAGE_GEOMETRY["overflow"]})
+for element in CONTENT_SIZED:
+    FIELDS[element].update({**IMAGE_GEOMETRY["overflow"], **CAPTION_TRANSFORMS})
+LAYOUT_ANCHORS = IMAGE_GEOMETRY["logoAnchors"]
+for element in (BACKDROP_OWNER, BACKDROP_OWNER + "/image", LOGO, *CONTENT_SIZED):
+    FIELDS[element].update(LAYOUT_ANCHORS)
 CURSOR_COLOURS = {
     "sp.cursor.tint": CURSOR_SPRITE,
     "sp.cursor.shadow": CURSOR_SHADOW,
 }
+CURSOR_TINT_FIELDS = {owner: field for field, owner in CURSOR_COLOURS.items()}
+SHADOW_OFFSETS = {"sp.cursor.shadowX", "sp.cursor.shadowY"}
+SHADOW_IMAGE_FIELDS = {IMAGE_TINT, "surface.opacity", *IMAGE_GEOMETRY["transform"], *SHADOW_OFFSETS}
 RESOURCE_FIELDS = RESOURCE_FIELDS | {FRAME_TEXTURE}
 for element, points in FRAME_OWNERS.items():
     FIELDS[element].update(FRAME["numbers"])
@@ -180,7 +194,7 @@ STATE_BUTTON_RESOURCES = {field for field, base in BUTTON_STATE_BASE.items() if 
 RESOURCE_FIELDS = RESOURCE_FIELDS | BUTTON_RESOURCES | STATE_BUTTON_RESOURCES
 BUTTON_DERIVED = {"surface.fill", "surface.border"}
 BUTTON_DEFAULTS = {**{field: spec["original"] for field, spec in BUTTON_NUMBERS.items() if field not in BUTTON_DERIVED},
-                   **BUTTON["colours"], **dict.fromkeys(BUTTON_RESOURCES)}
+                   **BUTTON["colours"], **dict.fromkeys(BUTTON_RESOURCES - {MASK_FIELD})}
 APPEARANCE_FIELDS = {
     TEXT_COLOUR, IMAGE_TINT, HEADING_SHADOW_COLOUR, *BACKDROP_COLOURS, *FRAME["colours"], *HIGHLIGHT_COLOURS,
     *CURSOR_COLOURS, *STATE_COLOURS, *CAPTION_EFFECT_COLOURS
@@ -199,21 +213,40 @@ INSETS = (INSET_LEFT, INSET_TOP, INSET_RIGHT, INSET_BOTTOM)
 PAD_LEFT, PAD_TOP, PAD_RIGHT, PAD_BOTTOM = (
     "layout.paddingLeft", "layout.paddingTop", "layout.paddingRight", "layout.paddingBottom")
 PADDING = (PAD_LEFT, PAD_TOP, PAD_RIGHT, PAD_BOTTOM)
+CONTAINER_LAYOUT = APPEARANCE["containerLayout"]
+FLOW = "layout.flow"
+FREE, COLUMN, ROW, GRID = range(4)
+ABSOLUTE = "layout.absolute"
+AXIS_POLICIES = CONTAINER_LAYOUT["axis"]
+SIZE_POLICY = {WIDTH: "layout.widthPolicy", HEIGHT: "layout.heightPolicy"}
+HUG, FILL_PARENT = CONTENT, 2
+CONTAINER_NUMBERS = {**CONTAINER_LAYOUT["container"], **AXIS_POLICIES,
+                     **{key: FIELDS[ROW_IDS[0]][key] for key in PADDING},
+                     **IMAGE_GEOMETRY["overflow"]}
+CHILD_NUMBERS = CONTAINER_LAYOUT["child"]
+CONTAINERS = {"container"}
+for element in (LOGO, *CONTENT_SIZED):
+    FIELDS[element].update(CHILD_NUMBERS)
+
 IMAGE_SELECTION_FIELDS = {*IMAGE_SIZE_LIMITS, *IMAGE_GEOMETRY["transform"], *IMAGE_GEOMETRY["overflow"],
                           *IMAGE_GEOMETRY["logoAnchors"], IMAGE_FIT, *IMAGE_ALIGNMENT_FIELDS, TEXTURE_FILTER,
                           TEXTURE_ADDRESS, *SPRITE_UVS, *IMAGE_CROP_FIELDS, *IMAGE_SURFACE_FIELDS, OPACITY, RUNTIME_VISIBLE}
-SELECTION_LAYOUT_FIELDS = {X, Y, PLACEMENT, SIZING, WIDTH, HEIGHT, HIT_AREA, *INSETS, *PADDING, *IMAGE_SELECTION_FIELDS,
-                           RUNTIME_ENABLED, FOCUSABLE}
+SELECTION_LAYOUT_FIELDS = {X, Y, PLACEMENT, SIZING, WIDTH, HEIGHT, HIT_AREA, *INSETS, *CONTAINER_NUMBERS, *CHILD_NUMBERS, *IMAGE_SELECTION_FIELDS,
+                           *FRAME_AXES, RUNTIME_ENABLED, FOCUSABLE}
 FONT_SIZE = "text.size"
 FONT_SCALE_X = "text.scaleX"
 FONT_SCALE_Y = "text.scaleY"
-SELECTION_CAPTION_METRICS = {FONT_SIZE, FONT_SCALE_X, FONT_SCALE_Y, "text.charSpace", "text.lineHeight", "text.lineSpace", "text.slant"}
+CAPTION_SLANT_REFERENCES = ("text.slantRefX", "text.slantRefY")
+CAPTION_WRAP_BOUNDS = ("text.wrapLeftPath", "text.wrapCenter", "text.wrapRightPath")
+CAPTION_WRAP_FIELDS = {"text.align", "text.wrapRule", *CAPTION_WRAP_BOUNDS}
+SHARED_CAPTION_LAYOUT_FIELDS = {*CAPTION_WRAP_FIELDS, "text.proportional", FONT_SCALE_Y, "text.charSpace", "text.lineHeight", "text.lineSpace", "text.slant", *CAPTION_SLANT_REFERENCES}
+SELECTION_CAPTION_LAYOUT_FIELDS = {FONT_SIZE, FONT_SCALE_X, *SHARED_CAPTION_LAYOUT_FIELDS}
 FONT_FACE = "text.face"
 SELECTION_CAPTION_COLOURS = {TEXT_COLOUR, *(key for key, base in BUTTON_STATE_BASE.items() if base == TEXT_COLOUR)}
 STATE_OPACITIES = {key for key, base in BUTTON_STATE_BASE.items() if base == OPACITY}
-SELECTION_FIELDS = SELECTION_LAYOUT_FIELDS | SELECTION_CAPTION_METRICS | SELECTION_CAPTION_COLOURS | STATE_OPACITIES
-CAPTION_WRAP_BOUNDS = ("text.wrapLeftPath", "text.wrapCenter", "text.wrapRightPath")
-CAPTION_SLANT_REFERENCES = ("text.slantRefX", "text.slantRefY")
+BUTTON_STROKE_FIELDS = {"surface.strokePosition", "surface.border", "surface.borderColor", "surface.borderWidth", "surface.borderStyle",
+                        *(key for key, base in BUTTON_STATE_BASE.items() if base == "surface.borderColor")}
+SELECTION_FIELDS = BUTTON_STROKE_FIELDS | SELECTION_LAYOUT_FIELDS | SELECTION_CAPTION_LAYOUT_FIELDS | SELECTION_CAPTION_COLOURS | STATE_OPACITIES | FRAME_VERTEX_COLOURS | {RUNTIME_CONDITION}
 CAPTION_LINE_SPACING = {"text.lineHeight", "text.lineSpace", "text.scaleY", FONT_SIZE}
 CAPTION_LAYOUT_FIELDS = {
     "text.align", "text.wrapRule", *CAPTION_WRAP_BOUNDS, "text.charSpace", "text.proportional", "text.lineHeight", "text.lineSpace",
@@ -224,11 +257,18 @@ CAPTION_EFFECT_DEPENDENCIES = {
     "text.backgroundColor": "text.background", "text.backgroundOnly": "text.background",
     "text.shadowColor": "text.shadowOffset", "text.outlineColor": "text.outlineWidth",
 }
+CAPTION_EFFECT_NUMBERS = {"text.background", "text.backgroundOnly", "text.shadowOffset", "text.outlineWidth"}
+CAPTION_EFFECT_FIELDS = CAPTION_EFFECT_NUMBERS | CAPTION_EFFECT_COLOURS.keys()
+HEADING_PASS = HEADING_OFFSETS | {HEADING_SHADOW_COLOUR}
+SELECTION_EFFECT_FIELDS = (CAPTION_EFFECT_FIELDS | HEADING_PASS |
+                           {field for field, base in BUTTON_STATE_BASE.items() if base in CAPTION_EFFECT_COLOURS})
+SELECTION_FIELDS.update(SELECTION_EFFECT_FIELDS)
 CAPTION_PRESET_NUMBERS = {
     field: spec for field, spec in FIELDS[HEADING].items()
-    if field in CAPTION_TYPOGRAPHY or field in {"text.backgroundOnly", "text.scaleY", OPACITY}
+    if field in CAPTION_TRANSFORMS or field in CAPTION_TYPOGRAPHY or field in IMAGE_SIZE_LIMITS or field in CHILD_NUMBERS or field in {"text.backgroundOnly", "text.scaleY", OPACITY, ASPECT_LOCK, CAPTION_OVERFLOW}
 }
 CAPTION_PRESET_DEFAULTS = {
+    **{field: spec["original"] for field, spec in LAYOUT_ANCHORS.items()},
     **{field: spec["original"] for field, spec in CAPTION_PRESET_NUMBERS.items()},
     RUNTIME_VISIBLE: IMAGE_GEOMETRY["visibility"][RUNTIME_VISIBLE]["original"],
     **CAPTION_EFFECT_COLOURS, "text.align": 1, "text.scaleY": 1, "text.shadowOffset": 2,
@@ -237,15 +277,28 @@ FONT_STATES = tuple(state["id"] for state in APPEARANCE["states"])
 STATE_FONT_SIZES = {f"state.{state}.{FONT_SIZE}": state for state in FONT_STATES}
 STATE_FONT_FACES = {f"state.{state}.{FONT_FACE}": state for state in FONT_STATES}
 STATE_FONT_FIELDS = STATE_FONT_SIZES.keys() | STATE_FONT_FACES.keys()
+BUTTON_MASK_FIELDS = {MASK_FIELD, *(field for field, base in BUTTON_STATE_BASE.items() if base == MASK_FIELD)}
+BUTTON_ART_SELECTION = {BUTTON_ART, BUTTON_ARRANGE, BUTTON_GAP, IMAGE_TINT, *BUTTON_MASK_FIELDS,
+                        *(field for field, base in BUTTON_STATE_BASE.items() if base in (BUTTON_ART, IMAGE_TINT))}
+SELECTION_FIELDS.update({FONT_FACE, *STATE_FONT_FIELDS, *BUTTON_ART_SELECTION})
 SHARED_LINK = "core.shared"
 SHARED_BASELINE = "core.sharedBaseline"
 SHARED_FIELDS = {FONT_FACE, FONT_SIZE, FONT_SCALE_X, *STATE_FONT_FIELDS}
 SHARED_BUTTON_FIELDS = (BUTTON_NUMBERS.keys() | BUTTON_RESOURCES | BUTTON_COLOURS |
                         BUTTON_STATE_BASE.keys() | {TEXT_COLOUR, *CAPTION_EFFECT_COLOURS})
-BUTTON_ARTWORK_FIELDS = {BUTTON_ART, BUTTON_ARRANGE, BUTTON_GAP, IMAGE_TINT}
+BUTTON_SAMPLING = {
+    **{field: FIELDS[LOGO][field] for field in (IMAGE_FIT, *IMAGE_ALIGNMENT_FIELDS, *IMAGE_CROP_FIELDS)},
+    **SPRITE_UVS,
+    TEXTURE_FILTER: FIELDS[LOGO][TEXTURE_FILTER],
+    TEXTURE_ADDRESS: {**FIELDS[LOGO][TEXTURE_ADDRESS], "original": 3, "choices": [ADDRESS_WRAP, 3]},
+}
+SHARED_BUTTON_FIELDS.update(BUTTON_SAMPLING)
+BUTTON_ARTWORK_FIELDS = {BUTTON_ART, MASK_FIELD, BUTTON_ARRANGE, BUTTON_GAP, IMAGE_TINT, *BUTTON_SAMPLING}
+SHARED_CONTAINER_FIELDS = {field for field in PRESETS["container"]["defaults"] if field.startswith("surface.") or field == IMAGE_FIT or field in IMAGE_SIZE_LIMITS}
+SHARED_CONTAINER_FIELDS.update(CONTAINER_NUMBERS)
 SHARED_ID = re.compile(r"shared:[a-f0-9]{32}")
 SHARED_COMMANDS = {"shared-create", "shared-duplicate", "shared-rename", "shared-set", "shared-reset", "shared-delete",
-                   "shared-apply", "shared-detach"}
+                   "shared-apply", "shared-detach", "shared-set-fields", "shared-replace-colour"}
 FONT_FACE_ID = re.compile(r"font:[0-9a-f]{64}:(?:0|[1-9][0-9]{0,2})")
 HIT_DEPENDENCIES = {HIT_AREA, *INSETS, *PADDING, WIDTH, HEIGHT, SIZING, "text.scaleX", FONT_SIZE, FONT_FACE}
 # Main Menu has no custom page layout. These are the pinned Frontend.h
@@ -260,10 +313,15 @@ for part in json.loads((CATALOGUE / "main-menu-parts.json").read_text()):
 PRESET_NUMBERS = {preset: {**{field: spec for field, spec in FIELDS[ROW_IDS[0]].items()
                              if field in descriptor["defaults"]}, **CAPTION_PRESET_NUMBERS}
                   for preset, descriptor in PRESETS.items()}
+for preset in CAPTION_PRESETS:
+    PRESET_NUMBERS[preset].update(LAYOUT_ANCHORS)
 PRESET_NUMBERS["image"] = FIELDS[LOGO]
+PRESET_NUMBERS["container"] = {field: spec for field, spec in FIELDS[LOGO].items()
+                                if field in PRESETS["container"]["defaults"]}
+PRESET_NUMBERS["container"].update({PLACEMENT: {"choices": [EXPLICIT]}, SIZING: {"choices": [CONTENT, FIXED]}})
 PRESET_NUMBERS["text"][RUNTIME_VISIBLE] = IMAGE_GEOMETRY["visibility"][RUNTIME_VISIBLE]
-PRESET_NUMBERS["group"] = {**{axis: FIELDS[LOGO][axis] for axis in (X, Y)}, PLACEMENT: {"choices": [EXPLICIT]},
-                           **APPEARANCE["imageGeometry"]["transform"], **APPEARANCE["imageGeometry"]["visibility"]}
+for preset in CONTAINERS:
+    PRESET_NUMBERS[preset].update({**CHILD_NUMBERS, **CONTAINER_NUMBERS})
 IMAGE_CREATION = {
     **{field: spec["original"] for field, spec in FIELDS[LOGO].items() if "original" in spec},
     **{field: spec["original"] - SPRITE_UV_BIAS for field, spec in SPRITE_UVS.items()},
@@ -272,6 +330,7 @@ IMAGE_CREATION = {
 for element in ROW_IDS:
     FIELDS[element].update({field: {**spec, "original": CAPTION_PRESET_DEFAULTS[field]}
                             for field, spec in CAPTION_PRESET_NUMBERS.items()})
+    FIELDS[element][CAPTION_OVERFLOW] = {**FIELDS[element][CAPTION_OVERFLOW], "original": 0}
     FIELDS[element].update(INTERACTION_NUMBERS)
     FIELDS[element].update({field: spec for field, spec in BUTTON_NUMBERS.items()
                             if field not in (BUTTON_ARRANGE, BUTTON_GAP)})
@@ -279,6 +338,8 @@ BUTTON_INTERACTION_DEFAULTS = {field: spec["original"] for field, spec in INTERA
 for preset, descriptor in PRESETS.items():
     if descriptor["type"] == "ButtonElement":
         PRESET_NUMBERS[preset].update({**INTERACTION_NUMBERS, **BUTTON_NUMBERS})
+        if descriptor.get("artwork"):
+            PRESET_NUMBERS[preset].update(BUTTON_SAMPLING)
 
 
 def authored_instance(element):
@@ -291,8 +352,8 @@ def numeric_fields(element, preset=None):
 def creation_defaults(item):
     # Older snapshots can omit recently introduced defaults. Resolve those
     # without rewriting the snapshots embedded in their undo history.
-    if item["preset"] == "group":
-        return {**PRESETS["group"]["defaults"], **item["creation"]}
+    if item["preset"] == "container":
+        return {**PRESETS[item["preset"]]["defaults"], **item["creation"]}
     if item["preset"] == "image":
         return {**IMAGE_CREATION, **item["creation"]}
     interaction = button_creation_defaults(item["preset"])
@@ -314,7 +375,8 @@ def button_artwork(preset):
 def button_creation_defaults(preset):
     if not menu_button(preset):
         return {}
-    return {**BUTTON_INTERACTION_DEFAULTS, **{
+    sampling = {field: spec["original"] for field, spec in BUTTON_SAMPLING.items() if field not in IMAGE_CROP_FIELDS} if button_artwork(preset) else {}
+    return {**sampling, **BUTTON_INTERACTION_DEFAULTS, **{
         field: value for field, value in BUTTON_DEFAULTS.items()
         if button_artwork(preset) or field not in (BUTTON_ART, BUTTON_ARRANGE, BUTTON_GAP, IMAGE_TINT)
     }}
@@ -336,7 +398,29 @@ def validate_button_field(element, field, preset):
         raise ValueError("This text-only Button has no artwork part.")
 
 
-def validate_button_resource(value):
+def validate_shared_artwork_edit(state, design, definition, field):
+    base = BUTTON_STATE_BASE.get(field, field)
+    if base not in (BUTTON_ARRANGE, BUTTON_GAP, IMAGE_TINT):
+        return
+    sample = field.split(".")[1] if field in BUTTON_STATE_BASE else "normal"
+    samples = [sample] if base == IMAGE_TINT else APPEARANCE["previewLayers"]
+    contexts = [(definition["fields"], {})]
+    for owner, local in state["overrides"].items():
+        item = local.get(INSTANCE)
+        if local.get(SHARED_LINK) == design and item and button_artwork(item["preset"]) and field not in local and field not in local.get(SHARED_BASELINE, ()):
+            contexts.append(({**inherited_fields(state["sharedDesigns"], local, owner), **local}, creation_defaults(item)))
+    arrangements = [values.get(BUTTON_ARRANGE, original.get(BUTTON_ARRANGE, 0)) for values, original in contexts
+                    if any(button_sample_value(values, original, BUTTON_ART, state_id) for state_id in samples)]
+    if not arrangements:
+        raise ValueError("Assign a Button Image first.")
+    if base == BUTTON_GAP and 4 in arrangements:
+        raise ValueError("Choose a separated Text and Image Layout before editing spacing.")
+
+
+def validate_button_resource(field, value):
+    if field == MASK_FIELD:
+        validate_reference("", MASK_FIELD, value, authored=True)
+        return
     if value is not None and (not isinstance(value, str) or value not in images()):
         raise ValueError("Choose a compatible image from the connected installation.")
 
@@ -355,7 +439,9 @@ def button_edit(request, before, original, preset, inherited, *, retain_override
     value = request["value"]
     treatment = value_at(BUTTON_TREATMENT)
     has_artwork = any(button_sample_value(effective, original, BUTTON_ART, state) for state in APPEARANCE["previewLayers"])
-    if base == BUTTON_ARRANGE and not has_artwork or base == IMAGE_TINT and not value_at(BUTTON_ART):
+    if base == MASK_FIELD and not value_at(BUTTON_ART):
+        raise ValueError("Assign a Button Image before editing its mask.")
+    if (base == BUTTON_ARRANGE or base in BUTTON_SAMPLING) and not has_artwork or base == IMAGE_TINT and not value_at(BUTTON_ART):
         raise ValueError("Assign a Button Image first.")
     if base == BUTTON_GAP and (not has_artwork or value_at(BUTTON_ARRANGE) == 4):
         raise ValueError("Choose a separated Text and Image Layout before editing spacing.")
@@ -368,27 +454,75 @@ def button_edit(request, before, original, preset, inherited, *, retain_override
     fill = button_sample_value(effective, original, "surface.fill", sample, int(treatment == 2))
     if base == "surface.color" and fill == 0:
         raise ValueError("Choose a visible fill before editing its colour.")
-    if base in ("surface.borderColor", "surface.borderWidth", "surface.borderStyle") and not (
+    if base in ("surface.borderColor", "surface.strokePosition", "surface.borderWidth", "surface.borderStyle") and not (
             effective.get("surface.border", original.get("surface.border", treatment == 1))):
         raise ValueError("Show the border before editing its settings.")
-    if base == "surface.radius" and not value_at("surface.corner"):
+    if base in RADIUS_FIELDS and not value_at("surface.corner"):
         raise ValueError("Choose Rounded corners before editing Corner Radius.")
-    if field in STATE_BUTTON_NUMBERS or field in BUTTON_NUMBERS:
+    if field in IMAGE_ALIGNMENT_FIELDS and value_at(IMAGE_FIT) == IMAGE_STRETCH:
+        raise ValueError("Choose a fitting mode other than Stretch before editing image alignment.")
+    if field in SPRITE_UVS and value_at(TEXTURE_ADDRESS) != ADDRESS_WRAP:
+        validate_number_spec({"min":0,"max":1}, value)
+    if field in STATE_BUTTON_NUMBERS or field in BUTTON_NUMBERS or field in BUTTON_SAMPLING:
         value = authored_number(element, base, value, preset)
     elif base in BUTTON_RESOURCES:
-        validate_button_resource(value)
+        validate_button_resource(base, value)
     else:
         validate_appearance_field(element, field, value, preset)
     # Equal state values can intentionally override lower-priority states.
     # Equal treatment-derived values can also be explicit choices.
-    if field in BUTTON_STATE_BASE or field in BUTTON_DERIVED or retain_override:
+    if field in BUTTON_STATE_BASE or field in BUTTON_DERIVED or field in IMAGE_CROP_FIELDS or field == MASK_FIELD or retain_override:
         values[field] = value
     else:
         store_field(values, original, field, value)
     return values
 
 
+def maximum_radius(values, original):
+    uniform = values.get("surface.radius", original["surface.radius"])
+    radii = [values.get(field, original.get(field, -1)) for field in CORNER_RADII]
+    return max(uniform, *radii)
+
+
+def validate_button_sampling(values, original):
+    wrap = values.get(TEXTURE_ADDRESS, original.get(TEXTURE_ADDRESS)) == ADDRESS_WRAP
+    tile = values.get(IMAGE_FIT, original.get(IMAGE_FIT)) == IMAGE_TILE
+    if not wrap:
+        for field, spec in SPRITE_UVS.items():
+            uv = values.get(field, original.get(field))
+            if uv is not None and not 0 <= uv <= 1 and not (field not in values and uv == spec["original"]):
+                raise ValueError("Set all edited texture coordinates between 0 and 1 before choosing Clamp.")
+    crop = {field:values.get(field, original.get(field)) for field in IMAGE_CROP_FIELDS if field in original or field in values}
+    if not wrap and not tile and not crop and BUTTON_MASK_FIELDS.isdisjoint(values) and BUTTON_MASK_FIELDS.isdisjoint(original):
+        return
+    # The Button has one sampler and a sparse stack of state images.
+    assigned = set()
+    for sample in APPEARANCE["previewLayers"]:
+        image = button_sample_value(values, original, BUTTON_ART, sample)
+        mask = button_sample_value(values, original, MASK_FIELD, sample, images()[image].get("embeddedMask") if image else None)
+        if image:
+            assigned.add((image, mask))
+        elif mask and TEXTURE_ADDRESS in original and (sample == "normal" or f"state.{sample}.{MASK_FIELD}" in values or f"state.{sample}.{MASK_FIELD}" in original):
+            raise ValueError("Clear the mask before removing its Button Image.")
+    if not assigned and TEXTURE_ADDRESS in original:
+        if wrap:
+            raise ValueError("Choose Clamp before clearing the last Button Image used by Wrap.")
+        if tile:
+            raise ValueError("Choose another Image Fit before clearing the last Button Image used by Tile.")
+    for image, mask in assigned:
+        resource = images()[image]
+        if mask:
+            carrier = IMAGES[MASKS[mask]["carrier"]]
+            if (carrier["width"], carrier["height"]) != (resource["width"], resource["height"]):
+                raise ValueError("The mask must match the source raster dimensions.")
+        if crop:
+            validate_crop(resource, crop, {IMAGE_CROP_X:0, IMAGE_CROP_Y:0, IMAGE_CROP_WIDTH:resource["width"], IMAGE_CROP_HEIGHT:resource["height"]})
+        if (wrap or tile) and (not resource["repeatable"] or mask):
+            raise ValueError(("Wrap" if wrap else "Tile") + " requires a repeatable, unmasked Button Image in every state.")
+
+
 def validate_button_surface(values, original, measurement=None, *, radius=False):
+    validate_button_sampling(values, original)
     treatment = values.get(BUTTON_TREATMENT, original[BUTTON_TREATMENT])
     if not treatment:
         return
@@ -397,23 +531,29 @@ def validate_button_surface(values, original, measurement=None, *, radius=False)
         if fill == 2 and not button_sample_value(values, original, FRAME_TEXTURE, sample):
             raise ValueError("Assign a Background Image before selecting Image fill.")
     if radius and values.get("surface.corner", original["surface.corner"]):
-        dimensions = ([values.get(axis, original[axis]) for axis in (WIDTH, HEIGHT)]
+        dimensions = ([values[axis] if axis in values else original[axis] for axis in (WIDTH, HEIGHT)]
                       if values.get(SIZING, original[SIZING]) == FIXED else padded_measurement(measurement, values, original))
-        if values.get("surface.radius", original["surface.radius"]) > min(dimensions) / 2:
+        if maximum_radius(values, original) > min(dimensions) / 2:
             raise ValueError("Corner Radius must fit within half the shorter side.")
 
 
 def validate_font_owner(element, field, preset):
-    eligible = (preset not in (None, "image", "group") or element in FONT_OWNERS) if field == FONT_FACE else (
+    eligible = (preset in CAPTION_PRESETS or element in FONT_OWNERS) if field == FONT_FACE else (
         element in ROW_IDS or menu_button(preset))
     if not eligible:
         raise ValueError("This element has no editable font for this scope.")
 
 
+SHARED_POLYGON_FIELDS = {*FRAME_AXES, *FRAME_UVS, *FRAME["numbers"], *FRAME["colours"], FRAME_TEXTURE,
+                         OPACITY, *IMAGE_GEOMETRY["transform"]}
+
+
 def shared_kind(element, preset):
-    if preset == "group":
-        return None
-    if preset == "image" or element in (LOGO, APPEARANCE["backdrop"]["owner"] + "/image"):
+    if element in FRAME_OWNERS:
+        return "polygon"
+    if preset in CONTAINERS:
+        return "container"
+    if preset == "image" or element in IMAGE_OWNERS or element == CURSOR_SHADOW:
         return "image"
     if element in ROW_IDS or menu_button(preset):
         return "button-caption"
@@ -423,26 +563,62 @@ def shared_kind(element, preset):
 
 
 def shared_fields(kind):
+    if kind == "polygon":
+        return SHARED_POLYGON_FIELDS
+    if kind == "container":
+        return CONTAINER_NUMBERS.keys() | SHARED_CONTAINER_FIELDS
     if kind == "image":
         return SHARED_IMAGE_FIELDS
-    return SHARED_FIELDS | SHARED_BUTTON_FIELDS if kind == "button-caption" else {FONT_FACE, FONT_SIZE, FONT_SCALE_X, FONT_SCALE_Y, TEXT_COLOUR, OPACITY}
+    if kind == "button-caption":
+        return SHARED_FIELDS | CAPTION_TRANSFORMS.keys() | SHARED_CAPTION_LAYOUT_FIELDS | SHARED_BUTTON_FIELDS | CAPTION_EFFECT_NUMBERS | IMAGE_SIZE_LIMITS.keys() | LAYOUT_ANCHORS.keys() | {CAPTION_OVERFLOW, *PADDING}
+    return {FONT_FACE, FONT_SIZE, FONT_SCALE_X, *CAPTION_TRANSFORMS, *SHARED_CAPTION_LAYOUT_FIELDS, *CAPTION_EFFECT_FIELDS, *HEADING_PASS,
+            TEXT_COLOUR, OPACITY, *IMAGE_SIZE_LIMITS, *LAYOUT_ANCHORS, CAPTION_OVERFLOW, *PADDING}
+
+
+def heading_pass_owner(owner, local):
+    return owner == HEADING or local.get(INSTANCE, {}).get("source") == HEADING
 
 
 def image_source_field(owner):
     return IMAGE_OWNERS.get(owner, {}).get("field", IMAGE_SOURCE)
 
 
+def shared_image_target(owner, field):
+    if field in SHADOW_OFFSETS and owner != CURSOR_SHADOW:
+        return None
+    if owner == CURSOR_SHADOW and field not in SHADOW_IMAGE_FIELDS:
+        return None
+    if field == IMAGE_SOURCE:
+        return image_source_field(owner)
+    if field == IMAGE_TINT:
+        return CURSOR_TINT_FIELDS.get(owner, IMAGE_TINT)
+    return field
+
+
+def shared_image_key(owner, field):
+    if field == image_source_field(owner):
+        key = IMAGE_SOURCE
+    elif field in CURSOR_COLOURS:
+        key = IMAGE_TINT
+    else:
+        key = field
+    return key if shared_image_target(owner, key) == field else None
+
+
 def inherited_fields(definitions, local, owner):
     definition = definitions.get(local.get(SHARED_LINK), {})
     fields = definition.get("fields", {})
-    if definition.get("kind") == "image" and IMAGE_SOURCE in fields:
-        fields = {image_source_field(owner) if k == IMAGE_SOURCE else k:v for k,v in fields.items()}
+    if definition.get("kind") == "image":
+        fields = {target: value for key, value in fields.items()
+                  if (target := shared_image_target(owner, key)) is not None}
     pinned = local.get(SHARED_BASELINE, ())
     supports_artwork = definition.get("kind") != "button-caption" or button_artwork(local.get(INSTANCE, {}).get("preset"))
-    free_image = owner == LOGO or local.get(INSTANCE, {}).get("preset") == "image"
+    numbers = numeric_fields(owner, local.get(INSTANCE, {}).get("preset"))
     return {field: value for field, value in fields.items() if field not in local and field not in pinned
-            and (field not in FREE_IMAGE_LAYOUT or free_image)
-            and (field not in (TEXT_COLOUR, OPACITY, FONT_SCALE_X, FONT_SCALE_Y) or owner not in HUD_CAPTIONS["owners"])
+            and (field not in FREE_IMAGE_LAYOUT or field in numbers)
+            and (field not in {*PADDING, CAPTION_OVERFLOW, *CAPTION_TRANSFORMS} or field in numbers)
+            and (owner not in HUD_CAPTIONS["owners"] or field not in SHARED_CAPTION_LAYOUT_FIELDS | CAPTION_EFFECT_FIELDS | {TEXT_COLOUR, OPACITY, FONT_SCALE_X})
+            and (field not in HEADING_PASS or heading_pass_owner(owner, local))
             and (supports_artwork or BUTTON_STATE_BASE.get(field, field) not in BUTTON_ARTWORK_FIELDS)}
 
 
@@ -457,17 +633,52 @@ def shared_font_value(element, field, value, preset, *, authored=False):
 
 
 def shared_value(kind, field, value, *, authored=False):
+    if kind == "polygon":
+        owner = next(iter(FRAME_OWNERS))
+        if field == FRAME_TEXTURE:
+            validate_frame_texture(owner, value)
+        elif field in FRAME["colours"]:
+            validate_appearance_field(owner, field, value)
+        else:
+            validate_number(owner, field, value)
+            return authored_number(owner, field, value) if authored else value
+        return value
+    if kind in ("caption", "button-caption") and field in CAPTION_EFFECT_NUMBERS | HEADING_OFFSETS | CAPTION_TRANSFORMS.keys():
+        validator = authored_number if authored else validate_number
+        validated = validator(HEADING, field, value)
+        return validated if authored else value
+    if kind == "caption" and field in CAPTION_EFFECT_COLOURS.keys() | {HEADING_SHADOW_COLOUR}:
+        validate_appearance_field(HEADING, field, value)
+        return value
+    if kind in CONTAINERS and field in CONTAINER_NUMBERS:
+        validate_number_spec(CONTAINER_NUMBERS[field], value)
+        return round_authored_number(value) if authored else value
+    if field in LAYOUT_ANCHORS:
+        if authored and value == LAYOUT_ANCHORS[field]["original"]:
+            raise ValueError("Use Reset to restore source anchoring.")
+        validate_number_spec(LAYOUT_ANCHORS[field], value)
+        return value
+    if field in IMAGE_SIZE_LIMITS:
+        validate_number_spec(IMAGE_SIZE_LIMITS[field], value)
+        return round_authored_number(value) if authored else value
     if kind == "button-caption" and field in SHARED_BUTTON_FIELDS:
+        if authored and field in CORNER_RADII and value == -1:
+            raise ValueError("Reset this corner to inherit the uniform radius.")
         base = BUTTON_STATE_BASE.get(field, field)
-        if base in BUTTON_RESOURCES:
-            validate_button_resource(value)
+        if base in BUTTON_SAMPLING:
+            validate_number_spec(BUTTON_SAMPLING[base], value)
+            if authored and base in SPRITE_UVS:
+                return round_authored_number(value)
+        elif base in BUTTON_RESOURCES:
+            validate_button_resource(base, value)
         elif base in BUTTON_NUMBERS:
             validate_number_spec(BUTTON_NUMBERS[base], value)
             return round_authored_number(value) if authored else value
         else:
             validate_appearance_field(ROW_IDS[0], field, value, preset="button")
         return value
-    if (kind != "image" and field == FONT_SCALE_X) or (kind == "caption" and field in (OPACITY, FONT_SCALE_Y)):
+    if (kind in ("caption", "button-caption") and field in SHARED_CAPTION_LAYOUT_FIELDS | {FONT_SCALE_X, CAPTION_OVERFLOW, *PADDING}
+            or kind == "caption" and field == OPACITY):
         validator = authored_number if authored else validate_number
         validated = validator(HEADING, field, value)
         return validated if authored else value
@@ -477,10 +688,8 @@ def shared_value(kind, field, value, *, authored=False):
     if kind == "image" and field in (IMAGE_SOURCE, MASK_FIELD):
         validate_reference("",field,value,authored=True)
         return value
-    if kind != "image":
+    if kind not in ("image", "container"):
         return shared_font_value(ROW_IDS[0], field, value, None, authored=authored)
-    if authored and field in IMAGE_GEOMETRY["logoAnchors"] and value == IMAGE_GEOMETRY["logoAnchors"][field]["original"]:
-        raise ValueError("Use Reset to restore source anchoring.")
     if field == FRAME_TEXTURE:
         validate_frame_texture(LOGO, value)
         return value
@@ -488,7 +697,8 @@ def shared_value(kind, field, value, *, authored=False):
         validate_appearance_field(LOGO, field, value)
         return value
     validator = authored_number if authored else validate_number
-    validated = validator(LOGO, field, value)
+    owner = CURSOR_SHADOW if field in SHADOW_OFFSETS else LOGO
+    validated = validator(owner, field, value)
     return validated if authored else value
 
 
@@ -497,16 +707,34 @@ def validate_shared_definition(element, definition):
         raise ValueError("Invalid Shared Design identity.")
     if not definition:
         return
-    if (set(definition) != {"name", "kind", "fields", "baseline"} or not valid_name(definition["name"])
-            or definition["kind"] not in ("caption", "button-caption", "image")):
+    keys = {"name", "kind", "fields", "baseline"}
+    if definition.get("kind") == "polygon":
+        keys.add("source")
+        if not isinstance(definition.get("source"), str) or definition["source"] not in FRAME_OWNERS:
+            raise ValueError("Choose a source framing polygon for this definition.")
+    if (set(definition) != keys or not valid_name(definition["name"])
+            or definition["kind"] not in ("caption", "button-caption", "image", "container", "polygon")):
         raise ValueError("Invalid Shared Design.")
     for values in (definition["fields"], definition["baseline"]):
         if not isinstance(values, dict) or not values.keys() <= shared_fields(definition["kind"]):
             raise ValueError("Unsupported Shared Design property.")
         for field, value in values.items():
             shared_value(definition["kind"], field, value)
+        if definition["kind"] in ("caption", "button-caption") and CAPTION_LINE_SPACING & values.keys():
+            button = definition["kind"] == "button-caption"
+            preset = "button" if button else "text"
+            validate_caption_baselines(values, {**CAPTION_PRESET_DEFAULTS, **PRESETS[preset]["defaults"]}, button)
+        if definition["kind"] == "button-caption":
+            validate_button_sampling(values, BUTTON_DEFAULTS)
+        if definition["kind"] == "polygon":
+            original = {field: spec["original"] for field, spec in FIELDS[definition["source"]].items() if "original" in spec}
+            original[FRAME_TEXTURE] = None
+            validate_frame_geometry(values, original)
+            validate_polygon_paint(values, original)
+        if definition["kind"] == "container":
+            validate_container_backing(values, PRESETS["container"]["defaults"])
+        validate_image_limits(values, IMAGE_LIMIT_DEFAULTS)
         if definition["kind"] == "image":
-            validate_image_limits(values, IMAGE_LIMIT_DEFAULTS)
             resource = resolve_image("", values, {IMAGE_SOURCE: None, MASK_FIELD: None}) if values.get(IMAGE_SOURCE) else None
             if resource:
                 validate_crop(resource, values, {IMAGE_CROP_X:0, IMAGE_CROP_Y:0,
@@ -523,7 +751,7 @@ def validate_shared_definition(element, definition):
                 raise ValueError("Set all edited texture coordinates between 0 and 1 before choosing Clamp.")
 
 
-def validate_shared_links(state):
+def validate_shared_links(state, changed_wrap_design=None):
     definitions = state.get("sharedDesigns", {})
     for element, local in state["overrides"].items():
         if SHARED_LINK not in local:
@@ -537,7 +765,10 @@ def validate_shared_links(state):
         for field, value in effective.items():
             if field == FONT_SIZE or field in STATE_FONT_SIZES:
                 validate_number(element, FONT_SIZE, value, preset)
-        if definition["kind"] == "image":
+        if definition["kind"] == "polygon":
+            validate_frame_geometry(effective, original)
+            validate_polygon_paint(effective, original)
+        if definition["kind"] == "image" and element != CURSOR_SHADOW:
             source_field = image_source_field(element)
             if source_field in effective:
                 validate_reference(element,source_field,effective[source_field],authored=preset=="image")
@@ -547,21 +778,84 @@ def validate_shared_links(state):
             validate_image_radius(element,effective,{**state["originals"],element:original},state["overrides"])
         if definition["kind"] == "button-caption":
             validate_button_surface(effective, original)
-        if element in CAPTION_KEYS or preset and preset != "image":
+        if definition["kind"] == "container":
+            validate_container_surface(element, effective, original)
+        if element in CAPTION_KEYS or preset in CAPTION_PRESETS:
+            validate_image_limits(effective, original)
             validate_caption_typography(dict(element=element, command="shared", field=FONT_SIZE),
                                         effective, effective, state["overrides"], {element: original}, state)
+            if ((local[SHARED_LINK] == changed_wrap_design or CAPTION_WRAP_FIELDS & definition["fields"].keys())
+                    and uses_authored_caption_typography(effective, original, state)):
+                validate_caption_wrap_edge(element, effective, original, state)
 
 
-def validate_linked_scale(state, owner, previous, changed, definitions, measurements):
+def validate_linked_caption_hit(state, owner, previous, changed, definitions, request):
     original = creation_defaults(changed[INSTANCE]) if INSTANCE in changed else state["originals"][owner]
     if HIT_AREA not in original:
         return
     old = {**inherited_fields(state.get("sharedDesigns", {}), previous, owner), **previous}
     new = {**inherited_fields(definitions, changed, owner), **changed}
-    if old.get(FONT_SCALE_X, original[FONT_SCALE_X]) != new.get(FONT_SCALE_X, original[FONT_SCALE_X]):
-        if not isinstance(measurements, dict):
-            raise ValueError("Supply the measured bounds for each linked row.")
-        validate_hit_region(new, original, measurements.get(owner), FONT_SCALE_X)
+    # Shared geometry belongs to the definition, but each linked Button has
+    # its own size and may keep a local radius, treatment or corner shape.
+    padding_changed = any(old.get(key, original[key]) != new.get(key, original[key]) for key in PADDING)
+    artwork_layout_changed = any(old.get(key, original.get(key)) != new.get(key, original.get(key)) for key in (BUTTON_ARRANGE, BUTTON_GAP))
+    radius_fields = (*RADIUS_FIELDS, "surface.corner", BUTTON_TREATMENT)
+    if maximum_radius(new, original) and (padding_changed or artwork_layout_changed or any(
+            old.get(key, original[key]) != new.get(key, original[key]) for key in radius_fields)):
+        supplied = request.get("measurements", {})
+        validate_button_surface(new, original, supplied.get(owner) if isinstance(supplied,dict) else None, radius=True)
+    fields = {FONT_SCALE_X}
+    if uses_authored_caption_typography(new, original, state):
+        fields.update(SHARED_CAPTION_LAYOUT_FIELDS)
+    different = {key for key in fields if old.get(key, original[key]) != new.get(key, original[key])}
+    if new.get(HIT_AREA, original[HIT_AREA]) == SOURCE_HIT:
+        return
+    samples = request.get("sampleMeasurements", {})
+    samples = samples.get(owner) if isinstance(samples, dict) else None
+    if not isinstance(samples, dict):
+        samples = {}
+    if different:
+        measurements = request.get("measurements", {})
+        normal = measurements.get(owner) if isinstance(measurements, dict) else None
+        validate_hit_region(new, original, samples.get("normal", normal), FONT_SCALE_X if FONT_SCALE_X in different else None)
+    if new.get(SIZING, original[SIZING]) != FIXED:
+        for sample in APPEARANCE["previewLayers"]:
+            if padding_changed or artwork_layout_changed or any(sample_font_value(old, original, key, sample) != sample_font_value(new, original, key, sample)
+                                      for key in (FONT_SIZE, FONT_FACE)):
+                validate_hit_region(new, original, samples.get(sample), font_sample=sample)
+
+
+def padding_axis(fields):
+    if not isinstance(fields, (list, dict)) or len(fields) != 2 or not all(isinstance(key, str) for key in fields):
+        raise ValueError("Choose two opposite padding edges.")
+    keys = set(fields)
+    if keys not in ({PAD_LEFT, PAD_RIGHT}, {PAD_TOP, PAD_BOTTOM}):
+        raise ValueError("Choose two opposite padding edges.")
+    return keys
+
+
+def padding_axis_edit(request, state, root, dictionaries):
+    fields = request.get("fields")
+    if not isinstance(fields, dict):
+        raise ValueError("Supply both padding edges.")
+    padding_axis(fields)
+    owners = request.get("elements", [request.get("element")])
+    if "elements" in request:
+        selection_roots({**request, "command": "set", "field": next(iter(fields))}, state)
+    elif not isinstance(request.get("element"), str):
+        raise ValueError("Choose a container to edit its padding.")
+    changes = {}
+    for owner in owners:
+        before = state["overrides"].get(owner, {})
+        if before.get(INSTANCE, {}).get("preset") not in CONTAINERS:
+            raise ValueError("Choose arranging containers to edit paired padding.")
+        after = before
+        for key, value in fields.items():
+            draft = {**state, "overrides": {**state["overrides"], owner: after}}
+            _, after = edit_element(dict(command="set", element=owner, field=key, value=value), draft, root, dictionaries)
+        if after != before:
+            changes[owner] = dict(before=before, after=after)
+    return changes
 
 
 def shared_edit(request, state):
@@ -573,7 +867,7 @@ def shared_edit(request, state):
         local = state["overrides"].get(owner, {})
         instance = local.get(INSTANCE)
         kind = shared_kind(owner, instance and instance["preset"])
-        if not kind or lock_owner(owner, state.get("editor", {})):
+        if not kind or lock_owner(owner, state.get("editor", {}), hierarchy_projection(state)["parents"]):
             raise ValueError("Select and unlock a compatible element to change its Shared Design.")
         if command == "shared-detach":
             detached = {**inherited_fields(definitions, local, owner), **local}
@@ -586,21 +880,38 @@ def shared_edit(request, state):
                 raise ValueError("Choose a compatible Shared Design.")
             linked = {**local, SHARED_LINK: design}
             if kind == "button-caption":
-                validate_linked_scale(state, owner, local, linked, definitions, request.get("measurements", {}))
+                validate_linked_caption_hit(state, owner, local, linked, definitions, request)
             return "runtime", owner, local, linked
         original = creation_defaults(instance) if instance else state["originals"][owner]
         overrides = {**inherited_fields(definitions, local, owner), **local}
         effective = {**original, **overrides}
         fields = {key: effective[key] for key in shared_fields(kind) if key in effective}
+        if kind in ("caption", "button-caption"):
+            if CAPTION_OVERFLOW not in overrides:
+                fields.pop(CAPTION_OVERFLOW, None)
+            for key in PADDING:
+                if key not in overrides and not original.get(key):
+                    fields.pop(key, None)
+            # Keep newly shareable stock metrics sparse. An explicit metric or an
+            # authored creation value is part of the captured treatment.
+            for key in (SHARED_CAPTION_LAYOUT_FIELDS | CAPTION_EFFECT_FIELDS) - overrides.keys():
+                if (key != FONT_SCALE_Y or kind == "button-caption") and original.get(key) == CAPTION_PRESET_DEFAULTS[key]:
+                    fields.pop(key, None)
+        for key in CORNER_RADII:
+            if fields.get(key) == -1:
+                fields.pop(key)
+        explicit_limits = local.get(INSTANCE, {}).get("explicitSizeLimits", ())
+        for key in CAPTION_TRANSFORMS.keys() - overrides.keys():
+            if kind in ("button-caption", "caption") and fields.get(key) == CAPTION_TRANSFORMS[key]["original"]:
+                fields.pop(key, None)
+        for key in IMAGE_SIZE_LIMITS.keys() - overrides.keys():
+            if original.get(key) == IMAGE_LIMIT_DEFAULTS[key] and key not in explicit_limits:
+                fields.pop(key, None)
+        for key, spec in LAYOUT_ANCHORS.items():
+            if fields.get(key) == spec["original"]:
+                fields.pop(key, None)
         if kind == "image":
             selected = image_source_field(owner)
-            explicit_limits = local.get(INSTANCE, {}).get("explicitSizeLimits", ())
-            for key in IMAGE_SIZE_LIMITS.keys() - overrides.keys():
-                if original.get(key) == IMAGE_LIMIT_DEFAULTS[key] and key not in explicit_limits:
-                    fields.pop(key, None)
-            for key, spec in IMAGE_GEOMETRY["logoAnchors"].items():
-                if fields.get(key) == spec["original"]:
-                    fields.pop(key, None)
             # Unedited coordinates and address modes resolve at each source draw.
             for field in (TEXTURE_ADDRESS, *SPRITE_UVS, *IMAGE_CROP_FIELDS):
                 if field not in overrides or field == TEXTURE_ADDRESS and overrides[field] == 4:
@@ -621,9 +932,24 @@ def shared_edit(request, state):
             fields.pop("surface.borderWidth", None)
         if kind in ("button-caption", "image"):
             for key in SHARED_BUTTON_FIELDS - overrides.keys():
-                if kind == "button-caption" or key not in IMAGE_SURFACE_FIELDS:
+                if kind == "button-caption" and key in original and (key in IMAGE_CROP_FIELDS or key in BUTTON_MASK_FIELDS or
+                        BUTTON_STATE_BASE.get(key, key) in (BUTTON_ART, BUTTON_ARRANGE, BUTTON_GAP, IMAGE_TINT) and original[key] != BUTTON_DEFAULTS.get(key)):
+                    continue
+                if (kind == "button-caption" and BUTTON_STATE_BASE.get(key, key) in CAPTION_EFFECT_COLOURS
+                        and key in original and original[key] != CAPTION_PRESET_DEFAULTS.get(key)):
+                    continue
+                if kind == "button-caption" or key not in IMAGE_SURFACE_FIELDS and key not in BUTTON_SAMPLING:
                     fields.pop(key, None)
+        if kind == "image" and owner in CURSOR_TINT_FIELDS:
+            tint = CURSOR_TINT_FIELDS[owner]
+            if tint in overrides:
+                fields[IMAGE_TINT] = overrides[tint]
         definition = dict(name=request.get("value"), kind=kind, baseline=deepcopy(fields), fields=fields)
+        if kind == "polygon":
+            # Untouched geometry, tint, UVs and border width still come from each source draw.
+            definition["source"] = owner
+            fields = {key: effective[key] for key in shared_fields(kind) if key in overrides}
+            definition.update(fields=fields, baseline=deepcopy(fields))
         design = f"shared:{uuid4().hex}"
         validate_shared_definition(design, definition)
         return "shared", design, {}, definition
@@ -644,14 +970,81 @@ def shared_edit(request, state):
         before = {}
     elif command == "shared-rename":
         values["name"] = request.get("value")
+    elif command == "shared-replace-colour":
+        sample, source = request.get("sample"), request.get("source")
+        fields = request.get("fields")
+        if not isinstance(sample, str) or sample not in APPEARANCE["previewLayers"] or not valid_rgba(source):
+            raise ValueError("Choose a colour from this Shared Design.")
+        matches = sorted(key for key, value in shared_colour_fields(state, design, sample).items() if value == source)
+        if not matches or not isinstance(fields, list) or not all(isinstance(key,str) for key in fields) or sorted(fields) != matches:
+            raise ValueError("The fields using this colour changed. Review the Shared Design.")
+        reset = "resetTarget" in request
+        if reset and ("value" in request or request["resetTarget"] != "baseline") or not reset and not valid_rgba(request.get("value")):
+            raise ValueError("Choose an RGBA colour or Reset to Creation Defaults.")
+        if not reset and request["value"] == source:
+            return "shared", design, before, values
+        for key in matches:
+            staged = {**state, "sharedDesigns": {**definitions, design: values}}
+            _, _, _, values = shared_edit({**request, "command": "shared-reset" if reset else "shared-set", "field": key}, staged)
+    elif command == "shared-set-fields":
+        fields = request.get("fields")
+        if before["kind"] not in {"container", "caption", "button-caption"} or not isinstance(fields, dict):
+            raise ValueError("Choose a Shared Design with padding and supply both edges.")
+        padding_axis(fields)
+        for key, value in fields.items():
+            values["fields"][key] = shared_value(before["kind"], key, value, authored=True)
     else:
         if field not in shared_fields(before["kind"]):
             raise ValueError("This Shared Design does not support that property.")
+        if field in SHADOW_OFFSETS and not (SHADOW_OFFSETS & (before["baseline"].keys() | before["fields"].keys()) or
+                                            state["overrides"].get(CURSOR_SHADOW, {}).get(SHARED_LINK) == design):
+            raise ValueError("Apply this design to the Cursor Shadow before editing its offset.")
+        if field in HEADING_PASS and not (HEADING_PASS & (before["baseline"].keys() | before["fields"].keys()) or
+                any(local.get(SHARED_LINK) == design and heading_pass_owner(owner, local)
+                    for owner, local in state["overrides"].items())):
+            raise ValueError("Apply this definition to a Heading before editing its second shadow pass.")
+        if command == "shared-set":
+            validate_caption_effect_dependency(field, before["fields"], CAPTION_PRESET_DEFAULTS)
+            if before["kind"] == "button-caption":
+                validate_shared_artwork_edit(state, design, before, field)
+        if command == "shared-set" and field in CAPTION_WRAP_BOUNDS and field != active_wrap_edge(before["fields"], CAPTION_PRESET_DEFAULTS):
+            raise ValueError("Choose the wrapping and text alignment for this edge.")
+        if command == "shared-set" and field in CAPTION_SLANT_REFERENCES and not before["fields"].get("text.slant"):
+            raise ValueError("Enter a nonzero Slant to edit its reference point.")
         if (command == "shared-set" and field in IMAGE_ALIGNMENT_FIELDS and
                 before["fields"].get(IMAGE_FIT) == IMAGE_STRETCH):
             raise ValueError("Choose a fitting mode other than Stretch before editing image alignment.")
+        if command == "shared-set" and before["kind"] == "button-caption" and field in RADIUS_FIELDS:
+            if not before["fields"].get(BUTTON_TREATMENT):
+                raise ValueError("Choose Flat or Filled before editing the Button surface.")
+            validate_image_surface_edit(field, before["fields"])
         if command == "shared-set" and before["kind"] == "image":
             validate_image_surface_edit(field, before["fields"])
+        if command == "shared-set" and before["kind"] in CONTAINERS:
+            validate_flow_edit(field, before["fields"].get(FLOW, FREE), before["fields"].get("layout.spacing", 0))
+        if command == "shared-set" and before["kind"] == "polygon":
+            source = state["originals"][before["source"]]
+            effective = {**source, **before["fields"]}
+            validate_polygon_material_edit(field, request["value"], effective)
+            for element, local in state["overrides"].items():
+                if local.get(SHARED_LINK) == design and field not in local and field not in local.get(SHARED_BASELINE, []):
+                    effective = {**state["originals"][element], **inherited_fields(definitions, local, element), **local}
+                    validate_polygon_material_edit(field, request["value"], effective)
+        if command == "shared-set" and before["kind"] == "container":
+            validate_container_edit(field, {**PRESETS["container"]["defaults"], **before["fields"]})
+        if command == "shared-set" and before["kind"] == "button-caption" and field in SPRITE_UVS:
+            wrapped = before["fields"].get(TEXTURE_ADDRESS) == ADDRESS_WRAP
+            if wrapped:
+                for owner, local in state["overrides"].items():
+                    item = local.get(INSTANCE)
+                    if not item or not button_artwork(item["preset"]) or local.get(SHARED_LINK) != design or field in local or field in local.get(SHARED_BASELINE, ()):
+                        continue
+                    inherited = inherited_fields(definitions, local, owner)
+                    if local.get(TEXTURE_ADDRESS, inherited.get(TEXTURE_ADDRESS, creation_defaults(item)[TEXTURE_ADDRESS])) != ADDRESS_WRAP:
+                        wrapped = False
+                        break
+            if not wrapped:
+                validate_number_spec({"min": 0, "max": 1}, request.get("value"))
         if command == "shared-set" and field == TEXTURE_ADDRESS and request.get("value") == 4:
             raise ValueError("Use Reset to restore the original texture addressing.")
         if command == "shared-set" and before["kind"]=="image" and field==IMAGE_SOURCE and request.get("value") is None:
@@ -665,11 +1058,11 @@ def shared_edit(request, state):
     validate_shared_definition(design, values)
     if values and values["kind"] == "button-caption":
         validate_button_surface(values["fields"], BUTTON_DEFAULTS)
-        if field == FONT_SCALE_X:
+        if command == "shared-set-fields" or field in SHARED_CAPTION_LAYOUT_FIELDS or field in (FONT_SCALE_X, FONT_SIZE, FONT_FACE, *RADIUS_FIELDS, "surface.corner", BUTTON_TREATMENT, BUTTON_ARRANGE, BUTTON_GAP, *PADDING) or field in STATE_FONT_FIELDS:
             resulting = {**definitions, design:values}
             for owner, local in state["overrides"].items():
                 if local.get(SHARED_LINK) == design:
-                    validate_linked_scale(state, owner, local, local, resulting, request.get("measurements", {}))
+                    validate_linked_caption_hit(state, owner, local, local, resulting, request)
     return "shared", design, before, values
 
 
@@ -684,6 +1077,8 @@ def reset_shared_field(request, before, original):
         values.pop(field, None)
         pinned.discard(field)
     elif field in original and field not in SPRITE_UVS and not (
+            field == CAPTION_OVERFLOW and request.get("element") in ROW_IDS) and not (
+            request.get("element") in FRAME_OWNERS and field in {*FRAME_VERTEX_COLOURS, "surface.color"}) and not (
             field == "surface.borderWidth" and INSTANCE not in before and original[field] == 0) and not (
             field in IMAGE_SIZE_LIMITS and original[field] == IMAGE_LIMIT_DEFAULTS[field] and
             field not in before.get(INSTANCE, {}).get("explicitSizeLimits", ())) and not (
@@ -795,12 +1190,17 @@ def focus_position(state, element, rank, candidates):
     return str(position)
 
 
+def visual_condition_owner(element, preset=None):
+    return (element in PARENTS and element.startswith(MAIN + "/")
+            or authored_instance(element) and preset in PRESETS)
+
+
 def validate_interaction(element, field, value, preset):
+    if field == RUNTIME_CONDITION and visual_condition_owner(element, preset) and value in (None, INTERACTION["condition"]):
+        return
     if field == DEFAULT_FOCUS and element == MAIN and focus_reference(value):
         return
     if interaction_owner(element, preset):
-        if field == CURSOR_CONDITION and value in (None, INTERACTION["condition"]):
-            return
         if field in FOCUS_DIRECTIONS and (value is None or focus_reference(value) and value != element):
             return
         if (field == FOCUS_ORDER and isinstance(value, str) and re.fullmatch(r"-?[1-9][0-9]*/[1-9][0-9]*", value)
@@ -817,7 +1217,7 @@ def interaction_edit(request, before, original, state):
         return values
     preset = before.get(INSTANCE, {}).get("preset")
     value = request.get("value")
-    if preset and field in {RUNTIME_ENABLED, FOCUSABLE, CURSOR_CONDITION} and ACTION not in before:
+    if menu_button(preset) and field in {RUNTIME_ENABLED, FOCUSABLE, RUNTIME_CONDITION} and ACTION not in before:
         raise ValueError("Assign an Action before editing interaction.")
     if field in (RUNTIME_ENABLED, FOCUSABLE):
         store_field(values, original, field, authored_number(element, field, value, preset))
@@ -857,10 +1257,10 @@ VISUAL_PARENT = "core.parent"
 
 def hierarchy_projection(state):
     instances = {key: value[INSTANCE] for key, value in state["overrides"].items() if INSTANCE in value}
-    groups = {key: {**creation_defaults(item), **state["overrides"][key]}
-              for key, item in instances.items() if item["preset"] == "group"}
+    container_values = {key: {**creation_defaults(item), **inherited_fields(state.get("sharedDesigns", {}), state["overrides"][key], key), **state["overrides"][key]}
+              for key, item in instances.items() if item["preset"] == "container"}
     stock = [BACKDROP_OWNER, HIGHLIGHT_OWNER, HEADING, *ROW_IDS, LOGO, CURSOR_OWNER]
-    source = {MAIN: stock.copy(), **{group: [] for group in groups}}
+    source = {MAIN: stock.copy(), **{owner: [] for owner in container_values}}
     anchors, ranks = {}, {key: index for index, key in enumerate(stock)}
     creation_parents = {key: MAIN for key in stock}
     for key, item in instances.items():
@@ -881,7 +1281,7 @@ def hierarchy_projection(state):
     if children[MAIN].index(HIGHLIGHT_OWNER) > children[MAIN].index(CURSOR_OWNER):
         raise ValueError("Invalid source presentation order.")
     frames = saved.get("frames", {})
-    world = visual.parent_frames(MAIN, preorder, parents, frames, groups)
+    world = visual.parent_frames(MAIN, preorder, parents, frames, container_values)
     movable = [BACKDROP_OWNER, HEADING, *ROW_IDS, LOGO, *instances]
     parts = {parent: [key for key, owner in PARENTS.items() if owner == parent] for parent in fixed}
     parts[CURSOR_OWNER] = [CURSOR_SHADOW, CURSOR_SPRITE]
@@ -901,7 +1301,7 @@ def hierarchy_projection(state):
             copyable.discard(parents[key])
     return dict(duplicable=[key for key in preorder if key in copyable], parent=MAIN, order=children[MAIN], source=source[MAIN], baseline=ranks, movable=movable,
                 available=available, parts=parts, children=children, parents=parents, preorder=preorder,
-                creationParents=creation_parents, groupWorld=world, frames=frames, defaults=source)
+                creationParents=creation_parents, containerWorld=world, frames=frames, defaults=source)
 
 
 def reparent_layouts(state, previous, updated):
@@ -914,7 +1314,7 @@ def reparent_layouts(state, previous, updated):
         instance = before.get(INSTANCE)
         original = creation_defaults(instance) if instance else state["originals"][element]
         _, x, y = geometry(element, state["overrides"], {**state["originals"], element: original}, previous["frames"])
-        frame = visual.multiply(visual.inverse(previous["groupWorld"][parent]), previous["groupWorld"][old])
+        frame = visual.multiply(visual.inverse(previous["containerWorld"][parent]), previous["containerWorld"][old])
         a, b, c, d, tx, ty = frame
         # The transform conversion keeps calculation precision. Typed values
         # still take the normal authored-number path on subsequent edits.
@@ -954,9 +1354,9 @@ def hierarchy_edit(state, request):
         if request.get("expectedRevision") != state["revision"]:
             raise ValueError("The hierarchy changed. Start the move again.")
     if not isinstance(parent, str) or parent not in children or BACKDROP_OWNER in ids and parent != MAIN:
-        raise ValueError("Choose a compatible Screen or Group on Main Menu.")
+        raise ValueError("Choose a compatible Screen or Container on Main Menu.")
     if lock_owner(parent, state.get("editor", {}), parents):
-        raise ValueError("Unlock the destination Group before moving elements.")
+        raise ValueError("Unlock the destination Container before moving elements.")
     def selected_above(key):
         while key in parents:
             key = parents[key]
@@ -964,7 +1364,7 @@ def hierarchy_edit(state, request):
                 return True
         return False
     if parent in ids or selected_above(parent):
-        raise ValueError("A Group cannot move inside its descendants.")
+        raise ValueError("A Container cannot move inside its descendants.")
     moving = [key for key in view["preorder"] if key in ids and not selected_above(key)]
     frames = dict(view["frames"])
     for key in moving:
@@ -973,7 +1373,7 @@ def hierarchy_edit(state, request):
         if old_parent != parent:
             # The parent frame is independent of the child's source-specific
             # layout and anchor. Preserve that entire mapping across the move.
-            world = view["groupWorld"]
+            world = view["containerWorld"]
             local = visual.multiply(visual.inverse(world[parent]),
                                     visual.multiply(world[old_parent], frames.get(key, visual.IDENTITY)))
             if all(abs(a-b) <= 1e-12 for a, b in zip(local, visual.IDENTITY)):
@@ -1025,7 +1425,8 @@ def source_originals():
         originals[element] = {field: spec["original"] for field, spec in specs.items() if "original" in spec}
         if element in SOURCE_MOVABLE:
             originals[element][PLACEMENT] = AUTOMATIC if element == HEADING else EXPLICIT
-            originals[element][SIZING] = CONTENT if element in CONTENT_SIZED else FIXED
+            if WIDTH in specs:
+                originals[element][SIZING] = CONTENT if element == BACKDROP_OWNER or element in CONTENT_SIZED else FIXED
         if element in ROW_IDS:
             originals[element][HIT_AREA] = SOURCE_HIT
             for field in BUTTON_DERIVED:
@@ -1059,6 +1460,7 @@ def include_caption_baselines(originals):
                              (TEXT_FORMATTED, ""), (TEXT_FALLBACK, "")):
             baseline.setdefault(field, value)
         if element in ROW_IDS:
+            baseline.setdefault(CAPTION_OVERFLOW, 0)
             for field in CAPTION_PRESET_NUMBERS:
                 baseline.setdefault(field, CAPTION_PRESET_DEFAULTS[field])
         baseline.setdefault("text.proportional", CAPTION_PRESET_DEFAULTS["text.proportional"])
@@ -1123,6 +1525,18 @@ def validate_frame_geometry(values, original):
             raise ValueError("Keep the corners in source order and give the frame a positive area.")
 
 
+def validate_polygon_material_edit(field, value, effective):
+    validate_image_surface_edit(field, effective)
+    if field in FRAME_VERTEX_COLOURS and effective["surface.fill"] == 0:
+        raise ValueError("Choose a visible fill before editing a corner colour.")
+    if field in (*FRAME_UVS, TEXTURE_ADDRESS, TEXTURE_FILTER):
+        if effective["surface.fill"] != 2:
+            raise ValueError("Choose Image fill before editing texture sampling.")
+        if field in FRAME_UVS and effective[TEXTURE_ADDRESS] != ADDRESS_WRAP and (
+                type(value) not in (float, int) or not 0 <= value <= 1):
+            raise ValueError("Clamp requires all texture coordinates to be between 0 and 1.")
+
+
 def validate_polygon_paint(values, original):
     texture = values.get(FRAME_TEXTURE, original[FRAME_TEXTURE])
     if values.get("surface.fill", original["surface.fill"]) == 2 and texture is None:
@@ -1138,7 +1552,7 @@ def validate_polygon_paint(values, original):
 
 
 def validate_frame_texture(element, value, preset=None):
-    if element not in TEXTURED_POLYGONS and element not in IMAGE_OWNERS and preset != "image" or value is not None and (
+    if element not in TEXTURED_POLYGONS and element not in IMAGE_OWNERS and preset != "image" and preset != "container" or value is not None and (
             not isinstance(value, str) or value not in images()):
         raise ValueError("Choose a compatible image from the connected installation.")
 
@@ -1162,7 +1576,7 @@ def validate_appearance_field(element, field, value, preset=None):
         eligible = True
     elif field in FRAME["colours"]:
         eligible = (element in FRAME_OWNERS or element == HIGHLIGHT_OWNER and field == HIGHLIGHT_BORDER
-                    or (element in IMAGE_OWNERS or preset == "image" or element in ROW_IDS or menu_button(preset))
+                    or (element in IMAGE_OWNERS or preset in ("image", "container") or element in ROW_IDS or menu_button(preset))
                     and field in RECTANGLE_COLOURS)
     else:
         eligible = element in CAPTION_KEYS or authored_instance(element) and preset != "image"
@@ -1180,7 +1594,9 @@ def appearance_edit(request, before, original):
     if request["command"] == "set":
         value = request["value"]
         validate_appearance_field(element, field, value, preset)
-        if element in IMAGE_OWNERS or preset == "image":
+        if element in FRAME_OWNERS and field in FRAME_VERTEX_COLOURS and not before.get("surface.fill", original["surface.fill"]):
+            raise ValueError("Choose a visible fill before editing a corner colour.")
+        if element in IMAGE_OWNERS or element in TEXTURED_POLYGONS or preset in ("image", "container"):
             validate_image_surface_edit(field, {**original, **before})
         if field in STATE_COLOURS or element in FRAME_OWNERS and (field == "surface.color" or field.startswith("color.")):
             values[field] = value
@@ -1331,14 +1747,16 @@ def create_instance(request, state, inventory, occupied, *, hierarchy=None, copi
         descriptor = PRESETS.get(preset) if isinstance(preset, str) else None
         target_type = MAIN if parent == MAIN else (
             "ContainerElement" if isinstance(parent, str) and
-            state["overrides"].get(parent, {}).get(INSTANCE, {}).get("preset") == "group" else None)
+            state["overrides"].get(parent, {}).get(INSTANCE, {}).get("preset") == "container" else None)
         if not descriptor or descriptor["policy"] != "public" or target_type not in descriptor["parents"]:
             raise ValueError("Choose a compatible Screen for this element type.")
         interaction = button_creation_defaults(preset)
-        creation = deepcopy(descriptor["defaults"] if preset == "group" else IMAGE_CREATION if preset == "image" else
+        if button_artwork(preset):
+            interaction.update({field: spec["original"] - SPRITE_UV_BIAS for field, spec in SPRITE_UVS.items()})
+        creation = deepcopy(descriptor["defaults"] if preset in CONTAINERS else IMAGE_CREATION if preset == "image" else
                             {**CAPTION_PRESET_DEFAULTS, **interaction, **descriptor["defaults"]})
         caption = None
-        if preset not in ("image", "group"):
+        if preset not in ("image", *CONTAINERS):
             language = active_caption_language(state, inventory, request.get("language"))
             field = CAPTION_CONTENT[creation[TEXT_MODE]]
             wording = creation[field]
@@ -1381,6 +1799,7 @@ def create_instance(request, state, inventory, occupied, *, hierarchy=None, copi
             name = "Main Menu Heading" if source == HEADING else active["strings"].get(CAPTION_KEYS[source], CAPTION_KEYS[source])
             metadata = dict(preset=preset, name=name, creation=original)
             if source in ROW_IDS:
+                original[CAPTION_OVERFLOW] = row_overflow_baseline(source, state)
                 entry = MENU["entries"][ROW_IDS.index(source)]
                 existing.update({ACTION: entry["action"], TRIGGER: "activate", TARGET: entry["target"]})
             if TEXT_CAPTION not in existing:
@@ -1391,10 +1810,13 @@ def create_instance(request, state, inventory, occupied, *, hierarchy=None, copi
         hierarchy = hierarchy or hierarchy_projection(state)
         parent, preset = hierarchy["parents"][source], metadata["preset"]
         if source not in hierarchy["available"]:
-            raise ValueError("Unlock the group and its owned elements before duplicating.")
+            raise ValueError("Unlock the Container and its owned elements before duplicating.")
         creation = {field: existing.get(field, value) for field, value in creation_defaults(metadata).items()}
+        if RUNTIME_CONDITION in existing:
+            creation[RUNTIME_CONDITION] = existing[RUNTIME_CONDITION]
         if menu_button(preset):
-            creation.update({field: existing[field] for field in FOCUS_DIRECTIONS | {CURSOR_CONDITION} if field in existing})
+            creation.update({field: existing[field] for field in (*IMAGE_CROP_FIELDS, MASK_FIELD) if field in existing})
+            creation.update({field: existing[field] for field in FOCUS_DIRECTIONS if field in existing})
             creation.update({field: existing[field] for field in BUTTON_STATE_BASE.keys() | BUTTON_DERIVED if field in existing})
         if FONT_FACE in existing:
             creation[FONT_FACE] = existing[FONT_FACE]
@@ -1404,14 +1826,15 @@ def create_instance(request, state, inventory, occupied, *, hierarchy=None, copi
         for axis in (X, Y) if root_copy else ():
             if creation[axis] <= PRESET_NUMBERS[preset][axis]["max"] - 16:
                 creation[axis] += 16
-        if preset not in ("image", "group"):
+        if preset not in ("image", *CONTAINERS):
             for edge in (CAPTION_WRAP_BOUNDS[0], CAPTION_WRAP_BOUNDS[2]):
                 limit = CAPTION_PRESET_NUMBERS[edge]["max"]
                 creation[edge] = min(limit, creation[edge] + (creation[X] - source_x))
-        elif preset == "image":
+        if IMAGE_SIZE_LIMITS.keys() <= creation.keys():
             explicit_limits = [field for field, spec in IMAGE_SIZE_LIMITS.items()
                                if creation[field] == spec["original"] and
                                (field in existing or field in metadata.get("explicitSizeLimits", ()))]
+        if preset == "image":
             _, crop = crop_baseline(source, existing, creation_defaults(metadata))
             creation.update({field: existing.get(field, crop[field]) for field in IMAGE_CROP_FIELDS})
         name = state.get("editor", {}).get(source, {}).get("core.name", metadata["name"])
@@ -1424,7 +1847,7 @@ def create_instance(request, state, inventory, occupied, *, hierarchy=None, copi
     else:
         element = copies[source]
         parent = copies.get(parent, parent)
-        for field in FOCUS_DIRECTIONS | {CURSOR_CONDITION}:
+        for field in FOCUS_DIRECTIONS:
             if isinstance(creation.get(field), str):
                 creation[field] = copies.get(creation[field], creation[field])
     metadata = dict(parent=parent, preset=preset, name=name, creation=creation, caption=deepcopy(caption), modes=modes)
@@ -1514,7 +1937,7 @@ def duplicate_changes(event):
         parent = key
         while parent not in visited:
             if parent in trail or parent not in descendants:
-                raise ValueError("Invalid duplicated Group ancestry.")
+                raise ValueError("Invalid duplicated Container ancestry.")
             trail.add(parent)
             parent = descendants[parent].get(INSTANCE, {}).get("parent")
         visited.update(trail)
@@ -1633,6 +2056,8 @@ def validate_number(element, field, value, preset=None):
 
 
 def validate_number_spec(spec, value):
+    if "uniform" in spec and type(value) is int and value == spec["uniform"]:
+        return
     if "choices" in spec:
         if type(value) is not int or value not in spec["choices"]:
             raise ValueError("Choose a supported property option.")
@@ -1646,6 +2071,8 @@ def validate_number_spec(spec, value):
 def authored_number(element, field, value, preset=None):
     # Validate the entered number before rounding: a value outside the
     # field domain must not become valid just because it rounds to the limit.
+    if field in CORNER_RADII and value == -1:
+        raise ValueError("Reset this corner to inherit the uniform radius.")
     validate_number(element, field, value, preset)
     return round_authored_number(value)
 
@@ -1687,8 +2114,10 @@ def validate_image_surface_edit(field, effective):
         raise ValueError("Choose a visible fill before editing its colour.")
     if field in ("surface.borderColor", "surface.borderWidth", "surface.borderStyle", "surface.strokePosition") and not effective.get("surface.border"):
         raise ValueError("Show the border before editing its settings.")
-    if field == "surface.radius" and not effective.get("surface.corner"):
+    if field in RADIUS_FIELDS and not effective.get("surface.corner"):
         raise ValueError("Choose Rounded corners before editing Corner Radius.")
+    if field == "surface.fill" and effective.get("surface.fill") == 2 and not effective.get(FRAME_TEXTURE):
+        raise ValueError("Assign a Background Image before selecting Image fill.")
 
 
 def validate_image_backing(background, fit, address):
@@ -1699,6 +2128,114 @@ def validate_image_backing(background, fit, address):
             raise ValueError("Tile requires a repeatable Background Image.")
         if address == ADDRESS_WRAP:
             raise ValueError("Wrap requires a repeatable Background Image.")
+
+
+def validate_flow_edit(field, flow, spacing):
+    if field in ("layout.spacing", "layout.gap") and flow not in (ROW, COLUMN):
+        raise ValueError("Choose Row or Column before editing stack spacing.")
+    if field == "layout.gap" and spacing != 0:
+        raise ValueError("Choose Fixed spacing before editing Gap.")
+    if field in ("layout.gridColumns", "layout.gridTracks", "layout.rowGap", "layout.columnGap") and flow != GRID:
+        raise ValueError("Choose Grid before editing grid tracks or gaps.")
+    if field == "layout.childAlignment" and flow == FREE:
+        raise ValueError("Choose an arranging flow before editing child alignment.")
+
+
+def container_layout(state, owner):
+    local = state["overrides"].get(owner, {})
+    instance = local.get(INSTANCE)
+    if not instance or instance["preset"] not in CONTAINERS:
+        return {}
+    return {**creation_defaults(instance), **inherited_fields(state.get("sharedDesigns", {}), local, owner), **local}
+
+
+def layout_parent(state, owner):
+    parent = hierarchy_projection(state)["parents"].get(owner)
+    return container_layout(state, parent)
+
+
+def validate_flow_tree(state):
+    # Free retains child positions. A Fill axis still needs an allocation.
+    definitions = state.get("sharedDesigns", {})
+    if not any(FILL_PARENT in (fields.get(policy) for policy in AXIS_POLICIES) for fields in (
+            *state["overrides"].values(), *(item["fields"] for item in definitions.values()),
+            *(local[INSTANCE]["creation"] for local in state["overrides"].values() if INSTANCE in local))):
+        return
+    view = hierarchy_projection(state)
+    layouts, definite = {}, {}
+    for owner in view["preorder"]:
+        child = container_layout(state, owner)
+        if not child:
+            continue
+        parent_id = view["parents"][owner]
+        parent = layouts.get(parent_id, {})
+        absolute = parent.get(FLOW, FREE) != FREE and child.get(ABSOLUTE)
+        layouts[owner] = child
+        definite[owner] = {}
+        for policy in AXIS_POLICIES:
+            fills = child[policy] == FILL_PARENT and not absolute
+            if fills and not definite.get(parent_id, {}).get(policy):
+                raise ValueError("Fill Parent needs a definite size on this axis. Change the parent's Hug policy first.")
+            definite[owner][policy] = child[policy] == FIXED or fills
+
+
+def container_field_edit(request, state, before, original, inherited):
+    field, command = request.get("field"), request["command"]
+    preset = before.get(INSTANCE, {}).get("preset")
+    active = {**original, **inherited, **before}
+    if preset in CONTAINERS and command == "set":
+        validate_flow_edit(field, active[FLOW], active["layout.spacing"])
+    if command == "set" and field in AXIS_POLICIES and request.get("value") == FILL_PARENT:
+        parent = layout_parent(state, request["element"])
+        if not parent or parent[FLOW] != FREE and active.get(ABSOLUTE) or parent[field] == HUG:
+            raise ValueError("Fill Parent needs a definite size from an arranging parent on this axis.")
+    if field in CHILD_NUMBERS and command == "set":
+        if field not in original:
+            raise ValueError("This element does not participate in container arrangement.")
+        if layout_parent(state, request["element"]).get(FLOW, FREE) == FREE:
+            raise ValueError("Choose an arranging flow on the parent before editing child placement.")
+        if field != ABSOLUTE and active.get(ABSOLUTE):
+            raise ValueError("Use flow placement before editing margins.")
+    if preset in CONTAINERS and field in (WIDTH, HEIGHT) and command in ("set", "reset"):
+        if active[SIZE_POLICY[field]] != FIXED:
+            raise ValueError("Choose Fixed on this axis to edit its length.")
+        values = dict(before)
+        if command == "reset":
+            values.pop(field, None)
+        else:
+            aspect = state.get("editor", {}).get(request["element"], {}).get(ASPECT_LOCK) == 1
+            linked = aspect and all(active[key] == FIXED for key in AXIS_POLICIES)
+            value = authored_number(request["element"], field, request["value"], preset)
+            if value != active[field]:
+                store_dimension(request["element"], values, original, field, value, (WIDTH, HEIGHT), linked)
+        return values
+    return None
+
+
+def validate_container_edit(field, effective):
+    validate_image_surface_edit(field, effective)
+    if field == IMAGE_FIT and effective["surface.fill"] != 2:
+        raise ValueError("Choose Image fill before editing Image Fit.")
+    if field in IMAGE_SIZE_LIMITS:
+        axis = WIDTH if field in IMAGE_LIMIT_AXES[0][:2] else HEIGHT
+        if effective.get(SIZE_POLICY[axis], FIXED) != FIXED:
+            raise ValueError("Choose Fixed on this axis before editing its size limits.")
+
+
+def validate_container_backing(values, original):
+    if values.get("surface.fill", original["surface.fill"]) == 2:
+        validate_image_backing(values.get(FRAME_TEXTURE, original[FRAME_TEXTURE]),
+                               values.get(IMAGE_FIT, original[IMAGE_FIT]), None)
+
+
+def validate_container_surface(element, values, original, *, check_radius=True, previous_size=None):
+    validate_image_limits(values, original, previous_size, (WIDTH, HEIGHT) if previous_size is not None else ())
+    validate_container_backing(values, original)
+    if values.get("surface.corner", original["surface.corner"]) and maximum_radius(values, original) and any(
+            values.get(policy, original[policy]) != FIXED for policy in AXIS_POLICIES):
+        raise ValueError("Use Fixed width and height to validate this rounded Container, or set its Corner Radius to zero.")
+    if check_radius:
+        validate_image_radius(element, values, {element: original}, {})
 
 
 def validate_image_layout(element, values, original):
@@ -1733,9 +2270,11 @@ def validate_image_radius(element, values, originals, overrides):
     elif element == CURSOR_SPRITE:
         cursor = {**originals[CURSOR_OWNER], **overrides.get(CURSOR_OWNER, {})}
         width, height = cursor["sp.cursor.width"], cursor["sp.cursor.height"]
+    elif original.get(SIZING) == FIXED and WIDTH in original and HEIGHT in original:
+        width, height = (values.get(axis, original[axis]) for axis in (WIDTH, HEIGHT))
     else:
         width, height = 640, 448
-    if values.get("surface.radius", original["surface.radius"]) > min(width, height) / 2:
+    if maximum_radius(values, original) > min(width, height) / 2:
         raise ValueError("Corner Radius must fit within half the shorter side.")
 
 
@@ -1763,6 +2302,11 @@ def image_edit(request, before, original, preset=None, definitions=None):
         store_field(values, original, field, value)
         if element in IMAGE_OWNERS or preset == "image":
             validate_image_layout(element, effective(values), original)
+        return values
+    if preset == "container" and field == IMAGE_FIT:
+        values = dict(before)
+        value = original[field] if request["command"] == "reset" else authored_number(element, field, request["value"], preset)
+        store_field(values, original, field, value)
         return values
     if (element not in IMAGE_OWNERS and preset != "image") or field not in original:
         raise ValueError("This image property is unavailable for the selected element.")
@@ -1818,10 +2362,7 @@ def size_edit(request, values, original, aspect_locked=False):
         else:
             if request["value"] == values.get(field, original[field]):
                 return values
-            if element == LOGO or IMAGE_SOURCE in original:
-                store_image_dimension(element, values, original, field, request["value"], (WIDTH, HEIGHT), aspect_locked)
-            else:
-                store_field(values, original, field, request["value"])
+            store_dimension(element, values, original, field, request["value"], (WIDTH, HEIGHT), aspect_locked)
         return values
     selected = original[SIZING] if request["command"] == "reset" else request["value"]
     if type(selected) is not int or selected not in (CONTENT, FIXED):
@@ -1851,7 +2392,7 @@ def size_edit(request, values, original, aspect_locked=False):
     return values
 
 
-def store_image_dimension(element, values, original, field, value, dimensions, aspect_locked):
+def store_dimension(element, values, original, field, value, dimensions, aspect_locked):
     if aspect_locked:
         peer = next(axis for axis in dimensions if axis != field)
         current = values.get(field, original[field])
@@ -1865,7 +2406,7 @@ def store_image_dimension(element, values, original, field, value, dimensions, a
     store_field(values, original, field, value)
 
 
-def validate_hit_region(values, original, measurement, field=None):
+def validate_hit_region(values, original, measurement, field=None, *, font_sample=None):
     mode = values.get(HIT_AREA, original[HIT_AREA])
     if mode == SOURCE_HIT:
         return
@@ -1874,11 +2415,11 @@ def validate_hit_region(values, original, measurement, field=None):
         height = values.get(HEIGHT, original[HEIGHT])
     else:
         width, height = padded_measurement(measurement, values, original)
-        if field == "text.scaleX":
-            scale = values.get(field, original[field])
+        if field == FONT_SCALE_X or font_sample is not None:
+            scale = values.get(FONT_SCALE_X, original[FONT_SCALE_X])
             if type(measurement.get("scale")) not in (float, int) or measurement["scale"] != scale:
                 raise ValueError("Wait for Design to measure the row at the selected font scale.")
-        sample = STATE_FONT_SIZES.get(field) or STATE_FONT_FACES.get(field)
+        sample = font_sample or STATE_FONT_SIZES.get(field) or STATE_FONT_FACES.get(field)
         if field == FONT_SIZE or sample:
             size = sample_font_value(values, original, FONT_SIZE, sample) if sample else values.get(FONT_SIZE, original[FONT_SIZE])
             if type(measurement.get("size")) not in (float, int) or measurement["size"] != size:
@@ -1920,12 +2461,12 @@ def runtime_edit(request, before, overrides, originals, aspect_locked=False, fra
     values = dict(before)
     command, field = request["command"], request.get("field")
     preset = before.get(INSTANCE, {}).get("preset")
-    free_image = element == LOGO or preset == "image"
+    free_image = element == LOGO or preset in ("image", "container")
     image = element in IMAGE_OWNERS or preset == "image"
     specs = numeric_fields(element, preset)
     if command == "resize":
-        caption = element in CONTENT_SIZED or preset in ("text", "button", "menu-text-button")
-        if not (free_image or caption) or before.get(SIZING, original.get(SIZING)) != FIXED:
+        caption = element in CONTENT_SIZED or preset in CAPTION_PRESETS
+        if not (element == BACKDROP_OWNER or free_image or caption) or before.get(SIZING, original.get(SIZING)) != FIXED:
             raise ValueError("Select Fixed sizing before resizing this element.")
         box = request.get("box")
         if not isinstance(box, dict) or set(box) != {"x", "y", "width", "height"}:
@@ -1951,8 +2492,8 @@ def runtime_edit(request, before, overrides, originals, aspect_locked=False, fra
                 raise ValueError("Resizing must preserve the locked aspect ratio.")
         return values
     if command == "set" and field in specs:
-        if free_image and field in IMAGE_SIZE_LIMITS and before.get(SIZING, original[SIZING]) != FIXED:
-            raise ValueError("Select Fixed sizing before editing size limits.")
+        if element in TEXTURED_POLYGONS:
+            validate_image_surface_edit(field, {**original, **before})
         if field in IMAGE_GEOMETRY["logoAnchors"] and request["value"]==IMAGE_GEOMETRY["logoAnchors"][field]["original"]:
             raise ValueError("Use Reset to restore source anchoring.")
         if field in IMAGE_ALIGNMENT_FIELDS and before.get(IMAGE_FIT, original[IMAGE_FIT]) == IMAGE_STRETCH:
@@ -1963,7 +2504,7 @@ def runtime_edit(request, before, overrides, originals, aspect_locked=False, fra
                 if not 0 <= request["value"] <= 1:
                     raise ValueError("Enter a texture coordinate between 0 and 1.")
             validate_image_surface_edit(field, {**original, **before})
-        if element in FRAME_OWNERS and field in (*FRAME_UVS, TEXTURE_ADDRESS, TEXTURE_FILTER):
+        if element in TEXTURED_POLYGONS and field in (*FRAME_UVS, TEXTURE_ADDRESS, TEXTURE_FILTER):
             if before.get("surface.fill", original["surface.fill"]) != 2:
                 raise ValueError("Choose Image fill before editing texture sampling.")
             if field in FRAME_UVS and before.get(TEXTURE_ADDRESS, original[TEXTURE_ADDRESS]) != ADDRESS_WRAP:
@@ -1987,10 +2528,10 @@ def runtime_edit(request, before, overrides, originals, aspect_locked=False, fra
         if command == "reset" and field in specs:
             values.pop(field, None)
         elif command == "set" and field in specs:
-            if (element in FRAME_OWNERS or element in IMAGE_OWNERS) and field == "surface.borderWidth":
+            if (element in TEXTURED_POLYGONS or element in IMAGE_OWNERS or preset == "container") and field == "surface.borderWidth":
                 values[field] = request["value"]
             elif element == CURSOR_OWNER and field in ("sp.cursor.width", "sp.cursor.height"):
-                store_image_dimension(element, values, original, field, request["value"],
+                store_dimension(element, values, original, field, request["value"],
                                       ("sp.cursor.width", "sp.cursor.height"), aspect_locked)
             else:
                 store_field(values, original, field, request["value"])
@@ -1999,6 +2540,8 @@ def runtime_edit(request, before, overrides, originals, aspect_locked=False, fra
         return values
     mode, x, y = geometry(element, overrides, originals, frames)
     if command in ("reset", "set") and field in (SIZING, WIDTH, HEIGHT):
+        if WIDTH not in specs:
+            raise ValueError("This source draw uses the viewport dimensions.")
         return size_edit(request, values, original, aspect_locked)
     if command in ("reset", "set") and field in (HIT_AREA, *INSETS):
         return hit_edit(request, values, original)
@@ -2092,48 +2635,76 @@ def uses_authored_caption_typography(values, original, state):
     return mode == "gxt" and (INSTANCE in values or bool(key) and key != original[TEXT_KEY])
 
 
+def row_overflow_baseline(owner, state):
+    # The original GXT row draws freely. Its authored typography path clips
+    # the fixed content box. Old records have no explicit clipping policy.
+    return int(uses_authored_caption_typography(state["overrides"].get(owner, {}), state["originals"][owner], state))
+
+
 def unassigned_resource_caption(values, original, state):
     return (INSTANCE in values and saved_caption_mode(values, original, state) == "gxt"
             and not values.get(TEXT_KEY, original[TEXT_KEY])
             and not values.get(TEXT_FALLBACK, original[TEXT_FALLBACK]))
 
 
+def active_wrap_edge(values, original):
+    if values.get("text.wrapRule", original["text.wrapRule"]):
+        return CAPTION_WRAP_BOUNDS[values.get("text.align", original["text.align"])]
+    return None
+
+
+def validate_caption_wrap_edge(element, values, original, state):
+    edge_field = active_wrap_edge(values, original)
+    if edge_field not in ("text.wrapLeftPath", "text.wrapRightPath"):
+        return
+    frames = layout_frames(state)
+    # An authored edge is expressed in the same source coordinates as caption
+    # layout, even when a reparented source row stores a parent-local anchor.
+    _, x, y = geometry(element, {**state["overrides"], element: values},
+                       {**state["originals"], element: original}, frames)
+    if element in frames:
+        x, _ = visual.transform_point(visual.inverse(frames[element]), x, y)
+    edge = values.get(edge_field, original[edge_field])
+    if edge_field == "text.wrapLeftPath" and edge <= x or edge_field == "text.wrapRightPath" and edge >= x:
+        raise ValueError("The wrap edge must leave room for text on the selected side.")
+
+
+def validate_caption_baselines(values, original, button):
+    size, scale, height, space = (values.get(key, original[key])
+                                  for key in (FONT_SIZE, FONT_SCALE_Y, "text.lineHeight", "text.lineSpace"))
+    if button:
+        size = min(size, *(sample_font_value(values, original, FONT_SIZE, sample) for sample in FONT_STATES))
+    if (height or size * scale) + space <= 0:
+        raise ValueError("Line Height and Line Spacing must leave a positive distance between baselines.")
+
+
+def validate_caption_effect_dependency(field, values, original):
+    dependency = CAPTION_EFFECT_DEPENDENCIES.get(BUTTON_STATE_BASE.get(field, field))
+    if dependency and not values.get(dependency, original.get(dependency)):
+        if dependency == "text.background":
+            raise ValueError("Turn on Text Background to edit this field.")
+        label = "Drop Shadow Offset" if dependency == "text.shadowOffset" else "Outline Width"
+        raise ValueError(f"Enter a nonzero {label} to edit its colour.")
+
+
 def validate_caption_typography(request, before, values, overrides, originals, state):
     field = request.get("field")
     element = request["element"]
     original = originals[element]
-    authored_only = field in CAPTION_TYPOGRAPHY or field in CAPTION_EFFECT_DEPENDENCIES or (
+    authored_only = field in CAPTION_TYPOGRAPHY or BUTTON_STATE_BASE.get(field, field) in CAPTION_EFFECT_DEPENDENCIES or (
         element != HEADING and before.get(INSTANCE, {}).get("source") != HEADING and field == "text.scaleY")
     if request["command"] == "set" and authored_only:
         if not uses_authored_caption_typography(before, original, state):
             raise ValueError("Choose Literal Text, Formatted Text, or an authored Game Text Resource assignment.")
         if field in CAPTION_WRAP_BOUNDS:
-            align = before.get("text.align", original["text.align"])
-            wrap = before.get("text.wrapRule", original["text.wrapRule"])
-            if wrap == 0 or field != CAPTION_WRAP_BOUNDS[align]:
+            if field != active_wrap_edge(before, original):
                 raise ValueError("Choose the wrapping and text alignment for this edge.")
-            frames = layout_frames(state)
-            _, x, y = geometry(element, overrides, originals, frames)
-            if element in frames:
-                x, _ = visual.transform_point(visual.inverse(frames[element]), x, y)
-            edge = values.get(field, original[field])
-            if align == 0 and edge <= x or align == 2 and edge >= x:
-                raise ValueError("The wrap edge must leave room for text on the selected side.")
+            validate_caption_wrap_edge(element, values, original, state)
         if field in CAPTION_SLANT_REFERENCES and not before.get("text.slant", original["text.slant"]):
             raise ValueError("Enter a nonzero Slant to edit its reference point.")
-        dependency = CAPTION_EFFECT_DEPENDENCIES.get(field)
-        if dependency and not before.get(dependency, original[dependency]):
-            if dependency == "text.background":
-                raise ValueError("Turn on Text Background to edit this field.")
-            label = "Drop Shadow Offset" if dependency == "text.shadowOffset" else "Outline Width"
-            raise ValueError(f"Enter a nonzero {label} to edit its colour.")
+        validate_caption_effect_dependency(field, before, original)
     if field in CAPTION_LINE_SPACING or field in STATE_FONT_SIZES:
-        size, scale, height, space = (values.get(key, original[key])
-                                      for key in (FONT_SIZE, "text.scaleY", "text.lineHeight", "text.lineSpace"))
-        if element in ROW_IDS or menu_button(before.get(INSTANCE, {}).get("preset")):
-            size = min(size, *(sample_font_value(values, original, FONT_SIZE, sample) for sample in FONT_STATES))
-        if (height or size * scale) + space <= 0:
-            raise ValueError("Line Height and Line Spacing must leave a positive distance between baselines.")
+        validate_caption_baselines(values, original, element in ROW_IDS or menu_button(before.get(INSTANCE, {}).get("preset")))
 
 
 def plain(path):
@@ -2308,6 +2879,12 @@ def state_for_ui(state):
                    or event["before"].get(key)!=event["after"].get(key)]
         if event.get("scope") == "hierarchy":
             changed = [event.get("field", VISUAL_ORDER)]
+        if event.get("command") in ("set-fields", "shared-set-fields", "shared-replace-colour"):
+            changed = event["fields"]
+        if event.get("command") in ("shared-set", "shared-reset") and "field" in event:
+            changed = [event["field"]]
+        if event.get("command") == "replace-colour":
+            changed = sorted({field for fields in event["colourFields"].values() for field in fields})
         if TEXT_CAPTION in changed and event.get("field") in (TEXT_MODE, TEXT_LITERAL, TEXT_FORMATTED):
             changed = sorted({*changed, event["field"]} - {TEXT_CAPTION})
         if TEXT_LANGUAGE_MODES in changed:
@@ -2322,14 +2899,29 @@ def state_for_ui(state):
     definitions = state.get("sharedDesigns", {})
     shared_links = {element: values[SHARED_LINK] for element, values in state["overrides"].items() if SHARED_LINK in values}
     originals = {**state["originals"], **{element: creation_defaults(item) for element, item in instances.items()}}
+    for owner in ROW_IDS:
+        originals[owner] = {**originals[owner], CAPTION_OVERFLOW: row_overflow_baseline(owner, state)}
     caption_originals = project(originals, TEXT_FIELDS.__contains__)
     for element in instances.keys() & caption_originals.keys():
         for field in TRANSLATABLE_FIELDS:
             caption_originals[element].pop(field, None)
-    reference_fields = FOCUS_REFERENCES | {CURSOR_CONDITION}
+    reference_fields = FOCUS_REFERENCES | {RUNTIME_CONDITION}
     geometry=lambda field: field not in TEXT_FIELDS and field not in (INSTANCE, TEXT_CAPTION, TEXT_LANGUAGE_MODES, FONT_FACE, SHARED_LINK, SHARED_BASELINE, FOCUS_ORDER) and field not in reference_fields and field not in STATE_FONT_FACES and field not in APPEARANCE_FIELDS and field not in BEHAVIOR_FIELDS and field not in RESOURCE_FIELDS
     hierarchy = hierarchy_projection(state)
-    return dict(revision=state["revision"], runtimeRevision=state.get("runtimeRevision",state["revision"]),
+    selection_paints = {}
+    for owner in originals:
+        if owner not in hierarchy["parents"] and not (owner in PARENTS and owner.startswith(MAIN+"/")):
+            continue
+        button = owner in ROW_IDS or menu_button(instances.get(owner, {}).get("preset"))
+        samples = APPEARANCE["previewLayers"] if button else ("normal",)
+        colours = {sample: fields for sample in samples if (fields := selection_colour_fields(state, owner, sample))}
+        if colours:
+            selection_paints[owner] = colours
+    shared_paints = {}
+    for design, definition in definitions.items():
+        samples = APPEARANCE["previewLayers"] if definition["kind"] == "button-caption" else ("normal",)
+        shared_paints[design] = {sample: paints for sample in samples if (paints := shared_colour_fields(state,design,sample))}
+    return dict(sharedPaints=shared_paints, revision=state["revision"], runtimeRevision=state.get("runtimeRevision",state["revision"]),
                 editor=state.get("editor",{}), hierarchy=hierarchy,
                 imageAssets=state.get("imageAssets", {}), imageUses=image_uses(state),
                 sharedDesigns=definitions, sharedLinks=shared_links,
@@ -2345,10 +2937,10 @@ def state_for_ui(state):
                                    if TEXT_CAPTION in values},
                 captionOriginals=caption_originals,
                 appearanceOverrides=project(state["overrides"], APPEARANCE_FIELDS.__contains__),
-                appearanceOriginals=project(originals, APPEARANCE_FIELDS.__contains__),
+                appearanceOriginals=project(originals, APPEARANCE_FIELDS.__contains__), selectionPaints=selection_paints,
                 imageOverrides=project(state["overrides"], RESOURCE_FIELDS.__contains__),
                 imageOriginals=project(originals, RESOURCE_FIELDS.__contains__),
-                cursorCondition=state["overrides"].get(CURSOR_OWNER, {}).get(CURSOR_CONDITION),
+                cursorCondition=state["overrides"].get(CURSOR_OWNER, {}).get(RUNTIME_CONDITION),
                 interactionOverrides=project({element: values for element, values in state["overrides"].items()
                                               if element != CURSOR_OWNER}, reference_fields.__contains__),
                 interactionOriginals=project(originals, reference_fields.__contains__),
@@ -2387,7 +2979,7 @@ def verify_changed_fields(before, after, allowed, field):
         raise ValueError("The selected owner cannot have an assigned Action.")
     if SHARED_BASELINE in allowed:
         changed = set(before.get(SHARED_BASELINE, ())) ^ set(after.get(SHARED_BASELINE, ()))
-        if changed - {field}:
+        if changed - (field if isinstance(field, set) else {field}):
             raise ValueError("The geometry edit changed an unrelated shared baseline.")
 
 
@@ -2425,21 +3017,21 @@ def verify_catalogued_record(state, identity):
         baseline = item["creation"]
         if "explicitSizeLimits" in item:
             limits = item["explicitSizeLimits"]
-            if (item["preset"] != "image" or not isinstance(baseline, dict) or not isinstance(limits, list)
+            if (not IMAGE_SIZE_LIMITS.keys() <= PRESET_NUMBERS[item["preset"]].keys() or not isinstance(baseline, dict) or not isinstance(limits, list)
                     or any(not isinstance(k, str) or k not in IMAGE_SIZE_LIMITS or
                            baseline.get(k) != IMAGE_SIZE_LIMITS[k]["original"] for k in limits)
                     or len(set(limits)) != len(limits)):
-                raise ValueError("Invalid explicit size limits in the image creation baseline.")
+                raise ValueError("Invalid explicit size limits in the creation baseline.")
         defaults = PRESETS[item["preset"]]["defaults"].keys()
-        if item["preset"] == "group":
-            if (not isinstance(baseline, dict) or baseline.keys() != defaults or
+        if item["preset"] == "container":
+            if (not isinstance(baseline, dict) or not defaults - CORNER_RADII <= baseline.keys() - {RUNTIME_CONDITION} <= defaults or
                     caption is not None or item["caption"] is not None or item["modes"] or "binding" in item):
-                raise ValueError("Invalid Group creation defaults.")
-            for field, value in baseline.items():
-                validate_number(element, field, value, "group")
+                raise ValueError("Invalid container creation defaults.")
+            fields(element, baseline, "runtime", preset="container", snapshot=True)
+            validate_container_surface(element, {}, creation_defaults(item), check_radius=IMAGE_FIT in baseline)
             return
         if item["preset"] == "image":
-            if (not isinstance(baseline, dict) or not defaults <= baseline.keys() <= IMAGE_CREATION.keys()
+            if (not isinstance(baseline, dict) or not defaults <= baseline.keys() <= IMAGE_CREATION.keys() | {RUNTIME_CONDITION}
                     or caption is not None or item["caption"] is not None or item["modes"] or "binding" in item):
                 raise ValueError("Invalid Image creation defaults.")
             fields(element, baseline, "runtime", preset="image", snapshot=True)
@@ -2447,15 +3039,18 @@ def verify_catalogued_record(state, identity):
             validate_image_layout(element, original, original)
             validate_image_limits(original, original)
             return
-        interaction = (BUTTON_INTERACTION_DEFAULTS.keys() | FOCUS_DIRECTIONS | {CURSOR_CONDITION} |
+        interaction = (BUTTON_INTERACTION_DEFAULTS.keys() | FOCUS_DIRECTIONS | {RUNTIME_CONDITION} |
                        BUTTON_DEFAULTS.keys() | BUTTON_DERIVED | BUTTON_STATE_BASE.keys()) if menu_button(item["preset"]) else set()
+        if button_artwork(item["preset"]):
+            interaction.update({*BUTTON_SAMPLING, MASK_FIELD})
         heading_fields = HEADING_OFFSETS | {HEADING_SHADOW_COLOUR} if source_owner == HEADING else set()
         if (not isinstance(baseline, dict) or
-                not (defaults - {FONT_SIZE}) | heading_fields <= baseline.keys()
-                <= defaults | {FONT_FACE} | STATE_FONT_FIELDS | CAPTION_PRESET_DEFAULTS.keys() | interaction | heading_fields):
+                not (defaults - {FONT_SIZE, CAPTION_OVERFLOW, *LAYOUT_ANCHORS}) | heading_fields <= baseline.keys()
+                <= defaults | {FONT_FACE, RUNTIME_CONDITION} | STATE_FONT_FIELDS | CAPTION_PRESET_DEFAULTS.keys() | interaction | heading_fields):
             raise ValueError("Invalid element creation defaults.")
         fields(element, {key: value for key, value in baseline.items() if key != TEXT_KEY or value}, "runtime",
                preset=item["preset"], snapshot=True, source_owner=source_owner)
+        validate_image_limits({}, creation_defaults(item))
         if "binding" in item:
             validate_binding(item["binding"], item["preset"])
         validate_authored_caption(item["caption"])
@@ -2486,7 +3081,7 @@ def verify_catalogued_record(state, identity):
                     or any(not (k=="core.name" and valid_name(v) or
                                 k=="editor.lock" and element!=MAIN and v is True or
                                 k==EDITOR_VISIBLE and element.startswith(MAIN+"/") and type(v) is int and v==0 or
-                                k==ASPECT_LOCK and (element in IMAGE_LIMIT_OWNERS or authored_instance(element)) and type(v) is int and v==1)
+                                k==ASPECT_LOCK and (ASPECT_LOCK in numeric_fields(element) or authored_instance(element)) and type(v) is int and v==1)
                                for k,v in values.items())):
                 raise ValueError("Invalid saved editor property")
             return
@@ -2502,12 +3097,13 @@ def verify_catalogued_record(state, identity):
             creation_fields(element, item, values.get(TEXT_CAPTION))
             preset = item["preset"]
             source_owner = item.get("source")
-        if preset == "group" and values.keys() - (PRESET_NUMBERS["group"].keys() | {INSTANCE}):
-            raise ValueError("Invalid Group property.")
+        if not snapshot and preset == "container" and values.keys() - (
+                PRESET_NUMBERS[preset].keys() | SHARED_CONTAINER_FIELDS | {INSTANCE, SHARED_LINK, SHARED_BASELINE, RUNTIME_CONDITION}):
+            raise ValueError("Invalid Container property.")
         binding = {field: values[field] for field in BEHAVIOR_FIELDS if field in values}
         if binding:
             validate_binding(binding, preset)
-        caption_owner = instance and preset not in ("image", "group") or element in CAPTION_KEYS
+        caption_owner = instance and preset not in ("image", "container") or element in CAPTION_KEYS
         for key, value in values.items():
             if key == TEXT_CAPTION:
                 if not caption_owner:
@@ -2517,8 +3113,11 @@ def verify_catalogued_record(state, identity):
                 if not shared_kind(element, preset) or not isinstance(value, str) or not SHARED_ID.fullmatch(value):
                     raise ValueError("Invalid Shared Design association.")
             elif key == SHARED_BASELINE and not snapshot:
+                kind = shared_kind(element, preset)
+                supported = shared_fields(kind)
                 if (SHARED_LINK not in values or not isinstance(value, list) or not value
-                        or any(not isinstance(field, str) or field in values or field not in shared_fields(shared_kind(element, preset))
+                        or any(not isinstance(field, str) or field in values or
+                               (shared_image_key(element, field) if kind == "image" else field) not in supported
                                for field in value) or sorted(set(value)) != value):
                     raise ValueError("Invalid Shared Design baseline overrides.")
             elif key == INSTANCE and instance and not snapshot:
@@ -2547,7 +3146,7 @@ def verify_catalogued_record(state, identity):
                 if base in BUTTON_NUMBERS:
                     validate_number(element, base, value, preset)
                 elif base in BUTTON_RESOURCES:
-                    validate_button_resource(value)
+                    validate_button_resource(base, value)
                 else:
                     validate_appearance_field(element, key, value, preset)
             elif source_owner == HEADING and key in HEADING_OFFSETS:
@@ -2560,18 +3159,20 @@ def verify_catalogued_record(state, identity):
                 validate_frame_texture(element, value, preset)
             elif key in RESOURCE_FIELDS:
                 validate_reference(element, key, value, authored=preset == "image")
-            elif key == CURSOR_CONDITION and element == CURSOR_OWNER:
+            elif key == RUNTIME_CONDITION and element == CURSOR_OWNER:
                 validate_cursor_condition(element, value)
-            elif key in FOCUS_REFERENCES | {CURSOR_CONDITION, FOCUS_ORDER}:
+            elif key in FOCUS_REFERENCES | {RUNTIME_CONDITION, FOCUS_ORDER}:
                 validate_interaction(element, key, value, preset)
             elif element not in FIELDS and not instance:
                 raise ValueError("Unknown field for this element")
+            elif preset == "container" and key in (PLACEMENT, SIZING):
+                validate_number(element, key, value, preset)
             elif key == PLACEMENT:
                 if (element not in SOURCE_MOVABLE and not instance
                         or type(value) is not int or value not in placement_choices(element)):
                     raise ValueError("Invalid saved Placement")
             elif key == SIZING:
-                if (element not in SOURCE_MOVABLE and not instance
+                if (not instance and (element not in SOURCE_MOVABLE or WIDTH not in FIELDS[element])
                         or type(value) is not int or value not in (CONTENT, FIXED)):
                     raise ValueError("Invalid saved Sizing")
             elif key == HIT_AREA:
@@ -2587,7 +3188,7 @@ def verify_catalogued_record(state, identity):
 
     if "originals" in state:
         originals = state["originals"]
-        if (not isinstance(originals, dict) or not ({MAIN, *SOURCE_MOVABLE} - {HEADING}) <= set(originals) <= {MAIN, *FIELDS, HEADING}
+        if (not isinstance(originals, dict) or not ({MAIN, *SOURCE_MOVABLE} - {HEADING, BACKDROP_OWNER}) <= set(originals) <= {MAIN, *FIELDS, HEADING}
                 or any(not isinstance(original, dict) for original in originals.values())):
             raise ValueError("Invalid recorded source baseline")
         include_caption_baselines(originals)
@@ -2605,6 +3206,9 @@ def verify_catalogued_record(state, identity):
                         original.setdefault(field, spec["original"])
                 original.setdefault(PLACEMENT, AUTOMATIC)
             if element == BACKDROP_OWNER:
+                for field in (X, Y, *PADDING):
+                    original.setdefault(field, specs[field]["original"])
+                original.setdefault(PLACEMENT, EXPLICIT)
                 known.update(BACKDROP_COLOURS)
                 for field, spec in BACKDROP_MOTION.items():
                     original.setdefault(field, spec["original"])
@@ -2631,9 +3235,11 @@ def verify_catalogued_record(state, identity):
                         raise ValueError("Invalid captured image or mask reference.")
                     known.add(field)
             if element in SOURCE_MOVABLE:
-                original.setdefault(SIZING, CONTENT if element in CONTENT_SIZED else FIXED)
-                known.update({PLACEMENT, SIZING})
-            for field in (WIDTH, HEIGHT, OPACITY, TEXTURE_ADDRESS, TEXTURE_FILTER, IMAGE_FIT,
+                known.add(PLACEMENT)
+                if WIDTH in specs:
+                    original.setdefault(SIZING, CONTENT if element == BACKDROP_OWNER or element in CONTENT_SIZED else FIXED)
+                    known.add(SIZING)
+            for field in (WIDTH, HEIGHT, *CHILD_NUMBERS, OPACITY, TEXTURE_ADDRESS, TEXTURE_FILTER, IMAGE_FIT,
                           *IMAGE_ALIGNMENT_FIELDS, *IMAGE_CROP_FIELDS, FONT_SIZE,
                           *IMAGE_GEOMETRY["transform"], *IMAGE_GEOMETRY["overflow"], *RECTANGLE_SURFACE,
                           *IMAGE_GEOMETRY["logoAnchors"], *IMAGE_GEOMETRY["visibility"], *SPRITE_UVS,
@@ -2690,8 +3296,15 @@ def verify_catalogued_record(state, identity):
             if values:
                 instance = values[INSTANCE]
                 original = creation_defaults(instance)
+                if instance["preset"] in CAPTION_PRESETS:
+                    validate_image_limits(values, original)
+                if button_artwork(instance["preset"]):
+                    validate_button_sampling(values, original)
                 if menu_button(instance["preset"]) and values.get(SIZING, original[SIZING]) == FIXED:
                     validate_hit_region(values, original, None)
+                if instance["preset"] == "container":
+                    # Keep the authored radius within the current Container bounds.
+                    validate_container_surface(element, values, original, check_radius=IMAGE_FIT in instance["creation"])
                 if instance["preset"] == "image":
                     validate_image_layout(element, values, original)
                     validate_image_limits(values, original)
@@ -2710,12 +3323,12 @@ def verify_catalogued_record(state, identity):
             validate_polygon_paint(values, state["originals"][element])
         if scope == "runtime" and element == CURSOR_OWNER:
             validate_cursor_geometry(values, state["originals"][element])
-        if scope == "runtime" and element in IMAGE_LIMIT_OWNERS:
+        if scope == "runtime" and (element in IMAGE_LIMIT_OWNERS or element in CONTENT_SIZED):
             validate_image_limits(values, state["originals"][element])
     for scope,store in stores.items():
         for element,values in store.items():
             saved_fields(element,values,scope,stores["shared"])
-    if stores["hierarchy"] or any(values.get(INSTANCE, {}).get("preset") == "group" for values in stores["runtime"].values()):
+    if stores["hierarchy"] or any(values.get(INSTANCE, {}).get("preset") == "container" for values in stores["runtime"].values()):
         hierarchy_projection(state)
     validate_screen_layout(stores["runtime"], state["originals"], layout_frames(state))
     for element in IMAGE_OWNERS:
@@ -2730,14 +3343,24 @@ def verify_catalogued_record(state, identity):
             raise ValueError("Incomplete authoring journal entry")
         element,before,after=event["element"],event["before"],event["after"]
         scope=event.get("scope","runtime")
+        colour_fields = event.get("colourFields")
+        if event.get("command") == "replace-colour" or colour_fields is not None:
+            if (event.get("command") != "replace-colour" or scope != "runtime" or not isinstance(element,str) or not isinstance(colour_fields,dict)
+                    or not isinstance(event.get("placements",{}),dict)
+                    or set(colour_fields) != {element, *event.get("placements", {})}
+                    or any(not isinstance(fields,list) or not fields or not all(isinstance(field,str) and field in APPEARANCE_FIELDS for field in fields)
+                           or len(set(fields)) != len(fields) for fields in colour_fields.values())):
+                raise ValueError("Invalid colour replacement history.")
+            own_fields = set(colour_fields[element])
+            verify_changed_fields(before, after, own_fields | {SHARED_BASELINE}, own_fields)
         if scope == "hierarchy" or any(key in event for key in ("placements","editorChanges","bindingChanges")):
             owners = event.get("owners")
             if (not isinstance(owners, list) or not owners or any(not isinstance(key, str) or
                     not (key in (BACKDROP_OWNER, HEADING, LOGO, *ROW_IDS) or authored_instance(key)
-                         or scope == "editor" and key in PARENTS and key.startswith(MAIN+"/")
+                         or (scope == "editor" or colour_fields is not None) and key in PARENTS and key.startswith(MAIN+"/")
                          or scope == "runtime" and event.get("command") in ("set", "reset") and
-                         key in PARENTS and key.startswith(MAIN+"/") and event.get("field") in IMAGE_SELECTION_FIELDS
-                         and supports_image_selection_field(key, event["field"])) for key in owners)
+                         key in PARENTS and key.startswith(MAIN+"/") and
+                         supports_owned_selection_field(key, event.get("field"))) for key in owners)
                     or len(set(owners)) != len(owners)):
                 raise ValueError("Invalid hierarchy history selection.")
         for store, owner, prior, following in duplicate_changes(event):
@@ -2768,7 +3391,7 @@ def verify_catalogued_record(state, identity):
                         ("set",ASPECT_LOCK),("reset",ASPECT_LOCK)}):
                 raise ValueError("Invalid editor selection history.")
         elif not isinstance(related, dict) or related and scope != "hierarchy" and not (
-                scope == "runtime" and (event.get("command") in ("move","rotate-selection","resize-selection") or
+                scope == "runtime" and (event.get("command") in ("move","rotate-selection","resize-selection","set-fields","replace-colour") or
                     event.get("command") in ("set", "reset") and event.get("field") in SELECTION_FIELDS) and element not in related
                 and owners == [element, *related]):
             raise ValueError("Invalid placement history.")
@@ -2784,16 +3407,22 @@ def verify_catalogued_record(state, identity):
             geometry_fields.update((geometry_field, SHARED_BASELINE))
         elif event.get("command") == "resize-selection":
             geometry_fields.update((WIDTH, HEIGHT))
+        if event.get("command") in ("set-fields", "shared-set-fields"):
+            geometry_field = padding_axis(event.get("fields"))
+            geometry_fields = geometry_field | {SHARED_BASELINE}
+            if event["command"] == "set-fields":
+                verify_changed_fields(before, after, geometry_fields, geometry_field)
         if related and scope == "runtime" and event.get("command") in ("set", "reset"):
             if event["field"] in (X, Y):
                 geometry_fields = {event["field"], PLACEMENT}
             elif event["field"] in (WIDTH, HEIGHT, SIZING):
                 geometry_fields = {WIDTH, HEIGHT, SIZING} if event["field"] == SIZING else {WIDTH, HEIGHT}
-            elif event["field"] in SHARED_IMAGE_FIELDS or event["field"] in SELECTION_CAPTION_COLOURS | STATE_OPACITIES or event["field"] in (FONT_SIZE, FONT_SCALE_X, FONT_SCALE_Y):
+            elif (event["field"] in SHARED_IMAGE_FIELDS or event["field"] in SHARED_POLYGON_FIELDS or event["field"] in SELECTION_CAPTION_COLOURS | STATE_OPACITIES | BUTTON_STROKE_FIELDS
+                  or event["field"] in SELECTION_CAPTION_LAYOUT_FIELDS | SELECTION_EFFECT_FIELDS | BUTTON_ART_SELECTION | {FONT_FACE, *PADDING} | STATE_FONT_FIELDS):
                 geometry_fields = {event["field"], SHARED_BASELINE}
             elif event["field"] in SELECTION_FIELDS:
                 geometry_fields = {event["field"]}
-        if related and scope == "runtime":
+        if related and scope == "runtime" and colour_fields is None:
             verify_changed_fields(before, after, geometry_fields, geometry_field)
         for placed, pair in related.items():
             if not isinstance(pair, dict) or pair.keys() != {"before", "after"} or placed not in owners:
@@ -2801,7 +3430,11 @@ def verify_catalogued_record(state, identity):
             prior, following = pair["before"], pair["after"]
             saved_fields(placed, prior, relation_scope, historical_designs)
             saved_fields(placed, following, relation_scope, historical_designs)
-            verify_changed_fields(prior, following, geometry_fields, geometry_field)
+            if colour_fields is None:
+                verify_changed_fields(prior, following, geometry_fields, geometry_field)
+            else:
+                own_fields = set(colour_fields[placed])
+                verify_changed_fields(prior, following, own_fields | {SHARED_BASELINE}, own_fields)
             placement_key = (relation_scope, placed)
             if placement_key in end and end[placement_key] != prior:
                 raise ValueError("Inconsistent placement history.")
@@ -2817,7 +3450,21 @@ def verify_catalogued_record(state, identity):
                 historical_assets[element] = after
             else:
                 historical_assets.pop(element,None)
+        if event.get("command") == "shared-replace-colour":
+            replacement_fields = event.get("fields")
+            if (scope != "shared" or not before or not isinstance(replacement_fields,list) or not replacement_fields
+                    or not all(isinstance(key,str) and key in shared_fields(before["kind"]) and key in APPEARANCE_FIELDS for key in replacement_fields)
+                    or len(set(replacement_fields)) != len(replacement_fields)):
+                raise ValueError("Invalid Shared Design colour replacement history.")
+            verify_changed_fields(before, after, {"fields"}, set(replacement_fields))
+            verify_changed_fields(before["fields"], after.get("fields"), set(replacement_fields), set(replacement_fields))
         if scope == "shared":
+            if event.get("command") in ("shared-set", "shared-reset") and "field" in event:
+                field = event["field"]
+                if not before or not isinstance(field, str) or field not in shared_fields(before["kind"]):
+                    raise ValueError("Invalid shared property history.")
+                verify_changed_fields(before, after, {"fields"}, field)
+                verify_changed_fields(before["fields"], after.get("fields"), {field}, field)
             historical_designs[element] = after
         saved_fields(element,after,scope,historical_designs)
         key=(scope,element)
@@ -2833,8 +3480,48 @@ def verify_catalogued_record(state, identity):
         raise ValueError("Saved properties and undo history disagree")
     imported_catalogue.set(stores["asset"])
     validate_shared_links(state)
+    validate_flow_tree(state)
     return state
 
+
+
+def migrate_container_record(state):
+    """One-time, value-preserving migration from saved Group and Panel records."""
+    migrated = deepcopy(state)
+    counts = {"group": 0, "panel": 0, "sharedDesign": 0}
+
+    def visit(value):
+        if isinstance(value, list):
+            for child in value:
+                visit(child)
+            return
+        if not isinstance(value, dict):
+            return
+        instance = value.get(INSTANCE)
+        if isinstance(instance, dict) and instance.get("preset") in ("group", "panel"):
+            old = instance["preset"]
+            original = instance.get("creation")
+            if not isinstance(original, dict):
+                raise ValueError("The saved container migration has no creation defaults.")
+            defaults = deepcopy(PRESETS["container"]["defaults"])
+            if old == "group":
+                defaults.update({SIZING: CONTENT, WIDTH: 0, HEIGHT: 0,
+                                 SIZE_POLICY[WIDTH]: CONTENT, SIZE_POLICY[HEIGHT]: CONTENT})
+            else:
+                defaults.update({X: 160, Y: 180, WIDTH: 320, HEIGHT: 88, SIZING: FIXED,
+                                 "surface.fill": 1, "surface.color": [255, 255, 255, 255]})
+            defaults.update(original)
+            instance["preset"] = "container"
+            instance["creation"] = defaults
+            counts[old] += 1
+        if value.get("kind") in ("group", "panel") and {"fields", "baseline", "name"} <= value.keys():
+            value["kind"] = "container"
+            counts["sharedDesign"] += 1
+        for child in value.values():
+            visit(child)
+
+    visit(migrated)
+    return migrated, counts
 
 def open_record(folder,identity):
     path=folder/"installation.json"
@@ -2842,7 +3529,28 @@ def open_record(folder,identity):
 
     def read(target):
         plain(target)
-        return verify_record(json.loads(target.read_text(encoding="utf-8")), identity)
+        raw=target.read_bytes()
+        state=json.loads(raw.decode("utf-8"))
+        migrated,counts=migrate_container_record(state)
+        if any(counts.values()):
+            verify_record(migrated,identity)
+            digest=hashlib.sha256(raw).hexdigest()
+            archive=folder/(target.name+".pre-container-cutover-"+digest+".json")
+            if archive.exists():
+                plain(archive)
+                if archive.read_bytes()!=raw:
+                    raise ValueError("The retained pre-cutover record differs")
+            else:
+                with archive.open("xb") as handle:
+                    handle.write(raw)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                plain(archive)
+                if hashlib.sha256(archive.read_bytes()).hexdigest()!=digest:
+                    raise ValueError("The retained pre-cutover record differs")
+            save(target,migrated)
+            return migrated
+        return verify_record(state,identity)
 
     if path.exists():
         try:
@@ -2853,7 +3561,6 @@ def open_record(folder,identity):
     if backup.exists():
         restored = read(backup)
         if path.exists():
-            # Keep the exact damaged bytes for inspection before recovering.
             data=path.read_bytes()
             archive=folder/("unreadable-"+hashlib.sha256(data).hexdigest()+".json")
             if not archive.exists():
@@ -2881,43 +3588,81 @@ def edit_element(request, state, root, dictionaries):
     before = state["overrides"].get(element, {})
     instance = before.get(INSTANCE)
     image_instance = instance and instance["preset"] == "image"
-    if (instance and instance["preset"] == "group" and
-            (command == "move" or field in {X, Y, "transform.rotation", "transform.flipX", "transform.flipY"} or
+    if element == BACKDROP_OWNER:
+        pose_fields = {X, Y, WIDTH, HEIGHT, SIZING, CAPTION_OVERFLOW, *PADDING, *IMAGE_SIZE_LIMITS, *LAYOUT_ANCHORS, *IMAGE_GEOMETRY["transform"]}
+        clears_pose = command == "reset" and field is None and not pose_fields.isdisjoint(before)
+        if (command in ("move", "resize") or field in pose_fields or clears_pose) and element not in hierarchy_projection(state)["available"]:
+            raise ValueError("Unlock the Menu Backdrop and its parts before transforming it.")
+    if (instance and instance["preset"] == "container" and
+            (command in ("move", "resize") or field in {X, Y, WIDTH, HEIGHT, *CONTAINER_LAYOUT["container"], *AXIS_POLICIES, *PADDING, *IMAGE_GEOMETRY["transform"]} or
              command == "reset" and field is None) and element not in hierarchy_projection(state)["available"]):
-        raise ValueError("Unlock the Group and its descendants before transforming it.")
-    if instance and instance["preset"] == "group" and (
-            command not in {"set", "move", "reset"} or field is not None and field not in PRESET_NUMBERS["group"]):
-        raise ValueError("Choose a Group transform or hierarchy property.")
+        raise ValueError(f"Unlock the {PRESETS[instance['preset']]['label']} and its descendants before transforming it.")
     if (not instance and element not in FIELDS and element != MAIN
             and not (element == HEADING and (is_caption or is_appearance or is_font_edit or command == "reset" and field is None))):
         raise ValueError("Unknown element instance")
     originals = {**state["originals"], element: creation_defaults(instance)} if instance else state["originals"]
+    if element in ROW_IDS and field == CAPTION_OVERFLOW:
+        originals = {**originals, element: {**originals[element], CAPTION_OVERFLOW: row_overflow_baseline(element, state)}}
     original = originals[element]
     definitions = state.get("sharedDesigns", {})
     inherited = inherited_fields(definitions, before, element)
     kind = shared_kind(element, instance and instance["preset"])
-    shared_key = IMAGE_SOURCE if kind == "image" and field == image_source_field(element) else field
+    shared_key = shared_image_key(element, field) if kind == "image" else field
+    if (kind == "image" and SHARED_LINK in before and field in SHARED_IMAGE_FIELDS
+            and shared_key is None and command in ("set", "reset")):
+        raise ValueError("This image property belongs to a different source draw.")
+    if ABSOLUTE in original and (command in ("move", "resize") or command == "set" and field in (X, Y, PLACEMENT, *LAYOUT_ANCHORS)):
+        parent = layout_parent(state, element)
+        if parent.get(FLOW, FREE) != FREE and not before.get(ABSOLUTE, original[ABSOLUTE]):
+            if command != "resize":
+                raise ValueError("Use absolute placement to edit a position supplied by the parent flow.")
+            if isinstance(request.get("box"), dict):
+                _, x, y = geometry(element, state["overrides"], originals, layout_frames(state))
+                request = {**request, "box": {**request["box"], "x": x, "y": y}}
+    if instance and instance["preset"] in CONTAINERS and command == "resize":
+        active = {**original, **inherited, **before}
+        if any(active[policy] != FIXED for policy in AXIS_POLICIES):
+            raise ValueError("Use Fixed width and height for a box resize.")
+    custom_size = container_field_edit(request, state, before, original, inherited)
+    if kind == "container" and command in ("set", "reset") and field is not None:
+        if field not in original and field != RUNTIME_CONDITION:
+            raise ValueError("This property is unavailable for Container.")
+        if command == "set":
+            validate_container_edit(field, {**original, **inherited, **before})
     if field in FREE_IMAGE_LAYOUT and kind == "image" and field not in original:
         raise ValueError("This image uses its owner’s layout.")
+    if field in IMAGE_SIZE_LIMITS:
+        if field not in original:
+            raise ValueError("This element has no editable size bounds.")
+        if command == "set" and before.get(SIZING, original.get(SIZING, FIXED)) != FIXED:
+            raise ValueError("Select Fixed sizing before editing size limits.")
+    if command == "set" and field == CAPTION_OVERFLOW and kind in ("caption", "button-caption"):
+        if before.get(SIZING, original.get(SIZING)) != FIXED:
+            raise ValueError("Select Fixed sizing before editing caption overflow.")
     linked_field = SHARED_LINK in before and shared_key in shared_fields(kind)
-    if linked_field and command in ("set", "reset"):
+    if custom_size is not None:
+        values = custom_size
+    elif linked_field and command in ("set", "reset"):
         if command == "set" and field == TEXTURE_ADDRESS and request.get("value") == 4:
             raise ValueError("Use Reset to restore the original texture addressing.")
-        if (command == "set" and field in IMAGE_ALIGNMENT_FIELDS and
+        if (command == "set" and field in IMAGE_ALIGNMENT_FIELDS and IMAGE_FIT in original and
                 before.get(IMAGE_FIT, inherited.get(IMAGE_FIT, original[IMAGE_FIT])) == IMAGE_STRETCH):
             raise ValueError("Choose a fitting mode other than Stretch before editing image alignment.")
         button_style = kind == "button-caption" and field in SHARED_BUTTON_FIELDS
-        caption_style = ((kind == "caption" and field in (TEXT_COLOUR, OPACITY, FONT_SCALE_Y)) or
-                         (kind != "image" and field == FONT_SCALE_X))
+        caption_style = (kind == "caption" and field in (TEXT_COLOUR, OPACITY)
+                         or kind == "caption" and field in HEADING_PASS
+                         or kind in ("caption", "button-caption") and field in SHARED_CAPTION_LAYOUT_FIELDS | CAPTION_EFFECT_FIELDS | LAYOUT_ANCHORS.keys() | CAPTION_TRANSFORMS.keys() | {FONT_SCALE_X, CAPTION_OVERFLOW, *PADDING})
+        if field in HEADING_PASS and not heading_pass_owner(element, before):
+            raise ValueError("This element has no Heading second shadow pass.")
         if caption_style and field not in original:
             raise ValueError("This source caption uses its registered appearance.")
         if button_style:
             validate_button_field(element, field, instance and instance["preset"])
-        elif kind != "image" and field != FONT_SIZE and not caption_style:
+        elif kind not in ("image", "container", "polygon") and field not in IMAGE_SIZE_LIMITS and field != FONT_SIZE and not caption_style:
             validate_font_owner(element, field, instance and instance["preset"])
+        if command == "set" and kind == "polygon":
+            validate_polygon_material_edit(field, request["value"], {**original, **inherited, **before})
         if command == "set" and kind == "image":
-            if field in IMAGE_SIZE_LIMITS and before.get(SIZING, original[SIZING]) != FIXED:
-                raise ValueError("Select Fixed sizing before editing size limits.")
             validate_image_surface_edit(field, {**original, **inherited, **before})
         if command == "set" and button_style:
             explicit = button_edit(request, before, original, instance and instance["preset"],
@@ -2925,7 +3670,7 @@ def edit_element(request, state, root, dictionaries):
             values = {**reset_shared_field({**request, "resetTarget": "shared"}, before, original), field: explicit}
         elif command == "set":
             value = (shared_value(kind, shared_key, request.get("value"), authored=True)
-                     if kind == "image" or caption_style else
+                     if kind in ("image", "container", "polygon") or field in IMAGE_SIZE_LIMITS or caption_style else
                      shared_font_value(element, field, request.get("value"), instance and instance["preset"], authored=True))
             values = {**reset_shared_field({**request, "resetTarget": "shared"}, before, original), field: value}
         else:
@@ -2946,10 +3691,10 @@ def edit_element(request, state, root, dictionaries):
         values = {**{key: value for key, value in before.items() if key not in BEHAVIOR_FIELDS}, **binding}
     elif command in ("set", "reset") and (field in BUTTON_STATE_BASE or field == BUTTON_ART or
             (element in ROW_IDS or instance and menu_button(instance["preset"])) and
-            field in BUTTON_NUMBERS.keys() | BUTTON_RESOURCES | BUTTON_COLOURS):
+            field in BUTTON_NUMBERS.keys() | BUTTON_RESOURCES | BUTTON_COLOURS | BUTTON_SAMPLING.keys()):
         values = button_edit(request, before, original, instance and instance["preset"], inherited)
     elif is_caption:
-        if (not instance or instance["preset"] in ("image", "group")) and element not in CAPTION_KEYS:
+        if (not instance or instance["preset"] in ("image", "container")) and element not in CAPTION_KEYS:
             raise ValueError("This element has no editable caption.")
         _, english = verified_english(root)
         values = caption_edit(request, before, original, english, state, dictionaries)
@@ -2966,17 +3711,9 @@ def edit_element(request, state, root, dictionaries):
         values = appearance_edit(request, before, original)
     elif is_font_edit:
         values = font_edit(request, before, original, instance and instance["preset"])
-    elif field == CURSOR_CONDITION and element == CURSOR_OWNER:
-        values = dict(before)
-        if command == "set":
-            validate_cursor_condition(element, request["value"])
-            values[field] = request["value"]
-        elif command == "reset" and element == CURSOR_OWNER:
-            values.pop(field, None)
-        else:
-            raise ValueError("Choose a visibility condition for Game Cursor.")
     elif command in ("set", "reset") and (
-            interaction_owner(element, instance and instance["preset"]) and field in INTERACTION_FIELDS - {DEFAULT_FOCUS}
+            field == RUNTIME_CONDITION and visual_condition_owner(element, instance and instance["preset"])
+            or interaction_owner(element, instance and instance["preset"]) and field in INTERACTION_FIELDS - {DEFAULT_FOCUS}
             or element == MAIN and field == DEFAULT_FOCUS):
         values = interaction_edit(request, before, original, state)
     elif command in ("set", "reset") and (field in RESOURCE_FIELDS or field in IMAGE_CROP_FIELDS
@@ -2994,17 +3731,22 @@ def edit_element(request, state, root, dictionaries):
     effective_before = {**inherited, **before}
     effective_values = {**inherited_fields(definitions, values, element), **values}
     if element in ROW_IDS or instance and menu_button(instance["preset"]):
-        radius = effective_values.get("surface.radius", original["surface.radius"])
-        changes_radius = field in {WIDTH, HEIGHT, SIZING, "surface.radius", "surface.corner", BUTTON_TREATMENT}
+        radius = maximum_radius(effective_values, original)
+        changes_radius = command == "resize" or field in {WIDTH, HEIGHT, SIZING, *RADIUS_FIELDS, "surface.corner", BUTTON_TREATMENT}
         validate_button_surface(effective_values, original, request.get("measurement"),
                                 radius=bool(radius and changes_radius))
-    caption_owner = element in CAPTION_KEYS or instance and instance["preset"] not in ("image", "group")
+    caption_owner = element in CAPTION_KEYS or instance and instance["preset"] not in ("image", "container")
     if caption_owner:
         validate_caption_typography(request, effective_before, effective_values, state["overrides"], originals, state)
     if element in FRAME_OWNERS:
-        validate_frame_geometry(values, original)
+        validate_frame_geometry(effective_values, original)
     if element in TEXTURED_POLYGONS:
-        validate_polygon_paint(values, original)
+        validate_polygon_paint(effective_values, original)
+    if kind == "container":
+        resized = command == "resize" or command == "set" and field in (WIDTH, HEIGHT)
+        changes_bounds = resized or field in (WIDTH, HEIGHT, *RADIUS_FIELDS, "surface.corner")
+        validate_container_surface(element, effective_values, original, check_radius=IMAGE_FIT in instance["creation"] or changes_bounds,
+                               previous_size=effective_before if resized else None)
     if element in IMAGE_OWNERS or image_instance:
         validate_image_layout(element, effective_values, original)
         validate_image_radius(element, effective_values, originals, state["overrides"])
@@ -3012,7 +3754,7 @@ def edit_element(request, state, root, dictionaries):
         validate_cursor_geometry(values, original)
         validate_image_radius(CURSOR_SPRITE, state["overrides"].get(CURSOR_SPRITE, {}), originals,
                               {**state["overrides"], CURSOR_OWNER: values})
-    if element in IMAGE_LIMIT_OWNERS or image_instance:
+    if element in IMAGE_LIMIT_OWNERS or image_instance or caption_owner:
         dimensions = ("sp.cursor.width", "sp.cursor.height") if element == CURSOR_OWNER else (WIDTH, HEIGHT)
         resized = command == "resize" or command == "set" and field in dimensions
         validate_image_limits(effective_values, original, effective_before, dimensions if resized else ())
@@ -3031,8 +3773,19 @@ def edit_element(request, state, root, dictionaries):
     return before, values
 
 
-def supports_image_selection_field(owner, field):
-    return field in FIELDS.get(owner, {}) or owner in IMAGE_OWNERS and field in IMAGE_SURFACE_FIELDS
+def polygon_surface_field(owner, field):
+    if owner not in TEXTURED_POLYGONS:
+        return False
+    return (field == FRAME_TEXTURE or field == HIGHLIGHT_BORDER
+            or owner in FRAME_OWNERS and field == "surface.color"
+            or field in FRAME["numbers"] and field in IMAGE_SURFACE_FIELDS)
+
+
+def supports_owned_selection_field(owner, field):
+    if field in FRAME_AXES or field in FRAME_VERTEX_COLOURS:
+        return owner in FRAME_OWNERS
+    return polygon_surface_field(owner, field) or field == RUNTIME_CONDITION or field in IMAGE_SELECTION_FIELDS and (
+        field in FIELDS.get(owner, {}) or owner in IMAGE_OWNERS and field in IMAGE_SURFACE_FIELDS)
 
 
 def selection_roots(request, state):
@@ -3045,8 +3798,9 @@ def selection_roots(request, state):
         return view, set(selected)
     available = set(view["available"])
     field = request.get("field")
-    if request["command"] in ("set", "reset") and field in IMAGE_SELECTION_FIELDS:
-        available.update(key for key in PARENTS if key.startswith(MAIN+"/") and key not in view["movable"] and supports_image_selection_field(key, field)
+    if request["command"] in ("set", "reset"):
+        available.update(key for key in PARENTS if key.startswith(MAIN+"/") and key not in view["movable"]
+                         and supports_owned_selection_field(key, field)
                          and not lock_owner(key, state.get("editor", {}), view["parents"]))
     if (request.get("expectedRevision") != state["revision"] or not isinstance(selected, list)
             or not selected or any(not isinstance(key, str) or key not in available for key in selected)
@@ -3065,6 +3819,147 @@ def selection_roots(request, state):
     return view, roots
 
 
+def selection_colour_fields(state, owner, sample="normal"):
+    """Resolve editable paint channels with the same inherited defaults as Design."""
+    local = state["overrides"].get(owner, {})
+    item = local.get(INSTANCE)
+    preset = item and item["preset"]
+    original = creation_defaults(item) if item else state["originals"].get(owner, {})
+    inherited = inherited_fields(state.get("sharedDesigns", {}), local, owner)
+    explicit = {**inherited, **local}
+    current = {**original, **explicit}
+    button = owner in ROW_IDS or menu_button(preset)
+    if sample not in APPEARANCE["previewLayers"] or sample != "normal" and not button:
+        return {}
+    if owner in FRAME_OWNERS:
+        channels = {}
+        if current["surface.fill"]:
+            backdrop = state["overrides"].get(BACKDROP_OWNER, {})
+            mode = current["surface.fill"]
+            tint = backdrop.get("sp.backdrop.frameTint", state["originals"][BACKDROP_OWNER]["sp.backdrop.frameTint"])
+            fill = explicit.get("surface.color", [255,255,255,255] if mode == 2 else tint)
+            channels["surface.color"] = fill
+            channels.update({field: explicit.get(field, fill) for field in sorted(FRAME_VERTEX_COLOURS)})
+        if current["surface.border"]:
+            channels["surface.borderColor"] = current["surface.borderColor"]
+        return channels
+    fields = set()
+    if owner == BACKDROP_OWNER:
+        fields.update(BACKDROP_COLOURS)
+    if owner == HIGHLIGHT_OWNER and current["surface.fill"]:
+        fields.update(HIGHLIGHT["colours"])
+    if owner == HIGHLIGHT_SHADOW and current["highlight.shadow"]:
+        fields.update(HIGHLIGHT["shadowColours"])
+    fields.update(field for field, target in CURSOR_COLOURS.items() if owner == target)
+    if owner in IMAGE_OWNERS or preset == "image":
+        if IMAGE_TINT in original:
+            fields.add(IMAGE_TINT)
+    if owner in IMAGE_OWNERS or preset in ("container", "image") or owner == HIGHLIGHT_OWNER or button:
+        treatment = current.get(BUTTON_TREATMENT)
+        if not button or treatment:
+            fill = button_sample_value(explicit, original, "surface.fill", sample, int(treatment == 2))
+            if fill and owner != HIGHLIGHT_OWNER:
+                fields.add("surface.color")
+            if current.get("surface.border", treatment == 1):
+                fields.add("surface.borderColor")
+    if button and button_artwork(preset) and button_sample_value(explicit, original, BUTTON_ART, sample):
+        fields.add(IMAGE_TINT)
+    if TEXT_COLOUR in original and owner not in HUD_CAPTIONS["owners"] and (button or shared_kind(owner, preset) == "caption"):
+        fields.add(TEXT_COLOUR)
+        if uses_authored_caption_typography(local, original, state):
+            fields.update(field for field in CAPTION_EFFECT_COLOURS if current.get(CAPTION_EFFECT_DEPENDENCIES[field], 0)>0)
+        if heading_pass_owner(owner, local):
+            fields.add(HEADING_SHADOW_COLOUR)
+    return {(field if sample == "normal" else f"state.{sample}.{field}"):
+            button_sample_value(explicit, original, field, sample) for field in sorted(fields)
+            if sample == "normal" or field in BUTTON["stateFields"]}
+
+
+def valid_rgba(value):
+    return isinstance(value, list) and len(value) == 4 and all(type(v) is int and 0 <= v <= 255 for v in value)
+
+
+def shared_colour_fields(state, design, sample):
+    definition = state["sharedDesigns"][design]
+    kind = definition["kind"]
+    if sample != "normal" and kind != "button-caption":
+        return {}
+    fields = definition["fields"]
+    # A sparse definition may resolve a different colour on each user. Only
+    # offer a named replacement when its inheriting users agree on the RGBA.
+    colours = {}
+    users = [(owner, local) for owner, local in state["overrides"].items() if local.get(SHARED_LINK) == design]
+    if not users and kind == "polygon":
+        owner = definition["source"]
+        local = {SHARED_LINK: design}
+        users = [(owner, local)]
+        state = {**state, "overrides": {**state["overrides"], owner: local}}
+    for owner, local in users:
+        for key, value in selection_colour_fields(state, owner, sample).items():
+            if key in local or key in local.get(SHARED_BASELINE, ()):
+                continue
+            field = shared_image_key(owner,key) if kind == "image" else key
+            if field in shared_fields(kind) and valid_rgba(value):
+                colours.setdefault(field, set()).add(tuple(value))
+    if not users:
+        # Unused definitions have no instance paint. Their saved fields can
+        # still be edited whenever the definition itself enables the channel.
+        for key in fields:
+            base = BUTTON_STATE_BASE.get(key,key)
+            if base not in APPEARANCE_FIELDS:
+                continue
+            if base == "surface.color" and not button_sample_value(fields,{}, "surface.fill",sample,int(fields.get(BUTTON_TREATMENT)==2)):
+                continue
+            if base == "surface.borderColor" and not fields.get("surface.border",fields.get(BUTTON_TREATMENT)==1):
+                continue
+            if base in CAPTION_EFFECT_COLOURS and not fields.get(CAPTION_EFFECT_DEPENDENCIES[base]):
+                continue
+            target = base if sample == "normal" else f"state.{sample}.{base}"
+            value = button_sample_value(fields,{},base,sample)
+            if target in shared_fields(kind) and valid_rgba(value):
+                colours[target] = {tuple(value)}
+    return {key:list(next(iter(values))) for key,values in colours.items() if len(values)==1}
+
+
+def replace_selection_colour(request, state, root, dictionaries):
+    owners = request.get("elements")
+    sample, source, members = request.get("sample"), request.get("source"), request.get("members")
+    if (request.get("expectedRevision") != state["revision"] or not isinstance(owners, list)
+            or not owners or not all(isinstance(owner, str) for owner in owners) or len(set(owners)) != len(owners)
+            or not isinstance(sample, str) or sample not in APPEARANCE["previewLayers"] or not isinstance(members, dict)):
+        raise ValueError("Choose editable colour fields from the current selection.")
+    reset = "resetTarget" in request
+    if (not valid_rgba(source) or reset and ("value" in request or request["resetTarget"] not in ("baseline", "shared"))
+            or not reset and not valid_rgba(request.get("value"))):
+        raise ValueError("Choose a valid RGBA colour or Reset target.")
+    view = hierarchy_projection(state)
+    matches = {}
+    for owner in owners:
+        if (owner not in view["parents"] and not (owner in PARENTS and owner.startswith(MAIN+"/")) or
+                lock_owner(owner, state.get("editor", {}), view["parents"])):
+            raise ValueError("Choose unlocked elements in the current document.")
+        fields = [field for field, value in selection_colour_fields(state, owner, sample).items() if value == source]
+        if fields:
+            matches[owner] = sorted(fields)
+    if (not matches or matches.keys() != members.keys() or any(not isinstance(members[owner], list)
+            or not all(isinstance(field,str) for field in members[owner]) or sorted(members[owner]) != expected
+            for owner, expected in matches.items())):
+        raise ValueError("The fields using this colour changed. Review the selection.")
+    if not reset and request["value"] == source:
+        return {}
+    changes = {}
+    for owner, fields in matches.items():
+        before = state["overrides"].get(owner, {})
+        after = before
+        for field in fields:
+            staged = {**state, "overrides": {**state["overrides"], owner: after}}
+            _, after = edit_element({**request, "command": "reset" if reset else "set", "element": owner,
+                                     "field": field}, staged, root, dictionaries)
+        if before != after:
+            changes[owner] = dict(before=before, after=after)
+    return changes
+
+
 def edit_selection(request, state, root, dictionaries):
     view, roots = selection_roots(request, state)
     selected = request["elements"]
@@ -3075,11 +3970,32 @@ def edit_selection(request, state, root, dictionaries):
         if field == ACTION and not (request["command"] == "reset" or request["command"] == "behavior" and "target" in request):
             raise ValueError("Choose an Action and Target Screen.")
         measurements = request.get("measurements", {})
-        if (field not in SELECTION_FIELDS | {ACTION} or BACKDROP_OWNER in selected and field not in (RUNTIME_VISIBLE, OPACITY) or
+        faces = request.get("faceValues")
+        if "faceValues" in request and (request["command"] != "set" or field not in {FONT_FACE, *STATE_FONT_FACES}
+                or "value" in request or not isinstance(faces, dict) or faces.keys() != set(selected)
+                or not all(valid_font_face(face) or face is None and request.get("resetTarget") in ("baseline", "shared")
+                           for face in faces.values())):
+            raise ValueError("Choose one exact font face for every selected caption.")
+        if (field not in SELECTION_FIELDS | {ACTION} or BACKDROP_OWNER in selected and field not in (X, Y, PLACEMENT, WIDTH, HEIGHT, SIZING, CAPTION_OVERFLOW, *PADDING, *IMAGE_SIZE_LIMITS, *LAYOUT_ANCHORS, *IMAGE_GEOMETRY["transform"], RUNTIME_VISIBLE, OPACITY, RUNTIME_CONDITION) or
                 not isinstance(measurements, dict) or measurements.keys() - set(selected)):
             raise ValueError("Choose a property shared by the selected elements.")
         changes = {}
         for key in selected:
+            if (field in FRAME_AXES or field in FRAME_VERTEX_COLOURS) and key not in FRAME_OWNERS:
+                raise ValueError("Select framing polygons to edit a source corner.")
+            if field in SELECTION_EFFECT_FIELDS:
+                local = state["overrides"].get(key, {})
+                preset = local.get(INSTANCE, {}).get("preset")
+                if (field in HEADING_PASS and not heading_pass_owner(key, local) or
+                        field in BUTTON_STATE_BASE and key not in ROW_IDS and not menu_button(preset) or
+                        key not in CAPTION_KEYS and preset not in CAPTION_PRESETS):
+                    raise ValueError("Select captions that support this effect.")
+                if field not in HEADING_PASS:
+                    original = creation_defaults(local[INSTANCE]) if preset else state["originals"][key]
+                    if not uses_authored_caption_typography(local, original, state):
+                        raise ValueError("Select captions using Literal Text, Formatted Text, or an authored Game Text Resource assignment.")
+                    effective = {**inherited_fields(state.get("sharedDesigns", {}), local, key), **local}
+                    validate_caption_effect_dependency(field, effective, original)
             if field == OPACITY and field not in numeric_fields(key, state["overrides"].get(key, {}).get(INSTANCE, {}).get("preset")):
                 raise ValueError("Select drawables with editable opacity.")
             if field in SELECTION_CAPTION_COLOURS or field in STATE_OPACITIES:
@@ -3088,22 +4004,32 @@ def edit_selection(request, state, root, dictionaries):
                 if (key in HUD_CAPTIONS["owners"] or kind not in ("caption","button-caption") or
                         field != TEXT_COLOUR and kind != "button-caption"):
                     raise ValueError("Select captions that support this appearance state.")
-            if field in SELECTION_CAPTION_METRICS:
+            if field in SELECTION_CAPTION_LAYOUT_FIELDS:
                 preset = state["overrides"].get(key, {}).get(INSTANCE, {}).get("preset")
                 if shared_kind(key, preset) not in {"caption", "button-caption"} or field not in numeric_fields(key, preset):
                     raise ValueError("Select captions with compatible typography.")
-            if field in IMAGE_SURFACE_FIELDS and key not in IMAGE_OWNERS and state["overrides"].get(key, {}).get(INSTANCE, {}).get("preset") != "image":
-                raise ValueError("Select images with compatible surface properties.")
-            if field in (IMAGE_FIT, *IMAGE_ALIGNMENT_FIELDS, TEXTURE_FILTER, TEXTURE_ADDRESS, *SPRITE_UVS, *IMAGE_CROP_FIELDS):
+            button_surface = field in (BUTTON_STROKE_FIELDS | RADIUS_FIELDS | {"surface.corner"}) and (key in ROW_IDS or menu_button(
+                state["overrides"].get(key, {}).get(INSTANCE, {}).get("preset")))
+            if field in BUTTON_STROKE_FIELDS and field in BUTTON_STATE_BASE and not button_surface:
+                raise ValueError("Select Buttons with compatible appearance states.")
+            if field in IMAGE_SURFACE_FIELDS and not button_surface and not polygon_surface_field(key, field) and key not in IMAGE_OWNERS and state["overrides"].get(key, {}).get(INSTANCE, {}).get("preset") not in ("image", "container"):
+                raise ValueError("Select elements with compatible surface properties.")
+            polygon_sampler = key in TEXTURED_POLYGONS and field in (*FRAME_UVS, TEXTURE_FILTER, TEXTURE_ADDRESS)
+            artwork_sampler = field in BUTTON_SAMPLING and button_artwork(state["overrides"].get(key, {}).get(INSTANCE, {}).get("preset"))
+            if not (polygon_sampler or artwork_sampler) and field in (IMAGE_FIT, *IMAGE_ALIGNMENT_FIELDS, TEXTURE_FILTER, TEXTURE_ADDRESS, *SPRITE_UVS, *IMAGE_CROP_FIELDS):
                 local = state["overrides"].get(key, {})
                 preset = local.get(INSTANCE, {}).get("preset")
-                if key not in IMAGE_OWNERS and preset != "image":
-                    raise ValueError("Select images with compatible sampling properties.")
-                original = creation_defaults(local[INSTANCE]) if preset else state["originals"][key]
-                effective = {**inherited_fields(state.get("sharedDesigns", {}), local, key), **local}
-                if not resolve_image(key, effective, original) and (field in IMAGE_CROP_FIELDS or
-                        effective.get("surface.fill", original["surface.fill"]) != 2):
-                    raise ValueError("Assign a source or Background Image to each selected image.")
+                if preset == "container":
+                    if field != IMAGE_FIT:
+                        raise ValueError("Select images with compatible sampling properties.")
+                else:
+                    if key not in IMAGE_OWNERS and preset != "image":
+                        raise ValueError("Select images with compatible sampling properties.")
+                    original = creation_defaults(local[INSTANCE]) if preset else state["originals"][key]
+                    effective = {**inherited_fields(state.get("sharedDesigns", {}), local, key), **local}
+                    if not resolve_image(key, effective, original) and (field in IMAGE_CROP_FIELDS or
+                            effective.get("surface.fill", original["surface.fill"]) != 2):
+                        raise ValueError("Assign a source or Background Image to each selected image.")
             if field in (HIT_AREA, *INSETS, *PADDING, RUNTIME_VISIBLE, RUNTIME_ENABLED, FOCUSABLE) or field in IMAGE_SIZE_LIMITS or field in IMAGE_GEOMETRY["logoAnchors"]:
                 item = state["overrides"].get(key, {}).get(INSTANCE)
                 original = creation_defaults(item) if item else state["originals"][key]
@@ -3122,9 +4048,17 @@ def edit_selection(request, state, root, dictionaries):
                         type(request.get("value")) is not int or request["value"] != EXPLICIT):
                     raise ValueError("This selection requires Explicit placement.")
                 continue
-            before, after = edit_element({**request, "element": key, "measurement": measurements.get(key)},
-                                         state, root, dictionaries)
-            if request["command"] == "set" and field in SHARED_IMAGE_FIELDS and SHARED_LINK in before:
+            member = {**request, "element": key, "measurement": measurements.get(key)}
+            if faces is not None:
+                if faces[key] is None:
+                    member["command"] = "reset"
+                else:
+                    member["value"] = faces[key]
+            artwork_property = field in BUTTON_ART_SELECTION
+            if artwork_property and not button_artwork(state["overrides"].get(key, {}).get(INSTANCE, {}).get("preset")):
+                raise ValueError("Select Buttons with an artwork part.")
+            before, after = edit_element(member, state, root, dictionaries)
+            if request["command"] == "set" and not (button_surface or artwork_sampler or artwork_property) and field in SHARED_IMAGE_FIELDS and SHARED_LINK in before:
                 inherited = inherited_fields(state["sharedDesigns"], before, key)
                 original = creation_defaults(before[INSTANCE]) if INSTANCE in before else state["originals"][key]
                 prior = before.get(field, inherited.get(field, original[field]))
@@ -3133,7 +4067,7 @@ def edit_selection(request, state, root, dictionaries):
                 if field in IMAGE_CROP_FIELDS and field not in inherited and field not in before:
                     _, crop = crop_baseline(key, {**inherited, **before}, original)
                     prior = crop[field]
-                if (field in SPRITE_UVS and INSTANCE not in before and field not in before and field not in inherited and
+                if (field in SPRITE_UVS and IMAGE_FIT in original and INSTANCE not in before and field not in before and field not in inherited and
                         before.get(IMAGE_FIT, inherited.get(IMAGE_FIT, original[IMAGE_FIT])) == IMAGE_TILE):
                     prior -= SPRITE_UV_BIAS
                 implicit_limit = field in IMAGE_SIZE_LIMITS and field not in before and field not in inherited and (
@@ -3144,7 +4078,7 @@ def edit_selection(request, state, root, dictionaries):
                 changes[key] = dict(before=before, after=after)
         return changes
     moves = request.get("moves")
-    if not isinstance(moves, dict) or roots != moves.keys() or BACKDROP_OWNER in roots:
+    if not isinstance(moves, dict) or roots != moves.keys():
         raise ValueError("Choose movable selection roots and supply each destination once.")
     changes = {}
     for key, move in moves.items():
@@ -3164,10 +4098,16 @@ def transform_selection(request, state, root, dictionaries, view, roots):
     while pending:
         key = pending.pop()
         preset = state["overrides"].get(key, {}).get(INSTANCE, {}).get("preset")
-        if resizing and preset == "group":
-            pending.extend(view["children"][key])
-        elif (key == LOGO or preset == "image" or not resizing and (preset == "group" or key in IMAGE_PARTS)
-              or resizing and (key in CONTENT_SIZED or preset in ("text", "button", "menu-text-button"))):
+        if resizing and preset == "container":
+            layout = container_layout(state, key)
+            if all(layout[policy] == FIXED for policy in AXIS_POLICIES):
+                targets.add(key)
+            elif layout[FLOW] == FREE and all(layout[policy] == HUG for policy in AXIS_POLICIES):
+                pending.extend(view["children"][key])
+            else:
+                raise ValueError("Use Fixed width and height for a box resize.")
+        elif (key in (BACKDROP_OWNER, LOGO) or preset in ("image", "container") or not resizing and key in IMAGE_PARTS
+              or key in CONTENT_SIZED or preset in CAPTION_PRESETS):
             targets.add(key)
         else:
             raise ValueError("The selection contains an incompatible transform target.")
@@ -3220,7 +4160,8 @@ def editor_flag_changes(request, state, field):
     elif field == "editor.lock" and type(value) is not bool:
         raise ValueError("Choose whether to lock the element in Design.")
     editor = state.get("editor", {})
-    parents = hierarchy_projection(state)["parents"]
+    hierarchy = hierarchy_projection(state)
+    parents = hierarchy["parents"]
     changes = {}
     for key in selected:
         if (key == MAIN or key not in PARENTS and INSTANCE not in state["overrides"].get(key, {})
@@ -3235,10 +4176,12 @@ def editor_flag_changes(request, state, field):
         before = editor.get(key, {})
         after = dict(before)
         if field == ASPECT_LOCK:
+            if key == BACKDROP_OWNER and key not in hierarchy["available"]:
+                raise ValueError("Unlock the Menu Backdrop and its parts before changing its aspect lock.")
             local = state["overrides"].get(key, {})
             instance = local.get(INSTANCE)
             preset = instance and instance["preset"]
-            if key not in IMAGE_LIMIT_OWNERS and preset != "image" or request.get("resetTarget") == "shared":
+            if ASPECT_LOCK not in numeric_fields(key, preset) or request.get("resetTarget") == "shared":
                 raise ValueError("This element has no applicable aspect lock for the selected scope.")
             if lock_owner(key, editor, parents):
                 raise ValueError("Unlock the element or its owner before editing.")
@@ -3246,8 +4189,10 @@ def editor_flag_changes(request, state, field):
             if value == 1:
                 original = creation_defaults(instance) if instance else state["originals"][key]
                 current = {**original, **local}
+                if preset == "container" and any(container_layout(state, key)[policy] != FIXED for policy in AXIS_POLICIES):
+                    raise ValueError("Use Fixed width and height before locking proportions.")
                 if key != CURSOR_OWNER and current[SIZING] != FIXED:
-                    raise ValueError("Select Fixed sizing on the image before locking proportions.")
+                    raise ValueError("Select Fixed sizing before locking proportions.")
                 axes = ("sp.cursor.width", "sp.cursor.height") if key == CURSOR_OWNER else (WIDTH, HEIGHT)
                 if any(current[axis] <= 0 for axis in axes):
                     raise ValueError("Locked proportions require positive dimensions.")
@@ -3304,6 +4249,14 @@ def apply(root, request):
             scope = "editor"
             field = "editor.lock" if command == "lock" else field
             placements = editor_flag_changes(request, state, field)
+            if not placements:
+                return state_for_ui(state)
+            element = next(iter(placements))
+            primary = placements.pop(element)
+            before, values = primary["before"], primary["after"]
+        elif command in ("set-fields", "replace-colour"):
+            operation = padding_axis_edit if command == "set-fields" else replace_selection_colour
+            placements = operation(request, state, root, dictionaries)
             if not placements:
                 return state_for_ui(state)
             element = next(iter(placements))
@@ -3399,8 +4352,14 @@ def apply(root, request):
                 event[related_key] = placements
                 if scope in ("runtime", "editor"):
                     event["owners"] = [element, *placements]
-                    if command != "move":
+                    if command not in ("move", "replace-colour"):
                         event["field"] = field
+            if command == "replace-colour":
+                event["colourFields"] = {owner: sorted(request["members"][owner]) for owner in (element, *placements)}
+            if command in ("set-fields", "shared-set-fields", "shared-replace-colour"):
+                event["fields"] = list(request["fields"])
+            if command in ("shared-set", "shared-reset"):
+                event["field"] = field
             if command in ("set", "reset") and field in TRANSLATABLE_FIELDS | {TEXT_MODE}:
                 event.update(field=field,language=state.get("project", {}).get(GAME, {}).get(LANGUAGE, DEFAULT_LANGUAGE))
             if command == "reset" and request.get("resetTarget") == "shared":
@@ -3413,12 +4372,23 @@ def apply(root, request):
         previous = overrides.get(element, {})
         if scope == "runtime" and not placements and (element == MAIN or element in ROW_IDS):
             validate_screen_layout({**overrides, element: values}, state["originals"], layout_frames(state))
-        if scope == "runtime" and (element in IMAGE_OWNERS or element in FRAME_OWNERS or
-                                    (values.get(INSTANCE) or previous.get(INSTANCE) or {}).get("preset") == "image") and (
-                {k: previous[k] for k in RESOURCE_FIELDS & previous.keys()} !=
-                {k: values[k] for k in RESOURCE_FIELDS & values.keys()}):
-            verify_dictionary(root, request.get("imageDictionary"))
-        if scope == "shared" and values.get("kind") == "image":
+        check_button_rasters = "imageDictionary" in request
+        if scope == "runtime":
+            resource_changes = [(previous, values, element)]
+            resource_changes.extend((pair["before"], pair["after"], owner) for owner, pair in placements.items())
+            if any((owner in IMAGE_OWNERS or owner in TEXTURED_POLYGONS or
+                    (prior.get(INSTANCE) or following.get(INSTANCE) or {}).get("preset") in ("image", "container") or
+                    check_button_rasters and (owner in ROW_IDS or menu_button((prior.get(INSTANCE) or following.get(INSTANCE) or {}).get("preset"))))
+                   and {key: prior[key] for key in RESOURCE_FIELDS & prior.keys()} !=
+                       {key: following[key] for key in RESOURCE_FIELDS & following.keys()}
+                   for prior, following, owner in resource_changes):
+                verify_dictionary(root, request.get("imageDictionary"))
+        if scope == "shared" and check_button_rasters and values.get("kind") == "button-caption":
+            prior = previous.get("fields", {})
+            if any(value in (MASKS if BUTTON_STATE_BASE.get(key, key) == MASK_FIELD else IMAGES) and prior.get(key) != value
+                   for key, value in values["fields"].items() if key in BUTTON_RESOURCES or key in STATE_BUTTON_RESOURCES):
+                verify_dictionary(root, request["imageDictionary"])
+        if scope == "shared" and values.get("kind") in ("image", "container", "polygon"):
             following = values["fields"]
             prior = previous.get("fields", {})
             if any(following.get(key) in catalogue and following[key] != prior.get(key)
@@ -3449,8 +4419,13 @@ def apply(root, request):
                 related_store.pop(owner, None)
         if placements and scope != "editor":
             validate_screen_layout(state["overrides"], state["originals"], layout_frames(state))
-        if scope == "shared" or scope == "runtime" and (SHARED_LINK in previous or SHARED_LINK in values):
-            validate_shared_links(state)
+        if state.get("sharedDesigns") and scope in ("runtime", "shared", "hierarchy", "project"):
+            # Placement, a source row's automatic predecessor, reparenting and
+            # language changes can alter the active edge on a different owner.
+            changed_wrap_design = element if scope == "shared" and field in CAPTION_WRAP_FIELDS else None
+            validate_shared_links(state, changed_wrap_design)
+        if scope in ("runtime", "shared", "hierarchy"):
+            validate_flow_tree(state)
         state["cursor"] = cursor
         state["revision"] += 1
         if scope == "asset" or subtree is not None:

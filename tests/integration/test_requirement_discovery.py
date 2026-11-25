@@ -4,9 +4,26 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import studio
+from inspector_presentation import audit
 
 
 class RequirementDiscovery(unittest.TestCase):
+    def test_inspector_decisions_match_fields_states_families_and_registered_controls(self):
+        rows = studio.discover((studio.ROOT / "Prompt.md").read_text(encoding="utf-8-sig").splitlines())
+        report = audit(rows)
+        print("Inspector presentation registry", report)
+
+    def test_container_keeps_both_original_family_obligations_in_every_catalogue(self):
+        lines = (studio.ROOT / "Prompt.md").read_text(encoding="utf-8-sig").splitlines()
+        rows = studio.discover(lines)
+        for gate in ("A", "B"):
+            families = {key: row for key, row in rows.items() if key.startswith(f"{gate}/family/")}
+            self.assertEqual(len(families), 24)
+            for original in ("panel", "container-group-presets"):
+                references = families[f"{gate}/family/{original}"]["source"]
+                self.assertEqual(len(references), 4)
+                self.assertTrue(all(lines[line - 1].startswith("| Container") for line in references))
+
     def test_delivery_table_can_move_below_the_first_hundred_lines(self):
         spec = (studio.ROOT / "Prompt.md").read_text(encoding="utf-8-sig").splitlines()
         rows = studio.discover(spec)

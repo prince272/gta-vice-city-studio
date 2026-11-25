@@ -155,7 +155,7 @@ async function edge(field,label,values){
 
 async function switchEffect(field,label,value){
   await search().fill(label)
-  const control=row(field).getByRole("switch",{name:label,exact:true})
+  const control=row(field).getByLabel(label,{exact:true}).and(row(field).getByRole("switch"))
   const before=await digest()
   await transact(()=>control.press("Space"),{field,value})
   await until(async()=>await control.getAttribute("aria-checked")===String(value===1),label+" effective value")

@@ -24,6 +24,10 @@ FIELD = re.compile(r"^\| `([a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9_-]+)+)`")
 
 # Keep recorded evidence addressable when a specification label changes.
 REQUIREMENT_SLUGS = {
+    # Preserve the original requirement identities while the family rows use
+    # the single public Container name after the clean cutover.
+    "container-optional-visual-surface": "panel",
+    "container-layout-and-hierarchy": "container-group-presets",
     "multilingual-game-text-policy": "english-only-product-policy",
     "multilingual-runtime-implementation": "english-only-runtime-implementation",
     "multilingual-game-text-and-supported-preview-state": "english-text-and-supported-preview-state",
@@ -113,12 +117,54 @@ def latest_editor_feedback_report():
     return json.loads(path.read_bytes()) if path.is_file() else {}
 
 
+def legacy_attempt_time(name, receipt):
+    # The original area directory is created before its Running checkpoint.
+    # An index may copy an old receipt during a later batch.
+    try:
+        observation = (ROOT / receipt["evidence"]).resolve()
+        if (not observation.is_relative_to((ROOT / "out/test-runs/editor-only").resolve())
+                or observation.name != name + ".json" or observation.parent.name != name):
+            return None
+        birth = getattr(observation.parent.stat(), "st_birthtime_ns", None)
+        if birth is not None:
+            return birth
+        # On hosts without a creation time, completed observations from the
+        # single desktop are ordered by write time. An interruption has none.
+        if receipt.get("outcome") != "Running":
+            return observation.stat().st_mtime_ns
+    except (OSError, KeyError, TypeError, ValueError):
+        pass
+    return None
+
+
+def attempt_number(receipt):
+    number = receipt.get("attempt") if isinstance(receipt, dict) else None
+    return number if type(number) is int and number > 0 else 0
+
+
+def latest_attempts(formal, feedback):
+    latest = formal.copy()
+    for name, check in feedback.items():
+        other = formal.get(name)
+        if other is None or other == check:
+            latest[name] = check
+            continue
+        a, b = attempt_number(other), attempt_number(check)
+        if a == b == 0:
+            a, b = legacy_attempt_time(name, other), legacy_attempt_time(name, check)
+        if a is None or b is None or a == b:
+            # Conflicting receipts without a reliable order need a fresh run.
+            latest.pop(name, None)
+        elif b > a:
+            latest[name] = check
+    return latest
+
+
 def latest_editor_checks(include_feedback=False):
     formal = latest_editor_report().get("focusedChecks", {})
     if not include_feedback:
         return formal
-    feedback = latest_editor_feedback_report().get("focusedChecks", {})
-    return {**formal, **feedback}
+    return latest_attempts(formal, latest_editor_feedback_report().get("focusedChecks", {}))
 
 
 def editor_dependencies():
@@ -163,7 +209,9 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, accept
     specification = digest(spec)
     coverage = json.loads((ROOT / "docs/coverage.json").read_bytes())
     candidate = verification_identity()
-    latest = latest_editor_checks(feedback_run)
+    formal = latest_editor_report().get("focusedChecks", {})
+    feedback = latest_editor_feedback_report().get("focusedChecks", {})
+    latest = latest_attempts(formal, feedback) if feedback_run else formal
     # A read-only plan cannot reuse an unmigrated legacy receipt.
     dependencies = {} if plan and not any(latest.get(n, {}).get("dependencies") for n in selected) else editor_dependencies()
     matches = accepted_editor_checks(latest, candidate if acceptance else None, specification, dependencies)
@@ -186,7 +234,7 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, accept
     scope = ("focused-feedback" if feedback_run else
              "full-editor" if not area else selected[0] if len(selected) == 1 else "editor-areas")
     report = dict(scope=scope, candidate=candidate, specification=specification, planned=pending,
-                  checks={}, focusedChecks=latest,
+                  checks={}, focusedChecks={**feedback, **latest} if feedback_run else latest,
                   editorAcceptance="Not evaluated" if feedback_run else "Incomplete",
                   build=json.loads((STATE / "studio-build.json").read_bytes()))
     inputs = dependencies
@@ -206,10 +254,12 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, accept
         directory = run_dir / name
         directory.mkdir()
         output = directory / (name + ".json")
-        receipt = dict(outcome="Running", candidate=area_candidate, specification=specification,
+        attempt = 1 + max(attempt_number(formal.get(name)), attempt_number(feedback.get(name)))
+        receipt = dict(outcome="Running", attempt=attempt, candidate=area_candidate, specification=specification,
                        dependencies=inputs[name], script=script, evidence=output.relative_to(ROOT).as_posix(),
                        build=json.loads((STATE / "studio-build.json").read_bytes()))
         latest[name] = receipt
+        report["focusedChecks"][name] = receipt
         report["checks"][name] = receipt
         save(index, report)  # Supersede an earlier pass before launching, even on interruption.
         save(run_dir / "report.json", report)
@@ -347,8 +397,12 @@ def editor_status(requirement=None):
 
 
 SERVICE_CHECKS = (
+    ("inspector-presentation","Inspector assignments match discovered IDs, eligible owners and state controls",
+     [sys.executable,"tests/integration/test_requirement_discovery.py"],["tools/inspector_presentation.py","resources/catalogue/inspector-presentation.json"]),
     ("engine-evidence","Retained captures and live pinned engine sources match the accepted build",
      [sys.executable,"tests/integration/test_engine_evidence.py"],["tools/engine_evidence.py","tools/candidate.py"]),
+    ("container-presentation","Resolved layout in the compiled shared presenter",
+     ["node","--test","tests/integration/container-layout.test.mjs"],["tools/patches/studio-diagnostics.patch","src/designer/container-layout.ts"]),
     ("authoring-journal","Revision conflicts, interrupted-file recovery and history validation",
      [sys.executable,"tests/integration/test_authoring.py"],["src/services/authoring.py","src/services/connect.py"]),
     ("gxt","Dictionary encoding, discovery, migration and authoring",

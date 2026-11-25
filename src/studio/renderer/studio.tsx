@@ -1,4 +1,7 @@
-import {hierarchyAncestors,hierarchyPaintOrder,sourceLayoutPoint} from "../../core/menu-document"
+import {cornerRadiusFields,isCornerRadius,requiredRadius,rectangleRadius,type CornerRadiusField} from "../../core/rectangle-radius"
+import {groupedColours,type SelectionPaint} from "./selection-colours"
+import type {ColourMembers} from "../../core/menu-document"
+import {hierarchyAncestors,hierarchyPaintOrder,isContainerPreset,sourceLayoutPoint} from "../../core/menu-document"
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import {usePanelRef,type Layout,type LayoutChangedMeta} from "react-resizable-panels"
@@ -16,46 +19,48 @@ import { Spinner } from "@/components/ui/spinner"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { ConnectDialog } from "./connect-dialog"
 import { useDocuments, DocumentsBar } from "./documents"
+import {arrangeHierarchy,axisPolicy,containerEdges} from "../../designer/container-scene"
 import { DesignCanvas,HudBankDesignCanvas,loadDesignFace,StandardMenuDesignCanvas,setUsedImages,releaseDesignResources,useDesignBackdrop,useDesignContent,useDesignGlyphCoverage,type DesignImageDraw,type DesignTextRow } from "./design-canvas"
 import type {MenuTextPaint,TextLayout} from "../../designer/menu-text"
 import {BackdropPreviewMenu,useBackdropPreview} from "./backdrop-preview"
 import {HighlightPreviewMenu,useHighlightPreview} from "./highlight-preview"
 import {CursorPreviewMenu,type CursorSample} from "./cursor-preview"
 import {cursorWidth,cursorHeight,cursorHotspotX,cursorHotspotY,cursorShadowX,cursorShadowY,cursorTint,
-  cursorShadowTint,cursorVisible,cursorCondition,settledCursorCondition,mainCursor,mainCursorSprite,mainCursorShadow,
+  cursorShadowTint,cursorVisible,cursorCondition,mainCursor,mainCursorSprite,mainCursorShadow,
   type CursorAppearance} from "../../core/menu-cursor"
-import { ElementActions, ElementProperties, GameLanguageProperty, SelectionProperties, SharedDesignProperties, SharedDesignPicker } from "./element-properties"
+import { ElementActions, ElementProperties, GameLanguageProperty, SelectionProperties, SharedDesignProperties, SharedDesignPicker, type SurfaceItem } from "./element-properties"
 import { ImageAssets } from "./image-assets"
 import { FontAssets } from "./font-assets"
 import {History} from "./history"
 import { formatStudioNumber,normalizeAuthoredNumber } from "../../core/number-format"
 import { authoredInstance, mainMenuInteractionOwner, hasButtonArtwork, mainHeading, mainBackdrop, mainBackground, mainFrames, mainMenuPadding,
-  HitArea, hitAreaError, hitInsetFields, paddingFields, surfaceOpacity, textureAddress, textureFilter, imageFit, imageAlignX, imageAlignY, imageCrop, imageCropError, imageCropLimit, imageCropFields, ImageFit,
+  containerLayout,HitArea, hitAreaError, hitInsetFields, paddedSize, paddingFields, paddingAxisFields, isPaddingField, type PaddingField, surfaceOpacity, textureAddress, textureFilter, imageFit, imageAlignX, imageAlignY, buttonStateImages,buttonLayoutError,buttonCrop,buttonCropLimits,imageCrop, imageCropError, imageCropLimit, imageCropFields, ImageFit,
   stockImageLayout, supportsCaptionTypography, imageTransformFor, imageOverflow, aspectLock, lockedDimensionEdit, imageSizeBounds, imageSizeLimits, isImageSizeLimit,
-  surfaceCorner, surfaceRadius, layoutAnchorX, layoutAnchorY, LayoutAnchor, editorVisibility, runtimeVisibility, sharedImageOwner, isImageSurfaceField,
+  surfaceCorner, surfaceRadius, layoutAnchorX, layoutAnchorY, LayoutAnchor, editorVisibility, runtimeVisibility, sharedImageOwner, sharedImageTarget, surfaceBackingError, isImageSurfaceField,
   mainMenu, mainMenuRowPermission, interactionReferences, previewFocusOrder, initialMenuFocus, focusOrder, focusInitial, runtimeCondition,
   focusDirections, settledMenuCondition, mainMenuLayout, mainMenuLayoutError, defaultMenuTextMargin,
   type CaptionTypographyOwner, type ImageCrop, type ImageLayout, type ImageOverflow, type LayoutBox } from "../../core/menu-document"
 import { captionContent, captionError, defaultMenuFontSize, headingNumberFields, headingShadowX, headingShadowY,
   isCaptionField, isTranslationField, localizeCaption, resolveCaption, textSize, translationFields,
   type CaptionField, type CaptionValues } from "../../core/menu-caption"
-import {captionTypography,captionTypographyFields,selectionCaptionMetrics,usesAuthoredCaptionTypography,textBackground,textBackgroundOnly,textOutlineWidth,textShadowOffset,TextAlign,TextWrap,
+import {captionEffectColours,captionEffectNumbers,headingPassOffsets,isCaptionEffect} from "../../core/caption-effects"
+import {alignmentFraction,captionTypography,captionTypographyFields,selectionCaptionMetrics,sharedCaptionLayoutFields,isSharedCaptionLayoutField,type SharedCaptionLayoutField,isCaptionWrapField,captionWrapError,usesAuthoredCaptionTypography,textBackground,textBackgroundOnly,textOutlineWidth,textShadowOffset,TextAlign,TextWrap,
   typographyValue,lineSpacingError,type TypographyField} from "../../core/caption-typography"
 import { defaultGameLanguage, gameLanguage, type GameTextInventory } from "../../core/game-text"
-import {unavailableAssignedFace, textFace, type FontFaceId, type StudioFontFace } from "../../core/font-resources"
+import {defaultFaceIds, unavailableAssignedFace, textFace, type FontFaceId, type StudioFontFace } from "../../core/font-resources"
 import { hasStandardMenuPreview, optionsScreen } from "../../core/standard-menu-preview"
 import { hudBankFontSize, hudBankOwners, hudBankScale, hudScreen } from "../../core/hud-bank-captions"
 import { installImageCatalogue, imageMaskError, imageRepeatable, imageTileError, imageWrapError, imageOwner, frontendImages, isImageResourceField, resolveImage, type ImageId, type MaskId,
   type ImageResourceField, type ImageResourceValues } from "../../core/image-resources"
 import { appearanceSamples, colourChannels, colourHex, fieldState, headingShadowColour, imageTint, isAppearanceField, resolveSampleField,
   resolveStateField,sampleLayers,sampleTextColour,stateField,stateTextColour,textColour,textBackgroundColour,textOutlineColour,textShadowColour,
-  type AppearanceField,type AppearanceSample,type AppearanceState,type ButtonColourField,type Rgba8 } from "../../core/menu-appearance"
-import {buttonAppearance,buttonArtworkSize,buttonContentSize,buttonImage,isButtonArtworkField,isButtonResource,ButtonTreatment,type ButtonArrangement,
-  type ButtonEasing,type ButtonTransition} from "../../core/menu-button"
-import { mainLogo,movable,elementNumbers,imageSizeFields,lockingOwner,fitView,zoomPresets,offsetPosition,mainMenuGeometry,mainMenuSize,mainMenuHitSettings,selectionLayoutEdit,PlacementMode,SizingMode,TextureAddress,TextureFilter,
+  type AppearanceField,type AppearanceValues,type AppearanceSample,type AppearanceState,type ButtonColourField,type Rgba8 } from "../../core/menu-appearance"
+import {buttonAppearance,buttonReferences,buttonArtworkReference,buttonCoordinatesOutsideClamp,buttonArtworkMapping,buttonArtworkSize,buttonContentSize,buttonImage,buttonSampler,buttonImageWrapError,isButtonArtworkField,isButtonResource,ButtonTreatment,type ButtonArrangement,
+  type ButtonEasing,type ButtonTransition,type ButtonResourceField} from "../../core/menu-button"
+import { mainLogo,movable,elementNumbers,lockingOwner,fitView,zoomPresets,offsetPosition,mainMenuGeometry,mainMenuSize,mainMenuHitSettings,selectionLayoutEdit,PlacementMode,SizingMode,TextureAddress,TextureFilter,
   validInstanceName,type SizeMeasurement,type FieldValues,type MenuTextRow,type MovableElement,type Point,type CanvasView,type AuthoredRevision,type EditCommand,
-  type SharedCaptionField,type SharedCaptionFields } from "../../core/menu-document"
-import {clampUvError,editedOutsideClamp,frameCorners,framePoints,frameTexture,frameUvFields,frameUvs,spriteUvValues,spriteUvBias,spriteUvNumbers,type FrameColourField,type FramePoint} from "../../core/menu-frame"
+  isTransformField,type SharedCaptionField,type SharedCaptionFields } from "../../core/menu-document"
+import {clampUvError,editedOutsideClamp,frameCornerColour,frameCorners,framePoints,frameTexture,frameUvFields,frameUvs,frameVertexFields,spriteUvValues,spriteUvBias,spriteUvNumbers,type FrameNumbers,type FramePoint} from "../../core/menu-frame"
 import {backdropMotionNumbers,backdropPreviousScreens,fadeIncrement,fadeThreshold,motionStyle,motionStyles,targetSpan} from "../../core/menu-backdrop"
 import {highlightEnabledShadow,highlightFade,highlightFill,highlightMotion,highlightOffsets,highlightShadowColour,
   highlightShadowOffset,mainHighlight,mainHighlightShadow,type HighlightReadout} from "../../core/menu-highlight"
@@ -70,6 +75,28 @@ const optionsAudioSamples=appearanceSamples.filter(sample=>sample.id==="normal" 
 function sharedStateFaces(fields:SharedCaptionFields={}){
   return Object.fromEntries(Object.entries(fields).filter(
     (entry):entry is [string,FontFaceId]=>typeof entry[1]==="string" && !!fieldState(entry[0],textFace)))
+}
+function isCaptionSizeField(field:string):field is "text.size"|`state.${AppearanceState}.text.size`{
+  return field===textSize || !!fieldState(field,textSize)
+}
+function isCaptionFaceField(field:string):field is "text.face"|`state.${AppearanceState}.text.face`{
+  return field===textFace || !!fieldState(field,textFace)
+}
+function captionFaces(state:AuthoredRevision,owner:string){
+  const shared=state.sharedInherited[owner]
+  const base=state.fontOverrides[owner]??shared?.[textFace]??state.fontOriginals[owner]
+  const faces={...sharedStateFaces(shared),...state.stateFontOverrides[owner]}
+  return (sample:AppearanceSample)=>resolveSampleField(base,textFace,faces,sample,state.stateFontOriginals[owner])
+}
+function changesButtonCorners(field:string):field is "surface.corner"|"surface.radius"|"button.treatment"|CornerRadiusField {
+  return field===surfaceCorner || field===surfaceRadius || isCornerRadius(field) || field==="button.treatment"
+}
+function measuresSharedCaption(field:string):field is PaddingField|SharedCaptionLayoutField|"button.arrange"|"button.gap"|"text.size"|`state.${AppearanceState}.text.size`{
+  return isCaptionSizeField(field) || isSharedCaptionLayoutField(field) || isPaddingField(field) || field==="button.arrange" || field==="button.gap"
+}
+function changedSizeSamples(before:FieldValues[string]|undefined,after:FieldValues[string]|undefined,source:FieldValues[string]){
+  return appearanceSamples.map(sample=>sample.id).filter(sample=>
+    resolveSampleField(defaultMenuFontSize,textSize,before,sample,source)!==resolveSampleField(defaultMenuFontSize,textSize,after,sample,source))
 }
 
 type MenuOverlay = {acquire:()=>Promise<string|null>; release:(token:string)=>Promise<void>; error:(e:unknown)=>void}
@@ -234,6 +261,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     return choices
   },[english,localized])
   const docs = useDocuments(identity,setMessage,()=>pendingEdit.current,authored?.editor,localized,authored?.instances,authored?.bindings,authored?.hierarchy)
+  const focusAfterPartOpen=useRef<string|null>(null)
   const {selectionBatch,setSelectionBatch}=docs
   const locked=(element:string)=>!!lockingOwner(element,authored?.editor,authored?.hierarchy)
   const preview=previewSizes[docs.previewSize]
@@ -302,7 +330,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const multiple=selectionIds.length>1
   const sortedSelection=[...selectionIds].sort()
   const selectionKey=JSON.stringify(sortedSelection)
-  const [selectionPreview,setSelectionPreview]=useState<{identity:string;selection:string;field:string;value:number|Rgba8|ImageId|null;revision:number}|null>(null)
+  const [colourPreview,setColourPreview]=useState<{identity:string;selection:string;revision:number;design?:string;members:ColourMembers;value:Rgba8}|null>(null)
+  const [selectionPreview,setSelectionPreview]=useState<{identity:string;selection:string;field:string;value:number|Rgba8|ImageId|MaskId|null;revision:number}|null>(null)
   useEffect(()=>setSelectionPreview(null),[identity,selectionKey,playing,authored?.revision])
   const [savingFields,setSavingFields]=useState<(Omit<NonNullable<typeof typed>,"value"> & {value:number|string|Rgba8|null})[]>([])
   const [imageDraft,setImageDraft]=useState<{identity:string;element:string;field:ImageResourceField;value:ImageId|MaskId|null}>()
@@ -343,6 +372,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const imageOriginals=authored?.imageOriginals
   const isHeading=(id:string)=>id===mainHeading || authored?.instances[id]?.source===mainHeading
   const isAuthoredImage=(element:string)=>authored?.instances[element]?.preset==="image"
+  const isContainer=(element:string)=>isContainerPreset(authored?.instances[element]?.preset)
   const committedCaptions=captionsFor(authored)
   const committedAppearance={...authored?.appearanceOverrides}
   for(const [element,fields] of Object.entries(inherited??{})){
@@ -359,6 +389,11 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   }
   const committedImages=imagesFor(authored)
   function applyNumber(fields:FieldValues,element:string,field:string,value:number){
+    const edges=paddingAxisFields(field)
+    if(edges.length){
+      fields[element]={...fields[element],...Object.fromEntries(edges.map(edge=>[edge,value]))}
+      return
+    }
     const values=fields[element]
     const peer=lockedDimensionEdit(element,field,value,{...originals?.[element],...values})
     fields[element]={...values,[field]:value,...(peer && {[peer.field]:normalizeAuthoredNumber(peer.value)})}
@@ -380,24 +415,43 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   for(const [element,fields] of Object.entries(gestureFields??{}))design[element]={...design[element],...fields}
   const designAppearance={...committedAppearance}
   const designImages={...committedImages}
+  if(colourPreview && colourPreview.identity===identity && colourPreview.design===(activeShared||undefined) && colourPreview.selection===selectionKey &&
+      colourPreview.revision===authored?.revision && !playing){
+    for(const [id,fields] of Object.entries(colourPreview.members)){
+      const colours={...designAppearance[id]}
+      for(const field of fields)colours[field]=colourPreview.value
+      designAppearance[id]=colours
+    }
+  }
   if(selectionPreview && selectionPreview.identity===identity && selectionPreview.selection===selectionKey &&
       selectionPreview.revision===authored?.revision && !playing){
     const {field,value}=selectionPreview
     for(const element of selectionIds){
       if(typeof value==="number")applyNumber(design,element,field,value)
-      else if(field===frameTexture)designImages[element]={...designImages[element],[field]:value as ImageId|null}
+      else if(isImageResourceField(field))designImages[element]={...designImages[element],[field]:value as ImageId|MaskId|null}
       else if(isAppearanceField(field) && Array.isArray(value))designAppearance[element]={...designAppearance[element],[field]:value}
     }
   }
   if(sharedDraft && sharedDraft.design===activeShared && authored){
     const {field,value}=sharedDraft
     for(const [element,designId] of Object.entries(authored.sharedLinks)){
-      const target=field==="image.source"?imageOwner(element,authored.imageOriginals[element])?.field??field:field
+      const edges=paddingAxisFields(field)
+      if(edges.length && typeof value==="number"){
+        if(designId===activeShared)for(const edge of edges){
+          if(Object.hasOwn(originals?.[element]??{},edge) && inherits(element,edge))applyNumber(design,element,edge,value)
+        }
+        continue
+      }
+      const target=sharedDefinition?.kind==="image"?sharedImageTarget(element,field):field
+      if(!target || isPaddingField(target) && !Object.hasOwn(originals?.[element]??{},target))continue
       const resource=isImageResourceField(target)
       const local=resource?authored.imageOverrides[element]:typeof value==="number"?authored.overrides[element]:authored.appearanceOverrides[element]
       if(field===textColour && !authored.appearanceOriginals[element]?.[textColour] ||
-          (field===surfaceOpacity || field==="text.scaleX" || field==="text.scaleY") && !Object.hasOwn(originals?.[element]??{},field))continue
-      if((isImageSizeLimit(field) || field===layoutAnchorX || field===layoutAnchorY) && !Object.hasOwn(originals?.[element]??{},field))continue
+          (field===surfaceOpacity || isSharedCaptionLayoutField(field)) && !Object.hasOwn(originals?.[element]??{},field))continue
+      if(isCaptionEffect(field) && !(isAppearanceField(field)?authored.appearanceOriginals[element]?.[field] ||
+          captionEffectColours.some(item=>fieldState(field,item.field) && authored.appearanceOriginals[element]?.[item.field] && mainMenuInteractionOwner(element,authored.instances[element]?.preset)):
+          Object.hasOwn(originals?.[element]??{},field)))continue
+      if((isTransformField(field) || isImageSizeLimit(field) || field===layoutAnchorX || field===layoutAnchorY) && !Object.hasOwn(originals?.[element]??{},field))continue
       if(designId===activeShared && !Object.hasOwn(local??{},target) && !authored.sharedBaseline[element]?.includes(target) &&
           (sharedDefinition?.kind!=="button-caption" || !isButtonArtworkField(field) || hasButtonArtwork(authored.instances[element]?.preset))){
         if(resource){
@@ -405,9 +459,9 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           if(field==="image.source" && value===null)delete draft[target as ImageResourceField]
           designImages[element]=draft
         }
-        else if(typeof value==="number")design[element]={...design[element],[field]:value}
-        else if(isAppearanceField(field) && Array.isArray(value))
-          designAppearance[element]={...designAppearance[element],[field]:value}
+        else if(typeof value==="number")applyNumber(design,element,target,value)
+        else if(isAppearanceField(target) && Array.isArray(value))
+          designAppearance[element]={...designAppearance[element],[target]:value}
       }
     }
   }
@@ -443,10 +497,21 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const menuSettled=backdropAlpha===255
   const interactionFor=(element:string)=>interactionReferences(
     authored?.interactionOriginals[element],authored?.interactionOverrides[element])
+  const conditionFor=(id:string)=>id===mainCursor?authored?.cursorCondition:interactionFor(id)[runtimeCondition]
+  function conditionInspector(id:string){
+    const owner=docs.owners.get(id)
+    if(owner?.screen?.id!==mainMenu || owner.kind==="screen")return
+    return {value:conditionFor(id)??null,local:id===mainCursor?!!authored?.cursorCondition:
+      Object.hasOwn(authored?.interactionOverrides[id]??{},runtimeCondition)}
+  }
   function hiddenInDesign(id:string){
     let owner:string|undefined=id
     while(owner){
       if(paintValue(owner,editorVisibility)===0 || paintValue(owner,runtimeVisibility)===0)return true
+      // The Button predicate guards its Action and selects its disabled appearance.
+      // A visual owner's predicate restricts its own draw and every descendant.
+      if(!menuSettled && !mainMenuInteractionOwner(owner,authored?.instances[owner]?.preset) &&
+          conditionFor(owner)===settledMenuCondition)return true
       owner=docs.owners.get(owner)?.parent
     }
     return false
@@ -484,7 +549,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   }:undefined
   const canPreviewActivate=(id:string)=>{
     const row=rowInteraction.get(id)
-    return !row || row.shown && row.usable && !row.guard && (!interactionPreview || menuSettled)
+    if(hiddenInDesign(id) || interactionPreview && !menuSettled)return false
+    return row?row.shown && row.usable && !row.guard:!!authored?.bindings[id]
   }
   const authoredBackdropStyle=paintValue(mainBackdrop,motionStyle)
   const backdropSample=useDesignBackdrop(identity,mainMenuDesign,previousScreen,backdropSeed,
@@ -496,12 +562,13 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const colourValue=(id:string,field:AppearanceField)=>
     designAppearance[id]?.[field]??authored?.appearanceOriginals[id]?.[field]
   const surfaceStroke=(id:string)=>{
-    const width=design[id]?.["surface.borderWidth"]??(isAuthoredImage(id)?originals?.[id]?.["surface.borderWidth"]??1:1)
+    const width=design[id]?.["surface.borderWidth"]??(authoredInstance(id)?originals?.[id]?.["surface.borderWidth"]??1:1)
     if(paintValue(id,"surface.border")!==1 || width===0) return undefined
     return {width,style:paintValue(id,"surface.borderStyle")??0,position:paintValue(id,"surface.strokePosition")??0,
       colour:colourValue(id,"surface.borderColor")!}
   }
-  const cornerRadius=(id:string)=>paintValue(id,surfaceCorner)===1?paintValue(id,surfaceRadius)??0:0
+  const cornerRadius=(id:string)=>rectangleRadius(paintValue(id,surfaceCorner)===1,paintValue(id,surfaceRadius)??0,{...originals?.[id],...design[id]})
+  const minimumRadius=(id:string)=>requiredRadius(paintValue(id,surfaceCorner)===1,paintValue(id,surfaceRadius)??0,{...originals?.[id],...design[id]})
   const selectedImage=(id:string,images:Record<string,ImageResourceValues>)=>resolveImage(id,images[id],imageOriginals?.[id])
   const cropFor=(id:string,fields:FieldValues,images:Record<string,ImageResourceValues>)=>
     imageCrop(id,selectedImage(id,images)?.image,fields[id],originals?.[id],imageOriginals?.[id])
@@ -512,7 +579,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const texture=mode===2?({...imageOriginals?.[id],...designImages[id]})[frameTexture] as ImageId|null:undefined
     const radius=cornerRadius(id), stroke=surfaceStroke(id)
     const fit=paintValue(id,imageFit)??stockImageLayout.fit
-    const uvBias=isAuthoredImage(id)?0:spriteUvBias
+    const uvBias=authoredInstance(id)?0:spriteUvBias
     const uvs=frameUvFields.some(field=>Object.hasOwn(design[id]??{},field))
       ?frameUvs(spriteUvValues(originals?.[id]??{},design[id],fit===ImageFit.Tile?uvBias:0)):undefined
     const mapped=uvs??(isAuthoredImage(id) && frameUvFields.some(field=>originals?.[id]?.[field]!==spriteUvNumbers[field].original-spriteUvBias)
@@ -547,8 +614,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const spriteLayout=imageLayout(mainCursorSprite)
   const cursor:CursorAppearance|undefined=originals?.[mainCursor] && spriteTint && cursorShade?{
     pointer:mainMenuDesign?samplePointer:null,
-    shown:mainMenuDesign && !hiddenInDesign(mainCursor) && !!samplePointer && cursorSample!=="keyboard" && paintValue(mainCursor,cursorVisible)===1 &&
-      (authored?.cursorCondition!==settledCursorCondition || backdropAlpha===255),
+    shown:mainMenuDesign && !hiddenInDesign(mainCursor) && !!samplePointer && cursorSample!=="keyboard" && paintValue(mainCursor,cursorVisible)===1,
     size:{width:paintValue(mainCursor,cursorWidth)!,height:paintValue(mainCursor,cursorHeight)!},
     hotspot:{x:paintValue(mainCursor,cursorHotspotX)!,y:paintValue(mainCursor,cursorHotspotY)!},
     offset:{x:paintValue(mainCursorShadow,cursorShadowX)!,y:paintValue(mainCursorShadow,cursorShadowY)!},
@@ -591,13 +657,16 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     style:motionStyles.find(option=>option.value===paintValue(mainHighlight,motionStyle))?.value??0,
     texture:polygonTexture(mainHighlight),stroke:surfaceStroke(mainHighlight),
   }:undefined
+  function frameFill(mode:number|undefined,appearance:AppearanceValues|undefined,tint:Rgba8){
+    return mode===0?null:appearance?.["surface.color"]??(mode===2?[255,255,255,255] as const:tint)
+  }
   const frames=originals && mainFrames.map(id=>{
     const origin=framePoints(originals[id])
     const offsets=framePoints({...originals[id],...design[id]}).map(([x,y],index):FramePoint=>
       [x-origin[index][0],y-origin[index][1]])
     const mode=paintValue(id,"surface.fill")
-    const fill=mode===0?null:designAppearance[id]?.["surface.color"]??(mode===2?[255,255,255,255] as const:frameTint!)
-    const corners=frameCorners.map(({id:corner})=>designAppearance[id]?.[`color.${corner}` as FrameColourField])
+    const fill=frameFill(mode,designAppearance[id],frameTint!)
+    const corners=frameCorners.map(corner=>designAppearance[id]?.[frameCornerColour(corner)])
     const colours=fill && corners.some(Boolean)?corners.map(colour=>colour??fill):undefined
     return {offsets,fill,colours,stroke:surfaceStroke(id),texture:polygonTexture(id),transform:imageTransform(id)}
   })
@@ -607,7 +676,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const face=fontStatus(id)
     return typeof face==="number"?face:id?null:undefined
   }
-  const rowSelection=movable(docs.selected) && docs.selected!==mainLogo && !isHeading(docs.selected) && authored?.instances[docs.selected]?.preset!=="group" && !isAuthoredImage(docs.selected)
+  const rowSelection=movable(docs.selected) && docs.selected!==mainLogo && docs.selected!==mainBackdrop && !isHeading(docs.selected) && !isContainer(docs.selected) && !isAuthoredImage(docs.selected)
     ?docs.selected:undefined
   const buttonSelection=rowSelection && mainMenuInteractionOwner(rowSelection,authored?.instances[rowSelection]?.preset)?rowSelection:undefined
   const activeSample=appearanceSample?.identity===identity && appearanceSample.element===buttonSelection?appearanceSample.sample:"normal"
@@ -676,6 +745,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     return resolveStateField(undefined as Rgba8|undefined,field,designAppearance[element],active,authored?.appearanceOriginals[element])
   }
   function buttonResource(element:string,field:"button.art"|"surface.backImage",active:readonly AppearanceState[],images=designImages) {
+    if(field==="button.art"){
+      const {image,mask}=buttonArtworkReference(images[element]??{},active,imageOriginals?.[element])
+      return image?{image,mask}:undefined
+    }
     return buttonImage(resolveStateField<ImageId|MaskId|null>(null,field,images[element],active,imageOriginals?.[element]) as ImageId|null)
   }
   function captionEffects(element:MovableElement,active:readonly AppearanceState[]=[]):Pick<MenuTextPaint,"glyphShadow"|"outline"|"background"> {
@@ -694,8 +767,11 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   function measure(element:MovableElement,fields:FieldValues,captions:Record<string,CaptionValues>,sample:AppearanceSample="normal",
                    size=resolvedSize(element,fields,sample),font?:{id?:FontFaceId;handle:number|null|undefined}) {
     const source=originals?.[element]
-    if(authored?.instances[element]?.preset==="group")return
     if(!source)return
+    if(element===mainBackdrop)return {width:source["layout.width"],height:source["layout.height"],
+      originalWidth:source["layout.width"],originalHeight:source["layout.height"]}
+    if(isContainer(element))return {width:fields[element]?.["layout.width"]??source["layout.width"],
+      height:fields[element]?.["layout.height"]??source["layout.height"],originalWidth:source["layout.width"],originalHeight:source["layout.height"]}
     if(element===mainLogo || isAuthoredImage(element)){
       const selection=selectedImage(element,fields===design?designImages:committedImages)
       const raster=selection && frontendImages[selection.image]
@@ -732,12 +808,69 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     return originals && measured?mainMenuSize(element,fields,originals,rowSize(element,fields,measured,
       fields===design?designImages:committedImages)):undefined
   }
+  const [orderDraft,setOrderDraft]=useState<{element:string;index:number;revision:number;identity:string}>()
+  const paintOrder=useMemo(()=>{
+    if(!authored?.hierarchy)return []
+    const preview=orderDraft?.identity===identity && orderDraft.revision===authored.revision &&
+      orderDraft.element===docs.selected?orderDraft:undefined
+    return hierarchyPaintOrder(authored.hierarchy,preview?.element,preview?.index)
+  },[authored,orderDraft,identity,docs.selected])
+  const arranging=mainMenuDesign && authored && originals && content?.arrange &&
+    Object.keys(authored.instances).some(id=>Object.hasOwn(originals[id]??{},"layout.flow"))?
+    arrangeHierarchy(authored.hierarchy,design,originals,id=>{
+      if(!movable(id) || !originals[id])return
+      const source=originals[id],fields=design[id]??{}
+      const point=mainMenuGeometry(id,design,originals,authored.hierarchy)
+      if(authored.hierarchy.children[id])return {...point,width:0,height:0}
+      const natural=measure(id,design,designCaptions,sampleFor(id))
+      if(!natural)return
+      const contentSize=rowSize(id,design,natural)
+      const isImage=id===mainLogo || isAuthoredImage(id)
+      const padded=isImage?contentSize:paddedSize(contentSize,containerEdges({...source,...fields},"padding"))
+      const used=(axis:"width"|"height")=>axisPolicy(fields,source,axis)===1?
+        fields["layout."+axis]??source["layout."+axis]:padded[axis]
+      const width=used("width"),height=used("height")
+      const typography=isImage?undefined:textLayout(id,design,designCaptions,point.x)
+      const anchor=isImage?0:typography?alignmentFraction(typography.align):isHeading(id)?1:0.5
+      const origin=isImage?point:{x:point.x-width*anchor,y:point.y+(natural.top??0)}
+      return {...origin,width,height}
+    },content.arrange,paintOrder):undefined
+  function layoutSize<T extends {width:number;height:number}>(id:string,measured:T|undefined){
+    const size=arranging?.sizes.get(id)
+    return measured && size?{...measured,...size}:measured
+  }
+  function arrangementOwner(id:string){
+    if(!originals || !authored || !movable(id))return
+    const specs=elementNumbers(id,authored.instances[id]?.preset)
+    const parent=authored.hierarchy.parents[id],parentValues=committed[parent]??{},parentDefaults=originals[parent]??{}
+    const parentContainer=Object.hasOwn(parentDefaults,"layout.flow")
+    const parentArranges=(parentValues["layout.flow"]??parentDefaults["layout.flow"]??0)>0
+    const container=!!specs["layout.flow"],child=parentArranges && !!specs["layout.absolute"]
+    if(!container && !child)return
+    const local=committed[id]??{},baseline=originals[id]??{},values={...baseline,...local}
+    const children=authored.hierarchy.children[id]??[]
+    function canFill(axis:"width"|"height"){
+      return parentContainer && (!parentArranges || values["layout.absolute"]!==1) && axisPolicy(parentValues,parentDefaults,axis)!==0
+    }
+    function hasFillChild(axis:"width"|"height"){
+      return children.some(key=>{
+        const active=committed[key]??{},original=originals![key]??{}
+        return (!values["layout.flow"] || (active["layout.absolute"]??original["layout.absolute"])!==1) && axisPolicy(active,original,axis)===2
+      })
+    }
+    if(container){
+      values["layout.widthPolicy"]=axisPolicy(local,baseline,"width")
+      values["layout.heightPolicy"]=axisPolicy(local,baseline,"height")
+    }
+    return {specs,values,preview:{...values,...design[id]},size:arranging?.sizes.get(id),position:arranging?.origins.get(id),child,
+      canFill:{width:canFill("width"),height:canFill("height")},hasFillChild:{width:hasFillChild("width"),height:hasFillChild("height")}}
+  }
   const authoredImages:DesignImageDraw[]=originals && mainMenuDesign?Object.entries(authored?.instances??{}).flatMap(([id,item])=>{
-    if(item.preset!=="image" || !authoredInstance(id) || (item.screen??item.parent)!==docs.active)return []
-    const size=extent(id,design,designCaptions)
+    if(!(item.preset==="image" || isContainerPreset(item.preset)) || !authoredInstance(id) || (item.screen??item.parent)!==docs.active)return []
+    const size=layoutSize(id,extent(id,design,designCaptions))
     if(!size)return []
     return [{id,size,position:mainMenuGeometry(id,design,originals,authored?.hierarchy),opacity:opacity(id),layout:imageLayout(id),
-      selection:selectedImage(id,designImages),aspectLocked:paintValue(id,aspectLock)===1,minimumSize:cornerRadius(id)*2,
+      selection:item.preset==="image"?selectedImage(id,designImages):undefined,aspectLocked:paintValue(id,aspectLock)===1,minimumSize:minimumRadius(id)*2,
       bounds:imageSizeBounds({...originals[id],...design[id]}),horizontal:paintValue(id,layoutAnchorX)??LayoutAnchor.Source,
       vertical:paintValue(id,layoutAnchorY)??LayoutAnchor.Source}]
   }):[]
@@ -762,7 +895,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       const options=typography && {...typography,anchorX}
       const measured=content?.measure?.(lines,"heading",size,face,scale,verticalScale,options)
       const box=measured && originals?mainMenuSize(element,design,originals,measured):undefined
-      return {extent:measured,box}
+      return {extent:measured,box:layoutSize(element,box)}
     }
     return {caption:lines,colour:headingColour,opacity:opacity(element),size,scale,face,
       paint:{verticalScale,typography,...effects,shadow:{x:value(headingShadowX),y:value(headingShadowY),colour:colourHex(headingShadow)}},
@@ -773,7 +906,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const draw=headingDraw(id)
     return draw?[[id,draw] as const]:[]
   }))
-  const paddedSelection=movable(docs.selected) && docs.selected!==mainLogo && isHeading(docs.selected)?docs.selected:rowSelection
+  const paddedSelection=movable(docs.selected) && docs.selected!==mainLogo && (docs.selected===mainBackdrop || isHeading(docs.selected))?docs.selected:rowSelection
   const hit=buttonSelection && originals?mainMenuHitSettings(buttonSelection,committed,originals):undefined
   const hitPreview=rowSelection && originals?mainMenuHitSettings(rowSelection,design,originals):undefined
   const sourceFields=originals?.[docs.selected]
@@ -787,7 +920,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     headingPreviewSize?.box??rowPreviewSize??imagePreviewSize??selectedSize:selectedSize)
   const sizing=sourceFields && movable(docs.selected)?{
     mode:committed[docs.selected]?.["layout.sizing"]??sourceFields["layout.sizing"],originalMode:sourceFields["layout.sizing"],
-    width:inspectorSize?.width??null,height:inspectorSize?.height??null,
+    width:arranging?.sizes.get(docs.selected)?.width??inspectorSize?.width??null,
+    height:arranging?.sizes.get(docs.selected)?.height??inspectorSize?.height??null,
     measurement:content?"unavailable" as const:"pending" as const,
   }:undefined
   function validateCaption(field:CaptionField,value:string){
@@ -811,9 +945,9 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     }
     const rows:DesignTextRow[]=[]
     const ids=[...docs.screen?.entries.map(entry=>entry.id)??[],
-      ...Object.entries(authored?.instances??{}).filter(([,item])=>(item.screen??item.parent)===docs.active && item.preset!=="group").map(([id])=>id)]
+      ...Object.entries(authored?.instances??{}).filter(([,item])=>(item.screen??item.parent)===docs.active && item.preset!=="container").map(([id])=>id)]
     for(const id of ids){
-      if(!movable(id) || id===mainLogo || id===mainHeading || isHeading(id) || isAuthoredImage(id)) continue
+      if(!movable(id) || id===mainLogo || id===mainHeading || isHeading(id) || isAuthoredImage(id) || isContainer(id)) continue
       const interaction=rowInteraction.get(id)
       if(hiddenInDesign(id) || interaction && !interaction.shown)continue
       const {x,y}=mainMenuGeometry(id,fields,originals,authored?.hierarchy)
@@ -841,7 +975,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       const size=number(textSize,defaultMenuFontSize)
       const measured=typography || isButton?measure(id,fields,designCaptions,sample,size,{id:face,handle:fontHandle(face)}):undefined
       const stable=interactionPreview && isButton?measure(id,fields,designCaptions,"normal"):measured
-      const layout=stable?mainMenuSize(id,fields,originals,rowSize(id,fields,stable)):undefined
+      const layout=layoutSize(id,stable?mainMenuSize(id,fields,originals,rowSize(id,fields,stable)):undefined)
       const presentation=typography && measured && layout?{
         box:layout,top:measured.top??0,
         paint:{typography,shadow:null,verticalScale:fields[id]?.["text.scaleY"]??originals[id]["text.scaleY"],
@@ -852,13 +986,17 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         transition:number("state.transition",0) as ButtonTransition,duration:number("state.time",120),
         easing:number("state.easing",1) as ButtonEasing,pressed:active.includes("pressed"),disabled,
         artwork,artSize:buttonArtworkSize(artwork,stable||layout),arrangement,gap,
-        tint:buttonColour(id,imageTint,active),
+        artworkMapping:artwork?{...buttonArtworkMapping(originals[id],fields[id]??{}),
+          crop:buttonCrop(artwork.image,{...originals[id],...fields[id]}),fit:number(imageFit,ImageFit.Stretch),
+          alignX:number(imageAlignX,1),alignY:number(imageAlignY,1)}:undefined,
+        artworkFilter:number(textureFilter,TextureFilter.Linear),artworkAddress:number(textureAddress,TextureAddress.Clamp),
+        tint:buttonColour(id,imageTint,active),minimumSize:treatment===ButtonTreatment.Transparent?0:minimumRadius(id)*2,
         surface:treatment===ButtonTreatment.Transparent?undefined:{
           fill:fill===1 || background?buttonColour(id,"surface.color",active):undefined,background,
-          radius:number("surface.corner",0)?number("surface.radius",0):0,
+          radius:rectangleRadius(number("surface.corner",0)===1,number("surface.radius",0),{...originals[id],...fields[id]}),
           stroke:border===1 && number("surface.borderWidth",1)>0?{
             colour:buttonColour(id,"surface.borderColor",active)??buttonAppearance.colours["surface.borderColor"] as unknown as Rgba8,
-            width:number("surface.borderWidth",1),style:number("surface.borderStyle",0),position:0,
+            width:number("surface.borderWidth",1),style:number("surface.borderStyle",0),position:number("surface.strokePosition",0),
           }:undefined,
         },
       }:undefined
@@ -872,7 +1010,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const current=owner.current
     if(!current || current.identity!==identity || playing || busy) return Promise.resolve(false)
     const translation=typeof request!=="function" && (request.command==="set" || request.command==="reset") && isTranslationField(request.field)
-    const saving=typeof request!=="function" && request.command==="set" && request.element && request.field &&
+    const saving=typeof request!=="function" && request.command==="set" && "element" in request && request.element && request.field &&
       request.field!=="layout.placement" && request.field!=="layout.sizing" && request.field!=="input.hitBounds" &&
       request.field!==textFace && request.field!==cursorCondition && !Object.values(focusDirections).some(field=>field===request.field) &&
       request.field!==focusInitial && !fieldState(request.field,textFace) && request.value!==undefined
@@ -890,7 +1028,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         ?command.value as FontFaceId:undefined
       const selectedHandle=selectedFont?await loadDesignFace(identity,selectedFont):undefined
       if(owner.current!==current) return false
-      const measuredCommand=async(command:EditCommand,selectionFields?:FieldValues):Promise<EditCommand>=>{
+      const measuredCommand=async(command:EditCommand,selectionFields?:FieldValues,memberFace=selectedFont):Promise<EditCommand>=>{
         if("element" in command && command.element && movable(command.element) &&
           (command.command==="set" || command.command==="reset" || command.command==="move" && usesAuthoredTypography(command.element,captionsFor(current.state)))){
           const element=command.element
@@ -934,10 +1072,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           }
           const link=current.state.sharedLinks[element]
           const linkedDesign=link?current.state.sharedDesigns[link]:undefined
-          const sharedFields=linkedDesign?.kind!=="image"?linkedDesign?.fields:undefined
+          const sharedFields=linkedDesign?.kind==="caption" || linkedDesign?.kind==="button-caption"?linkedDesign.fields:undefined
           const faces={...current.state.stateFontOverrides[element],...sharedStateFaces(current.state.sharedInherited[element])}
           if(faceState && field){
-            if(selectedFont)faces[field]=selectedFont
+            if(memberFace)faces[field]=memberFace
             else {
               const inheritedFace=command.command==="reset" && command.resetTarget==="shared" &&
                 sharedFields?.[`state.${faceState}.text.face`]
@@ -947,7 +1085,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           }
           const sample=faceState??sizeState??"normal"
           const resetFace=command.command==="reset" && command.resetTarget==="shared"?sharedFields?.[textFace]:undefined
-          const baseFace=(field===textFace?selectedFont??resetFace:
+          const baseFace=(field===textFace?memberFace??resetFace:
             current.state.fontOverrides[element]??current.state.sharedInherited[element]?.[textFace])??current.state.fontOriginals[element]
           const id=resolveSampleField(baseFace,textFace,faces,sample,current.state.stateFontOriginals[element])
           const handle=id===selectedFont?selectedHandle:id?await loadDesignFace(identity,id).catch(()=>undefined):undefined
@@ -967,15 +1105,23 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         }
         return command
       }
-      if(command.command==="shared-apply" || (command.command==="shared-set" || command.command==="shared-reset") && command.field==="text.scaleX"){
+      if(command.command==="shared-apply" || command.command==="shared-set-fields" || (command.command==="shared-set" || command.command==="shared-reset") &&
+          (measuresSharedCaption(command.field) || changesButtonCorners(command.field) || isCaptionFaceField(command.field))){
         const definition=current.state.sharedDesigns[command.design]
         if(definition?.kind==="button-caption"){
           const snapshot=current.state
           const designId=command.design
           const users=command.command==="shared-apply"?[command.element]:Object.keys(snapshot.sharedLinks).filter(id=>snapshot.sharedLinks[id]===designId)
           const treatment={...definition.fields}
-          if(command.command==="shared-set" && typeof command.value==="number")treatment["text.scaleX"]=command.value
-          if(command.command==="shared-reset")treatment["text.scaleX"]=definition.baseline["text.scaleX"]
+          if(command.command==="shared-set-fields")Object.assign(treatment,command.fields)
+          if(command.command==="shared-set" && (measuresSharedCaption(command.field) || changesButtonCorners(command.field)) && typeof command.value==="number")
+            treatment[command.field]=command.value
+          if(command.command==="shared-reset" && (measuresSharedCaption(command.field) || changesButtonCorners(command.field)))
+            treatment[command.field]=definition.baseline[command.field]
+          if(command.command==="shared-set" && isCaptionFaceField(command.field) && selectedFont)
+            treatment[command.field]=selectedFont
+          if(command.command==="shared-reset" && isCaptionFaceField(command.field))
+            treatment[command.field]=definition.baseline[command.field]
           const prospective={...snapshot,sharedInherited:{...snapshot.sharedInherited}}
           for(const id of users){
             const excluded=new Set([...Object.keys(snapshot.overrides[id]??{}),...Object.keys(snapshot.imageOverrides[id]??{}),
@@ -984,21 +1130,48 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             prospective.sharedInherited[id]=Object.fromEntries(Object.entries(treatment).filter(([key,value])=>
               value!==undefined && !excluded.has(key) && (!isButtonArtworkField(key) || hasButtonArtwork(snapshot.instances[id]?.preset))))
           }
+          const previousFields=designNumbers(snapshot)
           const fields=designNumbers(prospective),images=imagesFor(prospective),captions=captionsFor(prospective)
           const measurements:Record<string,SizeMeasurement>={}
+          const sampleMeasurements:Record<string,Partial<Record<AppearanceSample,SizeMeasurement>>>={}
           for(const id of users){
             if(!movable(id))continue
             const source=snapshot.originals[id]
-            const previous=snapshot.overrides[id]?.["text.scaleX"]??snapshot.sharedInherited[id]?.["text.scaleX"]??source["text.scaleX"]
-            const next=fields[id]?.["text.scaleX"]??source["text.scaleX"]
-            if(previous===next || (fields[id]?.["layout.sizing"]??source["layout.sizing"])===SizingMode.Fixed ||
-                mainMenuHitSettings(id,fields,snapshot.originals).mode===HitArea.Source)continue
-            const face=snapshot.fontOverrides[id]??prospective.sharedInherited[id]?.[textFace]??snapshot.fontOriginals[id]
-            const handle=face?await loadDesignFace(identity,face):undefined
-            const measured=measure(id,fields,captions,"normal",undefined,{id:face,handle})
-            if(measured)measurements[id]={...measured,...rowSize(id,fields,measured,images)}
+            if((fields[id]?.["layout.sizing"]??source["layout.sizing"])===SizingMode.Fixed)continue
+            const rounded=!!(fields[id]?.[surfaceCorner]??source[surfaceCorner]) &&
+              !!requiredRadius(true,fields[id]?.[surfaceRadius]??source[surfaceRadius],{...source,...fields[id]}) && !!(fields[id]?.["button.treatment"]??source["button.treatment"])
+            const changedNumber=(key:string)=>(previousFields[id]?.[key]??source[key])!==(fields[id]?.[key]??source[key])
+            const paddingChanged=Object.values(paddingFields).some(changedNumber)
+            const artworkLayoutChanged=["button.arrange","button.gap"].some(changedNumber)
+            const cornersChanged=rounded && (paddingChanged || artworkLayoutChanged || [surfaceRadius,...cornerRadiusFields,surfaceCorner,"button.treatment"].some(changedNumber))
+            if(!cornersChanged && mainMenuHitSettings(id,fields,snapshot.originals).mode===HitArea.Source)continue
+            const layoutChanged=sharedCaptionLayoutFields.some(field=>{
+              const previous=previousFields[id]?.[field]??source[field]
+              return previous!==(fields[id]?.[field]??source[field]) && (field==="text.scaleX" || usesAuthoredTypography(id,captions))
+            })
+            const previousFace=captionFaces(snapshot,id),nextFace=captionFaces(prospective,id)
+            const affected=new Set(changedSizeSamples(previousFields[id],fields[id],source))
+            for(const {id:sample} of appearanceSamples)if(paddingChanged || artworkLayoutChanged || previousFace(sample)!==nextFace(sample))affected.add(sample)
+            const samples=new Set(affected)
+            if(layoutChanged || cornersChanged)samples.add("normal")
+            const byFaceAndSize=new Map<string,SizeMeasurement>()
+            for(const sample of samples){
+              const face=nextFace(sample)
+              const size=resolveSampleField(defaultMenuFontSize,textSize,fields[id],sample,source)
+              const key=`${face??""}/${size}`
+              let box=byFaceAndSize.get(key)
+              if(!box){
+                const handle=face?await loadDesignFace(identity,face):undefined
+                const measured=measure(id,fields,captions,sample,size,{id:face,handle})
+                if(!measured)continue
+                box={...measured,...rowSize(id,fields,measured,images)}
+                byFaceAndSize.set(key,box)
+              }
+              if(sample==="normal" && (layoutChanged || cornersChanged))measurements[id]=box
+              if(affected.has(sample))(sampleMeasurements[id]??={})[sample]=box
+            }
           }
-          command={...command,measurements}
+          command={...command,measurements,sampleMeasurements}
         }
       }else if(command.command==="move" && command.moves){
         const moves={...command.moves}
@@ -1007,13 +1180,24 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           if("measurement" in measured && measured.measurement)moves[element]={position,measurement:measured.measurement}
         }
         command={...command,moves}
-      }else if((command.command==="set" || command.command==="reset") && command.field!==editorVisibility && command.field!==aspectLock && command.field!=="behavior.action" && !isImageSurfaceField(command.field??"") && !isAppearanceField(command.field??"") && command.field!==surfaceOpacity && !fieldState(command.field,surfaceOpacity) && "elements" in command && command.elements){
-        const measurements:NonNullable<typeof command.measurements>={}
+      }else if((command.command==="set" || command.command==="reset") && "elements" in command && command.elements &&
+          (command.field===surfaceRadius || command.field===surfaceCorner || isCornerRadius(command.field))){
+        const measurements:Record<string,SizeMeasurement>={}
+        for(const element of command.elements){
+          if(!mainMenuInteractionOwner(element,current.state.instances[element]?.preset))continue
+          const member=await measuredCommand({...command,element})
+          if("measurement" in member && member.measurement)measurements[element]=member.measurement
+        }
+        command={...command,measurements}
+      }else if((command.command==="set" || command.command==="reset") && command.field!==runtimeCondition && command.field!==editorVisibility && command.field!==aspectLock && command.field!=="behavior.action" && !isImageSurfaceField(command.field??"") && !isAppearanceField(command.field??"") && command.field!==surfaceOpacity && !fieldState(command.field,surfaceOpacity) && "elements" in command && command.elements){
+        const measurements:Record<string,SizeMeasurement>={}
         const proposal=selectionLayoutEdit(command.elements,command.field!,command.command==="set" && typeof command.value==="number"?command.value:undefined,
           designNumbers(current.state),current.state.originals,current.state.hierarchy)
         if(proposal.error)throw Error(proposal.error)
         for(const element of command.elements){
-          const measured=await measuredCommand({...command,element},proposal.fields)
+          const face="faceValues" in command?command.faceValues[element]:undefined
+          const member=face===null && "faceValues" in command?{command:"reset" as const,element,field:command.field,resetTarget:command.resetTarget}:{...command,element}
+          const measured=await measuredCommand(member,proposal.fields,face??selectedFont)
           if("measurement" in measured && measured.measurement)measurements[element]=measured.measurement
         }
         command={...command,measurements}
@@ -1210,37 +1394,60 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   }
   const connectionLabel = name ? "Change Game" : "Connect Game"
   const sharedScopeDisabled=playing||busy
-  const [orderDraft,setOrderDraft]=useState<{element:string;index:number;revision:number;identity:string}>()
-  const paintOrder=useMemo(()=>{
-    if(!authored?.hierarchy)return []
-    const preview=orderDraft?.identity===identity && orderDraft.revision===authored.revision &&
-      orderDraft.element===docs.selected?orderDraft:undefined
-    return hierarchyPaintOrder(authored.hierarchy,preview?.element,preview?.index)
-  },[authored,orderDraft,identity,docs.selected])
   const sharedOwner=docs.selectedOwner
+  function artworkSampling(element:string){
+    const sampling=buttonSampler(buttonReferences(committedImages[element]??{},imageOriginals?.[element]))
+    return sampling && {...sampling,clampError:buttonCoordinatesOutsideClamp(originals?.[element]??{},committed[element]??{})?clampUvError:null}
+  }
   function imageSampling(element:string) {
     const selection=selectedImage(element,committedImages)
     const fill=committed[element]?.["surface.fill"]??originals?.[element]?.["surface.fill"]
     if(!selection && fill!==2)return undefined
     const backing=({...imageOriginals?.[element],...committedImages[element]})[frameTexture] as ImageId|null|undefined
-    const repeatable=selection && imageRepeatable(selection)
+    const repeatable=isContainer(element) || mainFrames.includes(element) || element===mainHighlight?!!backing && frontendImages[backing].repeatable:selection && imageRepeatable(selection)
     const restricted=fill===2 && backing && !frontendImages[backing].repeatable
     return {tileError:!repeatable?imageTileError:restricted?"Tile requires a repeatable Background Image.":null,
       wrapError:!repeatable?imageWrapError:restricted?"Wrap requires a repeatable Background Image.":null,
       clampError:editedOutsideClamp(committed[element]??{},originals?.[element]??{})?clampUvError:null}
   }
-  function imageSurface(element:string) {
-    const fields={...originals?.[element],...committed[element],...authored?.appearanceOriginals[element],
+  function imageSurface(element:string):SurfaceItem {
+    const fields:SurfaceItem["fields"]={...originals?.[element],...committed[element],...authored?.appearanceOriginals[element],
       ...committedAppearance[element],
       [frameTexture]:({...imageOriginals?.[element],...committedImages[element]})[frameTexture] as ImageId|null|undefined,
-      "surface.borderWidth":committed[element]?.["surface.borderWidth"]??(isAuthoredImage(element)?originals?.[element]?.["surface.borderWidth"]??1:1)}
+      "surface.borderWidth":committed[element]?.["surface.borderWidth"]??(authoredInstance(element)?originals?.[element]?.["surface.borderWidth"]??1:1)}
     const size=element===mainBackground?{width:640,height:448}:element===mainCursorSprite?cursor?.size:
       movable(element)?extent(element,committed,committedCaptions):undefined
-    return {fields,radiusLimit:size?Math.min(size.width,size.height)/2:0}
+    const polygon=mainFrames.includes(element) || element===mainHighlight
+    if(mainFrames.includes(element)){
+      const tint=frameFill(fields["surface.fill"],committedAppearance[element],frameTint!)
+      if(tint)fields["surface.color"]=tint
+    }
+    const button=mainMenuInteractionOwner(element,authored?.instances[element]?.preset)
+    if(button){
+      const treatment=committed[element]?.["button.treatment"]??originals?.[element]?.["button.treatment"]??ButtonTreatment.Transparent
+      fields["surface.fill"]??=Number(treatment===ButtonTreatment.Filled)
+      fields["surface.border"]??=Number(treatment===ButtonTreatment.Flat)
+    }
+    return {fields,polygon,button,radiusLimit:size?Math.min(size.width,size.height)/2:0}
+  }
+  function inspectorFace(id:string,sample:AppearanceSample,target?:"baseline"|"shared"){
+    const role=docs.owners.get(id)?.hudCaption?"Bank":isHeading(id)||authored?.instances[id]?"Heading":"Standard"
+    const source=authored?.fontOriginals[id]??defaultFaceIds[role]
+    if(!authored)return source
+    const fields:Record<string,FontFaceId|undefined>={...sharedStateFaces(authored.sharedInherited[id]),...authored.stateFontOverrides[id],
+      [textFace]:authored.fontOverrides[id]??authored.sharedInherited[id]?.[textFace]}
+    if(target){
+      const key=sample==="normal"?textFace:stateField(sample,textFace)
+      const definition=authored.sharedDesigns[authored.sharedLinks[id]]
+      const shared=definition?.kind==="caption" || definition?.kind==="button-caption"?definition.fields[key]:undefined
+      if(target==="shared" && shared)fields[key]=shared
+      else delete fields[key]
+    }
+    return resolveSampleField(source,textFace,fields,sample,authored.stateFontOriginals[id])??source
   }
   const selectedLayouts=selectionIds.flatMap(id=>{
     if(!multiple || !authored || !originals?.[id])return []
-    const specs=elementNumbers(id,authored.instances[id]?.preset)
+    const specs=isHeading(id)?elementNumbers(mainHeading):elementNumbers(id,authored.instances[id]?.preset)
     if(!specs)return []
     const inspected=gestureFields?design:committed
     const size=movable(id) && specs["layout.width"]?extent(id,inspected,committedCaptions,sampleFor(id)):undefined
@@ -1248,29 +1455,43 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       extent(id,design,committedCaptions,sampleFor(id)):size
     const geometry=movable(id) && specs["layout.x"] && specs["layout.y"]?
       {...mainMenuGeometry(id,inspected,originals,authored.hierarchy),...motionPositions?.[id]}:undefined
-    const resolvedUvs=(fields:FieldValues)=>specs[imageFit]?spriteUvValues(originals[id],fields[id]??{},
+    const linkedKind=authored.sharedDesigns[authored.sharedLinks[id]]?.kind
+    const resolvedUvs=(fields:FieldValues)=>specs[frameUvFields[0]]?spriteUvValues(originals[id],fields[id]??{},
       (fields[id]?.[imageFit]??originals[id][imageFit])===ImageFit.Tile && !isAuthoredImage(id)?spriteUvBias:0):undefined
+    const framing=mainFrames.includes(id)
+    const fill=framing && frameFill(inspected[id]?.["surface.fill"]??originals[id]["surface.fill"],committedAppearance[id],frameTint!)
+    const button=Object.hasOwn(specs,"button.treatment")
+    const surfaceActive=!button || (inspected[id]?.["button.treatment"]??originals[id]["button.treatment"])!==ButtonTreatment.Transparent
     const selected=specs[imageFit]?selectedImage(id,committedImages):undefined
-    const crop=selected?cropFor(id,inspected,committedImages):undefined
-    return [{geometry,surface:specs[imageFit]?imageSurface(id):undefined,
-      localFields:[...Object.keys(authored.overrides[id]??{}),...Object.keys(authored.imageOverrides[id]??{}),...Object.keys(authored.appearanceOverrides[id]??{})],
+    const artImages=hasButtonArtwork(authored.instances[id]?.preset)?buttonStateImages(committedImages[id]??{},imageOriginals?.[id]):[]
+    const art=buttonResource(id,"button.art",sampleLayers(sampleFor(id)),committedImages)?.image??artImages[0]
+    const artValues={...originals[id],...inspected[id]}
+    const crop=art?buttonCrop(art,artValues):selected?cropFor(id,inspected,committedImages):undefined
+    return [{arrangement:arrangementOwner(id),geometry,surface:surfaceActive && (specs[imageFit] || specs["surface.fill"])?imageSurface(id):undefined,
+      framePaint:fill?{fill,values:committedAppearance[id]??{}}:undefined,
+      font:specs[textSize]?(sample:AppearanceSample,target?:"baseline"|"shared")=>inspectorFace(id,sample,target):undefined,
+      localFields:[...Object.keys(authored.overrides[id]??{}),...Object.keys(authored.imageOverrides[id]??{}),...Object.keys(authored.appearanceOverrides[id]??{}),
+        ...Object.keys(authored.stateFontOverrides[id]??{}),...(authored.fontOverrides[id]?[textFace]:[])],
       id,specs,original:originals[id],overrides:authored.overrides[id]??{},effective:{...originals[id],...inspected[id]},
       previewValues:{...originals[id],...design[id]},previewSize,
       uvs:resolvedUvs(inspected),previewUvs:resolvedUvs(design),
-      crop:crop && selected?{source:frontendImages[selected.image],values:crop,preview:cropFor(id,design,designImages)??crop}:undefined,
+      crop:crop && art?{source:frontendImages[art],values:crop,preview:buttonCrop(art,{...originals[id],...design[id]}),
+        limits:buttonCropLimits(artImages,artValues)}:crop && selected?{source:frontendImages[selected.image],values:crop,preview:cropFor(id,design,designImages)??crop}:undefined,
       size,contentSize:movable(id) && size?.sizing===SizingMode.Fixed?extent(id,{...inspected,[id]:{...inspected[id],"layout.sizing":SizingMode.Content}},
         committedCaptions,sampleFor(id)):size,
-      minimumSize:cornerRadius(id)*2,imageAxes:imageSizeFields(id,authored.instances[id]?.preset),
-      sourceHit:mainMenuInteractionOwner(authored.instances[id]?.source??id),sampling:specs[imageFit]?imageSampling(id):undefined,
+      minimumSize:minimumRadius(id)*2,
+      sourceHit:mainMenuInteractionOwner(authored.instances[id]?.source??id),
+      sampling:hasButtonArtwork(authored.instances[id]?.preset)?artworkSampling(id):specs[imageFit] || framing || id===mainHighlight?imageSampling(id):undefined,
       explicitSizeLimits:authored.instances[id]?.explicitSizeLimits,
-      interaction:rowInteraction.get(id),
+      interaction:rowInteraction.get(id),condition:conditionInspector(id),
       hit:movable(id) && mainMenuInteractionOwner(id,authored.instances[id]?.preset)?mainMenuHitSettings(id,inspected,originals):undefined,
       captionColours:authored.appearanceOriginals[id]?.[textColour]?
         {original:authored.appearanceOriginals[id],values:committedAppearance[id]??{}}:undefined,
-      linkedCaption:!!authored.sharedLinks[id] && authored.sharedDesigns[authored.sharedLinks[id]]?.kind!=="image",
-      linkedTextCaption:authored.sharedDesigns[authored.sharedLinks[id]]?.kind==="caption",
+      artworkResources:hasButtonArtwork(authored.instances[id]?.preset)?{values:committedImages[id]??{},original:imageOriginals?.[id]}:undefined,
+      artworkAt:hasButtonArtwork(authored.instances[id]?.preset)?(sample:AppearanceSample)=>buttonResource(id,"button.art",sampleLayers(sample))?.image??null:undefined,
+      sharedKind:linkedKind,container:isContainer(id),
       authoredTypography:usesAuthoredTypography(id,committedCaptions),heading:isHeading(id),
-      sharedImage:authored.sharedDesigns[authored.sharedLinks[id]]?.kind==="image",inherited:authored.sharedInherited[id]??{},
+      inherited:authored.sharedInherited[id]??{},
       pinned:authored.sharedBaseline[id]??[],created:!!authored.instances[id]}]
   })
   const selectionDraftKey=(field:string)=>`${field}@${selectionKey}`
@@ -1286,17 +1507,132 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     }
     return [{visible:authored?.editor[id]?.[editorVisibility]!==0,locked:locked(id),inherited,externalLock}]
   }):[]
-  const sharedKind=sharedImageOwner(docs.selected,sharedOwner?.instance?.preset)?"image":buttonSelection?"button-caption":
+  const paint:SelectionPaint|undefined=authored?{
+    groups:(sample,query)=>groupedColours(authored,selectionIds,id=>docs.owners.get(id)?.label??id,sample,query),
+    preview:(members,value)=>setColourPreview(value?{identity,selection:selectionKey,revision:authored.revision,members,value}:null),
+    apply:(sample,group,change)=>void edit({command:"replace-colour",elements:selectionIds,expectedRevision:authored.revision,
+      sample,source:group.value,members:group.members,...change}),
+    drafts:Object.fromEntries(Object.entries(docs.numericDrafts[sortedSelection[0]]??{}).filter(([key])=>
+      key.startsWith("selectionColour.") && key.endsWith("@"+selectionKey)).map(([key,text])=>[key.split("@")[0],text])),
+    remember:(field,text)=>docs.setFieldDraft(selectionDraftKey(field),text,sortedSelection[0]),
+  }:undefined
+  const sharedKind=mainFrames.includes(docs.selected)?"polygon":isContainer(docs.selected)?"container":sharedImageOwner(docs.selected,sharedOwner?.instance?.preset)?"image":buttonSelection?"button-caption":
     supportsCaptionTypography(docs.selected,sharedOwner?.instance?.preset) || hudSelection?"caption":undefined
   const sharedOptions=Object.entries(authored?.sharedDesigns??{}).map(([id,definition])=>({id,name:definition.name,kind:definition.kind}))
   const choice=sharedChoice?.owner===docs.selected?sharedChoice.design:selectedShared??""
   const chosenDefinition=choice?authored?.sharedDesigns[choice]:undefined
   const isManaging=sharedManager===docs.selected
   const sharedUses=activeShared?Object.entries(authored?.sharedLinks??{}).filter(([,id])=>id===activeShared).map(([element])=>element):[]
+  function sharedFaceIds(fields:SharedCaptionFields){
+    const faces=fields as Record<string,FontFaceId>
+    if(!sharedUses.length){
+      const exact=resolveSampleField<FontFaceId|undefined>(undefined,textFace,faces,sharedSample)
+      return exact?[exact]:[]
+    }
+    const references=sharedUses.map(id=>{
+      const role=docs.owners.get(id)?.hudCaption?"Bank":isHeading(id) || authored?.instances[id]?"Heading":"Standard"
+      const base=authored?.fontOriginals[id]??defaultFaceIds[role]
+      return resolveSampleField(base,textFace,faces,sharedSample,authored?.stateFontOriginals[id])
+    })
+    return [...new Set(references)]
+  }
+  const captionDefinition=sharedDefinition?.kind==="caption" || sharedDefinition?.kind==="button-caption"?sharedDefinition:undefined
+  const sampledField=sharedSample==="normal"?textFace:stateField(sharedSample,textFace)
+  const definitionFaces=captionDefinition?sharedFaceIds(captionDefinition.fields):[]
+  const definitionSizes=captionDefinition?[...new Set(sharedUses.length?sharedUses.map(id=>
+    resolveSampleField(defaultMenuFontSize,textSize,captionDefinition.fields as Record<string,number>,sharedSample,authored?.originals[id])):
+    [resolveSampleField<number|undefined>(undefined,textSize,captionDefinition.fields as Record<string,number>,sharedSample)])]
+    .filter((value):value is number=>value!==undefined):[]
+  const resetFaces=captionDefinition?sharedFaceIds({...captionDefinition.fields,[sampledField]:captionDefinition.baseline[sampledField]}):[]
   function inherits(element:string,field:string) {
-    const local=isImageResourceField(field)?authored?.imageOverrides[element]:isAppearanceField(field)?
+    const target=sharedDefinition?.kind==="image"?sharedImageTarget(element,field):field
+    if(!target)return false
+    const local=isImageResourceField(target)?authored?.imageOverrides[element]:isAppearanceField(target)?
       authored?.appearanceOverrides[element]:authored?.overrides[element]
-    return !Object.hasOwn(local??{},field) && !authored?.sharedBaseline[element]?.includes(field)
+    return !Object.hasOwn(local??{},target) && !authored?.sharedBaseline[element]?.includes(target)
+  }
+  const definitionPaint:SelectionPaint|undefined=authored && activeShared && sharedDefinition?{
+    groups:(sample,query)=>groupedColours(authored,[activeShared],()=>sharedDefinition.name,sample,query,true),
+    apply:(sample,group,change)=>{
+      if("resetTarget" in change && change.resetTarget!=="baseline")return
+      void edit({command:"shared-replace-colour",design:activeShared,sample,source:group.value,fields:group.members[activeShared],
+        ...("value" in change?{value:change.value}:{resetTarget:"baseline"})})
+    },
+    preview:(members,value)=>{
+      const linked:ColourMembers={}
+      for(const id of sharedUses){
+        const fields=members[activeShared].filter(field=>inherits(id,field)).map(field=>
+          sharedDefinition.kind==="image"?sharedImageTarget(id,field):field).filter(isAppearanceField)
+          .filter(field=>Object.hasOwn(authored.selectionPaints[id]?.[sharedDefinition.kind==="button-caption"?sharedSample:"normal"]??{},field))
+        if(fields.length)linked[id]=fields
+      }
+      setColourPreview(value?{identity,selection:selectionKey,revision:authored.revision,design:activeShared,members:linked,value}:null)
+    },
+    drafts:docs.numericDrafts[activeShared]??{},
+    remember:(field,text)=>docs.setFieldDraft(field,text,activeShared),
+  }:undefined
+  function sharedCaptionMetricError(field:string,value:number|undefined) {
+    if(sharedDefinition?.kind!=="button-caption" && sharedDefinition?.kind!=="caption")return null
+    const edges=isPaddingField(field)?[field]:paddingAxisFields(field)
+    if(edges.length){
+      for(const id of sharedUses){
+        const source=originals?.[id]
+        const affected=edges.filter(edge=>Object.hasOwn(source??{},edge) && inherits(id,edge))
+        if(!source || !affected.length || !movable(id) || !Object.hasOwn(source,"input.hitBounds"))continue
+        const next={...committed[id]}
+        for(const edge of affected){
+          if(value===undefined)delete next[edge]
+          else next[edge]=normalizeAuthoredNumber(value)
+        }
+        const fields={...committed,[id]:next},hit=mainMenuHitSettings(id,fields,originals!)
+        const minimum=minimumRadius(id)
+        for(const {id:sample} of appearanceSamples){
+          const bounds=extent(id,fields,committedCaptions,sample)
+          if(minimum && bounds && Math.min(bounds.width,bounds.height)<minimum*2)return "Corner Radius must fit within half the shorter side."
+          const problem=hitAreaError(hit.mode,bounds,hit.insets)
+          if(problem)return problem
+        }
+      }
+      return null
+    }
+    function spacing(values:Record<string,number>){
+      const size=values[textSize]??defaultMenuFontSize
+      const smallest=sharedDefinition?.kind==="button-caption"?Math.min(size,...appearanceSamples.map(({id})=>
+        resolveSampleField(size,textSize,values,id))):size
+      return lineSpacingError(smallest,values["text.scaleY"]??1,values["text.lineSpace"]??0,values["text.lineHeight"]??0)
+    }
+    const numbers=Object.fromEntries(Object.entries(sharedDefinition.fields).filter((entry):entry is [string,number]=>typeof entry[1]==="number"))
+    if(value===undefined)delete numbers[field]
+    else numbers[field]=value
+    const definitionError=spacing(numbers)
+    if(definitionError)return definitionError
+    for(const id of sharedUses){
+      const source=originals?.[id]
+      if(!source || !inherits(id,field) || !Object.hasOwn(source,"text.scaleY"))continue
+      const next={...committed[id]}
+      if(value===undefined)delete next[field]
+      else next[field]=value
+      const problem=spacing({...source,...next})
+      if(problem)return problem
+      const sizeField=isCaptionSizeField(field)
+      if(!movable(id) || !measuresSharedCaption(field) ||
+          !sizeField && field!=="text.scaleX" && field!=="button.arrange" && field!=="button.gap" && !usesAuthoredTypography(id,committedCaptions))continue
+      const prospective={...committed,[id]:next}
+      if(isCaptionWrapField(field)){
+        const point=mainMenuGeometry(id,prospective,originals!,authored?.hierarchy)
+        const wrapError=captionWrapError({...source,...next},sourceLayoutPoint(id,point,authored?.hierarchy).x)
+        if(wrapError)return wrapError
+      }
+      if(!Object.hasOwn(source,"input.hitBounds"))continue
+      const hit=mainMenuHitSettings(id,prospective,originals!)
+      if(hit.mode===HitArea.Source || (next["layout.sizing"]??source["layout.sizing"])===SizingMode.Fixed)continue
+      const samples:AppearanceSample[]=sizeField?changedSizeSamples(committed[id],next,source):["normal"]
+      for(const sample of samples){
+        const boundsError=hitAreaError(hit.mode,extent(id,prospective,committedCaptions,sample),hit.insets)
+        if(boundsError)return boundsError
+      }
+    }
+    return null
   }
   function definitionCrop(fields:NonNullable<typeof sharedDefinition>["fields"]){
     if(!("image.source" in fields) || !fields["image.source"])return
@@ -1304,9 +1640,26 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     return {source,values:{x:fields["image.cropX"]??0,y:fields["image.cropY"]??0,
       width:fields["image.cropWidth"]??source.width,height:fields["image.cropHeight"]??source.height}}
   }
+  function sharedButtonCropSources(field:string){
+    if(sharedDefinition?.kind!=="button-caption")return []
+    const sources=buttonStateImages(sharedDefinition.fields).map(image=>({image,fields:sharedDefinition.fields as FrameNumbers}))
+    for(const id of sharedUses){
+      if(!hasButtonArtwork(authored?.instances[id]?.preset) || !inherits(id,field))continue
+      const fields={...originals?.[id],...committed[id]}
+      for(const image of buttonStateImages(committedImages[id]??{},imageOriginals?.[id]))sources.push({image,fields})
+    }
+    return sources
+  }
+  function sharedButtonCropReading(axis:keyof ImageCrop){
+    const values=[...new Set(sharedButtonCropSources(imageCropFields[axis]).map(item=>buttonCrop(item.image,item.fields)[axis]))]
+    return values.length>1?"Mixed":values[0]??"Instance Value"
+  }
   function sharedCropLimit(axis:keyof ImageCrop) {
     const field=imageCropFields[axis]
     let limit=elementNumbers(mainLogo)[field].max
+    if(sharedDefinition?.kind==="button-caption"){
+      return Math.min(limit,...sharedButtonCropSources(field).map(({fields,image})=>imageCropLimit(axis,buttonCrop(image,fields),frontendImages[image])))
+    }
     if(sharedDefinition?.kind!=="image")return limit
     const own=definitionCrop(sharedDefinition.fields)
     if(own)limit=Math.min(limit,imageCropLimit(axis,own.values,own.source))
@@ -1319,12 +1672,31 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     return limit
   }
   function sharedUvWrap(field:string) {
-    return sharedDefinition?.kind==="image" && sharedDefinition.fields[textureAddress]===TextureAddress.Wrap &&
-      sharedUses.every(element=>!inherits(element,field) ||
+    return (sharedDefinition?.kind==="image" || sharedDefinition?.kind==="button-caption") && sharedDefinition.fields[textureAddress]===TextureAddress.Wrap &&
+      sharedUses.every(element=>sharedDefinition.kind==="button-caption" && !hasButtonArtwork(authored?.instances[element]?.preset) || !inherits(element,field) ||
         (committed[element]?.[textureAddress]??originals?.[element]?.[textureAddress])===TextureAddress.Wrap)
   }
   function sharedSamplingError(mode:"tileError"|"wrapError"|"clampError") {
-    if(!authored || sharedDefinition?.kind!=="image")return null
+    if(mode==="clampError" && sharedDefinition?.kind==="button-caption"){
+      if(buttonCoordinatesOutsideClamp({},sharedDefinition.fields as FrameNumbers))return clampUvError
+      return sharedUses.filter(id=>hasButtonArtwork(authored?.instances[id]?.preset) && inherits(id,textureAddress))
+        .map(id=>artworkSampling(id)?.clampError).find(Boolean)??null
+    }
+    if(mode==="tileError" && sharedDefinition?.kind==="button-caption"){
+      const own=buttonSampler(buttonReferences(sharedDefinition.fields))
+      if(own?.tileError)return own.tileError
+      for(const id of sharedUses.filter(id=>hasButtonArtwork(authored?.instances[id]?.preset) && inherits(id,imageFit))){
+        const sampler=artworkSampling(id)
+        if(!sampler)return "Assign a Button Image before choosing Tile."
+        if(sampler.tileError)return sampler.tileError
+      }
+      return null
+    }
+    if(mode==="wrapError" && sharedDefinition?.kind==="button-caption"){
+      return sharedUses.filter(id=>hasButtonArtwork(authored?.instances[id]?.preset) && inherits(id,textureAddress))
+        .map(id=>buttonImageWrapError(committedImages[id]??{},imageOriginals?.[id])).find(Boolean)??null
+    }
+    if(!authored || !sharedDefinition || (sharedDefinition.kind!=="image" && sharedDefinition.kind!=="container"))return null
     const fields=sharedDefinition.fields
     const field=mode==="tileError"?imageFit:textureAddress
     if(mode==="clampError"){
@@ -1335,7 +1707,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     if(mode!=="clampError" && fields["surface.fill"]===2 && fields[frameTexture] && !frontendImages[fields[frameTexture]].repeatable)
       return mode==="tileError"?"Tile requires a repeatable Background Image.":"Wrap requires a repeatable Background Image."
     for(const element of sharedUses){
-      if(!inherits(element,field))continue
+      if(!inherits(element,field) || isContainer(element) && (committed[element]?.["surface.fill"]??originals?.[element]?.["surface.fill"])!==2)continue
       const sampling=imageSampling(element)
       const issue=sampling?sampling[mode]:mode==="clampError"?null:mode==="tileError"?imageTileError:imageWrapError
       if(issue)return element+" · "+issue
@@ -1358,7 +1730,25 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const crop=imageCrop(element,selection.image,committed[element],originals?.[element],baseline)
     return imageMaskError(selection.image,selection.mask) || (crop && imageCropError(crop,source)) ||
       (effective["layout.sizing"]===SizingMode.Content && effective[surfaceCorner]===1 &&
-        effective[surfaceRadius]>Math.min(source.width,source.height)/2?"Corner Radius must fit within half the shorter side.":null)
+        requiredRadius(true,effective[surfaceRadius],effective)>Math.min(source.width,source.height)/2?"Corner Radius must fit within half the shorter side.":null)
+  }
+  const linkedArtwork=sharedDefinition?.kind==="button-caption"?sharedUses.filter(id=>hasButtonArtwork(authored?.instances[id]?.preset) && artworkSampling(id)):[]
+  const linkedStateArtwork=linkedArtwork.filter(id=>buttonResource(id,"button.art",sampleLayers(sharedSample),committedImages))
+  const linkedArtworkLayout=linkedArtwork.map(id=>committed[id]?.["button.arrange"]??originals?.[id]?.["button.arrange"]??0)
+  const linkedArtworkGaps=linkedArtwork.map(id=>committed[id]?.["button.gap"]??originals?.[id]?.["button.gap"]??0)
+  const linkedTints=linkedStateArtwork.map(id=>resolveSampleField<Rgba8>([255,255,255,255],imageTint,committedAppearance[id],sharedSample,authored?.appearanceOriginals[id]))
+  function sharedButtonImageError(field:ButtonResourceField,image:ImageId|MaskId|null) {
+    if(sharedDefinition?.kind!=="button-caption")return null
+    const fields=sharedDefinition.fields
+    const ownError=buttonLayoutError(fields as FrameNumbers,buttonReferences({...fields,[field]:image}),true)
+    if(ownError)return ownError
+    for(const owner of sharedUses){
+      if(!hasButtonArtwork(authored?.instances[owner]?.preset) || !inherits(owner,field))continue
+      const error=buttonLayoutError({...originals?.[owner],...committed[owner]},
+        buttonReferences({...committedImages[owner],[field]:image},imageOriginals?.[owner]))
+      if(error)return error
+    }
+    return null
   }
   function sharedResourceError(field:"image.source"|"image.mask",value:ImageId|MaskId|null) {
     if(!authored || sharedDefinition?.kind!=="image")return null
@@ -1378,7 +1768,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     }
     for(const element of sharedUses){
       const target=field==="image.source"?imageOwner(element,imageOriginals?.[element])?.field:field
-      if(!target || Object.hasOwn(authored.imageOverrides[element]??{},target) || authored.sharedBaseline[element]?.includes(target))continue
+      if(!target || !inherits(element,field))continue
       const error=resourceError(element,target,value,field==="image.source" && value===null)
       if(error)return element+" · "+target+" · "+error
     }
@@ -1511,6 +1901,12 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             expanded={docs.elementsExpanded} setExpanded={docs.setElementsExpanded}/>,
           Assets: name && authored && <div key={identity}><ImageAssets identity={identity} saved={authored}
             edit={edit} disabled={playing||busy} assignment={(id,mask)=>{
+              if(activeShared && (sharedDefinition?.kind==="container" || sharedDefinition?.kind==="polygon")){
+                if(mask)return
+                const affected=[sharedDefinition.fields,...sharedUses.filter(owner=>inherits(owner,frameTexture)).map(owner=>imageSurface(owner).fields)]
+                if(affected.some(fields=>(fields["surface.fill"]===2 || sharedDefinition.kind==="polygon" && fields[textureAddress]===TextureAddress.Wrap) && surfaceBackingError(id as ImageId,fields)))return
+                return {command:"shared-set",design:activeShared,field:frameTexture,value:id}
+              }
               if(activeShared && sharedDefinition?.kind==="button-caption")return mask?undefined:{command:"shared-set",design:activeShared,
                 field:sharedSample==="normal"?"button.art":`state.${sharedSample}.button.art`,value:id}
               if(activeShared && sharedDefinition?.kind!=="image")return
@@ -1519,6 +1915,11 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               if(activeShared && authored.sharedDesigns[activeShared]?.kind==="image")
                 return {command:"shared-set",design:activeShared,field:mask?"image.mask":"image.source",value:id}
               const element=docs.selected
+              if(isContainer(element)){
+                const fields=imageSurface(element).fields
+                if(mask || fields["surface.fill"]===2 && surfaceBackingError(id as ImageId,fields))return
+                return {command:"set",element,field:frameTexture,value:id}
+              }
               const source=imageOwner(element,authored.imageOriginals[element])?.field
               const art=hasButtonArtwork(authored.instances[element]?.preset)
               const polygon=mainFrames.some(frame=>frame===element) || element===mainHighlight
@@ -1583,7 +1984,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 <EmptyDescription>Connect an existing GTA Vice City installation to begin editing.</EmptyDescription>
               </EmptyHeader></Empty>}{busy && <p role="status"><Spinner/>Starting game…</p>}
               {!playing && !busy && docs.screen && <TabsContent value={docs.active} className="flex-none">
-                {docs.active === "MENUPAGE_START_MENU" && logo ? <DesignCanvas hierarchy={authored!.hierarchy} groupFields={design} groupOriginals={originals!} visualOrder={paintOrder} identity={identity} revision={authored?.revision??0} x={logo.x} y={logo.y}
+                {docs.active === "MENUPAGE_START_MENU" && logo ? <DesignCanvas hierarchy={authored!.hierarchy} containerFields={design} containerOriginals={originals!} visualOrder={paintOrder} identity={identity} revision={authored?.revision??0} x={logo.x} y={logo.y}
                 logoOpacity={opacity(mainLogo)}
                 logoAnchorX={paintValue(mainLogo,layoutAnchorX)??LayoutAnchor.Source}
                 logoAnchorY={paintValue(mainLogo,layoutAnchorY)??LayoutAnchor.Source}
@@ -1603,7 +2004,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 inspectHighlight={inspectHighlight}
                 headings={headings} dictionary={dictionary} english={english}
                 previousScreen={docs.screens.find(screen=>screen.id===previousCaptionScreen)}
-                resolveRows={resolveRows} extent={element=>extent(element,design,designCaptions,sampleFor(element))} locked={id=>locked(id) || authored?.instances[id]?.preset==="group" && !authored.hierarchy.available.includes(id)}
+                arranging={arranging} hidden={hiddenInDesign} resolveRows={resolveRows} extent={element=>layoutSize(element,extent(element,design,designCaptions,sampleFor(element)))} locked={id=>locked(id) || (id===mainBackdrop || !!authored?.hierarchy.children[id]) && !authored!.hierarchy.available.includes(id)}
                 paddingFor={element=>mainMenuPadding(element,design,originals!)}
                 hitSettings={element=>mainMenuHitSettings(element,design,originals!)}
                 lineHeight={screenLayout!.spacing}
@@ -1615,7 +2016,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 previewImageResize={previewImageResize} previewTransform={previewTransform} previewMotion={previewMotion}
                 commitTransform={async command=>{await edit(command)}}
                 logoAspectLocked={paintValue(mainLogo,aspectLock)===1}
-                logoMinimumSize={cornerRadius(mainLogo)*2}
+                logoMinimumSize={minimumRadius(mainLogo)*2}
                 logoSizeBounds={imageSizeBounds({...originals?.[mainLogo],...design[mainLogo]})}
                 interactionPreview={interactionPreview} eligibleFocus={previewEligible} preferredFocus={preferredFocus}
                 initialFocus={initialMenuFocus(previewEligible,preferredFocus)}
@@ -1640,30 +2041,24 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         </ResizablePanel>
         <ResizableHandle aria-label="Resize Properties pane"/><ResizablePanel id="inspector" defaultSize="24%" minSize="16%"><Pane label="Inspector" names={["Properties","Actions"]}
           selection={{value:inspector,change:setInspector,disabled:activeShared?"Actions":undefined}} content={{
-          Properties: activeShared && sharedDefinition?<SharedDesignProperties sample={sharedSample} setSample={setSharedSample} resourceError={sharedResourceError} samplingError={sharedSamplingError} uvWrap={sharedUvWrap} key={identity+"/"+activeShared}
-            design={activeShared} definition={sharedDefinition} installation={identity} cropLimit={sharedCropLimit}
-            scaleError={value=>{
-              for(const id of sharedUses){
-                if(!movable(id) || !inherits(id,"text.scaleX") || !originals || !Object.hasOwn(originals[id]??{},"input.hitBounds"))continue
-                const fields={...committed,[id]:{...committed[id],"text.scaleX":value}}
-                const hit=mainMenuHitSettings(id,fields,originals)
-                if(hit.mode===HitArea.Source)continue
-                const problem=hitAreaError(hit.mode,extent(id,fields,committedCaptions),hit.insets)
-                if(problem)return problem
-              }
-              return null
-            }} verticalScaleError={value=>{
-              for(const id of sharedUses){
-                const source=originals?.[id]
-                if(!source || !Object.hasOwn(source,"text.scaleY") || !inherits(id,"text.scaleY"))continue
-                const fields={...source,...committed[id]}
-                const problem=lineSpacingError(fields[textSize]??defaultMenuFontSize,value,fields["text.lineSpace"]??0,fields["text.lineHeight"]??0)
-                if(problem)return problem
-              }
-              return null
-            }} limitUsers={field=>sharedUses.filter(id=>Object.hasOwn(originals?.[id]??{},field) && inherits(id,field))
+          Properties: activeShared && sharedDefinition?<SharedDesignProperties paint={definitionPaint} sample={sharedSample} setSample={setSharedSample} resourceError={sharedResourceError} buttonImageError={sharedButtonImageError} buttonCropReading={sharedButtonCropReading} linkedArtworkLayout={linkedArtworkLayout} linkedArtworkGaps={linkedArtworkGaps} linkedTints={linkedTints} samplingError={sharedSamplingError} uvWrap={sharedUvWrap} key={identity+"/"+activeShared}
+            frameTint={frameTint!} polygonUses={field=>sharedUses.filter(id=>inherits(id,field)).map(id=>({
+              numbers:{...originals![id],...committed[id],"surface.borderWidth":committed[id]?.["surface.borderWidth"]??1},paint:committedAppearance[id]??{},
+              image:(({...imageOriginals?.[id],...committedImages[id]})[frameTexture] as ImageId|null|undefined)??null
+            }))} design={activeShared} definition={sharedDefinition} headingUse={sharedUses.some(isHeading)}
+            alignmentUses={sharedUses.filter(id=>originals?.[id]?.[imageAlignX]!==undefined).map(id=>({...originals![id],...committed[id]}))}
+            captionSources={captionDefinition?sharedUses.filter(id=>!docs.owners.get(id)?.hudCaption).flatMap(id=>originals?.[id]?[originals[id]]:[]):[]}
+            captionPaddingSizes={captionDefinition?sharedUses.filter(id=>!docs.owners.get(id)?.hudCaption && originals?.[id])
+              .map(id=>movable(id)?extent(id,design,designCaptions,sampleFor(id)):undefined):[]}
+            shadowValues={sharedUses.includes(mainCursorShadow)?{...originals?.[mainCursorShadow],...committed[mainCursorShadow]}:undefined}
+            layoutDrafts={docs.numericDrafts[activeShared]??{}}
+            effectiveFace={definitionFaces.length===1?definitionFaces[0]:undefined} resetFaces={resetFaces} effectiveSizes={definitionSizes} mixedFaces={definitionFaces.length>1}
+            rememberLayout={(field,text)=>docs.setFieldDraft(field,text,activeShared)} containerUsers={sharedUses.flatMap(id=>{const owner=arrangementOwner(id);return owner?[owner]:[]})} installation={identity} cropLimit={sharedCropLimit}
+            captionMetricError={sharedCaptionMetricError} limitUsers={field=>sharedUses.filter(id=>Object.hasOwn(originals?.[id]??{},field) && inherits(id,field))
               .map(id=>({...originals?.[id],...committed[id]}))}
             surfaceUses={field=>sharedUses.filter(id=>inherits(id,field)).map(imageSurface)}
+            artworkPreview={sharedDraft?.design===activeShared && sharedDraft && (sharedDraft.field==="button.art" || fieldState(sharedDraft.field,"button.art"))
+              && (sharedDraft.value===null || typeof sharedDraft.value==="string")?{field:sharedDraft.field,image:sharedDraft.value as ImageId|null}:undefined}
             numericPreview={sharedDraft?.design===activeShared && typeof sharedDraft.value==="number"?{field:sharedDraft.field,value:sharedDraft.value}:undefined}
             fonts={fontCatalogue?.session===identity?fontCatalogue.faces:undefined} disabled={sharedScopeDisabled} edit={edit}
             leave={hasCanvas?undefined:leaveShared}
@@ -1672,26 +2067,34 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               const row=docs.owners.get(element)
               return <li key={element}><Button variant="ghost" size="sm" title={row?.label} disabled={!row?.screen}
                 onClick={()=>docs.selectInstance(element)}>{row?.label??element}</Button></li>
-            })}</ul>:<p className="text-xs text-muted-foreground">{sharedDefinition.kind==="image"?"No images use this design.":"No captions use this design."}</p>}</>}/> :
+            })}</ul>:<p className="text-xs text-muted-foreground">{sharedDefinition.kind==="polygon"?"No framing polygons use this design.":sharedDefinition.kind==="image"?"No images use this design.":sharedDefinition.kind==="container"?"No containers use this design.":"No captions use this design."}</p>}</>}/> :
             activeShared?<div className="property-fields">
               <p>The Shared Design is unavailable in this revision.</p><Button size="sm" onClick={leaveShared}>This Screen</Button>
-            </div> : sharedManagement || (multiple && authored && <SelectionProperties key={identity+selectionKey} count={selectionIds.length}
+            </div> : sharedManagement || (multiple && authored && paint && <SelectionProperties paint={paint} key={identity+selectionKey} count={selectionIds.length}
+              fonts={fontCatalogue?.session===identity?fontCatalogue.faces:undefined}
+              assignFaces={(field,faceValues,resetTarget)=>edit({command:"set",elements:selectionIds,expectedRevision:authored.revision,field,faceValues,resetTarget})}
               installation={identity} previewSurface={(field,value)=>setSelectionPreview(value===undefined?null:
                 {identity,selection:selectionKey,field,value,revision:authored.revision})}
               layouts={selectedLayouts} editorFlags={editorFlags} changeLock={value=>void edit({command:"lock",elements:selectionIds,value,expectedRevision:authored.revision})}
               locked={selectionIds.some(id=>locked(id) || authored.hierarchy.movable.includes(id) && !authored.hierarchy.available.includes(id))} readOnly={playing||busy}
               drafts={Object.fromEntries(["layout.x","layout.y","layout.width","layout.height","transform.rotation",...Object.values(paddingFields),
-                ...Object.values(hitInsetFields),...Object.keys(imageSizeLimits),...selectionCaptionMetrics.map(item=>item.field),...frameUvFields,...Object.values(imageCropFields),
-                surfaceRadius,"surface.borderWidth",...appearanceSamples.map(({id})=>id==="normal"?surfaceOpacity:stateField(id,surfaceOpacity)),
-                ...["surface.color","surface.borderColor",...appearanceSamples.map(({id})=>
+                ...Object.keys(containerLayout.container),...Object.keys(containerLayout.child),"layout.paddingHorizontal","layout.paddingVertical",
+                 "button.gap",...Object.values(hitInsetFields),...Object.keys(imageSizeLimits),...[...selectionCaptionMetrics,...captionEffectNumbers,...headingPassOffsets].map(item=>item.field),...frameVertexFields,...frameUvFields,...Object.values(imageCropFields),
+                surfaceRadius,...cornerRadiusFields,"surface.borderWidth",...appearanceSamples.flatMap(({id})=>id==="normal"?[surfaceOpacity]:[stateField(id,surfaceOpacity),stateField(id,textSize)]),
+                ...[...frameCorners.map(frameCornerColour),headingShadowColour,...captionEffectColours.flatMap(({field})=>appearanceSamples.map(({id})=>id==="normal"?field:stateField(id,field))),
+                  "surface.color","surface.borderColor",...appearanceSamples.map(({id})=>id==="normal"?imageTint:stateField(id,imageTint)),...appearanceSamples.filter(({id})=>id!=="normal").map(({id})=>`state.${id}.surface.borderColor`),...appearanceSamples.map(({id})=>
                   id==="normal"?textColour:stateTextColour(id))].flatMap(field=>
                   colourChannels.map(channel=>field+".draft."+channel))].map(field=>[field,docs.numericDrafts[sortedSelection[0]]?.[selectionDraftKey(field)]]))}
               remember={(field,text)=>docs.setFieldDraft(selectionDraftKey(field),text,sortedSelection[0])}
               preview={(field,value)=>setSelectionPreview(value===null?null:{identity,selection:selectionKey,field,value,revision:authored.revision})}
               validate={(field,value)=>{
                 const proposed=selectionLayoutEdit(selectionIds,field,value,committed,authored.originals,authored.hierarchy)
-                if(proposed.error || !(field.startsWith("layout.padding") || field.startsWith("input.") || selectionCaptionMetrics.some(metric=>metric.field===field)))return proposed.error
+                if(proposed.error || !(field.startsWith("layout.padding") || field.startsWith("input.") || field===textSize || isSharedCaptionLayoutField(field)))return proposed.error
                 for(const item of selectedLayouts){
+                  if(item.geometry && isCaptionWrapField(field)){
+                    const wrapError=captionWrapError({...item.original,...proposed.fields[item.id]},sourceLayoutPoint(item.id,item.geometry,authored.hierarchy).x)
+                    if(wrapError)return wrapError
+                  }
                   if(!item.hit || !movable(item.id))continue
                   const hit=mainMenuHitSettings(item.id,proposed.fields,authored.originals)
                   const error=hitAreaError(hit.mode,extent(item.id,proposed.fields,committedCaptions),hit.insets)
@@ -1699,24 +2102,36 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 }
                 return null
               }}
-              change={(field,value,resetTarget)=>edit({command:value===undefined?"reset":"set",elements:selectionIds,expectedRevision:authored.revision,field,value,resetTarget})}/>) || sharedOwner && <ElementProperties key={identity+"/"+docs.selected} installation={identity} owner={sharedOwner} hierarchy={authored?.hierarchy} hierarchyRows={docs.owners} hierarchyEditor={authored?.editor} revision={authored?.revision??0} previewOrder={index=>setOrderDraft(index===null?undefined:{element:docs.selected,index,revision:authored!.revision,identity})}
-            game={game}
+              pair={fields=>edit({command:"set-fields",elements:selectionIds,expectedRevision:authored.revision,fields})}
+              changeCondition={value=>value===undefined?edit({command:"reset",elements:selectionIds,expectedRevision:authored.revision,field:runtimeCondition}):
+                edit({command:"set",elements:selectionIds,expectedRevision:authored.revision,field:runtimeCondition,value})}
+              change={(field,value,resetTarget)=>edit({command:value===undefined?"reset":"set",elements:selectionIds,expectedRevision:authored.revision,field,value,resetTarget})}/>) || sharedOwner && <ElementProperties paint={paint} key={identity+"/"+docs.selected} installation={identity} owner={sharedOwner} hierarchy={authored?.hierarchy} hierarchyRows={docs.owners} hierarchyEditor={authored?.editor} revision={authored?.revision??0} previewOrder={index=>setOrderDraft(index===null?undefined:{element:docs.selected,index,revision:authored!.revision,identity})}
+            focusAfterOpen={focusAfterPartOpen} openChild={id=>{
+              const child=docs.owners.get(id)
+              if(!child?.screen || child.parent!==docs.selected)return
+              focusAfterPartOpen.current=id
+              setSelectionBatch(undefined)
+              docs.revealInstance(id,child.screen.id,[docs.selected,...hierarchyAncestors(docs.selected,authored?.hierarchy.parents??{})])
+            }}
+            game={game} condition={conditionInspector(docs.selected)}
             hudSample={hudSelection}
             fonts={fontCatalogue?.session===identity?fontCatalogue:undefined}
             fontFace={designFaceOverrides[docs.selected]}
-            originalFace={authored?.fontOriginals[docs.selected]}
+            originalFace={authored?.fontOriginals[docs.selected]} resetFaceFor={(sample,target)=>inspectorFace(docs.selected,sample,target)}
             fontAvailability={id=>typeof fontStatus(id)==="string"?unavailableAssignedFace:undefined}
             stateFaces={stateFonts?.[docs.selected]} stateFaceOriginals={originalStateFonts?.[docs.selected]}
             shared={sharedKind?{controls:sharedAssociation,linked:!!selectedShared,kind:sharedKind,
               inherited:inherited?.[docs.selected]??{},local:localFontValues}:undefined}
             previewState={activeSample} glyphCoverage={glyphCoverage}
             values={gestureFields?.[docs.selected]?design[docs.selected]:committed[docs.selected]??{}} geometry={selectedGeometry} originalGeometry={originalGeometry}
-            sizing={sizing} originalFields={sourceFields} hit={hit} hitPreview={hitPreview} interaction={interactionInspector}
+            arrangement={arrangementOwner(docs.selected)} sizing={sizing} originalFields={sourceFields} hit={hit} hitPreview={hitPreview} interaction={interactionInspector}
             validateRowLayout={validateRowLayout}
-            minimumSize={docs.selected===mainCursor?cornerRadius(mainCursorSprite)*2:cornerRadius(docs.selected)*2}
+            minimumSize={docs.selected===mainCursor?minimumRadius(mainCursorSprite)*2:minimumRadius(docs.selected)*2}
             cropPreview={cropFor(docs.selected,design,designImages)}
+            artworkCropPreview={hasButtonArtwork(authored?.instances[docs.selected]?.preset)?image=>buttonCrop(image,{...sourceFields,...design[docs.selected]}):undefined}
             imageUvPreview={typed?.identity===identity && typed.element===docs.selected && frameUvFields.includes(typed.field)
               ?design[docs.selected]:undefined}
+            artworkAt={hasButtonArtwork(authored?.instances[docs.selected]?.preset)?sample=>buttonResource(docs.selected,"button.art",sampleLayers(sample))?.image??null:undefined}
             imageValues={committedImages[docs.selected===mainCursorShadow?mainCursorSprite:docs.selected]}
             imageOriginals={imageOriginals?.[docs.selected]}
             imagePreview={selectedImage(docs.selected===mainCursorShadow?mainCursorSprite:docs.selected,designImages)}

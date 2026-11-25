@@ -80,8 +80,8 @@ class AuthoredDictionary(unittest.TestCase):
             def published(language):
                 return main_strings((folder / "assets/TEXT" / (language + ".gxt")).read_bytes(), western=False)[1]
 
-            group = insert(MAIN, "group")
-            inner = insert(group, "group")
+            group = insert(MAIN, "container")
+            inner = insert(group, "container")
             text = insert(inner, "text")
             edit("set", element=inner, field="transform.rotation", value=25)
             edit("hierarchy", elements=[LOGO], parent=inner, index=0, expectedRevision=revision)

@@ -7,6 +7,8 @@ const output=process.argv[2]
 const focusedLayout=process.argv.includes("--shared-image-layout")
 const focusedSurface=process.argv.includes("--shared-image-surface")
 const focusedBounds=process.argv.includes("--shared-image-bounds")
+const cursorParts=path.parse(output).name==="shared-image-cursor-parts"
+const cursorOffsets=path.parse(output).name==="shared-cursor-shadow-offsets"
 const lease=privateAuthoringLease(output,focusedLayout || focusedSurface || focusedBounds?"shared-image-layout":"shared-image-design")
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
 const editor=stoppedEditor(evidence)
@@ -66,7 +68,7 @@ async function choose(label,value){
 }
 
 async function selectChoice(label,value){
-  const control=page.getByRole("combobox",{name:label,exact:true})
+  const control=field(label).and(page.getByRole("combobox"))
   await control.press("Enter")
   const id=await until(async()=>await control.getAttribute("aria-expanded")==="true" &&
     await control.getAttribute("aria-controls"),`Open ${label}`)
@@ -313,6 +315,9 @@ async function sharedSurface(design,linked){
   await save("Border Width","surface.borderWidth",8.26,()=>number("Border Width",8.256))
   await same(preview,"Saved width matches its preview")
   await save("Border Colour","surface.borderColor",[243,43,124,255],()=>colour("Border Colour","F32B7CFF"))
+  const beforeDetails=await lease.journal()
+  await button(page,"Stroke Details").press("Space")
+  assert.deepEqual(await lease.journal(),beforeDetails)
   await save("Border Style","surface.borderStyle",1,()=>selectChoice("Border Style","Dashed"))
   await save("Stroke Position","surface.strokePosition",2,()=>selectChoice("Stroke Position","Outside"))
   await save("Corner Shape","surface.corner",1,()=>selectChoice("Corner Shape","Rounded"),false)
@@ -413,7 +418,7 @@ async function sharedEffects(design,linked){
   await treatment("Vertical Alignment","image.alignY",2,()=>selectChoice("Vertical Alignment","Bottom"))
   await transaction("Reset both image destinations","shared-reset",()=>button(page,"Reset Image Fit to Creation Defaults").click())
   await same(fitted,"Shared Fit reset restores both destinations")
-  assert.equal(await page.getByRole("combobox",{name:"Horizontal Alignment",exact:true}).isDisabled(),true)
+  assert.equal(await field("Horizontal Alignment").count(),0)
   await leave()
   await search().fill("Image Fit")
   await transaction("Set Center fit for the overflow check","set",()=>selectChoice("Image Fit","Center"))
@@ -458,9 +463,9 @@ async function sharedEffects(design,linked){
   await transaction("Override only the source logo Fit","set",()=>selectChoice("Image Fit","Fit"))
   await tree(linked).click({modifiers:["Control"]})
   await search().fill("Image Layout")
-  const control=label=>properties().getByRole("combobox",{name:label,exact:true})
+  const control=label=>properties().getByLabel(label,{exact:true}).and(properties().getByRole("combobox"))
   await until(async()=>(await control("Image Fit").innerText()).includes("Mixed"),"Mixed local and inherited Fit")
-  assert.equal(await control("Horizontal Alignment").isDisabled(),true)
+  assert.equal(await control("Horizontal Alignment").count(),0)
   await control("Image Fit").press("Enter")
   assert.equal(await page.getByRole("option",{name:"Tile",exact:true}).isDisabled(),true)
   await control("Image Fit").press("Escape")
@@ -505,6 +510,304 @@ async function sharedEffects(design,linked){
   await transaction("Restore each inherited crop width","reset",()=>resetScope("Crop Width","Reset to Shared"))
   await same(fitted,"Selected crop Reset restores both full raster widths")
   await select(linked)
+}
+
+async function cursorPartJourney(){
+  const cursor="MENUPAGE_START_MENU/cursor",sprite=cursor+"/sprite",shadow=cursor+"/shadow"
+  const spriteTint="sp.cursor.tint",shadowTint="sp.cursor.shadow",texture="sp.cursor.image.texture"
+  const canvas=()=>page.locator("canvas.design-surface[data-drawn=true]")
+  const name="Pointer artwork"
+  async function fixedPointer(){
+    await button(page,"View Options").click()
+    await page.getByRole("menuitem",{name:"Game Cursor",exact:true}).press("ArrowRight")
+    await page.getByRole("menuitemradio",{name:"Fixed Pointer",exact:true}).click()
+    await until(()=>canvas().getAttribute("data-cursor-rectangles"),"Show the game cursor in stopped Design")
+  }
+  async function expandParts(){
+    if(await tree(cursor).getAttribute("aria-expanded")==="false")await tree(cursor).locator(".disclosure").click()
+  }
+  const rects=()=>canvas().getAttribute("data-cursor-rectangles")
+  const samples=()=>canvas().evaluate(node=>{
+    const {size,sprite,shadow}=JSON.parse(node.dataset.cursorRectangles)
+    return [sprite,shadow].map(({x,y})=>{
+      const swatch=document.createElement("canvas")
+      swatch.width=Math.ceil(size.width)+2
+      swatch.height=Math.ceil(size.height)+2
+      swatch.getContext("2d").drawImage(node,-Math.floor(x)+1,-Math.floor(y)+1)
+      return swatch.toDataURL()
+    })
+  })
+  const hex=()=>page.locator('[data-slot="color-picker-panel"]:visible').getByRole("textbox",{name:"Hex",exact:true})
+  async function colourDraft(label,value){
+    await button(page,label).click()
+    await hex().fill(value)
+  }
+  async function commitColour(){
+    const input=hex()
+    await input.press("Enter")
+    if(await input.isVisible())await input.press("Escape")
+  }
+  function observed(owner,field,scope,verified,options=[]){
+    evidence.checks.push({id:"property-observations",owner,field,state:"normal",scope,verified,options})
+  }
+  await fixedPointer()
+  await expandParts()
+  if(cursorOffsets){
+    const before=await lease.journal()
+    const projections=[
+      [cursor,"Cursor Size",["sp.cursor.width","sp.cursor.height"]],
+      [cursor,"Hotspot",["sp.cursor.hotX","sp.cursor.hotY"]],
+      [shadow,"Shadow Offset",["sp.cursor.shadowX","sp.cursor.shadowY"]],
+    ]
+    for(const [owner,group,fields] of projections){
+      await select(owner)
+      await search().fill(fields[1])
+      const pair=button(page,group)
+      await until(async()=>await pair.getAttribute("aria-expanded")==="true","Search reveals "+group)
+      const panel=properties().locator(".property-compound-body:visible")
+      const shown=await panel.locator("[data-property-id]").evaluateAll(nodes=>nodes.map(node=>node.dataset.propertyId))
+      assert.deepEqual(shown,fields)
+      assert.equal(await panel.getByRole("textbox").count(),2)
+      evidence.checks.push({id:"cursor-geometry-projection",owner,scope:"instance",group,fields:shown})
+    }
+    await select(sprite)
+    await search().fill("Shadow Offset")
+    assert.equal(await button(page,"Shadow Offset").count(),0)
+    assert.deepEqual(await lease.journal(),before)
+  }
+  await select(shadow)
+  await search().fill("Shadow X Offset")
+  const offset=field("Shadow X Offset")
+  await transaction("Separate the two cursor draws for independent pixel sampling","set",async()=>{
+    await offset.fill("60");await offset.press("Enter")
+  })
+  const geometry=await rects(),original=await samples()
+  const box=JSON.parse(geometry)
+  assert.ok(box.shadow.x>box.sprite.x+box.size.width)
+  await select(sprite)
+  await manage(sprite)
+  await field("New Design Name").fill(name)
+  const created=await transaction("Capture the source cursor sprite treatment","shared-create",()=>button(page,"Create Shared Design").click())
+  const design=created.history.at(-1).element
+  assert.equal(created.sharedDesigns[design].kind,"image")
+  assert.equal(created.sharedDesigns[design].baseline[source],undefined)
+  await button(page,"Return to Properties").click()
+  for(const owner of [sprite,shadow]){
+    await select(owner)
+    await choose("Shared Design",name)
+    const linked=await transaction("Link "+owner,"shared-apply",()=>button(page,"Apply Shared Design").click())
+    assert.equal(linked.overrides[owner]["core.shared"],design)
+    observed(owner,"core.shared","instance",["control","setter","effective-value","single-commit"])
+  }
+  assert.deepEqual(await samples(),original)
+  await button(page,"Edit Shared").click()
+  await button(page,"Find Uses").click()
+  assert.equal(await page.getByRole("list",{name:"Shared Design Uses"}).getByRole("listitem").count(),2)
+  if(cursorOffsets){
+    const x="sp.cursor.shadowX",y="sp.cursor.shadowY",xLabel="Shadow X Offset",yLabel="Shadow Y Offset"
+    const height=await canvas().evaluate(node=>node.height)
+    const basePointer=await canvas().getAttribute("data-pointer-position")
+    async function position(xOffset,yOffset){
+      await until(async()=>{
+        const current=JSON.parse(await rects())
+        assert.deepEqual(current.sprite,box.sprite)
+        assert.deepEqual(current.size,box.size)
+        assert.equal(await canvas().getAttribute("data-pointer-position"),basePointer)
+        return Math.abs(current.shadow.x-current.sprite.x-xOffset*height/480)<0.001 &&
+               Math.abs(current.shadow.y-current.sprite.y-yOffset*height/448)<0.001
+      },"Paint the shadow at "+xOffset+", "+yOffset+" with the source pointer fixed")
+    }
+    async function sharedPair(){
+      const pair=button(page,"Shadow Offset")
+      if(await pair.getAttribute("aria-expanded")!=="true")await pair.click()
+    }
+    async function number(label,value){
+      await field(label).fill(value)
+      await field(label).press("Enter")
+    }
+    evidence.step="Read the closed shared offset, search for either child and exercise its disclosure"
+    const sharedPanel=page.getByRole("region",{name:"Shared Design Properties"})
+    const query=sharedPanel.getByLabel("Search Properties")
+    const disclosure=button(page,"Shadow Offset")
+    const untouched=await lease.journal()
+    assert.equal(await disclosure.getAttribute("aria-expanded"),"false")
+    assert.match(await disclosure.innerText(),/X 60 px \(instance\) · Y 3 px \(instance\)/)
+    await query.fill(yLabel)
+    assert.equal(await field(yLabel).isVisible(),true)
+    assert.equal(await sharedPanel.getByRole("combobox",{name:"Mask",exact:true}).count(),0)
+    await query.fill("")
+    await until(async()=>await disclosure.getAttribute("aria-expanded")==="false","Restore the closed offset")
+    await disclosure.press("Space")
+    await field(xLabel).press("Escape")
+    await until(async()=>await disclosure.evaluate(node=>node===document.activeElement) &&
+      await disclosure.getAttribute("aria-expanded")==="false","Escape returns focus to the offset disclosure")
+    await disclosure.press("Enter")
+    assert.equal(await field(xLabel).getAttribute("placeholder"),"Instance Value")
+    const beforeOffsetPaint=await raster()
+    await field(yLabel).fill("-16384.01")
+    assert.equal(await field(yLabel).getAttribute("aria-invalid"),"true")
+    async function measure(){
+      const width=(await sharedPanel.boundingBox()).width
+      const horizontalOverflow=await sharedPanel.evaluate(node=>node.scrollWidth-node.clientWidth)
+      const [first,second]=await Promise.all([field(xLabel).boundingBox(),field(yLabel).boundingBox()])
+      assert.ok(first && second && horizontalOverflow<=1)
+      assert.ok(first.x+first.width<=second.x+1 || first.y+first.height<=second.y+1)
+      return {width,horizontalOverflow,first,second}
+    }
+    async function resize(width){
+      const handle=page.getByRole("separator",{name:"Resize Properties pane"})
+      const current=(await sharedPanel.boundingBox()).width
+      const box=await handle.boundingBox()
+      const x=box.x+box.width/2,y=box.y+box.height/2
+      await page.mouse.move(x,y)
+      await page.mouse.down()
+      await page.mouse.move(x+current-width,y,{steps:8})
+      await page.mouse.up()
+      await until(async()=>Math.abs((await sharedPanel.boundingBox()).width-width)<=1,"Resize Properties to "+width+" CSS px")
+    }
+    const initialWidth=(await sharedPanel.boundingBox()).width
+    await resize(520)
+    const ordinary=await measure()
+    assert.ok(Math.abs(ordinary.first.y-ordinary.second.y)<=1 && ordinary.first.x+ordinary.first.width<=ordinary.second.x+1,
+      "Both offset axes fit side by side at the comfortable width")
+    await resize(320)
+    const narrow=await measure()
+    assert.ok(narrow.second.y>=narrow.first.y+narrow.first.height-1)
+    await disclosure.click()
+    await sharedPair()
+    assert.equal(await field(yLabel).inputValue(),"-16384.01")
+    assert.equal(await field(yLabel).getAttribute("aria-invalid"),"true")
+    await resize(initialWidth)
+    await field(yLabel).press("Escape")
+    await position(60,3)
+    assert.deepEqual(await lease.journal(),untouched)
+    evidence.checks.push({id:"cursor-offset-disclosure",owner:shadow,scope:"shared-definition",
+      ordinary,narrow,searchByChild:true,focusReturned:true,invalidDraftRetained:true,authoredWrites:0})
+    await field(yLabel).fill("-7.555")
+    await position(60,-7.56)
+    assert.deepEqual(await lease.journal(),untouched)
+    await field(yLabel).press("Escape")
+    await position(60,3)
+    const first=await transaction("Set shared X while the shadow retains a local offset","shared-set",()=>number(xLabel,"45.125"))
+    assert.equal(first.sharedDesigns[design].fields[x],45.13)
+    assert.equal(first.overrides[shadow][x],60)
+    await position(60,3)
+    const second=await transaction("Set shared Y with signed two-decimal precision","shared-set",()=>number(yLabel,"-7.555"))
+    assert.equal(second.sharedDesigns[design].fields[y],-7.56)
+    await position(60,-7.56)
+    await changed(beforeOffsetPaint,"A moved shadow changes the Design canvas")
+    assert.equal((await samples())[0],original[0])
+    await leave();await select(shadow);await search().fill(xLabel)
+    const resumed=await transaction("Resume shared X on the shadow","reset",()=>resetScope(xLabel,"Reset to Shared"))
+    assert.equal(resumed.overrides[shadow][x],undefined)
+    assert.equal(resumed.overrides[sprite][x],undefined)
+    await position(45.13,-7.56)
+    const pixels=await raster(),bytes=await lease.journal()
+    evidence.step="Reopen the connected project with the shared cursor offsets"
+    await editor.close();await launch();await fixedPointer();await expandParts();await select(shadow)
+    await position(45.13,-7.56)
+    await same(pixels,"Reopen the independently positioned cursor shadow")
+    assert.deepEqual(await lease.journal(),bytes)
+    await search().fill(yLabel)
+    const pinned=await transaction("Return Y to its original source offset","reset",()=>resetScope(yLabel,"Reset to Original"))
+    assert.equal(pinned.overrides[shadow][y],3)
+    await position(45.13,3)
+    await transaction("Undo the Y source override","reset",()=>button(page,"Undo").click(),-1)
+    await position(45.13,-7.56)
+    await transaction("Redo the Y source override","reset",()=>button(page,"Redo").click())
+    await position(45.13,3)
+    await transaction("Resume shared Y","reset",()=>resetScope(yLabel,"Reset to Shared"))
+    await position(45.13,-7.56)
+    await search().fill("");await button(page,"Edit Shared").click();await sharedPair()
+    const reset=await transaction("Restore the definition Y baseline","shared-reset",()=>button(page,"Reset "+yLabel+" to Creation Defaults").click())
+    assert.equal(reset.sharedDesigns[design].fields[y],undefined)
+    assert.equal(reset.sharedDesigns[design].fields[x],45.13)
+    await position(45.13,3)
+    observed(shadow,x,"shared-definition",["control","setter","single-commit","effective-value","sibling-preserved"])
+    observed(shadow,y,"shared-definition",["control","setter","single-commit","effective-value","design","preview","cancel","invalid-recovery","scoped-reset"])
+    observed(shadow,x,"instance",["control","effective-value","scoped-reset","design","reopen"])
+    observed(shadow,y,"instance",["control","effective-value","scoped-reset","design","undo-redo","sibling-preserved"])
+    return
+  }
+  const before=await lease.journal()
+  await colourDraft("Image Tint","48B8E2DA")
+  const preview=await until(async()=>{
+    const p=await samples()
+    return p[0]!==original[0] && p[1]!==original[1] && p
+  },"The shared tint previews on each cursor draw")
+  assert.equal(await rects(),geometry)
+  assert.deepEqual(await lease.journal(),before)
+  await hex().press("Escape")
+  await until(async()=>(await samples()).every((p,i)=>p===original[i]),"Cancel both cursor tint previews")
+  if(await hex().isVisible())await page.keyboard.press("Escape")
+  await hex().waitFor({state:"hidden"})
+  const tinted=await transaction("Save a shared cursor tint","shared-set",async()=>{
+    await colourDraft("Image Tint","48B8E2DA");await commitColour()
+  })
+  assert.deepEqual(tinted.sharedDesigns[design].fields["image.tint"],[72,184,226,218])
+  assert.deepEqual(await samples(),preview)
+  for(const [owner,key] of [[sprite,spriteTint],[shadow,shadowTint]]){
+    assert.equal(tinted.overrides[owner][key],undefined)
+    observed(owner,key,"shared-definition",["control","setter","effective-value","design","preview","cancel","single-commit"])
+  }
+  const sourceCombo=field("Source Image")
+  await sourceCombo.fill("Vice City Logo")
+  assert.equal(await page.getByRole("option",{name:"Vice City Logo",exact:true}).getAttribute("aria-disabled"),"true")
+  await sourceCombo.press("Escape")
+  assert.equal(await field("Mask").getAttribute("placeholder"),"Instance Mask")
+  const unmasked=await transaction("Allow the sprite to use the installed logo dimensions","shared-set",()=>choose("Mask","No Mask"))
+  assert.equal(unmasked.sharedDesigns[design].fields["image.mask"],null)
+  assert.equal(await field("Mask").inputValue(),"No Mask")
+  const replaced=await transaction("Use the installed Vice City logo for both cursor draws","shared-set",()=>choose("Source Image","Vice City Logo"))
+  assert.equal(replaced.sharedDesigns[design].fields[source],"FRONTEN1/vc_logo")
+  assert.equal(replaced.overrides[shadow][texture],undefined)
+  const logoSamples=await until(async()=>{
+    const p=await samples()
+    return p.every((v,i)=>v!==preview[i]) && p
+  },"The sprite and its dependent shadow paint the selected logo")
+  assert.equal(await rects(),geometry)
+  observed(sprite,texture,"shared-definition",["control","setter","effective-value","design","single-commit","invalid-recovery"],["Vice City Logo"])
+  observed(sprite,"image.mask","shared-definition",["control","setter","single-commit"],["No Mask"])
+  const nearest=await transaction("Sample the installed texture with Nearest","shared-set",()=>selectChoice("Texture Filter","Nearest"))
+  assert.equal(nearest.sharedDesigns[design].fields["image.filter"],0)
+  await until(async()=>(await samples()).every((p,i)=>p!==logoSamples[i]),"Both source passes use the sprite sampler")
+  await transaction("Restore the captured cursor sampler","shared-reset",()=>button(page,"Reset Texture Filter to Creation Defaults").click())
+  await until(async()=>(await samples()).every((p,i)=>p===logoSamples[i]),"Restore both sampled source passes")
+  observed(sprite,"image.filter","shared-definition",["control","setter","effective-value","single-commit","design","scoped-reset"],["Nearest"])
+  const translucent=await transaction("Set shared opacity to 64 percent","shared-set",async()=>{
+    await field("Opacity").fill("64")
+    await field("Opacity").press("Enter")
+  })
+  assert.equal(translucent.sharedDesigns[design].fields["surface.opacity"],0.64)
+  const art=await until(async()=>{
+    const p=await samples()
+    return p.every((v,i)=>v!==logoSamples[i]) && p
+  },"Both linked parts use the shared opacity")
+  for(const owner of [sprite,shadow])observed(owner,"surface.opacity","shared-definition",["control","setter","effective-value","single-commit","design"])
+  await leave()
+  await select(shadow)
+  await search().fill("Shadow Tint")
+  await colourDraft("Shadow Tint","FFBD24E6")
+  const pin=await transaction("Pin the shadow tint separately","set",commitColour)
+  assert.deepEqual(pin.overrides[shadow][shadowTint],[255,189,36,230])
+  assert.equal(pin.overrides[sprite][spriteTint],undefined)
+  const pinned=await samples()
+  assert.equal(pinned[0],art[0]);assert.notEqual(pinned[1],art[1])
+  const bytes=await lease.journal()
+  evidence.step="Reopen the connected project and show the fixed cursor"
+  await editor.close();await launch();await fixedPointer();await expandParts();await select(shadow)
+  await search().fill("Shadow Tint")
+  assert.deepEqual(await lease.journal(),bytes)
+  await until(async()=>(await samples()).every((p,i)=>p===pinned[i]),"Restore both cursor draws exactly")
+  const restored=await transaction("Return the isolated shadow to Shared","reset",()=>resetScope("Shadow Tint","Reset to Shared"))
+  assert.equal(restored.overrides[shadow][shadowTint],undefined)
+  assert.deepEqual(await samples(),art)
+  await transaction("Undo the shadow Reset","reset",()=>button(page,"Undo").click(),-1)
+  assert.deepEqual(await samples(),pinned)
+  await transaction("Redo the shadow Reset","reset",()=>button(page,"Redo").click())
+  assert.deepEqual(await samples(),art)
+  assert.equal(await rects(),geometry)
+  observed(shadow,shadowTint,"instance",["control","setter","single-commit","effective-value","design","scoped-reset","undo-redo","reopen","sibling-preserved"])
 }
 
 async function journey(){
@@ -640,7 +943,8 @@ async function journey(){
 
 try {
   await launch()
-  if(focusedLayout || focusedSurface || focusedBounds){
+  if(cursorParts || cursorOffsets)await cursorPartJourney()
+  else if(focusedLayout || focusedSurface || focusedBounds){
     const before=await lease.store(),[design]=Object.keys(before.sharedDesigns)
     const linked=Object.keys(before.overrides).find(id=>before.overrides[id]["core.instance"]?.preset==="image")
     if(focusedBounds)await sharedBounds(design,linked)

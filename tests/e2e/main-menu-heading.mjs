@@ -286,6 +286,25 @@ async function journey(){
   evidence.checks.push({id:"source-heading",owner,stock,dark,measured,anchor:{right:10,top:10}})
   for(const field of ["source.placement","source.bounds"]) observe(field,["control","effective-value"])
 
+  const beforeDisclosures=await record()
+  await search().fill("")
+  for(const [name,child,expected] of [["Font Scale","text.scaleY","X 1× · Y 2×"],["Pass Offset","header.passY","X -7 px · Y 7 px"]]){
+    const trigger=button(panel(),name)
+    if(await trigger.getAttribute("aria-expanded")==="true")await trigger.press("Enter")
+    assert.match(await trigger.innerText(),new RegExp(expected))
+    assert.equal(await row(child).count(),0)
+    await trigger.press("Space")
+    await row(child).waitFor({state:"visible"})
+    await trigger.press("Enter")
+    await search().fill(child)
+    await row(child).waitFor({state:"visible"})
+    assert.equal(await trigger.getAttribute("aria-expanded"),"true")
+    await search().fill("")
+    assert.equal(await trigger.getAttribute("aria-expanded"),"false")
+    evidence.checks.push({action:"Signed compound summary and child-ID search restore the previous disclosure",name,expected})
+  }
+  assert.deepEqual(await record(),beforeDisclosures)
+
   for(const [field,label,original,draft,value,invalid] of numbers){
     evidence.step=label+" draft"
     await search().fill(label)

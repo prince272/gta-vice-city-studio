@@ -7,9 +7,17 @@ export type FrameColourField=keyof typeof frameColours
 const frameSides=Object.keys(sample) as (keyof typeof sample)[]
 export const frameOwners=frameSides.map(side=>`${appearance.backdrop.owner}/frame/${side}`)
 export const frameAxes=["X","Y"] as const
+export const frameVertexFields=corners.flatMap(({id})=>frameAxes.map(axis=>"polygon."+id+axis))
+export type FrameVertexField=`polygon.${"topLeft"|"topRight"|"bottomLeft"|"bottomRight"}${"X"|"Y"}`
+export type PolygonField=FrameVertexField|FrameColourField|keyof typeof numbers|`uv.${"topLeft"|"topRight"|"bottomLeft"|"bottomRight"}${"U"|"V"}`|
+  "surface.backImage"|"surface.opacity"|"transform.rotation"|"transform.flipX"|"transform.flipY"
+export const frameCornerColour=(corner:typeof frameCorners[number])=>`color.${corner.id}` as FrameColourField
 export const frameUvAxes=["U","V"] as const
 export const frameTexture=texture as "surface.backImage"
 export const frameUvFields=corners.flatMap(({id})=>frameUvAxes.map(axis=>`uv.${id}${axis}`))
+const sharedPolygonFields=new Set<string>([...frameVertexFields,...frameUvFields,...Object.keys(numbers),...Object.keys(colours),
+  frameTexture,"surface.opacity",...Object.keys(appearance.imageGeometry.transform)])
+export function isSharedPolygonField(field:string):field is PolygonField{return sharedPolygonFields.has(field)}
 export function editedOutsideClamp(values:FrameNumbers, originals:FrameNumbers) {
   return frameUvFields.some(field=>values[field]!==undefined && values[field]!==originals[field] &&
     (values[field]!<0 || values[field]!>1))

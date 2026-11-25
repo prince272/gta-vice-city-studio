@@ -149,6 +149,8 @@ try {
     assert.deepEqual(after.project??{},before.project??{})
     await until(async()=>await canvas().getAttribute("data-design-revision")===String(after.revision),
       `painted frame revision ${after.revision}`)
+    assert.equal(await tree(owner).getAttribute("aria-selected"),"true",
+      `${owner} retained tree selection after ${field} revision ${after.revision}`)
     evidence.checks.push({id:"journal-transaction",owner,field,value,revision:after.revision,
       cursor:after.cursor,runtimeRevision:after.runtimeRevision})
   })
@@ -220,10 +222,221 @@ try {
     await fs.writeFile(path.join(run,name+".png"),Buffer.from(data.split(",")[1],"base64"))
   }
 
+  async function selectFrames(group,field){
+    await select(group[0])
+    for(const owner of group.slice(1))await tree(owner).click({modifiers:["Control"]})
+    await panel().getByRole("heading",{name:group.length+" Elements Selected"}).waitFor()
+    await search().fill(field)
+  }
+  async function selectionTransaction(members,field,act,expected,command,delta=1){
+    const before=await state()
+    await act()
+    const after=await until(async()=>{
+      const next=await state()
+      assert.ok(next.revision<=before.revision+1)
+      return next.revision===before.revision+1 && next
+    },"One selected-frame transaction")
+    const event=after.history[Math.min(before.cursor,after.cursor)]
+    assert.equal(after.cursor,before.cursor+delta)
+    assert.equal(after.runtimeRevision,before.runtimeRevision+1)
+    assert.deepEqual(after.editor??{},before.editor??{})
+    assert.deepEqual(after.project??{},before.project??{})
+    assert.equal(event.command,command)
+    assert.equal(event.field,field)
+    assert.deepEqual([...event.owners].sort(),[...members].sort())
+    assert.deepEqual(after.overrides,expected)
+    await until(async()=>await canvas().getAttribute("data-design-revision")===String(after.revision),"Paint the selected-frame revision")
+  }
   await launch()
   assert.deepEqual(await record(),pristine)
   await retain("frames-stock")
   const stock=await fingerprint()
+  await profileEditorStep(evidence,"Edit a corner across framing polygons",async()=>{
+    const field="polygon.topLeftX",label="Top Left X"
+    const members=owners.slice(0,3)
+    const input=()=>row(field).getByLabel(label,{exact:true})
+    const multiEdit=(...args)=>selectionTransaction(members,field,...args)
+    await selectFrames(owners,field)
+    assert.equal(await input().getAttribute("placeholder"),"Mixed")
+    const original=await record()
+    await input().fill("12.126")
+    assert.equal(await input().getAttribute("aria-invalid"),"true")
+    await input().press("Enter")
+    assert.deepEqual(await record(),original)
+    await equalRaster(stock,"Reject a value that crosses the right frame")
+    await input().press("Escape")
+    await selectFrames(members,field)
+    const originalOverrides=JSON.parse(original).overrides
+    const first=structuredClone(originalOverrides)
+    for(const owner of members)first[owner]={...first[owner],[field]:12.13}
+    await input().fill("12.126")
+    const preview=await differentRaster(stock,"Preview the selected corners")
+    assert.deepEqual(await record(),original)
+    await input().press("Escape")
+    await equalRaster(stock,"Cancel the selected corner preview")
+    await multiEdit(async()=>{await input().fill("12.126");await input().press("Enter")},first,"set")
+    await equalRaster(preview,"Commit the frame corner preview")
+    await editor.close()
+    await launch()
+    await selectFrames(members,field)
+    assert.equal(await input().inputValue(),"12.13")
+    assert.deepEqual((await state()).overrides,first)
+    await equalRaster(preview,"Restore selected corner geometry after reconnect")
+    await multiEdit(()=>button(row(field),"Reset Top Left X to Original").click(),originalOverrides,"reset")
+    await equalRaster(stock,"Restore distinct frame originals")
+    await multiEdit(()=>button(page,"Undo").click(),first,"reset",-1)
+    await equalRaster(preview,"Undo the selected corner Reset")
+    await multiEdit(()=>button(page,"Redo").click(),originalOverrides,"reset")
+    await equalRaster(stock,"Redo the selected corner Reset")
+    evidence.checks.push({action:"Framing polygon selection",owners:members,field,scope:"selection",value:12.13,
+      verified:["mixed","preview","invalid-recovery","single-commit","scoped-reset","undo-redo","reopen"],stock,preview})
+  })()
+  await profileEditorStep(evidence,"Edit selected frame materials",async()=>{
+    const members=[owners[1],owners[3]], uv="uv.topLeftU", colour="color.topLeft"
+    const uvInput=()=>row(uv).getByLabel("Top Left U",{exact:true})
+    const colourButton=()=>button(row(colour),"Top Left Colour")
+    async function materialEdit(field,value,act){
+      const expected=structuredClone((await state()).overrides)
+      for(const owner of members){
+        if(value===undefined){
+          delete expected[owner][field]
+          if(!Object.keys(expected[owner]).length)delete expected[owner]
+        }else expected[owner]={...expected[owner],[field]:value}
+      }
+      await selectionTransaction(members,field,act,expected,value===undefined?"reset":"set")
+    }
+    async function materialReset(field,label){
+      await search().fill(label)
+      await materialEdit(field,undefined,()=>button(row(field),"Reset "+label+" to Original").click())
+    }
+    async function materialChoice(field,label,option,value){
+      await search().fill(label)
+      await row(field).getByLabel(label,{exact:true}).press("Enter")
+      await materialEdit(field,value,()=>page.getByRole("option",{name:option,exact:true}).click())
+    }
+    await select(members[0])
+    await chooseImage(members[0],"FRONTEN1/background","Background")
+    await choose(members[0],"surface.fill","Fill Style","Image",2)
+    await select(members[1])
+    await choose(members[1],"surface.fill","Fill Style","Transparent",0)
+    await selectFrames(members,uv)
+    assert.equal(await row(uv).count(),0)
+    await search().fill(colour)
+    assert.equal(await row(colour).count(),0)
+    await select(members[1])
+    await reset(members[1],"surface.fill","Fill Style")
+    await select(members[0])
+    await reset(members[0],"surface.fill","Fill Style")
+    await reset(members[0],"surface.backImage","Background Image")
+    await selectFrames(members,"Background Image")
+    const resources=row("surface.backImage").getByRole("combobox")
+    await resources.fill("Background")
+    await resources.press("ArrowDown")
+    await materialEdit("surface.backImage","FRONTEN1/background",()=>resources.press("Enter"))
+    await materialChoice("surface.fill","Fill Style","Image",2)
+    await search().fill("Background Image")
+    assert.ok(await button(row("surface.backImage"),"Reset Background Image to Original").isDisabled())
+    await materialChoice("image.address","Texture Addressing","Wrap",1)
+    await materialChoice("image.filter","Texture Filter","Nearest",0)
+    await materialReset("image.address","Texture Addressing")
+    await materialReset("image.filter","Texture Filter")
+    await search().fill("Border Visible")
+    await materialEdit("surface.border",1,()=>row("surface.border").getByRole("switch").click())
+    await materialChoice("surface.strokePosition","Stroke Position","Outside",2)
+    await materialChoice("surface.borderStyle","Border Style","Dotted",2)
+    await search().fill("Border Width")
+    const width=row("surface.borderWidth").getByLabel("Border Width",{exact:true})
+    await width.fill("8.356")
+    await materialEdit("surface.borderWidth",8.36,()=>width.press("Enter"))
+    for(const [field,label] of [["surface.borderColor","Border Colour"],["surface.color","Fill Colour"]]){
+      await search().fill(label)
+      await button(row(field),label).click()
+      await hex().fill("F84F85EE")
+      await materialEdit(field,[248,79,133,238],()=>hex().press("Enter"))
+      if(await palette().count())await page.keyboard.press("Escape")
+    }
+    for(const [field,label] of [["surface.color","Fill Colour"],["surface.borderWidth","Border Width"],
+        ["surface.strokePosition","Stroke Position"],["surface.borderStyle","Border Style"],
+        ["surface.borderColor","Border Colour"],["surface.border","Border Visible"]])await materialReset(field,label)
+    await search().fill(uv)
+    const materialBase=(await state()).overrides, baseline=await paintedRaster()
+    await select(members[0])
+    await setNumber(members[0],uv,"Top Left U",0.25)
+    await setColour(members[0],colour,"Top Left Colour",[180,70,35,232])
+    const initial=(await state()).overrides
+    const uvEdits=structuredClone(initial)
+    for(const owner of members)uvEdits[owner][uv]=0.48
+    await selectFrames(members,uv)
+    assert.equal(await uvInput().getAttribute("placeholder"),"Mixed")
+    const mixed=await paintedRaster(), saved=await record()
+    await uvInput().fill("1.001")
+    assert.equal(await uvInput().getAttribute("aria-invalid"),"true")
+    await uvInput().press("Enter")
+    assert.deepEqual(await record(),saved)
+    await equalRaster(mixed,"Invalid selected UV retained the canvas")
+    await uvInput().press("Escape")
+    await uvInput().fill("0.476")
+    const mapped=await differentRaster(mixed,"Selected frame UV preview")
+    assert.deepEqual(await record(),saved)
+    await uvInput().press("Escape")
+    await equalRaster(mixed,"Cancel selected UV preview")
+    await selectionTransaction(members,uv,async()=>{
+      await uvInput().fill("0.476")
+      await uvInput().press("Enter")
+    },uvEdits,"set")
+    await equalRaster(mapped,"Committed UV preview")
+    await search().fill(colour)
+    assert.match(await colourButton().innerText(),/Mixed/)
+    await colourButton().click()
+    const beforeColour=await record(), hexText="3454BAE1", value=[52,84,186,225]
+    await hex().fill(hexText)
+    const tinted=await differentRaster(mapped,"Selected corner colour preview")
+    await hex().fill("#G")
+    assert.equal(await hex().getAttribute("aria-invalid"),"true")
+    await equalRaster(tinted,"Invalid selected colour kept the last valid preview")
+    assert.deepEqual(await record(),beforeColour)
+    await hex().press("Escape")
+    await equalRaster(mapped,"Cancel selected colour preview")
+    if(await palette().count())await page.keyboard.press("Escape")
+    await colourButton().click()
+    const edits=structuredClone(uvEdits)
+    for(const owner of members)edits[owner][colour]=value
+    await selectionTransaction(members,colour,async()=>{
+      await hex().fill(hexText)
+      await hex().press("Enter")
+    },edits,"set")
+    if(await palette().count())await page.keyboard.press("Escape")
+    await equalRaster(tinted,"Committed colour preview")
+    await editor.close()
+    await launch()
+    await selectFrames(members,colour)
+    assert.match(await colourButton().innerText(),/#3454BA/i)
+    assert.deepEqual((await state()).overrides,edits)
+    await equalRaster(tinted,"Reopened frame materials")
+    const mappedOverrides=structuredClone(edits)
+    for(const owner of members)delete mappedOverrides[owner][colour]
+    await selectionTransaction(members,colour,()=>button(row(colour),"Reset Top Left Colour to Original").click(),mappedOverrides,"reset")
+    const untinted=await differentRaster(tinted,"Restore fill colours on both frames")
+    await selectionTransaction(members,colour,()=>button(page,"Undo").click(),edits,"reset",-1)
+    await equalRaster(tinted,"Undo selected colour Reset")
+    await selectionTransaction(members,colour,()=>button(page,"Redo").click(),mappedOverrides,"reset")
+    await equalRaster(untinted,"Redo selected colour Reset")
+    await search().fill(uv)
+    assert.equal(await uvInput().inputValue(),"0.48")
+    await selectionTransaction(members,uv,()=>button(row(uv),"Reset Top Left U to Original").click(),materialBase,"reset")
+    await equalRaster(baseline,"Restore original UVs on both frames")
+    await selectionTransaction(members,uv,()=>button(page,"Undo").click(),mappedOverrides,"reset",-1)
+    await equalRaster(untinted,"Undo selected UV Reset")
+    await selectionTransaction(members,uv,()=>button(page,"Redo").click(),materialBase,"reset")
+    await equalRaster(baseline,"Redo selected UV Reset")
+    evidence.checks.push({action:"Selected framing polygon materials",owners:members,fields:[uv,colour],scope:"selection",
+      verified:["mixed","inactive","preview","cancel","invalid-recovery","single-commit","scoped-reset","undo-redo","reopen"],
+      baseline,mixed,mapped,tinted,untinted})
+    await materialReset("surface.fill","Fill Style")
+    await materialReset("surface.backImage","Background Image")
+    await equalRaster(stock,"Restored source frames after material editing")
+    assert.deepEqual((await state()).overrides,JSON.parse(pristine).overrides)
+  })()
   for(const [ownerIndex,owner] of owners.entries()){
     evidence.step="Source readouts for "+owner
     await select(owner)

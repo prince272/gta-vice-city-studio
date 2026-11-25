@@ -74,6 +74,8 @@ async function selectedState(){
   await panel().getByLabel("Search Properties").fill("Appearance States")
   await panel().getByRole("combobox",{name:"State",exact:true}).click()
   await choice("Selected").click()
+  const font=button(panel(),"Selected Font")
+  if(await font.getAttribute("aria-expanded")==="false")await font.press("Enter")
   return panel().locator('[data-property-id="state.selected.text.face"]')
 }
 async function preview(state){
@@ -114,10 +116,18 @@ async function stateSample(owner,missing){
   return state
 }
 async function sample(scope,id){
-  const result=await until(async()=>scope.locator(`canvas[data-font-sample="${id}"]`).evaluate(node=>{
+  const property=await scope.getAttribute("data-property-id")
+  let specimen=scope
+  if(property){
+    const edit=button(panel(),property==="text.face"?"Edit Font":"Edit Selected Font")
+    await edit.press("Enter")
+    specimen=page.getByRole("dialog")
+  }
+  const result=await until(async()=>specimen.locator(`canvas[data-font-sample="${id}"]`).evaluate(node=>{
     const ink=node.getContext("2d").getImageData(0,0,node.width,node.height).data
     return ink.some((v,i)=>i%4===3 && v) && node.toDataURL()
   }),"painted sample "+id)
+  if(property)await page.keyboard.press("Escape")
   return digest(result)
 }
 async function asset(item,missing){

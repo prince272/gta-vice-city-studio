@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
+import {PNG} from "playwright-core/lib/utilsBundle"
 import {button,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],profile=path.join(path.dirname(output),"containers-profile")
@@ -18,6 +19,23 @@ const bounds=id=>page.locator('.design-selection[data-owner="'+id+'"]').bounding
 const parentField=()=>panel().getByRole("combobox",{name:"Parent",exact:true})
 const note=(action,details={})=>evidence.checks.push({action,...details})
 const readFocus=async()=>JSON.parse(await canvas().getAttribute("data-focus-order"))
+async function captureRaster(){
+  const data=await canvas().evaluate(node=>node.toDataURL("image/png"))
+  return Buffer.from(data.slice(data.indexOf(",")+1),"base64")
+}
+function rasterDelta(before,after){
+  const prior=PNG.sync.read(before),current=PNG.sync.read(after)
+  const {width,height}=prior
+  assert.deepEqual([current.width,current.height],[width,height],"reparent preserves raster dimensions")
+  let count=0,minX=width,minY=height,maxX=-1,maxY=-1
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const offset=(y*width+x)*4
+    if(prior.data.readUInt32BE(offset)===current.data.readUInt32BE(offset))continue
+    count++
+    minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y)
+  }
+  return {count,bounds:count?{left:minX,top:minY,right:maxX,bottom:maxY}:null}
+}
 async function opened(id){
   if(await row(id).getAttribute("aria-expanded")==="false")await row(id).locator(".disclosure").click()
 }
@@ -45,11 +63,11 @@ async function act(label,operation){
   note(label,{revision:after.revision})
   return after
 }
-async function createGroup(parent){
+async function createContainer(parent){
   await row(parent).click()
-  const after=await act("Create a Group in "+parent,async()=>{
+  const after=await act("Create a Container in "+parent,async()=>{
     await button(page,"Add Element").click()
-    await button(page.getByRole("dialog"),"Group").click()
+    await button(page.getByRole("dialog"),"Container").click()
   })
   const id=after.history[after.cursor-1].element
   assert.equal(after.overrides[id]["core.instance"].parent,parent)
@@ -84,7 +102,7 @@ async function nudgeSelected(outer){
   await panel().getByLabel("Search Properties").fill("Location")
   const x=panel().getByLabel("X",{exact:true}),y=panel().getByLabel("Y",{exact:true})
   const placement=panel().getByRole("combobox",{name:"Placement",exact:true})
-  note("Inspect Group and Start Game together",{selected:await Promise.all([outer,start].map(id=>row(id).getAttribute("aria-selected"))),
+  note("Inspect Container and Start Game together",{selected:await Promise.all([outer,start].map(id=>row(id).getAttribute("aria-selected"))),
     x:await x.inputValue(),y:await y.inputValue(),placement:await placement.innerText()})
   assert.equal(await x.getAttribute("placeholder"),"Mixed")
   const initial=await lease.store()
@@ -92,7 +110,7 @@ async function nudgeSelected(outer){
   await x.fill("149.235")
   await until(async()=>Math.abs((await bounds(outer)).x-beforeBox.x)>1,"multi-selection Location preview")
   assert.deepEqual(await lease.store(),initial)
-  const set=await act("Set X for the Group and Start Game",()=>x.press("Enter"))
+  const set=await act("Set X for the Container and Start Game",()=>x.press("Enter"))
   for(const id of [outer,start]){
     assert.equal(set.overrides[id]["layout.x"],149.24)
     assert.equal(set.overrides[id]["layout.y"],initial.overrides[id]?.["layout.y"])
@@ -166,11 +184,11 @@ async function nudgeSelected(outer){
   await act("Undo both Automatic Y changes",()=>button(page,"Undo").click())
   assert.deepEqual((await lease.store()).overrides,sourceRows.overrides)
   await opened(outer)
-  const innerGroups=(sourceRows.hierarchy?.[main]?.children?.[outer]??[]).filter(id=>sourceRows.overrides[id]?.["core.instance"]?.preset==="group")
-  for(const id of innerGroups)await opened(id)
+  const innerContainers=(sourceRows.hierarchy?.[main]?.children?.[outer]??[]).filter(id=>sourceRows.overrides[id]?.["core.instance"]?.preset==="container")
+  for(const id of innerContainers)await opened(id)
   await inspect(outer,"Flip Horizontally")
   const originalTransforms=await lease.store()
-  await act("Flip the Group horizontally",()=>panel().getByRole("switch",{name:"Flip Horizontally"}).click())
+  await act("Flip the Container horizontally",()=>panel().getByRole("switch",{name:"Flip Horizontally"}).click())
   await row(logo).click({modifiers:["Control"]})
   await panel().getByLabel("Search Properties").fill("Flip Horizontally")
   const flip=panel().getByRole("checkbox",{name:"Flip Horizontally"})
@@ -189,7 +207,7 @@ async function nudgeSelected(outer){
   assert.deepEqual((await lease.store()).overrides,turned.overrides)
   await act("Undo both local rotations",()=>button(page,"Undo").click())
   await act("Undo common flip choice",()=>button(page,"Undo").click())
-  await act("Undo initial Group flip",()=>button(page,"Undo").click())
+  await act("Undo initial Container flip",()=>button(page,"Undo").click())
   assert.deepEqual((await lease.store()).overrides,originalTransforms.overrides)
   await row(logo).click()
   await row(start).click({modifiers:["Control"]})
@@ -226,7 +244,7 @@ async function nudgeSelected(outer){
   await panel().getByLabel("Search Properties").fill("Visibility")
   const editorLock=panel().getByRole("switch",{name:"Editor Locked"}),eye=panel().getByRole("switch",{name:"Editor Visibility"})
   const beforeFlags=await lease.store(),beforePaint=await designRaster(page)
-  const locked=await act("Lock the selected heading and Group",()=>editorLock.click())
+  const locked=await act("Lock the selected heading and Container",()=>editorLock.click())
   const hidden=await act("Hide the locked selection in Design",()=>eye.click())
   for(const id of [heading,outer]){
     assert.equal(hidden.editor[id]["editor.visible"],0)
@@ -235,10 +253,10 @@ async function nudgeSelected(outer){
   }
   assert.deepEqual(hidden.overrides,beforeFlags.overrides)
   assert.equal(hidden.runtimeRevision,beforeFlags.runtimeRevision)
-  await until(async()=>await designRaster(page)!==beforePaint,"hidden heading and Group descendants")
+  await until(async()=>await designRaster(page)!==beforePaint,"hidden heading and Container descendants")
   await act("Undo the selected eye change",()=>button(page,"Undo").click())
   assert.deepEqual((await lease.store()).editor,locked.editor)
-  await until(async()=>await designRaster(page)===beforePaint,"restored heading and Group descendants")
+  await until(async()=>await designRaster(page)===beforePaint,"restored heading and Container descendants")
   await act("Undo selected locks",()=>button(page,"Undo").click())
   assert.deepEqual((await lease.store()).editor??{},beforeFlags.editor??{})
   const backdrop=main+"/backdrop",cursor=main+"/cursor"
@@ -530,13 +548,13 @@ async function run(){
   await connect()
   if(focusedParent){
     const before=await lease.store()
-    const group=Object.keys(before.overrides).find(id=>before.overrides[id]["core.instance"]?.preset==="group")
-    assert.ok(before.hierarchy[main].children[group].includes(start))
-    await opened(group)
+    const container=Object.keys(before.overrides).find(id=>before.overrides[id]["core.instance"]?.preset==="container")
+    assert.ok(before.hierarchy[main].children[container].includes(start))
+    await opened(container)
     await inspect(start,"Parent")
     const after=await act("Reset the measured source row Parent to Original",()=>button(panel(),"Reset Parent to Original").click())
     assert.deepEqual(after.originals,before.originals)
-    assert.ok(!after.hierarchy?.[main]?.children[group]?.includes(start))
+    assert.ok(!after.hierarchy?.[main]?.children[container]?.includes(start))
     assert.ok((await parentField().innerText()).includes("Main Menu"))
     return
   }
@@ -546,31 +564,37 @@ async function run(){
   if(focusedActions)return selectedActions()
   if(focusedNudge){
     const state=await lease.store()
-    const group=Object.keys(state.overrides).find(id=>state.overrides[id]["core.instance"]?.preset==="group")
-    assert.equal(state.overrides[group]["layout.x"],123.46)
-    return nudgeSelected(group)
+    const container=Object.keys(state.overrides).find(id=>state.overrides[id]["core.instance"]?.preset==="container")
+    assert.equal(state.overrides[container]["layout.x"],123.46)
+    return nudgeSelected(container)
   }
   const traversal=await readFocus()
   await selectedRowLayout()
   await selectedSizeLimits()
   await selectedVisibility()
   const initial=await lease.store()
-  const outer=await createGroup(main)
+  const outer=await createContainer(main)
   await numeric(outer,"X","123.456")
   await numeric(outer,"Y",55)
   await numeric(outer,"Rotation",31)
-  const inner=await createGroup(outer)
+  const inner=await createContainer(outer)
   await numeric(inner,"X",27)
   await numeric(inner,"Rotation",-15)
   await chooseZoom(page,75)
-  const beforeBox=await stableBox(logo),beforeRaster=await designRaster(page)
+  const beforeBox=await stableBox(logo),beforeCapture=await captureRaster()
   const moved=await scopeParent(logo,inner)
   assert.deepEqual(moved.hierarchy[main].children[inner],[logo])
   assert.ok(Math.abs(moved.overrides[logo]["layout.x"]-moved.originals[logo]["layout.x"])>1)
   await opened(outer)
   await opened(inner)
   sameBox(await stableBox(logo),beforeBox)
-  assert.equal(await designRaster(page),beforeRaster)
+  const afterCapture=await captureRaster()
+  if(!afterCapture.equals(beforeCapture)){
+    await fs.writeFile(path.join(path.dirname(output),"reparent-before.png"),beforeCapture)
+    await fs.writeFile(path.join(path.dirname(output),"reparent-after.png"),afterCapture)
+    const delta=rasterDelta(beforeCapture,afterCapture)
+    assert.equal(delta.count,0,"Reparent changed rendered pixels: "+JSON.stringify(delta))
+  }
   assert.deepEqual(await readFocus(),traversal)
   await page.mouse.click(beforeBox.x+beforeBox.width/2,beforeBox.y+beforeBox.height/2)
   assert.equal(await row(logo).getAttribute("aria-selected"),"true")
@@ -586,14 +610,26 @@ async function run(){
   await opened(inner)
   sameBox(await stableBox(logo),zoomed)
   const local=(await lease.store()).overrides[logo]
-  const groupBox=await stableBox(outer)
-  sameBox(groupBox,zoomed)
-  const px=groupBox.x+groupBox.width/2,py=groupBox.y+groupBox.height/2
-  await act("Drag the outer Group with a nested descendant",async()=>{
+  const containerBox=await stableBox(outer)
+  // (82,14) in the outer box is above the inner's rotated top edge and clear of the logo.
+  const grip=await canvas().evaluate(node=>{
+    const radians=31*Math.PI/180,dx=82-160,dy=14-44
+    const x=123.46+160+dx*Math.cos(radians)-dy*Math.sin(radians)
+    const y=55+44+dx*Math.sin(radians)+dy*Math.cos(radians)
+    const rect=node.getBoundingClientRect()
+    return {x:rect.left+rect.width*(0.5+(x-320)*node.height/(480*node.width)),y:rect.top+rect.height*y/448}
+  })
+  const {x:px,y:py}=grip
+  await act("Drag the outer Container with a nested descendant",async()=>{
     await page.mouse.move(px,py)
     await page.mouse.down()
+    assert.equal(await row(outer).getAttribute("aria-selected"),"true","Grab selected the outer Container")
     await page.mouse.move(px-18,py+12,{steps:6})
-    await until(async()=>Math.abs((await bounds(outer)).x-groupBox.x+18)<0.25,"continuous subtree motion")
+    await until(async()=>{
+      const current=await bounds(outer)
+      evidence.outerDrag={before:containerBox,current,grip}
+      return current && Math.abs(current.x-containerBox.x+18)<0.25 && Math.abs(current.y-containerBox.y-12)<0.25
+    },"continuous subtree motion")
     assert.deepEqual((await lease.store()).overrides[logo],local)
     await page.mouse.up()
   })
@@ -606,7 +642,7 @@ async function run(){
   // untouched next automatic row still follows the source table coordinates.
   const nextBox=await stableBox(options),firstBox=await stableBox(start)
   await row(start).click()
-  await act("Drop the source row inside the nested Group",()=>row(start).dragTo(row(inner)))
+  await act("Drop the source row inside the nested Container",()=>row(start).dragTo(row(inner)))
   const nested=await lease.store()
   assert.ok(nested.hierarchy[main].children[inner].includes(start))
   sameBox(await stableBox(start),firstBox)
@@ -619,13 +655,13 @@ async function run(){
   assert.deepEqual(await lease.journal(),denied)
   await inspect(main+"/backdrop","Parent")
   assert.ok(await parentField().isDisabled(),"single original backdrop stays on its screen")
-  note("The source backdrop stays on Main Menu when Groups exist",{owner:main+"/backdrop",fields:["core.parent"]})
+  note("The source backdrop stays on Main Menu when Containers exist",{owner:main+"/backdrop",fields:["core.parent"]})
   await editor.close()
   await connect()
   await opened(outer)
   await opened(inner)
   await inspect(start,"Parent")
-  assert.ok((await parentField().innerText()).includes("Group"))
+  assert.ok((await parentField().innerText()).includes("Container"))
   sameBox(await stableBox(start),firstBox)
   await inspect(start,"Parent")
   await act("Reset the source row Parent to Original",()=>button(panel(),"Reset Parent to Original").click())
@@ -636,12 +672,12 @@ async function run(){
   assert.deepEqual(await readFocus(),traversal)
   note("Reopen and scoped Parent Reset preserved the other child, game identities and navigation",{owner:start,fields:["core.parent"]})
   const childBefore=await stableBox(logo),rowBefore=await stableBox(start)
-  const parentBefore=await stableBox(outer)
+  await stableBox(outer)
   await row(start).click({modifiers:["Control"]})
   assert.equal(await row(outer).getAttribute("aria-selected"),"true")
   assert.equal(await row(start).getAttribute("aria-selected"),"true")
   const selectedBefore=await bounds(outer)
-  const grab={x:parentBefore.x+parentBefore.width/2,y:parentBefore.y+parentBefore.height/2}
+  const grab=grip
   async function dragSelected(){
     await page.mouse.move(grab.x,grab.y)
     await page.mouse.down()
@@ -653,7 +689,7 @@ async function run(){
   await page.keyboard.press("Escape")
   await page.mouse.up()
   assert.deepEqual(await lease.store(),beforeMotion)
-  await act("Move a Group and a separate source row in one gesture",async()=>{
+  await act("Move a Container and a separate source row in one gesture",async()=>{
     await dragSelected()
     await page.mouse.up()
   })
@@ -667,7 +703,7 @@ async function run(){
   await scopeParent(start,inner)
   const originalTree=await lease.store()
   await row(outer).click()
-  const duplicated=await act("Duplicate a rotated Group with a nested Group, source logo and source menu row",
+  const duplicated=await act("Duplicate a rotated Container with a nested Container, source logo and source menu row",
     ()=>row(outer).press("Control+d"))
   const event=duplicated.history[duplicated.cursor-1],copy=event.element
   const children=duplicated.hierarchy[main].children
@@ -699,7 +735,7 @@ async function run(){
   note("The copied source row retained its hit policy and navigation target after reconnect")
   const search=page.getByLabel("Search Elements")
   const beforeRange=await lease.journal()
-  await search.fill("Group")
+  await search.fill("Container")
   await row(outer).click()
   await row(copy).click({modifiers:["Shift"]})
   await search.fill("")
@@ -710,9 +746,9 @@ async function run(){
   assert.equal(await row(logo).getAttribute("aria-selected"),"false")
   assert.equal(await row(start).getAttribute("aria-selected"),"false")
   assert.deepEqual(await lease.journal(),beforeRange)
-  note("Filtered range selection kept matched Groups and excluded hidden rows")
+  note("Filtered range selection kept matched Containers and excluded hidden rows")
   let deepest=copyInner
-  for(let depth=0;depth<8;depth++)deepest=await createGroup(deepest)
+  for(let depth=0;depth<8;depth++)deepest=await createContainer(deepest)
   const geometry=await row(deepest).evaluate(node=>{
     const line=node.querySelector(".element-row"),name=node.querySelector(".element-name")
     const viewport=node.closest('[data-slot="scroll-area-viewport"]')
@@ -726,7 +762,7 @@ async function run(){
   assert.ok(geometry.description.includes(geometry.path))
   assert.ok(geometry.indent<(geometry.level-1)*geometry.step)
   assert.ok(geometry.nameWidth>=42 && geometry.scrollWidth<=geometry.width+1,JSON.stringify(geometry))
-  note("Deep Group preserved the accessible path, name space and logical level within the viewport",geometry)
+  note("Deep Container preserved the accessible path, name space and logical level within the viewport",geometry)
   await selectedActions()
 
 }

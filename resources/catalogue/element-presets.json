@@ -1,20 +1,80 @@
 {
-  "group": {
+  "container": {
     "group": "Layout",
-    "label": "Group",
+    "label": "Container",
     "type": "ContainerElement",
     "policy": "public",
-    "parents": ["MENUPAGE_START_MENU", "ContainerElement"],
-    "capabilities": ["contain-visual-elements"],
+    "parents": [
+      "MENUPAGE_START_MENU",
+      "ContainerElement"
+    ],
+    "capabilities": [
+      "contain-visual-elements",
+      "visible-surface"
+    ],
     "defaults": {
       "editor.visible": 1,
       "runtime.visible": 1,
       "layout.placement": 1,
       "layout.x": 0,
       "layout.y": 0,
+      "layout.sizing": 1,
+      "layout.width": 320,
+      "layout.height": 88,
+      "layout.flow": 0,
+      "layout.childAlignment": 0,
+      "layout.spacing": 0,
+      "layout.gap": 0,
+      "layout.gridColumns": 2,
+      "layout.gridTracks": 0,
+      "layout.rowGap": 0,
+      "layout.columnGap": 0,
+      "layout.widthPolicy": 1,
+      "layout.heightPolicy": 1,
+      "layout.paddingLeft": 0,
+      "layout.paddingTop": 0,
+      "layout.paddingRight": 0,
+      "layout.paddingBottom": 0,
+      "layout.absolute": 0,
+      "layout.marginLeft": 0,
+      "layout.marginTop": 0,
+      "layout.marginRight": 0,
+      "layout.marginBottom": 0,
+      "layout.minWidth": 0,
+      "layout.minHeight": 0,
+      "layout.maxWidth": 16384,
+      "layout.maxHeight": 16384,
+      "layout.aspectLock": 0,
+      "layout.overflow": 0,
       "transform.rotation": 0,
       "transform.flipX": 0,
-      "transform.flipY": 0
+      "transform.flipY": 0,
+      "image.fit": 0,
+      "surface.fill": 0,
+      "surface.color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "surface.backImage": null,
+      "surface.opacity": 1,
+      "surface.border": 0,
+      "surface.borderColor": [
+        0,
+        0,
+        0,
+        255
+      ],
+      "surface.borderStyle": 0,
+      "surface.strokePosition": 0,
+      "surface.borderWidth": 1,
+      "surface.corner": 0,
+      "surface.radius": 0,
+      "surface.radiusTopLeft": -1,
+      "surface.radiusTopRight": -1,
+      "surface.radiusBottomRight": -1,
+      "surface.radiusBottomLeft": -1
     }
   },
   "text": {
@@ -22,13 +82,21 @@
     "label": "Text",
     "type": "TextElement",
     "policy": "public",
-    "parents": ["MENUPAGE_START_MENU", "ContainerElement"],
-    "capabilities": ["registered-navigation"],
+    "parents": [
+      "MENUPAGE_START_MENU",
+      "ContainerElement"
+    ],
+    "capabilities": [
+      "registered-navigation"
+    ],
     "defaults": {
       "layout.placement": 1,
+      "layout.anchorX": 0,
+      "layout.anchorY": 0,
       "layout.x": 320,
       "layout.y": 300,
       "layout.sizing": 0,
+      "layout.overflow": 0,
       "layout.width": 120,
       "layout.height": 20,
       "layout.paddingLeft": 0,
@@ -42,7 +110,12 @@
       "text.literal": "Text",
       "text.formatted": "",
       "text.fallback": "",
-      "text.color": [255, 255, 255, 255]
+      "text.color": [
+        255,
+        255,
+        255,
+        255
+      ]
     }
   },
   "image": {
@@ -50,7 +123,10 @@
     "label": "Image",
     "type": "ImageElement",
     "policy": "public",
-    "parents": ["MENUPAGE_START_MENU", "ContainerElement"],
+    "parents": [
+      "MENUPAGE_START_MENU",
+      "ContainerElement"
+    ],
     "capabilities": [],
     "defaults": {
       "layout.placement": 1,
@@ -65,11 +141,26 @@
       "image.source": null,
       "image.mask": null,
       "image.address": 3,
-      "image.tint": [255, 255, 255, 255],
+      "image.tint": [
+        255,
+        255,
+        255,
+        255
+      ],
       "surface.backImage": null,
-      "surface.color": [255, 255, 255, 255],
+      "surface.color": [
+        255,
+        255,
+        255,
+        255
+      ],
       "surface.borderWidth": 1,
-      "surface.borderColor": [0, 0, 0, 255]
+      "surface.borderColor": [
+        0,
+        0,
+        0,
+        255
+      ]
     }
   },
   "button": {
@@ -77,14 +168,22 @@
     "label": "Button",
     "type": "ButtonElement",
     "policy": "public",
-    "parents": ["MENUPAGE_START_MENU", "ContainerElement"],
-    "capabilities": ["registered-navigation"],
+    "parents": [
+      "MENUPAGE_START_MENU",
+      "ContainerElement"
+    ],
+    "capabilities": [
+      "registered-navigation"
+    ],
     "artwork": true,
     "defaults": {
       "layout.placement": 1,
+      "layout.anchorX": 0,
+      "layout.anchorY": 0,
       "layout.x": 320,
       "layout.y": 350,
       "layout.sizing": 0,
+      "layout.overflow": 0,
       "layout.width": 160,
       "layout.height": 24,
       "layout.paddingLeft": 0,
@@ -103,7 +202,12 @@
       "text.literal": "Button",
       "text.formatted": "",
       "text.fallback": "",
-      "text.color": [255, 150, 225, 255]
+      "text.color": [
+        255,
+        150,
+        225,
+        255
+      ]
     }
   },
   "menu-text-button": {
@@ -113,13 +217,21 @@
     "type": "ButtonElement",
     "runtimeAdapter": "MenuText",
     "policy": "public",
-    "parents": ["MENUPAGE_START_MENU", "ContainerElement"],
-    "capabilities": ["registered-navigation"],
+    "parents": [
+      "MENUPAGE_START_MENU",
+      "ContainerElement"
+    ],
+    "capabilities": [
+      "registered-navigation"
+    ],
     "defaults": {
       "layout.placement": 1,
+      "layout.anchorX": 0,
+      "layout.anchorY": 0,
       "layout.x": 320,
       "layout.y": 350,
       "layout.sizing": 0,
+      "layout.overflow": 0,
       "layout.width": 160,
       "layout.height": 24,
       "layout.paddingLeft": 0,
@@ -138,7 +250,12 @@
       "text.literal": "Menu Text",
       "text.formatted": "",
       "text.fallback": "",
-      "text.color": [255, 150, 225, 255]
+      "text.color": [
+        255,
+        150,
+        225,
+        255
+      ]
     }
   }
 }

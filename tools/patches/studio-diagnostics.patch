@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 7ce4ebb..531d613 100644
+index 7ce4ebb..2db58c7 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -48,6 +48,30 @@ if(${PROJECT}_VENDORED_LIBRW)
@@ -23,7 +23,7 @@ index 7ce4ebb..531d613 100644
 +    file(READ "${STUDIO_FONT_FILE}" FACE_HEX HEX)
 +    string(REGEX REPLACE "(..)" "0x\\1," FACE_ARRAY "${FACE_HEX}")
 +    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/studio-face.inc" "${FACE_ARRAY}")
-+    add_library(studio-presentation STATIC studio-design/LogoDocument.cpp ${BUZZ_SOURCES})
++    add_library(studio-presentation STATIC studio-design/LogoDocument.cpp studio-design/ContainerLayout.cpp ${BUZZ_SOURCES})
 +    target_compile_features(studio-presentation PRIVATE cxx_std_17)
 +    target_include_directories(studio-presentation PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${BUZZ_SAMPLE}"
 +        "${CMAKE_CURRENT_SOURCE_DIR}/vendor/rmlui/Source/Core")
@@ -34,7 +34,7 @@ index 7ce4ebb..531d613 100644
  
  if(${PROJECT}_INSTALL)
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index a6a7a5b..b222e89 100644
+index a6a7a5b..768ecdb 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
 @@ -44,6 +44,15 @@ if(ANDROID)
@@ -49,7 +49,7 @@ index a6a7a5b..b222e89 100644
 +    set_target_properties(studio-design PROPERTIES SUFFIX ".mjs")
 +    target_link_options(studio-design PRIVATE "--no-entry" "-sMODULARIZE=1" "-sEXPORT_ES6=1"
 +        "-sENVIRONMENT=web" "-sALLOW_MEMORY_GROWTH=1" "-sEXPORTED_RUNTIME_METHODS=HEAPF32,HEAPU8,HEAPU32,stringToUTF8"
-+        "-sEXPORTED_FUNCTIONS=_studioFrame,_studioBackdrop,_studioHighlight,_studioLogo,_studioLogoSubmissions,_studioDesignFace,_studioDesignCoverage,_studioText,_studioGlyphs,_studioAtlas,_malloc,_free")
++        "-sEXPORTED_FUNCTIONS=_studioArrangeContainer,_studioFrame,_studioBackdrop,_studioHighlight,_studioLogo,_studioLogoSubmissions,_studioDesignFace,_studioDesignCoverage,_studioText,_studioGlyphs,_studioAtlas,_malloc,_free")
      # AL/efx.h shim — emscripten's OpenAL has no effects extension. See the header.
      target_include_directories(${EXECUTABLE} PRIVATE
          "${CMAKE_CURRENT_SOURCE_DIR}/audio/oal/emscripten")
@@ -872,6 +872,192 @@ index 3c50192..a42f5d1 100644
  	switch(FrontEndMenuManager.m_PrefsLanguage){
  	case CMenuManager::LANGUAGE_AMERICAN:
  #ifdef GTA_PS2
+diff --git a/studio-design/ContainerLayout.cpp b/studio-design/ContainerLayout.cpp
+new file mode 100644
+index 0000000..1bb10b4
+--- /dev/null
++++ b/studio-design/ContainerLayout.cpp
+@@ -0,0 +1,156 @@
++#include "ContainerLayout.h"
++#include <algorithm>
++#include <cmath>
++#include <vector>
++
++namespace {
++using Settings = StudioPresentation::ContainerSettings;
++using Child = StudioPresentation::ContainerChild;
++using Box = StudioPresentation::ContainerBox;
++static_assert(sizeof(Settings) == 14 * sizeof(float) && sizeof(Child) == 10 * sizeof(float) &&
++              sizeof(Box) == 4 * sizeof(float), "Unexpected container presenter ABI");
++
++bool option(float value, int maximum) {
++    return value >= 0 && value <= maximum && std::floor(value) == value;
++}
++bool extent(float value) { return std::isfinite(value) && value >= 0; }
++float positive(float value) { return std::max(0.0f, value); }
++float outerSize(float size, float before, float after) { return positive(size + before + after); }
++float innerSize(float size, float before, float after) { return positive(size - before - after); }
++float resolved(float fixed, float natural) { return fixed < 0 ? natural : fixed; }
++
++struct AxisChild { float size, before, after; bool fill; };
++AxisChild axis(const Child& child, bool horizontal) {
++    return horizontal ? AxisChild{child.width, child.left, child.right, child.fillWidth != 0} :
++                        AxisChild{child.height, child.top, child.bottom, child.fillHeight != 0};
++}
++
++Box fromAxes(bool horizontal, float main, float cross, float mainSize, float crossSize) {
++    return horizontal ? Box{main, cross, mainSize, crossSize} : Box{cross, main, crossSize, mainSize};
++}
++
++void freeLayout(const Settings& s, const Child* children, int count, Box* boxes) {
++    float left = 0, top = 0, right = 0, bottom = 0;
++    for (int i = 0; i < count; ++i) {
++        const auto& c = children[i];
++        const float width = c.fillWidth ? innerSize(s.width - s.left - s.right, c.left, c.right) : c.width;
++        const float height = c.fillHeight ? innerSize(s.height - s.top - s.bottom, c.top, c.bottom) : c.height;
++        boxes[i + 1] = {c.x, c.y, width, height};
++        left = std::min(left, c.x - c.left - s.left);
++        top = std::min(top, c.y - c.top - s.top);
++        right = std::max(right, c.x + width + c.right);
++        bottom = std::max(bottom, c.y + height + c.bottom);
++    }
++    boxes[0] = {s.width < 0 ? left : 0, s.height < 0 ? top : 0,
++                resolved(s.width, std::max(s.left, right - left) + s.right),
++                resolved(s.height, std::max(s.top, bottom - top) + s.bottom)};
++}
++
++void stackLayout(const Settings& s, const Child* children, int count, Box* boxes) {
++    const bool row = s.flow == 2;
++    const int alignment = static_cast<int>(s.align);
++    const float along = (row ? alignment % 3 : alignment / 3) * 0.5f;
++    const float across = (row ? alignment / 3 : alignment % 3) * 0.5f;
++    const float mainStart = row ? s.left : s.top, mainEnd = row ? s.right : s.bottom;
++    const float crossStart = row ? s.top : s.left, crossEnd = row ? s.bottom : s.right;
++    float gap = s.spacing == 0 ? s.gap : 0;
++    float occupied = count > 1 ? gap * (count - 1) : 0, crossNatural = 0;
++    int fillCount = 0;
++    for (int i = 0; i < count; ++i) {
++        const auto m = axis(children[i], row), t = axis(children[i], !row);
++        occupied += outerSize(m.fill ? 0 : m.size, m.before, m.after);
++        fillCount += m.fill;
++        crossNatural = std::max(crossNatural, outerSize(t.size, t.before, t.after));
++    }
++    const float main = resolved(row ? s.width : s.height, mainStart + occupied + mainEnd);
++    const float cross = resolved(row ? s.height : s.width, crossStart + crossNatural + crossEnd);
++    boxes[0] = fromAxes(row, 0, 0, main, cross);
++    const float space = positive(main - mainStart - mainEnd - occupied);
++    const float fillSpace = fillCount ? space / fillCount : 0;
++    const float surplus = fillCount ? 0 : space;
++    float cursor = mainStart, innerCross = innerSize(cross, crossStart, crossEnd);
++    if (s.spacing == 0) cursor += surplus * along;
++    else if (s.spacing == 1 && count > 1) gap = surplus / (count - 1);
++    else if (s.spacing == 2 && count > 0) { gap = surplus / count; cursor += gap / 2; }
++    else if (s.spacing == 3) { gap = surplus / (count + 1); cursor += gap; }
++    for (int i = 0; i < count; ++i) {
++        const auto m = axis(children[i], row), t = axis(children[i], !row);
++        // Negative margins can overlap a peer and increase the length of a Fill item.
++        const float mainSize = m.fill ? innerSize(fillSpace + outerSize(0, m.before, m.after), m.before, m.after) : m.size;
++        const float crossSize = t.fill ? innerSize(innerCross, t.before, t.after) : t.size;
++        const float offset = (innerCross - outerSize(crossSize, t.before, t.after)) * across;
++        boxes[i + 1] = fromAxes(row, cursor + m.before, crossStart + offset + t.before, mainSize, crossSize);
++        cursor += outerSize(mainSize, m.before, m.after) + gap;
++    }
++}
++
++struct Track { float size = 0, start = 0; };
++float totalTracks(const std::vector<Track>& tracks, float gap) {
++    float total = tracks.empty() ? 0 : (tracks.size() - 1) * gap;
++    for (const auto& t : tracks) total += t.size;
++    return total;
++}
++void placeTracks(std::vector<Track>& tracks, float start, float gap) {
++    for (auto& t : tracks) { t.start = start; start += t.size + gap; }
++}
++
++void gridLayout(const Settings& s, const Child* children, int count, Box* boxes) {
++    const int columns = std::min(float(count), s.columns);
++    const int rows = columns ? (count - 1) / columns + 1 : 0;
++    std::vector<Track> widths(columns), heights(rows);
++    for (int i = 0; i < count; ++i) {
++        auto& width = widths[i % columns].size;
++        auto& height = heights[i / columns].size;
++        const auto& c = children[i];
++        width = std::max(width, outerSize(c.width, c.left, c.right));
++        height = std::max(height, outerSize(c.height, c.top, c.bottom));
++    }
++    float equal = 0;
++    if (s.track == 1 && columns) {
++        if (s.width >= 0) equal = positive(s.width - s.left - s.right - (s.columns - 1)*s.columnGap) / s.columns;
++        else for (const auto& col : widths) equal = std::max(equal, col.size);
++        for (auto& col : widths) col.size = equal;
++    }
++    // Explicit unoccupied columns still belong to the grid. They need no backing allocation.
++    const float emptyColumns = columns ? s.columns - columns : 0;
++    const float naturalWidth = totalTracks(widths, s.columnGap) + emptyColumns * (s.columnGap + equal);
++    const float naturalHeight = totalTracks(heights, s.rowGap);
++    const float width = resolved(s.width, s.left + naturalWidth + s.right);
++    const float height = resolved(s.height, s.top + naturalHeight + s.bottom);
++    boxes[0] = {0, 0, width, height};
++    const float ax = (static_cast<int>(s.align) % 3) * 0.5f, ay = (static_cast<int>(s.align) / 3) * 0.5f;
++    placeTracks(widths, s.left + (width - s.left - s.right - naturalWidth) * ax, s.columnGap);
++    placeTracks(heights, s.top + (height - s.top - s.bottom - naturalHeight) * ay, s.rowGap);
++    for (int i = 0; i < count; ++i) {
++        const auto& c = children[i];
++        const auto& col = widths[i % columns]; const auto& row = heights[i / columns];
++        const float availableW = innerSize(col.size, c.left, c.right), availableH = innerSize(row.size, c.top, c.bottom);
++        const float w = c.fillWidth ? availableW : c.width, h = c.fillHeight ? availableH : c.height;
++        boxes[i + 1] = {col.start + c.left + (availableW - w) * ax,
++                        row.start + c.top + (availableH - h) * ay, w, h};
++    }
++}
++}
++
++// The game and Design link this implementation from studio-presentation.
++// Buffers contain only logical coordinates. The caller transforms the resulting boxes.
++extern "C" int studioArrangeContainer(const Settings* settings, const Child* children, int count, Box* boxes) {
++    if (!settings || !boxes || count < 0 || (count && !children)) return 0;
++    const auto& s = *settings;
++    if (!option(s.flow, 3) || !option(s.align, 8) || !option(s.spacing, 3) || !option(s.track, 1) ||
++        !std::isfinite(s.columns) || s.columns < 1 || std::floor(s.columns) != s.columns ||
++        !extent(s.gap) || !extent(s.rowGap) || !extent(s.columnGap) ||
++        !extent(s.left) || !extent(s.top) || !extent(s.right) || !extent(s.bottom) ||
++        !(s.width == -1 || extent(s.width)) || !(s.height == -1 || extent(s.height))) return 0;
++    for (int i = 0; i < count; ++i) {
++        const auto& c = children[i];
++        if (!extent(c.width) || !extent(c.height) || !std::isfinite(c.x) || !std::isfinite(c.y) ||
++            !std::isfinite(c.left) || !std::isfinite(c.top) || !std::isfinite(c.right) || !std::isfinite(c.bottom) ||
++            !option(c.fillWidth, 1) || !option(c.fillHeight, 1) ||
++            (c.fillWidth && s.width < 0) || (c.fillHeight && s.height < 0)) return 0;
++    }
++    if (s.flow == 0) freeLayout(s, children, count, boxes);
++    else if (s.flow == 3) gridLayout(s, children, count, boxes);
++    else stackLayout(s, children, count, boxes);
++    return 1;
++}
+diff --git a/studio-design/ContainerLayout.h b/studio-design/ContainerLayout.h
+new file mode 100644
+index 0000000..20157de
+--- /dev/null
++++ b/studio-design/ContainerLayout.h
+@@ -0,0 +1,18 @@
++#pragma once
++
++namespace StudioPresentation {
++struct ContainerSettings {
++    float flow, align, spacing, gap, columns, rowGap, columnGap;
++    float left, top, right, bottom, width, height, track;
++};
++struct ContainerChild {
++    float width, height, x, y, left, top, right, bottom, fillWidth, fillHeight;
++};
++struct ContainerBox { float x, y, width, height; };
++
++}
++// Settings use logical design pixels. A negative-one allocation means Hug.
++// Children are the participating children in document order. The first output
++// rectangle describes the parent, followed by one rectangle per input child.
++extern "C" int studioArrangeContainer(const StudioPresentation::ContainerSettings* settings,
++    const StudioPresentation::ContainerChild* children, int count, StudioPresentation::ContainerBox* boxes);
 diff --git a/studio-design/LogoDocument.cpp b/studio-design/LogoDocument.cpp
 new file mode 100644
 index 0000000..b18d465

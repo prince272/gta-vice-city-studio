@@ -1,6 +1,7 @@
+import {frameUvFields,frameUvs,spriteUvBias,spriteUvNumbers,spriteUvValues,type FrameNumbers} from "./menu-frame"
 import appearance from "../../resources/catalogue/main-menu-appearance.json"
-import {frontendImages,type ButtonImageField,type ImageId,type ImageSelection,type MaskId} from "./image-resources"
-import {appearanceStates,fieldState,isSharedButtonColour,stateField,type SharedButtonColour,type StateField} from "./menu-appearance"
+import {frontendImages,imageRepeatable,type ButtonImageField,type ImageResourceValues,type ImageId,type ImageSelection,type MaskId} from "./image-resources"
+import {appearanceStates,appearanceSamples,resolveStateField,sampleLayers,type AppearanceState,fieldState,isSharedButtonColour,stateField,type SharedButtonColour,type StateField} from "./menu-appearance"
 
 export const buttonAppearance=appearance.button
 export const buttonNumbers=buttonAppearance.numbers
@@ -8,17 +9,21 @@ export type ButtonNumberField=keyof typeof buttonNumbers
 export type ButtonOptionsField=keyof typeof buttonAppearance.options
 export type ButtonStateNumber = StateField<"surface.fill"|"surface.opacity">
 export type ButtonResourceField = ButtonImageField | StateField<ButtonImageField>
-export type SharedButtonField = ButtonNumberField | ButtonStateNumber | ButtonResourceField | SharedButtonColour
+export const buttonImageLayoutFields=["image.fit","image.alignX","image.alignY","image.cropX","image.cropY","image.cropWidth","image.cropHeight"] as const
+export function isButtonImageLayoutField(field:string){return buttonImageLayoutFields.some(key=>key===field)}
+export type ButtonSamplerField = (typeof buttonImageLayoutFields)[number] | "image.filter" | "image.address" | Extract<keyof typeof appearance.imageGeometry.sharedFields,`uv.${string}`>
+export type SharedButtonField = ButtonSamplerField | ButtonNumberField | ButtonStateNumber | ButtonResourceField | SharedButtonColour
 const buttonStateNumbers=appearanceStates.flatMap(({id})=>[stateField(id,"surface.fill"),stateField(id,"surface.opacity")])
 export function isButtonResource(field:string):field is ButtonResourceField {
-  return field==="button.art" || field==="surface.backImage" || !!fieldState(field,"button.art") || !!fieldState(field,"surface.backImage")
+  return isButtonMaskField(field) || field==="button.art" || field==="surface.backImage" || !!fieldState(field,"button.art") || !!fieldState(field,"surface.backImage")
 }
+export function isButtonMaskField(field:string){return field==="image.mask" || !!fieldState(field,"image.mask")}
 export function isButtonArtworkField(field:string) {
-  return field==="button.art" || field==="button.arrange" || field==="button.gap" || field==="image.tint" ||
+  return isButtonMaskField(field) || isButtonImageLayoutField(field) || frameUvFields.includes(field) || field==="image.filter" || field==="image.address" || field==="button.art" || field==="button.arrange" || field==="button.gap" || field==="image.tint" ||
     !!fieldState(field,"button.art") || !!fieldState(field,"image.tint")
 }
 export function isSharedButtonField(field:string):field is SharedButtonField {
-  return Object.hasOwn(buttonNumbers,field) || buttonStateNumbers.some(key=>key===field) ||
+  return isButtonImageLayoutField(field) || frameUvFields.includes(field) || field==="image.filter" || field==="image.address" || Object.hasOwn(buttonNumbers,field) || buttonStateNumbers.some(key=>key===field) ||
     isButtonResource(field) || isSharedButtonColour(field)
 }
 export enum ButtonTreatment { Transparent, Flat, Filled }
@@ -32,6 +37,45 @@ export function buttonOptions(field:ButtonOptionsField) {
 
 export function buttonImage(image:ImageId|null):ImageSelection|undefined {
   if(image)return {image,mask:frontendImages[image].embeddedMask as MaskId|null}
+}
+
+export function buttonCoordinatesOutsideClamp(original:FrameNumbers,values:FrameNumbers){
+  return frameUvFields.some(field=>{
+    const uv=values[field]??original[field]
+    return uv!==undefined && (uv<0 || uv>1) && (values[field]!==undefined || uv!==spriteUvNumbers[field].original)
+  })
+}
+
+export function buttonArtworkMapping(original:FrameNumbers,values:FrameNumbers) {
+  const coordinates=spriteUvValues(original,values,0)
+  // Keep the native scaling path for both historical sprite UVs and the new unit quad.
+  for(const bias of [0,spriteUvBias]){
+    if(frameUvFields.every(field=>coordinates[field]===spriteUvNumbers[field].original-spriteUvBias+bias))return {uvBias:bias}
+  }
+  return {uvs:frameUvs(coordinates)}
+}
+
+export const buttonWrapError="Wrap requires a repeatable, unmasked Button Image in every state."
+export type ButtonArtworkReference={image:ImageId|null;mask:MaskId|null}
+export function buttonArtworkReference(values:ImageResourceValues,active:readonly AppearanceState[],original?:ImageResourceValues):ButtonArtworkReference{
+  const image=resolveStateField<ImageId|MaskId|null>(null,"button.art",values,active,original) as ImageId|null
+  const embedded=image?frontendImages[image].embeddedMask as MaskId|null:null
+  return {image,mask:resolveStateField<ImageId|MaskId|null>(embedded,"image.mask",values,active,original) as MaskId|null}
+}
+export function buttonReferences(values:ImageResourceValues,original?:ImageResourceValues){
+  return appearanceSamples.map(({id})=>({...buttonArtworkReference(values,sampleLayers(id),original),
+    explicitMask:id==="normal" || Object.hasOwn(values,stateField(id,"image.mask")) || Object.hasOwn(original??{},stateField(id,"image.mask"))}))
+}
+export function buttonSampler(references:ButtonArtworkReference[]){
+  const assigned=references.filter((ref):ref is ImageSelection=>!!ref.image)
+  if(!assigned.length)return
+  const repeatable=assigned.every(imageRepeatable)
+  return {tileError:repeatable?null:"Tile requires a repeatable, unmasked Button Image in every state.",clampError:null,wrapError:repeatable?null:buttonWrapError}
+}
+
+export function buttonImageWrapError(fields:ImageResourceValues,original?:ImageResourceValues){
+  const sampler=buttonSampler(buttonReferences(fields,original))
+  return sampler?sampler.wrapError:"Choose Clamp before clearing the last Button Image used by Wrap."
 }
 
 type Size={width:number;height:number}

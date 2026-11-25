@@ -10,6 +10,10 @@ export const mainCursorShadow = catalogue.shadow
 export const cursorNumbers = catalogue.numbers
 export const cursorSpriteNumbers = catalogue.spriteNumbers
 export const cursorShadowNumbers = catalogue.shadowNumbers
+export const cursorGeometryPresentation = catalogue.geometryPresentation
+export function cursorAxes<Field extends string>(fields: Record<Field, {label: string; marker: string}>) {
+  return (Object.keys(fields) as Field[]).map(field => ({field, ...fields[field]}))
+}
 export const cursorColours = catalogue.colours
 export const cursorWidth = "sp.cursor.width"
 export const cursorHeight = "sp.cursor.height"

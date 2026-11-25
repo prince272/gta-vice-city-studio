@@ -13,7 +13,7 @@ export async function selectCaptionDictionary(page) {
 export async function assignResourceCaption(page, key, {keyboard=true}={}) {
   const panel=page.getByRole("region",{name:"Selected properties"})
   await panel.getByLabel("Search Properties").fill("Game Text Resource")
-  const resource=panel.getByRole("combobox",{name:"Game Text Resource",exact:true})
+  const resource=panel.getByRole("combobox",{name:"Text key Game Text Resource",exact:true})
   await resource.fill(key)
   const option=page.getByRole("option",{name:new RegExp("^"+key+" ")})
   if(keyboard){

@@ -3,43 +3,43 @@
     "game-data": {
       "policy": "protected connected retail inputs",
       "files": 1434,
-      "logical": 1723816685,
-      "uniqueAllocated": 1726700864,
+      "logical": 1723836116,
+      "uniqueAllocated": 1726717248,
       "skipped": []
     },
     ".git": {
       "policy": "protected version history",
-      "files": 5143,
-      "logical": 82829707,
-      "uniqueAllocated": 89845800,
+      "files": 6089,
+      "logical": 98909277,
+      "uniqueAllocated": 107640328,
       "skipped": []
     },
     ".vs": {
       "policy": "existing IDE metadata, ownership deferred",
-      "files": 26,
-      "logical": 328862892,
-      "uniqueAllocated": 328933560,
+      "files": 28,
+      "logical": 329910800,
+      "uniqueAllocated": 329982448,
       "skipped": []
     },
     "engine/revc": {
       "policy": "protected upstream source and adaptations",
-      "files": 3261,
-      "logical": 145557402,
-      "uniqueAllocated": 151668408,
+      "files": 3263,
+      "logical": 145567174,
+      "uniqueAllocated": 151684792,
       "skipped": []
     },
     "vendors": {
       "policy": "protected dependencies and toolchain",
-      "files": 27739,
-      "logical": 2281187118,
-      "uniqueAllocated": 2329588872,
+      "files": 27741,
+      "logical": 2281323016,
+      "uniqueAllocated": 2329728136,
       "skipped": []
     },
     "out/game-builds": {
       "policy": "incremental reVC build, retained for next compile",
-      "files": 580,
-      "logical": 88672356,
-      "uniqueAllocated": 89783040,
+      "files": 581,
+      "logical": 88709949,
+      "uniqueAllocated": 89824000,
       "skipped": []
     },
     "out/asset-bases": {
@@ -65,16 +65,16 @@
     },
     "out/test-runs": {
       "policy": "isolated test profile and evidence",
-      "files": 68733,
-      "logical": 9582478092,
-      "uniqueAllocated": 7897103992,
+      "files": 100347,
+      "logical": 16121968649,
+      "uniqueAllocated": 11007437056,
       "skipped": []
     },
     "out/studio-build": {
       "policy": "Studio dependencies and build",
-      "files": 9,
-      "logical": 1621366,
-      "uniqueAllocated": 1631472,
+      "files": 14,
+      "logical": 2298985,
+      "uniqueAllocated": 2323696,
       "skipped": []
     }
   },
@@ -200,8 +200,8 @@
       "skipped": []
     }
   },
-  "freeBytes": 778253979648,
-  "tempFreeBytes": 778253979648,
+  "freeBytes": 778111729664,
+  "tempFreeBytes": 778111729664,
   "capacityEstimateBytes": 17179869184,
   "reserveBytes": 8589934592,
   "estimateBasis": "Conservative initial aggregate ceiling for one SDK, dependency set and Release build; refine from measured peaks.",

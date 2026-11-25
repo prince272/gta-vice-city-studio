@@ -7,6 +7,14 @@
     "menu.borderPolicy": {"original": 0, "min": 0, "max": 1, "choices": [0, 1]}
   },
   "MENUPAGE_START_MENU/backdrop": {
+    "layout.x": {"original": 0, "min": -16384, "max": 16384},
+    "layout.y": {"original": 0, "min": -16384, "max": 16384},
+    "layout.width": {"original": 640, "min": 0, "max": 16384},
+    "layout.height": {"original": 448, "min": 0, "max": 16384},
+    "layout.paddingLeft": {"original": 0, "min": 0, "max": 16384},
+    "layout.paddingTop": {"original": 0, "min": 0, "max": 16384},
+    "layout.paddingRight": {"original": 0, "min": 0, "max": 16384},
+    "layout.paddingBottom": {"original": 0, "min": 0, "max": 16384},
     "surface.opacity": {"original": 1, "min": 0, "max": 1}
   },
   "MENUPAGE_START_MENU/backdrop/image": {

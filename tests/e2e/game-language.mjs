@@ -272,7 +272,7 @@ try {
   await choose("StudioSource",extraLanguage)
   await caption("Start Game")
   const beforeKey=await readRecord(), fallbackRaster=await designRaster(page)
-  const resource=()=>panel().getByRole("combobox",{name:"Game Text Resource",exact:true})
+  const resource=()=>panel().getByRole("combobox",{name:"Text key Game Text Resource",exact:true})
   async function searchResource() {
     await panel().getByRole("textbox",{name:"Search Properties"}).fill("Game Text Resource")
   }

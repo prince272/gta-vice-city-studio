@@ -1,0 +1,2570 @@
+{
+  "arrangement": "L01/8",
+  "captionPaint": [
+    {"label":"Text Shadow","fields":["text.shadowOffset","text.shadowColor"],"names":["Drop Shadow Offset","Shadow Offset","Shadow Colour","Text Shadow Colour"]},
+    {"label":"Text Outline","fields":["text.outlineWidth","text.outlineColor"],"names":["Outline Width","Outline Colour","Text Outline Colour"]}
+  ],
+  "captionPairs": [
+    {"label":"Font Scale","fields":["text.scaleX","text.scaleY"],"unit":"×"},
+    {"label":"Slant Reference","fields":["text.slantRefX","text.slantRefY"],"unit":"px"},
+    {"label":"Pass Offset","aliases":["Shadow Pass Offset","Heading Shadow Pass Offset"],"fields":["header.passX","header.passY"],"unit":"px"}
+  ],
+  "shortLabels": {
+    "Border Width": ["surface.borderWidth", "Weight"],
+    "Stroke Position": ["surface.strokePosition", "Position"],
+    "Border Style": ["surface.borderStyle", "Style"],
+    "Border Colour": ["surface.borderColor", "Colour"],
+    "Vice City Style Preset": ["text.font", "Style Preset"],
+    "Source Font Role": ["text.font", "Source Role"],
+    "Horizontal Font Scale": ["text.scaleX", "Scale X"],
+    "Vertical Font Scale": ["text.scaleY", "Scale Y"],
+    "Slant Reference X": ["text.slantRefX", "Slant Origin X"],
+    "Slant Reference Y": ["text.slantRefY", "Slant Origin Y"],
+    "Proportional Spacing": ["text.proportional", "Proportional"],
+    "Character Spacing": ["text.charSpace", "Letter spacing"],
+    "Left Text Wrap Edge": ["text.wrapLeftPath", "Left Wrap Edge"],
+    "Right Text Wrap Edge": ["text.wrapRightPath", "Right Wrap Edge"],
+    "Centered Text Width": ["text.wrapCenter", "Wrap Width"],
+    "Text Background Colour": ["text.backgroundColor", "Background Colour"],
+    "Background Behind Text Only": ["text.backgroundOnly", "Behind Text Only"],
+    "Drop Shadow Offset": ["text.shadowOffset", "Shadow Offset"],
+    "Heading Shadow X": ["header.passX", "Shadow Pass X"],
+    "Heading Shadow Y": ["header.passY", "Shadow Pass Y"],
+    "Horizontal Random Span": ["sp.highlight.jitterX", "Random Span X"],
+    "Vertical Random Span": ["sp.highlight.jitterY", "Random Span Y"],
+    "Random Target Span": ["sp.backdrop.jitter", "Random Span"],
+    "Game Text Resource": ["text.key", "Text key"],
+    "Source Font Scale": ["source.fontScale", "Source Scale"],
+    "Default Selection": ["focus.initial", "Default Focus"]
+  },
+  "groups": [
+    {
+      "treatment": "Read-only",
+      "decision": "Identity and origin. Put the readable name/type in the header and immutable IDs, source and screen in accessible details.",
+      "fields": [
+        "core.id",
+        "core.type",
+        "core.source",
+        "core.descriptor",
+        "core.role",
+        "core.screen"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Instance Name. Keep rename a direct text edit.",
+      "fields": [
+        "core.name"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Actions or hierarchy operation",
+      "decision": "Parent and Visual Order. Give each its own control where the hierarchy command permits a move. Protected parents or indices are readouts. Visual order is distinct from focus order.",
+      "fields": [
+        "core.parent",
+        "core.order"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-07"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Shared Design. Use one definition picker and an explicit editing scope. Manage the link and show its uses in context.",
+      "fields": [
+        "core.shared"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Editor visibility and locking. Keep two independently labelled controls. Preserve the tree accessories and their shared command owners.",
+      "fields": [
+        "editor.visible",
+        "editor.lock"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Runtime Visible and Enabled. Hiding the element and disabling interaction have different effects.",
+      "fields": [
+        "runtime.visible",
+        "runtime.enabled"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Condition. Offer only compatible registered predicates and show the effective source restriction.",
+      "fields": [
+        "runtime.condition"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Focusable and Focus Order. Keep eligibility before the unique traversal index.",
+      "fields": [
+        "focus.eligible",
+        "focus.order"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Default Selection. This reference belongs to the screen.",
+      "fields": [
+        "focus.initial"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Directional focus neighbours. Show Auto or a summary of assigned directions. Expand to four separately labelled target choices. Each target keeps its own automatic fallback and validation.",
+      "fields": [
+        "focus.up",
+        "focus.right",
+        "focus.down",
+        "focus.left"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Hit Area. Show the policy directly before any insets. Preserve source-band versus content/element hit behavior.",
+      "fields": [
+        "input.hitBounds"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Hit Insets. Show four edges with an effective hit-region preview only when Insets applies. Preserve the source hit band for other policies.",
+      "fields": [
+        "input.insetLeft",
+        "input.insetTop",
+        "input.insetRight",
+        "input.insetBottom"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Actions or hierarchy operation",
+      "decision": "Binding on the Actions tab. Keep trigger, registered action, target screen, typed setting and data source distinct. Show only compatible fields in dependency order. Source-owned links may be read-only. Selecting a link for inspection must not dispatch it.",
+      "fields": [
+        "behavior.action",
+        "behavior.trigger",
+        "behavior.target",
+        "behavior.setting",
+        "behavior.data"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-07"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Project Language. Use the connected GXT dictionaries. This is a project control with fallback/recovery, independent of one caption or a live player preference.",
+      "fields": [
+        "game.language"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Show Placement before the location and Sizing before dimensions. Preserve Automatic Y, Content and Fixed on their actual owners.",
+      "fields": [
+        "layout.placement",
+        "layout.sizing"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Directly visible pair or strip",
+      "decision": "Location. Keep X/Y directly visible. An automatic or mixed axis can be a readout beside an independently editable axis.",
+      "fields": [
+        "layout.x",
+        "layout.y"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Directly visible pair or strip",
+      "decision": "Size. Keep W/H directly visible with units and eligible per-axis policies. A measured axis is readable in place.",
+      "fields": [
+        "layout.width",
+        "layout.height"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Directly visible pair or strip",
+      "decision": "Anchor. Keep both three-way axis controls visible together. A nine-position visual summary is possible on a compatible owner after layout approval. Each axis retains the project’s anchoring semantics.",
+      "fields": [
+        "layout.anchorX",
+        "layout.anchorY"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Aspect lock belongs alongside Size. Overflow or Clip content belongs with the layout it clips. Each keeps one independent edit.",
+      "fields": [
+        "layout.aspectLock",
+        "layout.overflow"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Minimum Size. Show W/H together, retaining Unset, explicit zero and measured values independently.",
+      "fields": [
+        "layout.minWidth",
+        "layout.minHeight"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Maximum Size. Show W/H together, retaining Unset, explicit zero and measured values independently.",
+      "fields": [
+        "layout.maxWidth",
+        "layout.maxHeight"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Padding. Summarize equal, symmetric or per-edge values. Offer the supported Sides/Axes editor and a content-box preview.",
+      "fields": [
+        "layout.paddingLeft",
+        "layout.paddingTop",
+        "layout.paddingRight",
+        "layout.paddingBottom"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Margin. Summarize equal, symmetric or per-edge values. Show only for children whose parent consumes margins.",
+      "fields": [
+        "layout.marginLeft",
+        "layout.marginTop",
+        "layout.marginRight",
+        "layout.marginBottom"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "First Row Origin. This screen-owned pair sets the start of source row layout.",
+      "fields": [
+        "menu.startX",
+        "menu.startY"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Row Spacing, Text Margin, Left/Right Helper and border policy. Each changes a different screen behavior. Preserve the source/branch guard.",
+      "fields": [
+        "menu.lineHeight",
+        "menu.xMargin",
+        "menu.leftRightHelp",
+        "menu.borderPolicy"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Related controls with independent values",
+      "decision": "Source alias of the row’s Text Alignment. Present one effective alignment editor and expose the declaration in its provenance.",
+      "fields": [
+        "menu.declaredAlign"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Auto layout. Keep the Free, Column, Row and Grid choice before its dependent settings. Expose source layout on an untouched installed owner.",
+      "fields": [
+        "layout.flow"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Directly visible pair or strip",
+      "decision": "Resizing. Put each axis policy beside its own W or H value. Check Hug/Fill Parent circular dependencies per axis.",
+      "fields": [
+        "layout.widthPolicy",
+        "layout.heightPolicy"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Child Alignment. One labelled nine-position picker for the children in this container, with a keyboard equivalent. Anchors, text alignment and one-shot canvas alignment have other owners.",
+      "fields": [
+        "layout.childAlignment"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Related controls with independent values",
+      "decision": "Spacing and Gap. Keep the spacing mode with its numeric gap. Show the value appropriate for fixed or distributed spacing.",
+      "fields": [
+        "layout.spacing",
+        "layout.gap"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Related controls with independent values",
+      "decision": "Grid. Keep the column count and track policy independently labelled and conditional on Grid. A track policy is a choice.",
+      "fields": [
+        "layout.gridColumns",
+        "layout.gridTracks"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Directly visible pair or strip",
+      "decision": "Grid gaps. Pair the independent row and column lengths where the grid flow consumes both.",
+      "fields": [
+        "layout.rowGap",
+        "layout.columnGap"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Absolute child. Keep the child participation toggle visible on the eligible child.",
+      "fields": [
+        "layout.absolute"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Text Mode. Put it before the applicable source-key, literal or formatted editor.",
+      "fields": [
+        "text.mode"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Game Text Resource. Search a compatible key. Keep resolved text, missing resources and active language visible in context.",
+      "fields": [
+        "text.key"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Content. Show the active literal or formatted editor with room for the actual string. Fallback has its own applicability and per-language edit.",
+      "fields": [
+        "text.literal",
+        "text.formatted",
+        "text.fallback"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Vice City Style Preset. Show the captured source/reset role as provenance.",
+      "fields": [
+        "text.font"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Compound with focused editor",
+      "decision": "Font. Show the resolved face/variant and size in one row, with inline disclosure and a sibling Edit Font button for the same controls plus a real sample. Keep the searchable family picker and independently editable px size. Select only an installed, licensed exact variant. Preserve weight when changing style and vice versa where a licensed match exists. Opening this UI leaves an inherited face unpinned.",
+      "fields": [
+        "text.face",
+        "text.weight",
+        "text.style",
+        "text.size"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Font Scale. Pair horizontal and vertical factors, with their actual units and per-axis inherited or Mixed values.",
+      "fields": [
+        "text.scaleX",
+        "text.scaleY"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Proportional Spacing, Letter Spacing, Line Height and Line Spacing. Keep distinct controls in typographic order. Glyph advance, line box and additional interline distance measure different things.",
+      "fields": [
+        "text.proportional",
+        "text.charSpace",
+        "text.lineHeight",
+        "text.lineSpace"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Text Alignment. Use a short choice strip scoped to glyphs in this text owner.",
+      "fields": [
+        "text.align"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Related controls with independent values",
+      "decision": "Wrapping. Show its mode first, then only the bound consumed by the active alignment/path. A left text wrap edge, centered width and right text wrap edge have distinct definitions.",
+      "fields": [
+        "text.wrapRule",
+        "text.wrapLeftPath",
+        "text.wrapCenter",
+        "text.wrapRightPath"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Slant. Keep the governing scalar before its reference.",
+      "fields": [
+        "text.slant"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Slant Reference. Show an X/Y pair under the active slant policy.",
+      "fields": [
+        "text.slantRefX",
+        "text.slantRefY"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Text Colour. One RGBA swatch, current value and alpha opening the existing colour picker.",
+      "fields": [
+        "text.color"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Related controls with independent values",
+      "decision": "Text Background. Keep its switch reachable. Reveal the background colour/alpha and Behind Text Only option when they apply.",
+      "fields": [
+        "text.background",
+        "text.backgroundColor",
+        "text.backgroundOnly"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Text Shadow. Summarize offset and colour. Open to the single source offset and its own RGBA field. A scalar offset can feed both axes in this draw.",
+      "fields": [
+        "text.shadowOffset",
+        "text.shadowColor"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Text Outline. Keep width and colour in one effect with independent values.",
+      "fields": [
+        "text.outlineWidth",
+        "text.outlineColor"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Heading Shadow Pass Offset. Show X/Y together on the separate heading pass.",
+      "fields": [
+        "header.passX",
+        "header.passY"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Heading Pass Colour. Keep its RGBA picker with that pass. Editing the ordinary text shadow must preserve this pass.",
+      "fields": [
+        "header.passColor"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Image and Mask. Two distinct compatible pickers with thumbnail, resource identity and individual Reset. Validate mask dimensions and display resolved source size. Keep embedded alpha and optional mask clear.",
+      "fields": [
+        "image.source",
+        "image.mask"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Image Fit. Show the mapping mode first and reveal supported crop, repeat and alignment controls in context.",
+      "fields": [
+        "image.fit"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Directly visible pair or strip",
+      "decision": "Image Alignment. Two compact axes for image placement within its destination. Show only applicable axes for the fit policy.",
+      "fields": [
+        "image.alignX",
+        "image.alignY"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Crop Origin. Show source X/Y in texels and a crop preview with the selected source raster.",
+      "fields": [
+        "image.cropX",
+        "image.cropY"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Crop Size. Show source W/H in texels. Validate the rectangle against the real source. Keep destination geometry and normalized UVs in their own coordinate spaces.",
+      "fields": [
+        "image.cropWidth",
+        "image.cropHeight"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Image Tint. Show one RGBA picker for the selected drawable.",
+      "fields": [
+        "image.tint"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Related controls with independent values",
+      "decision": "Sampling. Keep Filter and Address mode independently selectable. Show Wrap only where the image and mask allow repetition.",
+      "fields": [
+        "image.filter",
+        "image.address"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Related controls with independent values",
+      "decision": "Fill. Summarize the chosen paint with its swatch or thumbnail. Keep the fill style, eligible colour and background image reachable, honoring existing eligibility and assignment order.",
+      "fields": [
+        "surface.fill",
+        "surface.color",
+        "surface.backImage"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Opacity. Direct percent control on its compositing owner. Place it beside Corner Radius on a rounded surface that supports both controls. Keep paint alpha independent.",
+      "fields": [
+        "surface.opacity"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Related controls with independent values",
+      "decision": "Stroke. Keep enablement on the section header, colour/alpha on one row, position and width together, then style/details. Preserve each parameter and supported position separately.",
+      "fields": [
+        "surface.border",
+        "surface.borderColor",
+        "surface.borderWidth",
+        "surface.borderStyle",
+        "surface.strokePosition"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Related controls with independent values",
+      "decision": "Corners. Keep uniform Corner Radius beside Opacity. Individual Corners reveals four independent radius overrides on rounded rectangles. A corner without an override follows the uniform value.",
+      "fields": [
+        "surface.corner",
+        "surface.radius",
+        "surface.radiusTopLeft",
+        "surface.radiusTopRight",
+        "surface.radiusBottomLeft",
+        "surface.radiusBottomRight"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Related controls with independent values",
+      "decision": "Blend. Show resolved source blending as a readout on owners without a writable blend consumer. Expose a select only for supported compositing modes.",
+      "fields": [
+        "surface.blend"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Directly visible pair or strip",
+      "decision": "Transform. Show rotation in degrees and two independently named flip controls on the same line when they fit. Preserve the pivot and transformed hit behavior.",
+      "fields": [
+        "transform.rotation",
+        "transform.flipX",
+        "transform.flipY"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Corner Order. Report the source vertex sequence.",
+      "fields": [
+        "polygon.order"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Top Left vertex. One X/Y editor for this mapped polygon corner.",
+      "fields": [
+        "polygon.topLeftX",
+        "polygon.topLeftY"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Top Left texture coordinate. One U/V editor for this corner, in normalized texture coordinates.",
+      "fields": [
+        "uv.topLeftU",
+        "uv.topLeftV"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Top Left corner colour. Keep a separate RGBA swatch on the actual corner.",
+      "fields": [
+        "color.topLeft"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Top Right vertex. One X/Y editor for this mapped polygon corner.",
+      "fields": [
+        "polygon.topRightX",
+        "polygon.topRightY"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Top Right texture coordinate. One U/V editor for this corner, in normalized texture coordinates.",
+      "fields": [
+        "uv.topRightU",
+        "uv.topRightV"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Top Right corner colour. Keep a separate RGBA swatch on the actual corner.",
+      "fields": [
+        "color.topRight"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Bottom Left vertex. One X/Y editor for this mapped polygon corner.",
+      "fields": [
+        "polygon.bottomLeftX",
+        "polygon.bottomLeftY"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Bottom Left texture coordinate. One U/V editor for this corner, in normalized texture coordinates.",
+      "fields": [
+        "uv.bottomLeftU",
+        "uv.bottomLeftV"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Bottom Left corner colour. Keep a separate RGBA swatch on the actual corner.",
+      "fields": [
+        "color.bottomLeft"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Bottom Right vertex. One X/Y editor for this mapped polygon corner.",
+      "fields": [
+        "polygon.bottomRightX",
+        "polygon.bottomRightY"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Bottom Right texture coordinate. One U/V editor for this corner, in normalized texture coordinates.",
+      "fields": [
+        "uv.bottomRightU",
+        "uv.bottomRightV"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Bottom Right corner colour. Keep a separate RGBA swatch on the actual corner.",
+      "fields": [
+        "color.bottomRight"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Animation Style. Direct owner-specific choice. Show only its eligible motion parameters.",
+      "fields": [
+        "motion.style"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Button Style. Governs the available surface and border settings without changing the Action.",
+      "fields": [
+        "button.treatment"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Button Image. Keep the artwork reference distinct from a background image. Respect source-owned artwork restrictions.",
+      "fields": [
+        "button.art"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Related controls with independent values",
+      "decision": "Image and text. Keep the arrangement choice before Gap. Show gap only for a separated layout.",
+      "fields": [
+        "button.arrange",
+        "button.gap"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Related controls with independent values",
+      "decision": "Transition. Keep the type visible. Group Duration in milliseconds and Easing under a timed transition. Immediate has no timing inputs.",
+      "fields": [
+        "state.transition",
+        "state.time",
+        "state.easing"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Pressed Scale. Show the defined result for Small Scale Change. Input geometry keeps its own owner.",
+      "fields": [
+        "state.pressScale"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Toggle Presentation. Show the visual treatment independently of the bound Boolean.",
+      "fields": [
+        "toggle.presentation"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "On Label and Off Label are separate content editors for different states. Expose the active content controls.",
+      "fields": [
+        "toggle.onLabel",
+        "toggle.offLabel"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Checked and unchecked artwork. Keep one resource picker per state role.",
+      "fields": [
+        "toggle.checkedImage",
+        "toggle.uncheckedImage"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Related controls with independent values",
+      "decision": "Value alignment and label-to-value gap. Keep each labelled within value layout.",
+      "fields": [
+        "value.align",
+        "value.gap"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Previous and Next artwork. Keep separately addressable resource roles, with individual Reset.",
+      "fields": [
+        "choice.previousImage",
+        "choice.nextImage"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Slider Appearance. Segmented and continuous modes expose different real parts.",
+      "fields": [
+        "meter.presentation"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Related controls with independent values",
+      "decision": "Meter orientation and fill direction. Display separate choices. Fill direction does not change binding semantics.",
+      "fields": [
+        "meter.orientation",
+        "meter.direction"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Segment geometry. Count, total span, painted segment width and gap keep separate controls. An explicit gap derives the span according to the source rule. Preserve the independent player step.",
+      "fields": [
+        "meter.segmentCount",
+        "meter.run",
+        "meter.barWidth",
+        "meter.gap"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Segment Height Range. Show first and end parameters together. The end parameter defines the ramp and can differ from the last painted segment.",
+      "fields": [
+        "meter.startHeight",
+        "meter.endHeight"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Active and inactive bars. Keep independent RGBA swatches.",
+      "fields": [
+        "meter.activeColor",
+        "meter.emptyColor"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Bar Shadow. Its offset and colour form one effect on the bar renderer.",
+      "fields": [
+        "meter.shadowOffset",
+        "meter.shadowColor"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Continuous meter artwork. One resource picker per real track, fill or thumb part.",
+      "fields": [
+        "meter.trackImage",
+        "meter.fillImage",
+        "meter.thumbImage"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Progress Mode. Show the bound provider mode under Progress Provider.",
+      "fields": [
+        "meter.progressMode"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Row Height, Row Spacing, Visible Rows, each actual Column Width and Empty Text have independent meanings. Put Empty Text on its template child.",
+      "fields": [
+        "list.rowHeight",
+        "list.rowGap",
+        "list.viewportRows",
+        "list.columnWidth",
+        "list.emptyText"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Row Identity. Show the stable provider key.",
+      "fields": [
+        "list.key"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Line and Page Step are independent increments on the scroll owner.",
+      "fields": [
+        "scroll.lineStep",
+        "scroll.pageStep"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Scroll Position and Thumb Size. Present the provider values with their own labels and units.",
+      "fields": [
+        "scroll.position",
+        "scroll.thumbFraction"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Helper insets. Keep the right stretch-space inset and bottom scale-space inset labelled by edge and projection.",
+      "fields": [
+        "sp.helper.right",
+        "sp.helper.bottom"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Related controls with independent values",
+      "decision": "Helper fade. Show the timer threshold in ms beside the independently measured alpha decrement.",
+      "fields": [
+        "sp.helper.fadeInterval",
+        "sp.helper.fadeStep"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Effective Prompt. Read the caller’s localized helper selection.",
+      "fields": [
+        "sp.helper.key"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Source segmented bars. Start X, nominal run, individual width and count each keep their source meaning. Map overlapping meter records to the same editor per owner.",
+      "fields": [
+        "sp.bars.startX",
+        "sp.bars.width",
+        "sp.bars.barWidth",
+        "sp.bars.count"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Source Height Range. Map the first and end parameters to the meter ramp on this owner.",
+      "fields": [
+        "sp.bars.smallHeight",
+        "sp.bars.bigHeight"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Source Bar Shadow. One effect with scalar offset and RGBA. Reuse the corresponding meter controls.",
+      "fields": [
+        "sp.bars.shadowOffset",
+        "sp.bars.shadow"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Source active and empty bars. One colour picker per render role.",
+      "fields": [
+        "sp.bars.fill",
+        "sp.bars.empty"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Normalized Value. Show the binding’s actual progress, including its legitimate out-of-range source values.",
+      "fields": [
+        "sp.bars.progress"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Slot facts. Show each physical/resolved slot, actual status, name, date and derived artwork state as provider output. The isolated sample selector and editable artwork live elsewhere.",
+      "fields": [
+        "sp.slot.status",
+        "sp.slot.name",
+        "sp.slot.date",
+        "sp.slot.style",
+        "sp.slot.dataIndex"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Save-slot Panel Corner 1. Use the polygon X/Y editor for this real corner.",
+      "fields": [
+        "sp.slot.panel.p1.x",
+        "sp.slot.panel.p1.y"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Save-slot Panel Corner 2. Use the polygon X/Y editor for this real corner.",
+      "fields": [
+        "sp.slot.panel.p2.x",
+        "sp.slot.panel.p2.y"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Save-slot Panel Corner 3. Use the polygon X/Y editor for this real corner.",
+      "fields": [
+        "sp.slot.panel.p3.x",
+        "sp.slot.panel.p3.y"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Save-slot Panel Corner 4. Use the polygon X/Y editor for this real corner.",
+      "fields": [
+        "sp.slot.panel.p4.x",
+        "sp.slot.panel.p4.y"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Slot panel fill. One colour picker on the panel.",
+      "fields": [
+        "sp.slot.panel.fill"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Track layout. Keep each labelled scalar. Bottom applies only to the background. Scroll travel, painted width and visible-entry limit have distinct consumers.",
+      "fields": [
+        "sp.autoscroll.right",
+        "sp.autoscroll.top",
+        "sp.autoscroll.bottom",
+        "sp.autoscroll.width",
+        "sp.autoscroll.run",
+        "sp.autoscroll.visibleRows"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Independent scrollbar paints. Separate swatches for track, thumb and thumb shadow.",
+      "fields": [
+        "sp.autoscroll.track",
+        "sp.autoscroll.thumb",
+        "sp.autoscroll.shadow"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "First Visible Row and computed Thumb Bounds. Keep the latter as one labelled derived geometry readout.",
+      "fields": [
+        "sp.autoscroll.offset",
+        "sp.autoscroll.thumbBounds"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Keyboard geometry. Standard and Classic row heights belong to different layouts. Column width, selected height, label gap and Back hit height retain their own scalars.",
+      "fields": [
+        "sp.bindings.standardHeight",
+        "sp.bindings.classicHeight",
+        "sp.bindings.columnWidth",
+        "sp.bindings.selectedHeight",
+        "sp.bindings.cellGap",
+        "sp.bindings.backHeight"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Back control placement. Pair its right/bottom insets with explicit anchor labels. Preserve individual draw and hit offsets.",
+      "fields": [
+        "sp.bindings.backRight",
+        "sp.bindings.backBottom"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Keyboard panel insets. Use L/T/R/B on the table viewport, with a preview.",
+      "fields": [
+        "sp.bindings.panel.left",
+        "sp.bindings.panel.top",
+        "sp.bindings.panel.right",
+        "sp.bindings.panel.bottom"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Related controls with independent values",
+      "decision": "Keyboard column origins. Show an X value for each named column. Each follows its own content, selection and hit region.",
+      "fields": [
+        "sp.bindings.column.actions",
+        "sp.bindings.column.foot",
+        "sp.bindings.column.vehicle"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Input and Capture State. Show the provider’s device ordering and capture/conflict status. Editing appearance must leave live key capture idle.",
+      "fields": [
+        "sp.bindings.cellDevice",
+        "sp.bindings.capture"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Capture flash threshold. Keep timing separate from provider capture state.",
+      "fields": [
+        "sp.bindings.flash"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Waiting text and selected cell fill. Separate swatches on their actual draw roles.",
+      "fields": [
+        "sp.bindings.waitTint",
+        "sp.bindings.selectedFill"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Skin list metrics. Keep data row, column and scrollbar scalars separately labelled. The scroll button hit height and its sprite footprint describe different geometries.",
+      "fields": [
+        "sp.skin.rowHeight",
+        "sp.skin.bodyTop",
+        "sp.skin.dateRight",
+        "sp.skin.nameLeft",
+        "sp.skin.scrollWidth",
+        "sp.skin.buttonHeight",
+        "sp.skin.buttonTexture",
+        "sp.skin.rows"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Skin list viewport. Summarize its L/T/R/B panel insets independently from the model viewport.",
+      "fields": [
+        "sp.skin.panel.left",
+        "sp.skin.panel.top",
+        "sp.skin.panel.right",
+        "sp.skin.panel.bottom"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Skin-list paints. Keep list, focused, applied, normal and scroll track swatches independently editable.",
+      "fields": [
+        "sp.skin.list",
+        "sp.skin.current",
+        "sp.skin.applied",
+        "sp.skin.normal",
+        "sp.skin.track"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Skin list provider. Show available skins, preview skin and applied skin as distinct values.",
+      "fields": [
+        "sp.skin.listData",
+        "sp.skin.previewId",
+        "sp.skin.appliedId"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Preview Model. Show the real model identity. Permit a compatible model resource selection only on a writable supported model role.",
+      "fields": [
+        "sp.skin.model"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Model Position. A single X/Y/Z compound in camera space. Z has a positive-depth constraint. The screen viewport retains its own 2D dimensions.",
+      "fields": [
+        "sp.skin.preview.x",
+        "sp.skin.preview.y",
+        "sp.skin.preview.z"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Preview camera FOV in degrees and viewport clipping are separate controls.",
+      "fields": [
+        "sp.skin.preview.fov",
+        "sp.skin.preview.clip"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Related controls with independent values",
+      "decision": "Preview rotation. Pair the angle increment and timer threshold with both units visible.",
+      "fields": [
+        "sp.skin.preview.turn",
+        "sp.skin.preview.tick"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Ambient Light. Use the colour adapter with the renderer’s linear-light conversion.",
+      "fields": [
+        "sp.skin.preview.ambient"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Evaluated Rotation. Report the current model angle.",
+      "fields": [
+        "sp.skin.preview.angle"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Carousel geometry. Keep first-anchor X, icon-line Y and panel Y separate. Panel height, icon extent, spacing and selected enlargement keep their own units and hit behavior.",
+      "fields": [
+        "sp.radio.startX",
+        "sp.radio.iconY",
+        "sp.radio.panelY",
+        "sp.radio.height",
+        "sp.radio.size",
+        "sp.radio.gap",
+        "sp.radio.enlarge"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Station colours. Give the inactive, selected, icon-area, side-panel and arrow paints their own swatches.",
+      "fields": [
+        "sp.radio.inactive",
+        "sp.radio.selected",
+        "sp.radio.centerFill",
+        "sp.radio.sideFill",
+        "sp.radio.arrowFill"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Radio provider. Show audible station and actual carousel displacement independently.",
+      "fields": [
+        "sp.radio.audio",
+        "sp.radio.motion"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Controller diagram Nominal Size. Pair width/height at the source scale.",
+      "fields": [
+        "sp.diagram.width",
+        "sp.diagram.height"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Diagram Y and Diagram Scale. Keep position and scale independent of nominal size.",
+      "fields": [
+        "sp.diagram.top",
+        "sp.diagram.scale"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Controller state. Read the configuration, device and context actually in use.",
+      "fields": [
+        "sp.diagram.variant"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Diagram Tint. A single paint on the diagram.",
+      "fields": [
+        "sp.diagram.tint"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Callout Offset. Pair X/Y on each identified callout. Editing Jump must preserve Look.",
+      "fields": [
+        "sp.diagram.label.deltaX",
+        "sp.diagram.label.deltaY"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Callout Text Colour. Use a separate swatch on the selected label.",
+      "fields": [
+        "sp.diagram.label.tint"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Statistics Fade Bounds. Pair upper and lower anchors.",
+      "fields": [
+        "sp.stats.fadeTop",
+        "sp.stats.fadeBottom"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Statistics geometry and timing. Left belongs to labels, right to values. Rating X is shared across headings and values with different Y origins. Keep those axes distinct. Duration is measured in ms.",
+      "fields": [
+        "sp.stats.row",
+        "sp.stats.left",
+        "sp.stats.right",
+        "sp.stats.fadeLength",
+        "sp.stats.ratingX",
+        "sp.stats.titleY",
+        "sp.stats.ratingY",
+        "sp.stats.elapsed"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Statistics provider. Read the generated rows and computed rating.",
+      "fields": [
+        "sp.stats.content",
+        "sp.stats.rating"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Briefs layout. Top is a cutoff, Bottom is the starting Y for upward drawing. Keep them separate. Give line height, paragraph gap and wrap inset their own editors.",
+      "fields": [
+        "sp.briefs.x",
+        "sp.briefs.top",
+        "sp.briefs.bottom",
+        "sp.briefs.lineHeight",
+        "sp.briefs.gap",
+        "sp.briefs.wrapRight"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Previous Messages. Read the actual brief entries.",
+      "fields": [
+        "sp.briefs.entries"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Map Centre. Show X/Y in one read-only pair. Pan and the isolated preview sample have their own input routes.",
+      "fields": [
+        "sp.map.centerX",
+        "sp.map.centerY"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Map Half-Size and Radar Entries. Show each as a provider observation.",
+      "fields": [
+        "sp.map.halfExtent",
+        "sp.map.markers"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Viewport clipping, tile filter and crosshair half-width are independent. Scope the filter to map tiles.",
+      "fields": [
+        "sp.map.viewportClip",
+        "sp.map.filter",
+        "sp.map.crosshairHalf"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Tile tint and crosshair tint. Independent swatches on distinct parts.",
+      "fields": [
+        "sp.map.tint",
+        "sp.map.crosshair"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Legend Heading Location. X/Y on the heading.",
+      "fields": [
+        "sp.legend.headingX",
+        "sp.legend.headingY"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Legend Label Offset. X/Y relative to the icon row origin.",
+      "fields": [
+        "sp.legend.labelX",
+        "sp.legend.labelY"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Related controls with independent values",
+      "decision": "Legend placement. Left and Right X are panel coordinates. Label column origins and first-row Y separately. An absolute Right X is different from a right inset.",
+      "fields": [
+        "sp.legend.left",
+        "sp.legend.right",
+        "sp.legend.top",
+        "sp.legend.first",
+        "sp.legend.second",
+        "sp.legend.rowY"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Legend row spacing, icon extent and shape-cycle interval have independent units and consumers.",
+      "fields": [
+        "sp.legend.line",
+        "sp.legend.icon",
+        "sp.legend.shapeMs"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Legend panel and row text. Separate RGBA fields.",
+      "fields": [
+        "sp.legend.panel",
+        "sp.legend.text"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Visible Legend Entries. Show the generated IDs/count from radar.",
+      "fields": [
+        "sp.legend.items"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Player-marker arrow extents. Summarize L/T/R/B around the player anchor on the marker. These lengths are independent of the marker’s world position.",
+      "fields": [
+        "sp.here.left",
+        "sp.here.top",
+        "sp.here.right",
+        "sp.here.bottom"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Arrow shadow offset and label wrap distance. Preserve their separate geometries.",
+      "fields": [
+        "sp.here.shadow",
+        "sp.here.textWrap"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Marker blink cycle. Pair the visible and hidden durations with explicit ms labels.",
+      "fields": [
+        "sp.here.visibleMs",
+        "sp.here.hiddenMs"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Player Marker Origin. Read the projected world source.",
+      "fields": [
+        "sp.here.world"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Small panel horizontal margins. Pair Left and Right on the message panel.",
+      "fields": [
+        "sp.message.left",
+        "sp.message.right"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Message geometry. Top is an absolute Y and Bottom is an inset. Preserve distinct controls for wrap width, single-line anchor, multiline origin and per-line offset.",
+      "fields": [
+        "sp.message.top",
+        "sp.message.bottom",
+        "sp.message.wrap",
+        "sp.message.singleY",
+        "sp.message.multiY",
+        "sp.message.lineOffset"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Small Panel Fill. Use the panel’s swatch.",
+      "fields": [
+        "sp.message.fill"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Message sources. Show bound content, actual dialog variant and disc prompt as source/profile observations.",
+      "fields": [
+        "sp.message.binding",
+        "sp.message.overlay",
+        "sp.message.cd"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Geometry Basis and fade policy. Each governs one behavior. Expose authored corner offsets only under the applicable basis.",
+      "fields": [
+        "sp.highlight.geometry",
+        "sp.highlight.fade"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Highlight corner offset, top left. Pair the visual X/Y deltas and preserve the source vertex order.",
+      "fields": [
+        "sp.highlight.topLeft.deltaX",
+        "sp.highlight.topLeft.deltaY"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Highlight corner offset, top right. Pair the visual X/Y deltas and preserve the source vertex order.",
+      "fields": [
+        "sp.highlight.topRight.deltaX",
+        "sp.highlight.topRight.deltaY"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Highlight corner offset, bottom left. Pair the visual X/Y deltas and preserve the source vertex order.",
+      "fields": [
+        "sp.highlight.bottomLeft.deltaX",
+        "sp.highlight.bottomLeft.deltaY"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Highlight corner offset, bottom right. Pair the visual X/Y deltas and preserve the source vertex order.",
+      "fields": [
+        "sp.highlight.bottomRight.deltaX",
+        "sp.highlight.bottomRight.deltaY"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Highlight Insets. Group the four visual insets. Keep the independent input hit region intact.",
+      "fields": [
+        "sp.highlight.insetLeft",
+        "sp.highlight.insetTop",
+        "sp.highlight.insetRight",
+        "sp.highlight.insetBottom"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Highlight Jitter. Present X/Y spans with their unit and discrete-domain bounds.",
+      "fields": [
+        "sp.highlight.jitterX",
+        "sp.highlight.jitterY"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Related controls with independent values",
+      "decision": "Highlight motion timing. Keep threshold in ms and move increment labelled independently.",
+      "fields": [
+        "sp.highlight.interval",
+        "sp.highlight.step"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Selection Fill. Show its effective RGBA.",
+      "fields": [
+        "sp.highlight.fill"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Focused Entry and Evaluated Phase. Preserve the focus and animation evaluator as owners.",
+      "fields": [
+        "sp.highlight.binding",
+        "sp.highlight.phase"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Highlight Shadow. Keep the shadow visibility control on the shadow part.",
+      "fields": [
+        "highlight.shadow"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Highlight Shadow Offset. Pair independent X/Y on its own shadow part.",
+      "fields": [
+        "surface.shadowOffsetX",
+        "surface.shadowOffsetY"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Highlight Shadow Colour. Preserve this pass independently of text and cursor shadows.",
+      "fields": [
+        "surface.shadowColor"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Cursor Size. Share the W/H editor across eligible cursor instances.",
+      "fields": [
+        "sp.cursor.width",
+        "sp.cursor.height"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Cursor Hotspot. Pair X/Y, validating each against its matching extent.",
+      "fields": [
+        "sp.cursor.hotX",
+        "sp.cursor.hotY"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Cursor Shadow Offset. Pair offsets on the shadow part. Keep the sprite as the texture owner.",
+      "fields": [
+        "sp.cursor.shadowX",
+        "sp.cursor.shadowY"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Cursor and shadow tints. Use the resolved picker for the selected draw role and scope.",
+      "fields": [
+        "sp.cursor.tint",
+        "sp.cursor.shadow"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Pointer Shown. Read the actual input/visibility state.",
+      "fields": [
+        "sp.cursor.visible"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Related controls with independent values",
+      "decision": "Backdrop fade. Present timer threshold and alpha increment under the selected animation style, with distinct units.",
+      "fields": [
+        "sp.backdrop.fadeInterval",
+        "sp.backdrop.fadeStep"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Random target span. Keep this single draw parameter independent.",
+      "fields": [
+        "sp.backdrop.jitter"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Transition Phase. Read the evaluator.",
+      "fields": [
+        "sp.backdrop.phase"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Frame fill and background tint. Preserve the distinct frame and image draws.",
+      "fields": [
+        "sp.backdrop.frameTint",
+        "sp.backdrop.textureTint"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Stage, island and outro artwork. Each real stage has its own compatible resource slot.",
+      "fields": [
+        "sp.loading.image",
+        "sp.loading.islandImage",
+        "sp.loading.outroImage"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Stage image, progress border, track, fill and status text. One RGBA swatch for each eligible draw.",
+      "fields": [
+        "sp.loading.imageTint",
+        "sp.loading.border",
+        "sp.loading.track",
+        "sp.loading.fill",
+        "sp.loading.status"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Expandable compound",
+      "decision": "Progress bar horizontal insets. Pair only on the nonrandom branch that uses both. On the random branch expose the actual supported origin and independent run width.",
+      "fields": [
+        "sp.loading.left",
+        "sp.loading.right"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-03"
+    },
+    {
+      "treatment": "Independent field",
+      "decision": "Loading geometry. Random run, bottom-referenced top distance, bar height, border and text line gap have distinct jobs. Border thickness uses the specified physical pixels.",
+      "fields": [
+        "sp.loading.randomRun",
+        "sp.loading.bottom",
+        "sp.loading.height",
+        "sp.loading.borderThickness",
+        "sp.loading.statusGap"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Loading provider. Read loaded chunks, selected art and both caller-supplied status strings. Show preview samples separately.",
+      "fields": [
+        "sp.loading.value",
+        "sp.loading.variant",
+        "sp.loading.status1",
+        "sp.loading.status2"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Opening Movie. Report lifecycle/profile availability.",
+      "fields": [
+        "sp.startup.movie"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Outro Side Fill. Use its own RGBA field.",
+      "fields": [
+        "sp.outro.sides"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Outro lifecycle. Show evaluated fade and exit threshold as readouts.",
+      "fields": [
+        "sp.outro.alpha",
+        "sp.outro.timer"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Backdrop source image. Use the selected part’s Image picker and compatible mask. Preserve the stable slot and individual resource identity.",
+      "fields": [
+        "sp.backdrop.image.texture"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Logo in its actual screen/stage. Use the selected part’s Image picker and compatible mask. Preserve the stable slot and individual resource identity.",
+      "fields": [
+        "sp.menu.logo.texture"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Cursor sprite shared by both draws. Use the selected part’s Image picker and compatible mask. Preserve the stable slot and individual resource identity.",
+      "fields": [
+        "sp.cursor.image.texture"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Controller artwork and individually registered overlay sprites. Use the selected part’s Image picker and compatible mask. Preserve the stable slot and individual resource identity.",
+      "fields": [
+        "sp.diagram.fe_arrows1.texture",
+        "sp.diagram.fe_arrows2.texture",
+        "sp.diagram.fe_arrows3.texture",
+        "sp.diagram.fe_arrows4.texture",
+        "sp.diagram.fe_controller.texture"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Scroll button direction/state artwork. Use the selected part’s Image picker and compatible mask. Preserve the stable slot and individual resource identity.",
+      "fields": [
+        "sp.skin.downOff.texture",
+        "sp.skin.downOn.texture",
+        "sp.skin.upOff.texture",
+        "sp.skin.upOn.texture"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Each tile of the fixed map grid. Use the selected part’s Image picker and compatible mask. Preserve the stable slot and individual resource identity.",
+      "fields": [
+        "sp.map.mapBot01.texture",
+        "sp.map.mapBot02.texture",
+        "sp.map.mapBot03.texture",
+        "sp.map.mapMid01.texture",
+        "sp.map.mapMid02.texture",
+        "sp.map.mapMid03.texture",
+        "sp.map.mapTop01.texture",
+        "sp.map.mapTop02.texture",
+        "sp.map.mapTop03.texture"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Each registered station, including availability-gated MP3. Use the selected part’s Image picker and compatible mask. Preserve the stable slot and individual resource identity.",
+      "fields": [
+        "sp.radio.emotion.texture",
+        "sp.radio.espantoso.texture",
+        "sp.radio.fever.texture",
+        "sp.radio.flash.texture",
+        "sp.radio.kchat.texture",
+        "sp.radio.mp3.texture",
+        "sp.radio.vcpr.texture",
+        "sp.radio.vrock.texture",
+        "sp.radio.wave103.texture",
+        "sp.radio.wildstyle.texture"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Live player binding",
+      "decision": "Numeric display and density settings. Present each live value independently as read-only in Design. Use the registered typed binding selector or an isolated Design sample only where supplied. Preserve owning screen, profile guards, units, inverse Boolean mappings and staged/applied distinctions.",
+      "fields": [
+        "setting.brightness",
+        "setting.drawDistance",
+        "setting.pedestrianDensity",
+        "setting.vehicleDensity"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-05"
+    },
+    {
+      "treatment": "Live player binding",
+      "decision": "Display and camera settings. Present each live value independently as read-only in Design. Use the registered typed binding selector or an isolated Design sample only where supplied. Preserve owning screen, profile guards, units, inverse Boolean mappings and staged/applied distinctions.",
+      "fields": [
+        "setting.cutsceneBorders",
+        "setting.freeCamera",
+        "setting.mapLegend",
+        "setting.radarMode",
+        "setting.hudVisible",
+        "setting.subtitles"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-05"
+    },
+    {
+      "treatment": "Live player binding",
+      "decision": "Platform display, video modes and memory. Present each live value independently as read-only in Design. Use the registered typed binding selector or an isolated Design sample only where supplied. Preserve owning screen, profile guards, units, inverse Boolean mappings and staged/applied distinctions.",
+      "fields": [
+        "setting.resolution",
+        "setting.aspectRatio",
+        "setting.widescreenLegacy",
+        "setting.screenFormat",
+        "setting.frameSync",
+        "setting.frameLimiter",
+        "setting.msaa",
+        "setting.islandMemory"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-05"
+    },
+    {
+      "treatment": "Live player binding",
+      "decision": "Rendering and post-processing. Present each live value independently as read-only in Design. Use the registered typed binding selector or an isolated Design sample only where supplied. Preserve owning screen, profile guards, units, inverse Boolean mappings and staged/applied distinctions.",
+      "fields": [
+        "setting.ps2Alpha",
+        "setting.colourFilter",
+        "setting.motionBlur",
+        "setting.trails",
+        "setting.vehiclePipeline",
+        "setting.pedRimLight",
+        "setting.worldLightmaps",
+        "setting.roadGloss"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-05"
+    },
+    {
+      "treatment": "Live player binding",
+      "decision": "Sound and station settings. Present each live value independently as read-only in Design. Use the registered typed binding selector or an isolated Design sample only where supplied. Preserve owning screen, profile guards, units, inverse Boolean mappings and staged/applied distinctions.",
+      "fields": [
+        "setting.effectsVolume",
+        "setting.musicVolume",
+        "setting.mp3Boost",
+        "setting.audioProvider",
+        "setting.speakerLayout",
+        "setting.dynamicAcoustics",
+        "setting.radioStation"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-05"
+    },
+    {
+      "treatment": "Live player binding",
+      "decision": "Keyboard, controller, mouse and devices. Present each live value independently as read-only in Design. Use the registered typed binding selector or an isolated Design sample only where supplied. Preserve owning screen, profile guards, units, inverse Boolean mappings and staged/applied distinctions.",
+      "fields": [
+        "setting.controlMethod",
+        "setting.mouseSensitivity",
+        "setting.invertMouseY",
+        "setting.mouseSteering",
+        "setting.invertPadLook",
+        "setting.padConfiguration",
+        "setting.padDiagramContext",
+        "setting.vibration",
+        "setting.padArtwork",
+        "setting.joystickDevice",
+        "setting.keyBinding",
+        "setting.headBob"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-05"
+    },
+    {
+      "treatment": "Live player binding",
+      "decision": "Applied player skin. Present each live value independently as read-only in Design. Use the registered typed binding selector or an isolated Design sample only where supplied. Preserve owning screen, profile guards, units, inverse Boolean mappings and staged/applied distinctions.",
+      "fields": [
+        "setting.appliedSkin"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-05"
+    },
+    {
+      "treatment": "Live player binding",
+      "decision": "Conditional legacy debug settings. Present each live value independently as read-only in Design. Use the registered typed binding selector or an isolated Design sample only where supplied. Preserve owning screen, profile guards, units, inverse Boolean mappings and staged/applied distinctions.",
+      "fields": [
+        "setting.scriptDebug",
+        "setting.bigDebugLight",
+        "setting.collisionPolys"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-05"
+    },
+    {
+      "treatment": "Runtime command",
+      "decision": "Keep registered activations in Actions. Display their fixed context/parameters. Invoking a game reset or reload belongs to the actual runtime interaction.",
+      "fields": [
+        "command.resetDisplay",
+        "command.resetGraphics",
+        "command.resetAudio",
+        "command.resetController",
+        "command.reloadObjectTypes"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-07"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Source facts. Summarize each real vector or rectangle as a single readout. Label coordinate space, units, source declaration versus evaluated value, and missing measurements. A provider value creates no authoring control.",
+      "fields": [
+        "source.bounds",
+        "source.declaredLocation",
+        "source.evaluatedLocation",
+        "source.placement",
+        "source.placementRule",
+        "source.framePhase",
+        "source.hitPolicy",
+        "source.pointerPosition",
+        "source.inputOwner",
+        "source.rasterSize",
+        "source.resolvedCaption"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Created-element preset. Show the existing source descriptor.",
+      "fields": [
+        "core.preset"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Binding Kind. Show the registered owner/type in Actions.",
+      "fields": [
+        "behavior.kind"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Caption provenance and HUD sample. Show these readouts beside their source context. A source scale is a readout even when there is an independently writable Font Scale override.",
+      "fields": [
+        "source.authoredCaptionKey",
+        "source.sampleKey",
+        "source.fontScale"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Inspector view state",
+      "decision": "Appearance State selection for instance, multi-selection and Shared Design. Keep the state chooser in view, qualify accessible child names and use short child labels. These are inspector view selections. The Design sample under View Options has its own owner.",
+      "fields": [
+        "inspection.appearanceState",
+        "inspection.selectionAppearanceState",
+        "inspection.sharedAppearanceState"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-05"
+    }
+  ],
+  "families": [
+    {
+      "family": "text-screen-title-prompt-helper-text",
+      "decision": "Put Game Text Resource, Resolved Caption, language/fallback and any generated Caption Key under Content. A live subtitle or HUD value has a provider and an isolated sample. Specimen, glyph coverage and licence availability describe the resolved face.",
+      "blueprint": 2714
+    },
+    {
+      "family": "image-logo-icon-glyph",
+      "decision": "Show Image and Mask separately and Source Size as a readout. Put source crop on the image, destination dimensions on layout and sampling coordinates on the mapped part. Keep installed source, stock draw extent and texture identity readable.",
+      "blueprint": 2715
+    },
+    {
+      "family": "panel",
+      "decision": "Keep source or authored Flow, per-axis resizing, the nine-position Child Alignment, Gap, Padding and Clip content in the existing order. Fill, Stroke and Effects belong to the same owner only where it paints. Expose Selection Colours as a derived batch edit.",
+      "blueprint": 2716
+    },
+    {
+      "family": "polygon-framing-polygon-preset",
+      "decision": "Each of the four mapped corners has a position pair, a UV pair and a separately addressable RGBA. Corner Order, Owner, effective Bounds and evaluated Phase are readouts. Selecting a frame keeps the backdrop parent’s motion independent.",
+      "blueprint": 2717
+    },
+    {
+      "family": "button-source-menu-text-preset-through-its-stable-adapter",
+      "decision": "Put caption, hit policy, visual padding, artwork and its layout on their eligible parts. Preview selection/focus/press uses an isolated sample. Keep real guarded navigation with the registered Action in Actions.",
+      "blueprint": 2718
+    },
+    {
+      "family": "toggle-on-off-preset",
+      "decision": "Show only the presentation’s applicable On/Off Label, state images or checkbox/switch styling. Tint Override edits the chosen state’s paint. The bound value is a readout. A typed preview Boolean is isolated.",
+      "blueprint": 2719
+    },
+    {
+      "family": "choice-selector",
+      "decision": "Keep registered choices, current/pending value and sample identifiable. Value align/gap and distinct Previous/Next artwork stay with the named parts.",
+      "blueprint": 2720
+    },
+    {
+      "family": "slider-segmented-preset",
+      "decision": "Put count, width, gap and Height Range under Segments. Keep track, fill and thumb under Continuous. The player increment and Setting Range describe the binding. Sample Value is isolated.",
+      "blueprint": 2721
+    },
+    {
+      "family": "progress-indicator-loading-indicator",
+      "decision": "Show the provider, Progress Mode and actual progress as observations. Track, Fill, Border and the real Status Text child remain separately editable. Isolated sample progress stays under Preview Sample.",
+      "blueprint": 2722
+    },
+    {
+      "family": "list-scrolling-region",
+      "decision": "Keep one labelled width per real column, separate row metrics, stable row identity and empty-state text. Row Caption is a part link. Selection Tint edits only its paint. Scroll position comes from the list.",
+      "blueprint": 2723
+    },
+    {
+      "family": "scrollbar-and-scroll-button",
+      "decision": "Identify the scrolling region and orientation. Track/Thumb paints and arrow artwork belong to their actual parts. Line/Page Step, derived thumb geometry, scroll position and state styling retain their own meanings.",
+      "blueprint": 2724
+    },
+    {
+      "family": "save-slot-list-save-slot-row-presets",
+      "decision": "Show slot count from the real provider, physical slot, valid/empty/corrupt state, save name and date as observations. A sample Slot State or Row Style choice is distinct from actual save data. Slot Row/Panel geometry and paint use their own editors.",
+      "blueprint": 2725
+    },
+    {
+      "family": "key-binding-table-key-capture-field",
+      "decision": "Use Panel Insets and eligible Cell Size on their true owners. Keep action/binding columns, device and actual assigned keys legible. Selected/Waiting/Conflict Tint are state paints. Preview capture/conflict is isolated from actual player capture.",
+      "blueprint": 2726
+    },
+    {
+      "family": "skin-list-and-3d-player-preview",
+      "decision": "Distinguish focused preview skin from applied skin. Use a part link to the player viewport. Clip Preview, viewport background, ambient light, FOV, model position and timed rotation belong to that part. Read model identity wherever the asset is protected.",
+      "blueprint": 2727
+    },
+    {
+      "family": "radio-selector",
+      "decision": "Keep panel, icon line, station extent, gap and selected enlargement distinct. Station Artwork and Station Label select their actual role. Preview Station, available range, audible station and motion are separate observations or explicit samples.",
+      "blueprint": 2728
+    },
+    {
+      "family": "statistics-and-briefs",
+      "decision": "Each mode owns its own provider, columns and layout. Keep a sample row separate from actual stat data. Fade Bounds belong to Statistics. Brief Text Area has its own line height, paragraph spacing, wrap width, clipping and provider.",
+      "blueprint": 2729
+    },
+    {
+      "family": "game-map-and-map-legend",
+      "decision": "Keep the fixed tile arrangement and world/marker positions as observations, tile resources as individual slots, and the legend as a real selected part. Heading Location, Label Offset, column metrics, row spacing, icon size and source entries are independent of map pan.",
+      "blueprint": 2730
+    },
+    {
+      "family": "controller-diagram",
+      "decision": "Configuration and Availability are readouts. Use the Controller Image and Nominal Size on the diagram. Jump and Look callouts each own their resolved text, offset pair, connector reference and eligible tint.",
+      "blueprint": 2731
+    },
+    {
+      "family": "message-confirmation-error-message",
+      "decision": "Preserve Message Resource and initial focus. Panel, body, Yes and No are real part links. Keep visual Padding/choice spacing with the consuming owner, independent of the guarded confirmation/cancel handlers.",
+      "blueprint": 2732
+    },
+    {
+      "family": "highlight-selection-highlight-preset",
+      "decision": "Focus Owner and Source Bounds are observations. Geometry Basis governs authored corner deltas, visual insets and validated source-following paint. Scope the shadow to its owned part. Motion parameters and evaluated phase remain distinct.",
+      "blueprint": 2733
+    },
+    {
+      "family": "cursor-game-cursor-preset",
+      "decision": "Pointer position, input owner and actual visibility are observations. Sprite owns the resource and mask. Shadow reuses the sprite resource and has its own eligible tint, opacity, offset and transform. Preserve per-part Reset through Shared Design.",
+      "blueprint": 2734
+    },
+    {
+      "family": "container-group-presets",
+      "decision": "Parent and Visual Order use the canonical hierarchy command. Children rows navigate to real IDs. A source container exposes only its actual geometry and child-layout capabilities.",
+      "blueprint": 2735
+    },
+    {
+      "family": "backdrop-menu-backdrop-preset",
+      "decision": "Root owns compatible fade/motion settings and group opacity. Background Image and the four genuine frame parts remain individually selectable. Keep general scene alpha, image tint and frame tint distinct.",
+      "blueprint": 2736
+    },
+    {
+      "family": "splash-screen-loading-screen-outro-composition-presets",
+      "decision": "Document Type, Stage, artwork selection, provider progress, fade, movie state and skip policy follow stage ownership. Use part links for Stage Image, Status Text and Loading Bar and navigation links for related stages. Keep lifecycle effects on their source handlers.",
+      "blueprint": 2737
+    }
+  ],
+  "pickerPreviews": {
+    "font": [
+      "text.face",
+      "text.weight",
+      "text.style"
+    ],
+    "image": [
+      "button.art",
+      "choice.nextImage",
+      "choice.previousImage",
+      "image.source",
+      "meter.fillImage",
+      "meter.thumbImage",
+      "meter.trackImage",
+      "sp.backdrop.image.texture",
+      "sp.cursor.image.texture",
+      "sp.diagram.fe_arrows1.texture",
+      "sp.diagram.fe_arrows2.texture",
+      "sp.diagram.fe_arrows3.texture",
+      "sp.diagram.fe_arrows4.texture",
+      "sp.diagram.fe_controller.texture",
+      "sp.loading.image",
+      "sp.loading.islandImage",
+      "sp.loading.outroImage",
+      "sp.map.mapBot01.texture",
+      "sp.map.mapBot02.texture",
+      "sp.map.mapBot03.texture",
+      "sp.map.mapMid01.texture",
+      "sp.map.mapMid02.texture",
+      "sp.map.mapMid03.texture",
+      "sp.map.mapTop01.texture",
+      "sp.map.mapTop02.texture",
+      "sp.map.mapTop03.texture",
+      "sp.menu.logo.texture",
+      "sp.radio.emotion.texture",
+      "sp.radio.espantoso.texture",
+      "sp.radio.fever.texture",
+      "sp.radio.flash.texture",
+      "sp.radio.kchat.texture",
+      "sp.radio.mp3.texture",
+      "sp.radio.vcpr.texture",
+      "sp.radio.vrock.texture",
+      "sp.radio.wave103.texture",
+      "sp.radio.wildstyle.texture",
+      "sp.skin.downOff.texture",
+      "sp.skin.downOn.texture",
+      "sp.skin.upOff.texture",
+      "sp.skin.upOn.texture",
+      "surface.backImage",
+      "toggle.checkedImage",
+      "toggle.uncheckedImage"
+    ],
+    "mask": [
+      "image.mask"
+    ],
+    "swatch": [
+      "color.bottomLeft",
+      "color.bottomRight",
+      "color.topLeft",
+      "color.topRight",
+      "header.passColor",
+      "image.tint",
+      "meter.activeColor",
+      "meter.emptyColor",
+      "meter.shadowColor",
+      "sp.autoscroll.shadow",
+      "sp.autoscroll.thumb",
+      "sp.autoscroll.track",
+      "sp.backdrop.frameTint",
+      "sp.backdrop.textureTint",
+      "sp.bars.empty",
+      "sp.bars.fill",
+      "sp.bars.shadow",
+      "sp.bindings.selectedFill",
+      "sp.bindings.waitTint",
+      "sp.cursor.shadow",
+      "sp.cursor.tint",
+      "sp.diagram.label.tint",
+      "sp.diagram.tint",
+      "sp.highlight.fill",
+      "sp.legend.panel",
+      "sp.legend.text",
+      "sp.loading.border",
+      "sp.loading.fill",
+      "sp.loading.imageTint",
+      "sp.loading.status",
+      "sp.loading.track",
+      "sp.map.crosshair",
+      "sp.map.tint",
+      "sp.message.fill",
+      "sp.outro.sides",
+      "sp.radio.arrowFill",
+      "sp.radio.centerFill",
+      "sp.radio.inactive",
+      "sp.radio.selected",
+      "sp.radio.sideFill",
+      "sp.skin.applied",
+      "sp.skin.current",
+      "sp.skin.list",
+      "sp.skin.normal",
+      "sp.skin.preview.ambient",
+      "sp.skin.track",
+      "sp.slot.panel.fill",
+      "surface.borderColor",
+      "surface.color",
+      "surface.shadowColor",
+      "text.backgroundColor",
+      "text.color",
+      "text.outlineColor",
+      "text.shadowColor"
+    ],
+    "model": [
+      "sp.skin.model"
+    ],
+    "stroke": [
+      "surface.borderStyle"
+    ],
+    "stroke-position": [
+      "surface.strokePosition"
+    ],
+    "fill": [
+      "surface.fill"
+    ],
+    "corner": [
+      "surface.corner"
+    ]
+  }
+}

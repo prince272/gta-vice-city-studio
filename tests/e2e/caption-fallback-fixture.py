@@ -141,6 +141,7 @@ def lease(parent, scenario):
                                   "element-search": lambda: ({}, []),
                                   "selection-nudge": lambda: ({}, []),
                                   "main-menu-containers": lambda: ({}, []),
+                                  "main-menu-container-surface": lambda: ({}, []),
                                   "main-menu-hierarchy": lambda: ({}, []),
                                   "main-menu-interaction": lambda: ({}, []),
                                   "number-format": lambda: ({}, []),
@@ -266,7 +267,7 @@ def lease(parent, scenario):
                 current = change("set", field="layout.sizing", value=1, elements=rows, measurements=measurements,
                                  expectedRevision=current["revision"])
                 current = change("undo")
-                current = change("insert", parent=MAIN, preset="group")
+                current = change("insert", parent=MAIN, preset="container")
                 group = current["history"][-1]["element"]
                 current = change("hierarchy", elements=rows[:1], parent=group, index=0,
                                  expectedRevision=current["revision"])
@@ -281,7 +282,7 @@ def lease(parent, scenario):
                                  imageDictionary=digest(root / "models/fronten1.txd"))
                 current = change("shared-set", design=design, field="transform.rotation", value=123.456)
             if scenario == "selection-nudge":
-                current = change("insert", parent=MAIN, preset="group")
+                current = change("insert", parent=MAIN, preset="container")
                 owner = current["history"][-1]["element"]
                 current = change("set", element=owner, field="layout.x", value=123.456)
                 current = change("hierarchy", elements=[MAIN+"/image/vc_logo"], parent=owner,

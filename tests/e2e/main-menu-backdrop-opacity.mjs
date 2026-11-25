@@ -121,6 +121,7 @@ try {
     },description)
   }
 
+  let canonicalOriginals
   async function edit(owner,label,perform,value,cursorDelta=1) {
     evidence.step=owner+" "+label
     const before=JSON.parse(await record())
@@ -134,10 +135,17 @@ try {
       return next.revision===before.revision+1 && next
     },label)
     assert.equal(state.cursor,before.cursor+cursorDelta)
-    assert.equal(state.runtimeRevision,before.runtimeRevision+1)
+    // Runtime edits publish the journal revision, including any intervening editor-only entries.
+    assert.equal(state.runtimeRevision,state.revision)
     assert.equal(state.originals[owner][field],1)
-    assert.ok(Object.keys(state.originals[owner]).every(key=>!key.startsWith("layout.") ||
-      owner===backdropImage && key==="layout.overflow"))
+    if(!canonicalOriginals){
+      // The first edit publishes the upgraded source baselines from this legacy fixture.
+      canonicalOriginals=state.originals
+      assert.equal(canonicalOriginals[backdrop]["layout.x"],0)
+      assert.equal(canonicalOriginals[backdrop]["layout.y"],0)
+      assert.equal(canonicalOriginals[backdrop]["layout.placement"],1)
+    }
+    assert.deepEqual(state.originals,canonicalOriginals)
     assert.deepEqual(state.overrides,expected)
     assert.deepEqual(state.editor??{},before.editor??{})
     assert.deepEqual(state.project??{},before.project??{})
@@ -152,10 +160,28 @@ try {
     await input().fill(value)
     await input().press("Enter")
   }
+  async function inspectRootPlacement(){
+    await search().fill("Placement")
+    const placement=panel().getByRole("combobox",{name:"Placement",exact:true})
+    assert.equal((await placement.innerText()).trim(),"Explicit")
+    assert.ok(await placement.isDisabled())
+    await search().fill("Location")
+    for(const axis of ["X","Y"]){
+      const coordinate=panel().getByLabel(axis,{exact:true}).and(page.locator("input"))
+      assert.equal(await coordinate.inputValue(),"0")
+      assert.ok(await coordinate.isEnabled())
+    }
+  }
+  evidence.step="Inspect root placement on the fresh legacy opacity fixture"
+  const probeStart=performance.now(),unchanged=await record()
+  await select(backdrop);await inspectRootPlacement()
+  assert.deepEqual(await record(),unchanged)
+  evidence.checks.push({id:"source-backdrop-placement",owner:backdrop,placement:"Explicit",x:0,y:0,
+    fromConnectedSeconds:(performance.now()-probeStart)/1000})
   const children=[["image",backdropImage],...Object.keys(polygons).map(side=>[side,frameId(side)])]
-  for(const [kind,owner] of [...children,["group",backdrop]]){
+  for(const [kind,owner] of [...children,["container",backdrop]]){
     evidence.step=owner+" select and inspect"
-    if(kind==="group"){
+    if(kind==="container"){
       // Leave two translucent draws overlapping to distinguish a true group
       // composite from multiplying every child by the parent's opacity.
       for(const child of [backdropImage,frameId("left")]){
@@ -166,19 +192,47 @@ try {
       }
     }
     await select(owner)
-    const before=await record()
-    for(const label of ["Placement","Sizing"]){
-      await search().fill(label)
-      await panel().getByText("No matching properties",{exact:true}).waitFor()
+    evidence.step=owner+" inspect geometry before opacity edits"
+    const togglePartLock=async value=>{
+      const before=JSON.parse(await record())
+      const toggle=tree(backdropImage).locator("..").getByRole("button",{name:value?/^Lock Element/:/^Unlock Element/})
+      await toggle.click()
+      await until(async()=>{
+        const next=JSON.parse(await record())
+        assert.ok(next.revision<=before.revision+1)
+        if(next.revision!==before.revision+1)return false
+        assert.deepEqual(next.overrides,before.overrides)
+        assert.equal(next.runtimeRevision,before.runtimeRevision)
+        assert.equal(!!next.editor?.[backdropImage]?.["editor.lock"],value)
+        return true
+      },"Background Image lock "+value)
     }
+    if(kind==="container"){
+      await inspectRootPlacement()
+      await togglePartLock(true)
+      await select(owner);await search().fill("Location")
+      assert.ok(await panel().getByLabel("X",{exact:true}).and(page.locator("input")).isDisabled())
+    }else{
+      for(const label of ["Placement","Sizing"]){
+        await search().fill(label)
+        await panel().getByText("No matching properties",{exact:true}).waitFor()
+      }
+    }
+    const protectedBefore=await record()
     await surface().press("ArrowRight")
     assert.equal(await tree(owner).getAttribute("aria-selected"),"true")
-    const {revision}=JSON.parse(before)
+    const {revision}=JSON.parse(protectedBefore)
     const identity=await until(()=>editor.connectionId(),"connected editor identity")
     const move={command:"move",identity,revision,element:owner,position:{x:12,y:34}}
-    await assert.rejects(page.evaluate(request=>window.studio.edit(request),move),/unavailable for the selected element/)
-    assert.deepEqual(await record(),before)
+    await assert.rejects(page.evaluate(request=>window.studio.edit(request),move),
+      kind==="container"?/Unlock the Menu Backdrop and its parts/:/unavailable for the selected element/)
+    assert.deepEqual(await record(),protectedBefore)
+    if(kind==="container"){
+      await togglePartLock(false)
+      await select(owner)
+    }
 
+    const before=await record()
     await opacity(100)
     const full=await sample()
     evidence.step=owner+" invalid draft"
@@ -211,7 +265,7 @@ try {
     assert.ok(measured.changed>1000 && measured.unchangedOpaque>100,JSON.stringify(measured))
     assert.equal(measured.outside,0,JSON.stringify(measured))
     assert.ok(measured.maxMidpointError<=3,JSON.stringify(measured))
-    if(kind==="group"){
+    if(kind==="container"){
       assert.ok(Math.abs(measured.overlap[0]-191)<=1,JSON.stringify(measured))
       assert.ok(Math.abs(measured.overlap[1]-96)<=1,JSON.stringify(measured))
       assert.equal(measured.overlap[2],0)

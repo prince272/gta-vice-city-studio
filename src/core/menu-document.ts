@@ -1,19 +1,23 @@
+import type {RectangleRadius} from "./rectangle-radius"
+import type {FrameColourField,PolygonField} from "./menu-frame"
 import fields from "../../resources/catalogue/main-menu-fields.json"
 import mainMenuParts from "../../resources/catalogue/main-menu-parts.json"
 import presets from "../../resources/catalogue/element-presets.json"
 import appearance from "../../resources/catalogue/main-menu-appearance.json"
 import { formatStudioNumber, normalizeAuthoredNumber } from "./number-format"
-import { frameFields, spriteUvNumbers, type FrameNumbers, type FramePoint } from "./menu-frame"
+import type {FontFaceId} from "./font-resources"
+import { frameFields, frameGeometryError, framePoints, frameVertexFields, spriteUvNumbers, type FrameNumbers, type FramePoint } from "./menu-frame"
 import { backdropMotionNumbers } from "./menu-backdrop"
 import {highlightNumbers,highlightShadowNumbers,mainHighlight,mainHighlightShadow} from "./menu-highlight"
-import {cursorNumbers,cursorShadowNumbers,cursorSpriteNumbers,mainCursor,mainCursorShadow,mainCursorSprite,
+import {cursorNumbers,cursorShadowNumbers,cursorSpriteNumbers,cursorTint,cursorShadowTint,cursorShadowX,cursorShadowY,mainCursor,mainCursorShadow,mainCursorSprite,
   type settledCursorCondition} from "./menu-cursor"
 import { hudBankFontSize, hudBankOwner, hudBankOwners, hudScreen } from "./hud-bank-captions"
 import type { CaptionField, CaptionValues, CaptionLines, LocalizedCaption } from "./menu-caption"
-import {captionTypographyNumbers} from "./caption-typography"
-import type { AppearanceField, AppearanceValues, Rgba8, SharedButtonColour, StateField } from "./menu-appearance"
-import { stockImages, frontendImages, imageOwner, type ImageId, type MaskId, type ImageResourceField, type ImageResourceValues, type ImageSelection } from "./image-resources"
-import {buttonNumbers,type ButtonNumberField,type ButtonResourceField,type ButtonStateNumber,type SharedButtonField} from "./menu-button"
+import type {CaptionEffectNumber} from "./caption-effects"
+import {captionTypographyNumbers,type SharedCaptionLayoutField} from "./caption-typography"
+import type { AppearanceField, AppearanceSample, AppearanceValues, Rgba8, SharedButtonColour, StateField } from "./menu-appearance"
+import { stockImages, frontendImages, imageMaskError, imageOwner, type ImageId, type MaskId, type ImageResourceField, type ImageResourceValues, type ImageSelection } from "./image-resources"
+import {buttonNumbers,buttonImageLayoutFields,buttonSampler,buttonReferences,type ButtonSamplerField,type ButtonNumberField,type ButtonResourceField,type ButtonStateNumber,type SharedButtonField} from "./menu-button"
 
 export interface MenuEntry {
   id: string
@@ -56,6 +60,10 @@ export const imageAlignY = "image.alignY"
 export const imageRotation = "transform.rotation"
 export const imageFlipX = "transform.flipX"
 export const imageFlipY = "transform.flipY"
+export type TransformField=typeof imageRotation|typeof imageFlipX|typeof imageFlipY
+export function isTransformField(field:string):field is TransformField {
+  return field===imageRotation || field===imageFlipX || field===imageFlipY
+}
 export const imageOverflow = "layout.overflow"
 export const editorVisibility = "editor.visible"
 export const runtimeVisibility = "runtime.visible"
@@ -77,13 +85,39 @@ export type InteractionReferences=Partial<Record<FocusReference,string|null> &
 export function interactionReferences(original:InteractionReferences|undefined,override:InteractionReferences|undefined):InteractionReferences {
   return {...original,...override}
 }
+export const containerLayout=appearance.containerLayout
+export type ContainerField=keyof typeof containerLayout.container|keyof typeof containerLayout.axis|
+  "layout.paddingLeft"|"layout.paddingTop"|"layout.paddingRight"|"layout.paddingBottom"|typeof imageOverflow
+export function isSharedContainerField(field:string):field is ContainerField{
+  return field===imageOverflow || Object.hasOwn(containerLayout.container,field) || Object.hasOwn(containerLayout.axis,field) || Object.values<string>(paddingFields).includes(field)
+}
 export const imageSizeLimits=appearance.imageGeometry.sizeLimits
 export const sharedImageProperties=appearance.imageGeometry.sharedFields
 export type SharedImageField=keyof typeof sharedImageProperties
-export function sharedImageOwner(id:string,preset?:ElementPresetId){return id===mainLogo || id===mainBackground || preset==="image"}
+export function surfaceBackingError(image:ImageId|null,fields:{"image.fit"?:number;"image.address"?:number}) {
+  if(!image)return "Assign a Background Image to use Image fill."
+  if(!frontendImages[image]?.repeatable && (fields[imageFit]===ImageFit.Tile || fields[textureAddress]===TextureAddress.Wrap))
+    return "Choose a repeatable Background Image for the current sampling options."
+  return null
+}
+export function sharedImageOwner(id:string,preset?:ElementPresetId){return !!imageOwner(id) || preset==="image"}
+export function sharedImageTarget(owner:string,field:string) {
+  if(field===cursorShadowX || field===cursorShadowY)return owner===mainCursorShadow?field:undefined
+  if(owner===mainCursorShadow && field!=="image.tint" && field!==surfaceOpacity &&
+      !Object.hasOwn(appearance.imageGeometry.transform,field))return undefined
+  if(field==="image.source")return imageOwner(owner)?.field??field
+  if(field==="image.tint"){
+    if(owner===mainCursorSprite)return cursorTint
+    if(owner===mainCursorShadow)return cursorShadowTint
+  }
+  return field
+}
 export type ImageSurfaceField=Exclude<Extract<SharedImageField,`surface.${string}`>,"surface.opacity">
 export function isImageSurfaceField(field:string):field is ImageSurfaceField {
   return field.startsWith("surface.") && field!=="surface.opacity" && isSharedImageField(field)
+}
+export function isSharedContainerSurfaceField(field:string) {
+  return isSharedContainerField(field) || field===imageFit || field===surfaceOpacity || isImageSurfaceField(field) || isImageSizeLimit(field)
 }
 export function isSharedImageField(field:string):field is SharedImageField {return Object.hasOwn(sharedImageProperties,field)}
 export const imageLimitFields=[
@@ -102,6 +136,9 @@ export function imageSizeBounds(values:FrameNumbers):ImageSizeBounds {
 export const aspectLock = "layout.aspectLock"
 export const layoutAnchorX = "layout.anchorX"
 export const layoutAnchorY = "layout.anchorY"
+export function isLayoutAnchor(field:string):field is typeof layoutAnchorX|typeof layoutAnchorY {
+  return field===layoutAnchorX || field===layoutAnchorY
+}
 export enum LayoutAnchor { Start = 0, Center = 1, End = 2, Source = 3 }
 export const surfaceCorner = "surface.corner"
 export const surfaceRadius = "surface.radius"
@@ -117,7 +154,7 @@ export function imageTransformFor(values:Record<string,number|undefined>):ImageT
   return {rotation:values[imageRotation]??0,flipX:values[imageFlipX]===1,flipY:values[imageFlipY]===1}
 }
 export type SurfaceStroke={colour:Rgba8;width:number;style:number;position:number}
-export type ImageSurface={fill?:Rgba8;background?:ImageSelection;radius:number;stroke?:SurfaceStroke}
+export type ImageSurface={fill?:Rgba8;background?:ImageSelection;radius:RectangleRadius;stroke?:SurfaceStroke}
 export type ImageLayout={fit:ImageFit;alignX:ImageAlignment;alignY:ImageAlignment;filter:TextureFilter;
   address:TextureAddress;crop?:ImageCrop;tint?:Rgba8;transform?:ImageTransform;overflow?:ImageOverflow;surface?:ImageSurface;
   uvs?:FramePoint[];uvBias?:number;visible?:boolean}
@@ -136,6 +173,42 @@ export function imageCrop(owner:string, image:ImageId|undefined, values:Record<s
   }
 }
 
+export function buttonStateImages(values:ImageResourceValues,original?:ImageResourceValues){
+  return [...new Set(buttonReferences(values,original).map(ref=>ref.image))].filter((id):id is ImageId=>!!id)
+}
+
+export function buttonCrop(image:ImageId,values:FrameNumbers):ImageCrop {
+  const resource=frontendImages[image]
+  return {x:values[imageCropFields.x]??0,y:values[imageCropFields.y]??0,
+    width:values[imageCropFields.width]??resource.width,height:values[imageCropFields.height]??resource.height}
+}
+export function buttonCropLimits(images:ImageId[],values:FrameNumbers):ImageCrop{
+  const sources=images.map(image=>({crop:buttonCrop(image,values),source:frontendImages[image]}))
+  const limit=(axis:keyof ImageCrop)=>Math.min(...sources.map(({crop,source})=>imageCropLimit(axis,crop,source)))
+  return {x:limit("x"),y:limit("y"),width:limit("width"),height:limit("height")}
+}
+export function buttonLayoutError(values:FrameNumbers,references:ReturnType<typeof buttonReferences>,allowEmpty=false){
+  const sampler=buttonSampler(references)
+  if(values[textureAddress]===TextureAddress.Wrap){
+    if(!sampler && !allowEmpty)return "Choose Clamp before clearing the last Button Image used by Wrap."
+    if(sampler?.wrapError)return sampler.wrapError
+  }
+  if(values[imageFit]===ImageFit.Tile){
+    if(!sampler && !allowEmpty)return "Choose another Image Fit before clearing the last Button Image used by Tile."
+    if(sampler?.tileError)return sampler.tileError
+  }
+  for(const {image,mask,explicitMask} of references){
+    if(!image){
+      if(!allowEmpty && mask && explicitMask)return "Clear the mask before removing its Button Image."
+      continue
+    }
+    const maskError=imageMaskError(image,mask)
+    if(maskError)return maskError
+    const error=imageCropError(buttonCrop(image,values),frontendImages[image])
+    if(error)return frontendImages[image].label+" · "+error
+  }
+  return null
+}
 export function imageCropError(crop:ImageCrop,source:LayoutSize) {
   if(crop.x+crop.width>source.width) return "Crop X and Crop Width must fit within the source width."
   if(crop.y+crop.height>source.height) return "Crop Y and Crop Height must fit within the source height."
@@ -147,16 +220,14 @@ export function imageCropLimit(axis:keyof ImageCrop,crop:ImageCrop,source:Layout
   return source[axis]-crop[axis==="width"?"x":"y"]
 }
 
-export function imageSizeFields(owner:string,preset?:ElementPresetId) {
-  if(owner===mainLogo || preset==="image") return ["layout.width","layout.height"] as const
-  if(owner===mainCursor) return ["sp.cursor.width","sp.cursor.height"] as const
-  return undefined
+export function sizeAxes(owner:string) {
+  return owner===mainCursor?["sp.cursor.width","sp.cursor.height"] as const:["layout.width","layout.height"] as const
 }
 
 export function lockedDimensionEdit(owner:string,field:string,value:number,values:Record<string,number>) {
   if(values[aspectLock]!==1) return undefined
-  const axes=imageSizeFields(owner,authoredInstance(owner)?"image":undefined)
-  if(!axes?.some(axis=>axis===field))return undefined
+  const axes=sizeAxes(owner)
+  if(!axes.some(axis=>axis===field))return undefined
   const peer=axes.find(axis=>axis!==field)!
   const current=values[field], other=values[peer]
   return {field:peer,value:current>0 && other>0 && value>0?value*(other/current):0}
@@ -172,7 +243,7 @@ export type MenuHierarchy={
   duplicable:string[]
   parent:string;order:string[];baseline:Record<string,number>;movable:string[];available:string[];parts:Record<string,string[]>
   children:Record<string,string[]>;parents:Record<string,string>;preorder:string[];creationParents:Record<string,string>
-  groupWorld:Record<string,AffineFrame>;frames:Record<string,AffineFrame>
+  containerWorld:Record<string,AffineFrame>;frames:Record<string,AffineFrame>
 }
 export function hierarchyAncestors(id:string,parents:Record<string,string>){
   const result:string[]=[]
@@ -206,9 +277,13 @@ export function authoredInstance(id:string):id is InstanceId {
   return /^MENUPAGE_START_MENU\/instance\/[a-f0-9]{32}$/u.test(id)
 }
 export function eligiblePresets(parent:string,instances?:AuthoredInstances) {
-  const contract=instances?.[parent]?.preset==="group"?"ContainerElement":parent
+  const preset=instances?.[parent]?.preset
+  const contract=preset?elementPresets[preset].type:parent
   return (Object.keys(elementPresets) as ElementPresetId[]).filter(id=>
     elementPresets[id].policy==="public" && elementPresets[id].parents.includes(contract))
+}
+export function isContainerPreset(preset?:ElementPresetId) {
+  return preset==="container"
 }
 export function isMenuTextButton(instance?:AuthoredInstance) {
   return instance?.preset==="menu-text-button"
@@ -221,6 +296,7 @@ type SourceMovable = {[Id in keyof typeof fields]: "layout.x" extends keyof (typ
 export type MovableElement=SourceMovable|InstanceId
 const sourceNumbers:Partial<Record<string,Record<string,NumberSpec>>>=fields
 const imageGeometry=appearance.imageGeometry
+export const imageAlignmentPresentation=imageGeometry.alignmentPresentation
 const {["surface.border"]:border,["surface.strokePosition"]:strokePosition,
   ["surface.borderStyle"]:borderStyle,["surface.borderWidth"]:borderWidth}=appearance.frames.numbers
 const imagePartNumbers={...imageGeometry.transform,...imageGeometry.visibility}
@@ -264,33 +340,40 @@ export function nextMenuFocus(eligible:readonly string[],current:string|undefine
 }
 export type CaptionTypographyOwner = typeof mainHeading | MenuTextRow["id"]
 export function supportsCaptionTypography(id:string,preset?:ElementPresetId):id is CaptionTypographyOwner {
-  return id===mainHeading || authoredInstance(id) && preset!=="image" && preset!=="group" || mainRowIds.some(entry=>entry===id)
+  return id===mainHeading || authoredInstance(id) && preset!=="image" && !isContainerPreset(preset) || mainRowIds.some(entry=>entry===id)
 }
 export function movable(id:string):id is MovableElement {
   return authoredInstance(id) || Object.hasOwn(sourceNumbers[id]??{}, "layout.x")
 }
+const containerNumbers={...containerLayout.container,...containerLayout.axis,...imageGeometry.overflow,
+  ...Object.fromEntries(Object.entries(fields["MENUPAGE_START_MENU/entry/0"]).filter(([field])=>field.startsWith("layout.padding")))}
+const childNumbers=containerLayout.child
 const presetNumbers=Object.fromEntries((Object.keys(presets) as ElementPresetId[]).map(id=>[id,
-  id==="group"?{...Object.fromEntries(Object.entries(sourceNumbers[mainLogo]??{}).filter(([field])=>field==="layout.x" || field==="layout.y")), ...imageGeometry.transform,...imageGeometry.visibility}:
-  id==="image"?{...sourceNumbers[mainLogo],...imageAppearanceNumbers,...imageGeometry.aspectLock,...imageGeometry.logoAnchors,...imageSizeLimits}:
-  {...Object.fromEntries(Object.entries(fields["MENUPAGE_START_MENU/entry/0"])
-    .filter(([field])=>Object.hasOwn(presets[id].defaults,field))),...captionTypographyNumbers,...visibilityNumber,[surfaceOpacity]:buttonNumbers[surfaceOpacity],
-    ...(presets[id].type==="ButtonElement"?{...interactionNumbers,...buttonNumbers}:{})}]))
+  id==="container"?{...containerNumbers,...childNumbers,...Object.fromEntries(Object.entries({...sourceNumbers[mainLogo],...imageAppearanceNumbers,...imageGeometry.aspectLock,...imageSizeLimits})
+    .filter(([field])=>Object.hasOwn(presets.container.defaults,field)))}:
+  id==="image"?{...childNumbers,...sourceNumbers[mainLogo],...imageAppearanceNumbers,...imageGeometry.aspectLock,...imageGeometry.logoAnchors,...imageSizeLimits}:
+  {...childNumbers,...imageGeometry.transform,...imageGeometry.overflow,...imageGeometry.logoAnchors,...Object.fromEntries(Object.entries(fields["MENUPAGE_START_MENU/entry/0"])
+    .filter(([field])=>Object.hasOwn(presets[id].defaults,field))),...captionTypographyNumbers,...imageSizeLimits,...imageGeometry.aspectLock,...visibilityNumber,[surfaceOpacity]:buttonNumbers[surfaceOpacity],
+    ...(presets[id].type==="ButtonElement"?{...interactionNumbers,...buttonNumbers}:{}),
+    ...(hasButtonArtwork(id)?{...Object.fromEntries(buttonImageLayoutFields.map(key=>[key,fields[mainLogo][key]])),...spriteUvNumbers,[textureFilter]:fields[mainLogo][textureFilter],
+      [textureAddress]:{...fields[mainLogo][textureAddress],original:TextureAddress.Clamp,choices:[TextureAddress.Clamp,TextureAddress.Wrap]}}:{})}]))
+export function containerElementNumbers(){return presetNumbers.container}
 export function elementNumbers(id:MovableElement,preset?:ElementPresetId):Record<string,NumberSpec>
 export function elementNumbers(id:string,preset?:ElementPresetId):Record<string,NumberSpec>|undefined
 export function elementNumbers(id:string,preset:ElementPresetId="text"):Record<string,NumberSpec>|undefined {
   if (hudBankOwner(id)) return {"text.size":hudBankFontSize}
   if (authoredInstance(id)) return presetNumbers[preset]
   if (Object.hasOwn(frameFields,id)) return {...sourceNumbers[id],...frameFields[id],...imagePartNumbers}
-  if (id===mainBackdrop) return {...sourceNumbers[id],...backdropMotionNumbers,...visibilityNumber}
-  if (id===mainHeading) return {...sourceNumbers[id],...visibilityNumber}
+  if (id===mainBackdrop) return {...sourceNumbers[id],...imageGeometry.overflow,...imageGeometry.aspectLock,...imageSizeLimits,...imageGeometry.logoAnchors,...imageGeometry.transform,...backdropMotionNumbers,...visibilityNumber}
+  if (id===mainHeading) return {...childNumbers,...imageGeometry.transform,...imageGeometry.overflow,...imageGeometry.logoAnchors,...sourceNumbers[id],...visibilityNumber,...imageSizeLimits,...imageGeometry.aspectLock}
   if (id===mainHighlight) return {...highlightNumbers,...visibilityNumber}
   if (id===mainHighlightShadow) return {...highlightShadowNumbers,...visibilityNumber}
   if (id===mainCursor) return {...cursorNumbers,...imageGeometry.aspectLock,...imageSizeLimits}
   if (id===mainCursorSprite) return {...cursorSpriteNumbers,...imageAppearanceNumbers}
   if (id===mainCursorShadow) return {...cursorShadowNumbers,...imagePartNumbers}
-  if (id===mainBackground || id===mainLogo) return {...sourceNumbers[id],...imageAppearanceNumbers,
-    ...(id===mainLogo?{...imageGeometry.aspectLock,...imageGeometry.logoAnchors,...imageSizeLimits}:{})}
-  if (mainMenuInteractionOwner(id)) return {...sourceNumbers[id],...captionTypographyNumbers,...interactionNumbers,...buttonNumbers}
+  if (id===mainBackground || id===mainLogo) return {...sourceNumbers[id],...imageGeometry.logoAnchors,...imageAppearanceNumbers,
+    ...(id===mainLogo?{...childNumbers,...imageGeometry.aspectLock,...imageSizeLimits}:{})}
+  if (mainMenuInteractionOwner(id)) return {...childNumbers,...imageGeometry.transform,...imageGeometry.overflow,...imageGeometry.logoAnchors,...sourceNumbers[id],...captionTypographyNumbers,...interactionNumbers,...buttonNumbers,...imageSizeLimits,...imageGeometry.aspectLock}
   return Object.hasOwn(sourceNumbers,id)?sourceNumbers[id]:undefined
 }
 export type MenuTextRow={id:Exclude<MovableElement,typeof mainLogo|typeof mainHeading>;caption:CaptionLines;x:number;y:number;scale:number;size:number;colour:string;face?:number|null}
@@ -306,6 +389,15 @@ export const hitInsetFields = {
 export const paddingFields = {
   left:"layout.paddingLeft", top:"layout.paddingTop", right:"layout.paddingRight", bottom:"layout.paddingBottom",
 } as const
+export type PaddingField=(typeof paddingFields)[keyof typeof paddingFields]
+export function isPaddingField(field:string):field is PaddingField {
+  return Object.values<string>(paddingFields).includes(field)
+}
+export function paddingAxisFields(field:string):PaddingField[] {
+  if(field==="layout.paddingHorizontal")return [paddingFields.left,paddingFields.right]
+  if(field==="layout.paddingVertical")return [paddingFields.top,paddingFields.bottom]
+  return []
+}
 export type BoxEdges = Record<keyof typeof paddingFields,number>
 export type HitInsets = BoxEdges
 export interface RowHitSettings { mode:HitArea; insets:HitInsets }
@@ -327,6 +419,10 @@ export interface SizeMeasurement {
   originalHeight:number
   scale?:number
   size?:number
+}
+type SharedButtonMeasurements = {
+  measurements?: Record<string,SizeMeasurement>
+  sampleMeasurements?: Record<string,Partial<Record<AppearanceSample,SizeMeasurement>>>
 }
 export interface MenuGeometry extends Point {
   placement: PlacementMode
@@ -374,6 +470,16 @@ export function selectionLayoutEdit(owners:readonly string[],field:string,value:
   const fields={...overrides}
   for(const owner of owners){
     if(!originals[owner])return {fields,error:"Select elements with editable properties."}
+    if(frameVertexFields.includes(field)){
+      if(!Object.hasOwn(frameFields,owner))return {fields,error:"Select framing polygons to edit a source corner."}
+      const next={...overrides[owner]}
+      if(value===undefined)delete next[field]
+      else next[field]=normalizeAuthoredNumber(value)
+      const error=frameGeometryError(framePoints({...originals[owner],...next}))
+      if(error)return {fields,error}
+      fields[owner]=next
+      continue
+    }
     if(!movable(owner) && (!(field in imageSizeLimits || field in imageGeometry.transform || field===imageOverflow || field===runtimeVisibility ||
         field===imageFit || field===imageAlignX || field===imageAlignY || field===textureFilter || field===textureAddress ||
         Object.hasOwn(spriteUvNumbers,field) || Object.values<string>(imageCropFields).includes(field)) ||
@@ -560,6 +666,8 @@ export interface AuthoredRevision {
   captionOverrides:Record<string,CaptionValues>
   captionOriginals:Record<string,CaptionValues>
   localizedCaptions:Record<string,LocalizedCaption>
+  sharedPaints:Record<string,Partial<Record<AppearanceSample,AppearanceValues>>>
+  selectionPaints:Record<string,Partial<Record<AppearanceSample,AppearanceValues>>>
   appearanceOverrides:Record<string,AppearanceValues>
   appearanceOriginals:Record<string,AppearanceValues>
   imageAssets:Partial<Record<ImageId,import("./image-resources").ImportedImage>>
@@ -579,10 +687,10 @@ export interface AuthoredRevision {
   bindingOriginals:NavigationBindings
   history:{element:string;owners?:string[];command:string;fields:string[];revision:number|null;time:string|null;applied:boolean;resetTarget?:string|null}[]
 }
-export type SharedCaptionField="text.scaleX"|"text.scaleY"|"text.size"|"text.face"|StateField<"text.size">|StateField<"text.face">|SharedButtonField
-export type SharedCaptionFields=Partial<Record<"text.scaleX"|"text.scaleY"|"text.size"|StateField<"text.size">|ButtonNumberField|ButtonStateNumber,number> &
-  Record<"text.face"|StateField<"text.face">,import("./font-resources").FontFaceId> & Record<SharedButtonColour,Rgba8> &
-  Record<ButtonResourceField,ImageId|null>>
+export type SharedCaptionField=TransformField|PaddingField|typeof imageOverflow|typeof layoutAnchorX|typeof layoutAnchorY|keyof typeof imageSizeLimits|SharedCaptionLayoutField|CaptionEffectNumber|"header.passColor"|"text.size"|"text.face"|StateField<"text.size">|StateField<"text.face">|SharedButtonField
+export type SharedCaptionFields=Partial<Record<TransformField|PaddingField|typeof imageOverflow|typeof layoutAnchorX|typeof layoutAnchorY|keyof typeof imageSizeLimits|SharedCaptionLayoutField|CaptionEffectNumber|"text.size"|StateField<"text.size">|ButtonNumberField|ButtonStateNumber|ButtonSamplerField,number> &
+  Record<"text.face"|StateField<"text.face">,import("./font-resources").FontFaceId> & Record<SharedButtonColour|"header.passColor",Rgba8> &
+  Record<Exclude<ButtonResourceField,"image.mask"|StateField<"image.mask">>,ImageId|null> & Record<"image.mask"|StateField<"image.mask">,MaskId|null>>
 export interface SharedCaptionDesign {
   kind:"caption"|"button-caption"
   name:string
@@ -592,8 +700,12 @@ export interface SharedCaptionDesign {
 type ImageColourField="image.tint"|"surface.color"|"surface.borderColor"
 type SharedImageValues=Partial<Record<Exclude<SharedImageField,ImageColourField|"surface.backImage"|"image.source"|"image.mask">,number> &
   Record<ImageColourField,Rgba8> & Record<"image.source"|"surface.backImage",ImageId|null> & Record<"image.mask",MaskId|null>>
-export type SharedValues=SharedCaptionFields & SharedImageValues
-export type SharedDesign=SharedCaptionDesign | {kind:"image";name:string;fields:SharedImageValues;baseline:SharedImageValues}
+type SharedPolygonValues=Partial<Record<Exclude<PolygonField,FrameColourField|"surface.backImage">,number> &
+  Record<FrameColourField,Rgba8> & Record<"surface.backImage",ImageId|null>>
+export type SharedPolygonDesign={kind:"polygon";source:string;name:string;fields:SharedPolygonValues;baseline:SharedPolygonValues}
+export type SharedValues=SharedCaptionFields & SharedImageValues & SharedPolygonValues & Partial<Record<ContainerField,number>>
+type SharedSurfaceDesign<K extends "image"|"container">={kind:K;name:string;fields:SharedImageValues & Partial<Record<ContainerField,number>>;baseline:SharedImageValues & Partial<Record<ContainerField,number>>}
+export type SharedDesign=SharedCaptionDesign | SharedPolygonDesign | SharedSurfaceDesign<"image"> | SharedSurfaceDesign<"container">
 export type EditorProperties=Record<string,{"core.name"?:string;"editor.lock"?:true;"editor.visible"?:0;"layout.aspectLock"?:1}>
 const mainPartParents=new Map(mainMenuParts.map(part=>["MENUPAGE_START_MENU/"+part.path,
   part.parent?"MENUPAGE_START_MENU/"+part.parent:"MENUPAGE_START_MENU"]))
@@ -607,17 +719,28 @@ export function validInstanceName(name:string) {
 }
 export type SelectionTransform = LayoutBox | (Point & {rotation:number}) | {rotation:number}
 export type TransformCommand = {command:"rotate-selection"|"resize-selection";elements:string[];expectedRevision:number;transforms:Record<string,SelectionTransform>}
-export type EditCommand = TransformCommand | {command:"image-import"} | {command:"image-delete"|"image-replace"|"image-restore";asset:string} | {command:"language";value:string|null} |
+export type ColourMembers=Record<string,AppearanceField[]>
+type ReplaceColourCommand={command:"replace-colour";elements:string[];expectedRevision:number;sample:AppearanceSample;source:Rgba8;members:ColourMembers} &
+  ({value:Rgba8}|{resetTarget:"baseline"|"shared"})
+type SharedReplaceColourCommand={command:"shared-replace-colour";design:string;sample:AppearanceSample;source:Rgba8;fields:AppearanceField[]} &
+  ({value:Rgba8}|{resetTarget:"baseline"})
+export type EditCommand = SharedReplaceColourCommand | TransformCommand | ReplaceColourCommand | {command:"image-import"} | {command:"image-delete"|"image-replace"|"image-restore";asset:string} | {command:"language";value:string|null} |
+  {command:"set-fields";element:string;fields:Record<string,number>} |
+  {command:"set-fields";elements:string[];expectedRevision:number;fields:Record<string,number>} |
+  ({command:"shared-set-fields";design:string;fields:Record<string,number>} & SharedButtonMeasurements) |
   {command:"resize";element:MovableElement;box:LayoutBox} |
   {command:"shared-create";element:string;value:string} |
-  {command:"shared-apply";element:string;design:string;measurements?:Record<string,SizeMeasurement>} |
+  ({command:"shared-apply";element:string;design:string} & SharedButtonMeasurements) |
   {command:"shared-detach";element:string} |
   {command:"shared-rename";design:string;value:string} |
   {command:"shared-duplicate";design:string;value:string} |
   {command:"shared-delete";design:string} |
-  {command:"shared-set";design:string;field:SharedCaptionField|SharedImageField;value:number|Rgba8|ImageId|MaskId|null|import("./font-resources").FontFaceId;measurements?:Record<string,SizeMeasurement>} |
-  {command:"shared-reset";design:string;field:SharedCaptionField|SharedImageField;measurements?:Record<string,SizeMeasurement>} |
+  ({command:"shared-set";design:string;field:SharedCaptionField|SharedImageField|ContainerField|PolygonField;value:number|Rgba8|ImageId|MaskId|null|import("./font-resources").FontFaceId} & SharedButtonMeasurements) |
+  ({command:"shared-reset";design:string;field:SharedCaptionField|SharedImageField|ContainerField|PolygonField} & SharedButtonMeasurements) |
   {command:"set";element:string;field:typeof runtimeCondition;value:typeof settledMenuCondition|null;measurement?:SizeMeasurement} |
+  {command:"set";elements:string[];expectedRevision:number;field:typeof runtimeCondition;value:typeof settledMenuCondition|null} |
+  {command:"set";elements:string[];expectedRevision:number;field:"text.face"|StateField<"text.face">;
+    faceValues:Record<string,FontFaceId|null>;value?:never;resetTarget?:"baseline"|"shared";measurements?:Record<string,SizeMeasurement>} |
   {command:"set";element:string;field:FocusReference;value:string|null;measurement?:SizeMeasurement} |
   {command:"behavior";element:string;target:string|null} |
   {command:"behavior";elements:string[];expectedRevision:number;target:string|null} |
@@ -637,7 +760,7 @@ export type EditCommand = TransformCommand | {command:"image-import"} | {command
   command:"set"|"move"|"reset"|"undo"|"redo"
   element?:string
   field?:string
-  value?:number|Rgba8|ImageId|null
+  value?:number|Rgba8|ImageId|MaskId|null
   language?:string
   resetTarget?:"baseline"|"shared"
   measurement?:SizeMeasurement
@@ -664,7 +787,7 @@ export interface BrowserRow {
 }
 export function rowDescriptor(row:BrowserRow) {
   if(row.hudCaption) return "Text"
-  if(row.instance) return isMenuTextButton(row.instance)?presets["menu-text-button"].visualDescriptor:presets[row.instance.preset].label
+  if(row.instance) return isContainerPreset(row.instance.preset)?"Container":isMenuTextButton(row.instance)?presets["menu-text-button"].visualDescriptor:presets[row.instance.preset].label
   if(row.part) return row.part.type
   if(row.kind==="screen") return "Screen"
   if(row.kind==="image") return "Image"

@@ -55,11 +55,16 @@ def verify_ready(gate, fresh, rows, previous, editor_candidate, identity, valida
     witness("installation", "Installed resource inventory matches its protected baseline",
         ["tools/installation.py"], "python tools/studio.py inventory",
         [dict(path="docs/local-state/installation.json", sha256=digest(manifest_path))], same)
+    container_service = None
     for (key, name, command, sites), result, seconds in service_results():
         path=STATE/(key+"-test.json")
         save(path,dict(exitCode=result.returncode,seconds=seconds,output=(result.stdout+result.stderr).strip(),
              test=digest(ROOT/command[-1]),inputs={site:digest(ROOT/site) for site in sites}))
-        witness(key,name,sites," ".join(command),[dict(path=path.relative_to(ROOT).as_posix(),sha256=digest(path))],result.returncode==0)
+        proof = dict(path=path.relative_to(ROOT).as_posix(),sha256=digest(path))
+        if key == "container-presentation":
+            container_service = (" ".join(command), proof, result.returncode)
+        else:
+            witness(key,name,sites," ".join(command),[proof],result.returncode==0)
     shell_test = "tests/e2e/embedded-engine.mjs"
     command = ["node", shell_test, "--shell"]
     shell_path = ROOT / "out/test-runs/windows-shell/observations.json"
@@ -418,6 +423,14 @@ def verify_ready(gate, fresh, rows, previous, editor_candidate, identity, valida
                 row.update(tests=[focused[name]["script"] for name in required],
                            evidence=[dict(path=focused[name]["evidence"], sha256=focused[name]["sha256"])
                                      for name in required], result="Passed", next="")
+    if container_service:
+        command, proof, exit_code = container_service
+        for key in ("A/family/container-group-presets", "A/family/panel",
+                    "A/section/authoritative-properties-inspector-visual-blueprint-all-24-families"):
+            rows[key]["tests"].append(command)
+            rows[key]["evidence"].append(proof)
+            if exit_code:
+                rows[key]["result"] = "Failed"
     for row in rows.values():
         if canonical := row.get("sameObligationAs"):
             proof = rows[canonical]
