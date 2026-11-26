@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react"
 import { dragAndDropFeature, keyboardDragAndDropFeature, isOrderedDragTarget, type DragTarget, type ItemInstance, hotkeysCoreFeature, renamingFeature, selectionFeature, searchFeature, syncDataLoaderFeature } from "@headless-tree/core"
+import { useVirtualRows } from "@/lib/virtual-rows"
 import { AssistiveTreeDescription, useTree } from "@headless-tree/react"
 import { AppWindow, ChevronDown, ChevronRight, Copy, Trash2, ClipboardPaste, CopyPlus, Eye, EyeOff, Folder, Image, Plus, Search, Type, X, LocateFixed, MousePointer2, Layers, Pentagon, Focus, MousePointerClick, LockKeyhole, LockKeyholeOpen, Link2 } from "lucide-react"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
@@ -15,6 +16,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { eligibleHierarchyParent,hierarchyMoveRoots,authoredInstance, changeMenuAction, resolveDesignNavigationTarget, documentRows, editorVisibility, elementPresets, eligiblePresets, isMenuTextButton, lockingOwner, rowDescriptor, validInstanceName,
   PlacementMode,type EditCommand,type SharedDesign,type MenuHierarchy,type AuthoredInstances, type BrowserRow, type ElementPresetId, type MenuDocument, type EditorProperties, type NavigationBindings } from "../../../../../core/menu-document"
 
+type RevealRow=(id:string,focus:boolean)=>void
 type Expansion = {expanded:string[];setExpanded:Dispatch<SetStateAction<string[]>>}
 const partIcons:Record<string,typeof Type>={Group:Folder,Backdrop:Layers,Image,Polygon:Pentagon,Text:Type,Highlight:Focus,Shadow:Layers,Cursor:MousePointer2}
 type Rename={
@@ -35,14 +37,14 @@ type ElementCommands={
 }
 type ReusableDesign={id:string;name:string;kind:SharedDesign["kind"];insertionPreset?:"button"|"menu-text-button";placement?:number}
 type Insert=(preset:ElementPresetId,sharedDesign?:string,parent?:string,mode?:"linked"|"copy")=>Promise<boolean>
-function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, selected, select, navigate, rename, editor,setLock,setVisible,duplicate,commands,bindings,manageShared,searching, expanded,setExpanded,onReady }: Expansion & EditorAccess & {
+function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, selected, select, navigate, rename, editor,setLock,setVisible,duplicate,commands,bindings,manageShared,searching, expanded,setExpanded,onReady,viewport,revealRow }: Expansion & EditorAccess & {
   rename?:Rename
   commands?:ElementCommands
   duplicate?:Duplicate
   bindings?:NavigationBindings
   manageShared?:(row:BrowserRow)=>void
   screens:MenuDocument[]; rows: Map<string, BrowserRow>; selected: string
-  select: (row: BrowserRow) => void; navigate?: (row: BrowserRow) => void; searching: boolean; onReady:()=>void
+  select: (row: BrowserRow) => void; navigate?: (row: BrowserRow) => void; searching: boolean; onReady:()=>void; viewport:HTMLDivElement|null; revealRow:{current:RevealRow|null}
 }) {
   const [searchExpanded,setSearchExpanded]=useState(()=>[...rows.values()].filter(row=>row.children.length).map(row=>row.id))
   const [feedback,setFeedback]=useState("")
@@ -74,7 +76,9 @@ function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, se
     rename.remember(id)
     if(value!==item.getItemName() && !await rename.commit(id,value))rename.remember(id,value)
   }
+  const scrollItem=useRef<(item:ItemInstance<BrowserRow>)=>void>(()=>{})
   const tree = useTree<BrowserRow>({
+    scrollToItem:item=>scrollItem.current(item),
     rootItemId: "root",
     state: { selectedItems: picked,expandedItems:searching?searchExpanded:expanded },
     setSelectedItems:update=>{
@@ -122,7 +126,30 @@ function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, se
   useLayoutEffect(() => { tree.rebuildTree() }, [rows, tree])
   // The tree cache is rebuilt in the layout effect. Undo can remove an
   // instance from the data loader before that effect runs.
-  const items=tree.getItems().filter(item=>rows.has(item.getId()))
+  const visibleItems=tree.getItems()
+  const items=useMemo(()=>visibleItems.filter(item=>rows.has(item.getId())),[visibleItems,rows])
+  const rowKeys=useMemo(()=>items.map(item=>item.getId()),[items])
+  const positions=useMemo(()=>new Map(rowKeys.map((id,index)=>[id,index])),[rowKeys])
+  const state=tree.getState(),dragTarget=state.dnd?.dragTarget
+  const lineIndex=dragTarget && isOrderedDragTarget(dragTarget)?Math.min(dragTarget.dragLineIndex,items.length-1):undefined
+  const retained=[positions.get(state.focusedItem??rowKeys[0]),positions.get(state.renamingItem??""),lineIndex,
+    dragTarget?positions.get(dragTarget.item.getId()):undefined]
+  const virtual=useVirtualRows(rowKeys,viewport,30,retained)
+  useLayoutEffect(()=>{
+    scrollItem.current=item=>{
+      const index=positions.get(item.getId())
+      if(index!==undefined && virtual.enabled)virtual.list.scrollToIndex(index,{align:"auto"})
+    }
+    revealRow.current=(id,focus)=>{
+      const index=positions.get(id)
+      if(index===undefined)return
+      const item=items[index]
+      if(focus){item.setFocused();tree.updateDomFocus()}
+      else if(virtual.enabled)virtual.list.scrollToIndex(index,{align:"auto"})
+      else item.getElement()?.scrollIntoView({block:"nearest",inline:"nearest"})
+    }
+    return ()=>{revealRow.current=null}
+  },[items,positions,virtual.enabled,virtual.list,tree,revealRow])
   const paths=new Map<string,string>()
   for(const item of items){
     const row=item.getItemData()
@@ -132,8 +159,8 @@ function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, se
   }
   const initialized=useRef(false)
   useLayoutEffect(()=>{
-    if(items.length && !initialized.current){ initialized.current=true;onReady() }
-  },[items.length,onReady])
+    if(viewport && items.length && !initialized.current){ initialized.current=true;onReady() }
+  },[viewport,items.length,onReady])
   function clearTypeahead(){
     clearTimeout(typeaheadTimer.current)
     if(tree.isSearchOpen())tree.setSearch(null)
@@ -157,18 +184,12 @@ function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, se
     const match=cycle?matches[(current+1)%matches.length]:matches[0]
     if(match){
       match.setFocused()
-      match.getElement()?.focus({preventScroll:true})
-      match.getElement()?.scrollIntoView({block:"nearest",inline:"nearest"})
+      tree.updateDomFocus()
     }
     clearTimeout(typeaheadTimer.current)
     typeaheadTimer.current=setTimeout(clearTypeahead,750)
   }
-  return <Tree onKeyDownCapture={handleTypeahead} onBlur={event=>{
-    if(!event.currentTarget.contains(event.relatedTarget))clearTypeahead()
-  }} tree={tree} indent={18} aria-label="Elements" className="relative px-1">
-    <AssistiveTreeDescription tree={tree} className="sr-only"/>
-    <span className="sr-only" role="status">{feedback}</span>
-    {items.map(item => {
+  function renderRow(item:ItemInstance<BrowserRow>){
       const row = item.getItemData()
       const descriptor=rowDescriptor(row)
       const Icon = row.kind === "workflow" || row.instance?.preset==="container" ? Folder : row.kind === "screen" ? AppWindow :
@@ -270,7 +291,18 @@ function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, se
           {locked?<LockKeyhole/>:<LockKeyholeOpen/>}
         </Button>
       </div>
-    })}
+  }
+  return <Tree onKeyDownCapture={handleTypeahead} onBlur={event=>{
+    if(!event.currentTarget.contains(event.relatedTarget))clearTypeahead()
+  }} tree={tree} indent={18} aria-label="Elements" className="relative px-1"
+    data-logical-count={items.length} style={virtual.enabled?{height:virtual.list.getTotalSize()}:undefined}>
+    <AssistiveTreeDescription tree={tree} className="sr-only"/>
+    <span className="sr-only" role="status">{feedback}</span>
+    {virtual.enabled?virtual.list.getVirtualItems().map(entry=>
+      <div role="none" key={entry.key} ref={virtual.list.measureElement} data-index={entry.index}
+        style={{position:"absolute",insetInline:"calc(var(--spacing) * 1)",top:entry.start}}>
+        {renderRow(items[entry.index])}
+      </div>):items.map(renderRow)}
     {tree.getState().dnd?.dragTarget && <TreeDragLine/>}
   </Tree>
 }
@@ -359,28 +391,26 @@ export function Elements({header,batch,setBatch,screens,hierarchy,revision,moveH
   const [query,setQuery] = useState("")
   const region=useRef<HTMLDivElement>(null)
   const input=useRef<HTMLInputElement>(null)
+  const [viewport,setViewport]=useState<HTMLDivElement|null>(null)
+  const revealRow=useRef<RevealRow|null>(null)
   const previousScroll=useRef(0)
   const revealOnReady=useRef(false)
   const full=useMemo(()=>documentRows(screens,"",editor,instances,hierarchy),[screens,editor,instances,hierarchy])
   const rows = useMemo(()=>query?documentRows(screens,query,editor,instances,hierarchy):full,[screens,query,editor,instances,hierarchy,full])
   useLayoutEffect(()=>{
     if(!authoredInstance(selected))return
-    const reveal=requestAnimationFrame(()=>region.current?.querySelector<HTMLElement>(
-      '[data-instance-id="'+CSS.escape(selected)+'"]')?.scrollIntoView({block:"nearest"}))
+    const reveal=requestAnimationFrame(()=>revealRow.current?.(selected,false))
     return ()=>cancelAnimationFrame(reveal)
   },[selected])
-  const viewport=()=>region.current?.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')
   function search(value:string){
-    if(!query && value) previousScroll.current=viewport()?.scrollTop??0
+    if(!query && value) previousScroll.current=viewport?.scrollTop??0
     setQuery(value)
   }
   function restoreViewport(){
-    const view=viewport()
-    if(view) view.scrollTop=query?0:previousScroll.current
+    if(viewport) viewport.scrollTop=query?0:previousScroll.current
     if(revealOnReady.current){
       revealOnReady.current=false
-      const row=region.current?.querySelector<HTMLElement>('[data-instance-id="'+CSS.escape(selected)+'"]')
-      row?.focus();row?.scrollIntoView({block:"nearest"})
+      revealRow.current?.(selected,true)
     }
   }
   function reveal(){
@@ -413,7 +443,7 @@ export function Elements({header,batch,setBatch,screens,hierarchy,revision,moveH
       if(added)setQuery("")
       return added
     }):undefined}/>,header)}
-    <ScrollArea className="min-h-0 flex-1"><Rows screens={screens} batch={batch} setBatch={setBatch} key={query} hierarchy={hierarchy} revision={revision} moveHierarchy={moveHierarchy} rows={rows} selected={selected} select={select} bindings={bindings}
+    <ScrollArea viewportRef={setViewport} className="min-h-0 flex-1"><Rows viewport={viewport} revealRow={revealRow} screens={screens} batch={batch} setBatch={setBatch} key={query} hierarchy={hierarchy} revision={revision} moveHierarchy={moveHierarchy} rows={rows} selected={selected} select={select} bindings={bindings}
       expanded={expanded} setExpanded={setExpanded} navigate={navigate} rename={rename} editor={editor} setLock={setLock} setVisible={setVisible}
       duplicate={duplicate} commands={commands} manageShared={manageShared} searching={!!query} onReady={restoreViewport}/></ScrollArea>
   </div>

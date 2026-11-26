@@ -637,10 +637,10 @@ export function StandardMenuDesignCanvas({identity,screen,dictionary,english,pre
   const panelBox=statusPanelBox(preview)
   const headingId=screen.id+"/heading",headingStyle=typography[headingId],promptStyle=typography[rows[0]?.id]
   const heading=headingPosition(preview)
-  const headerText=headingStyle?.lines??resolveCaption({"text.key":screen.titleKey},dictionary,english).lines
+  const headerText=headingStyle?.caption?.lines??resolveCaption({"text.key":screen.titleKey},dictionary,english).lines
   const headingBounds=measure?.(headerText,"heading",headingStyle?.size,headingStyle?.face)
   const labelKey=hasSourcePrompt(screen)?promptKey(screen,promptState):undefined
-  const label=labelKey?resolveCaption({"text.key":labelKey},dictionary,english):undefined
+  const label=labelKey ? promptStyle?.caption ?? resolveCaption({"text.key":labelKey},dictionary,english) : undefined
   const promptBounds=label && measure?.(label.lines,"prompt",promptStyle?.size,promptStyle?.face,0.6,undefined,sourcePromptLayout)
   const selection=rows.find(row=>row.id===selected)
   const isPrompt=selection?.action==="MENUACTION_LABEL"
@@ -649,7 +649,7 @@ export function StandardMenuDesignCanvas({identity,screen,dictionary,english,pre
     [helperKey,dictionary,english])
   const scaleX=preview.height/480, scaleY=preview.height/448
   const selectedExtent=isPrompt?promptBounds:selection && measure?.(
-    typography[selection.id]?.lines??resolveCaption({"text.key":selection.captionKey},dictionary,english).lines,menuEntryTextRole(selection),
+    typography[selection.id]?.caption?.lines??resolveCaption({"text.key":selection.captionKey},dictionary,english).lines,menuEntryTextRole(selection),
     typography[selection.id]?.size,typography[selection.id]?.face,0.6)
   const typeSignature=JSON.stringify(typography)
   const latestType=useRef(typography);latestType.current=typography

@@ -145,9 +145,19 @@ def standard_menu_text(screens, frontend):
             raise ValueError(f"Cannot locate CMenuManager::{name} in the preprocessed dispatcher")
         return body
 
+    standard = function_body("DrawStandardMenus")
+    quit_question = re.search(
+        r'case MENUPAGE_EXIT:\s*if\s*\(m_bGameNotLoaded\)\s*str = TheText\.Get\("(\w+)"\);\s*'
+        r'else\s*str = TheText\.Get\(aScreens\[m_nCurrScreen\]\.m_aEntries\[0\]\.m_EntryName\);\s*break;', standard)
+    quit_screen = next((screen for screen in screens if screen["id"] == "MENUPAGE_EXIT"), None)
+    first = quit_screen["entries"][0] if quit_screen and quit_screen["entries"] else None
+    if not quit_question or not first or owners.get(first["id"]) != "prompt":
+        raise ValueError("Review the Quit Game question in DrawStandardMenus and the compiled EXIT screen")
+    conditional_keys = {first["id"]: {"unloaded": quit_question[1], "loaded": first["captionKey"]}}
+
     messages = dict(re.findall(
         r'if\s*\(m_nCurrScreen == (MENUPAGE_\w+)\)\s*\{\s*SmallMessageScreen\("(\w+)"\);',
-        function_body("DrawStandardMenus")))
+        standard))
     for screen, body in re.findall(r"case (MENUPAGE_\w+):(.*?)(?=\bcase\b|\bdefault\s*:|\Z)",
                                    function_body("ProcessFileActions"), re.S):
         loaded = re.search(r'if\s*\(!m_bGameNotLoaded\)\s*MessageScreen\("(\w+)", true\);', body)
@@ -167,7 +177,7 @@ def standard_menu_text(screens, frontend):
     if not label or not panel:
         raise ValueError("Review standard menu text and SmallMessageScreen panel colours in Frontend.cpp")
     return dict(owners=owners, normalColour=list(map(int, label.groups())),
-                statusPanelColour=list(map(int, panel.groups())), fileMessages=messages)
+                statusPanelColour=list(map(int, panel.groups())), fileMessages=messages, conditionalCaptionKeys=conditional_keys)
 
 
 def catalogue_provenance(flags):

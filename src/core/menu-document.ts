@@ -776,7 +776,7 @@ export type EditCommand = {command:"set";element:string;field:"sp.loading.outroI
   {command:"set-fields";elements:string[];expectedRevision:number;fields:Record<string,number>} |
   ({command:"shared-set-fields";design:string;fields:Record<string,number>} & SharedButtonMeasurements) |
   {command:"resize";element:MovableElement;box:LayoutBox} |
-  {command:"shared-create";element:string;value:string} |
+  {command:"shared-create";element:string;value:string;captionOwner?:string} |
   ({command:"shared-apply";element:string;design:string} & SharedButtonMeasurements) |
   {command:"shared-detach";element:string} |
   {command:"shared-rename";design:string;value:string} |

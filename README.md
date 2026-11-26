@@ -74,6 +74,8 @@ python scripts/verify_editor_batch.py --areas <affected-area-1> <affected-area-2
 
 ### Investigate a failure
 
+For named Python and Node tests, a measured reopen diagnostic and an example of profiling a receipt plan, see [faster debugging from a failed check](docs/development.md#faster-debugging-from-a-failed-check).
+
 | When | Command from the repository root | Evidence |
 | --- | --- | --- |
 | New checkout or unexplained environment failure | `python tools/studio.py doctor --json` | Read-only check of runtimes, direct npm versions against the lock, Git pins, required files and renderer source/output identity. The report states which checks only establish presence. |

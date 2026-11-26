@@ -37,6 +37,7 @@ test("Every standard menu text owner has the role used by the stopped renderer",
   }
   const projection=JSON.parse(fs.readFileSync(new URL("standard-menu-text.json",catalogue)))
   assert.deepEqual(projection.owners,expected)
+  assert.deepEqual(projection.conditionalCaptionKeys,{"MENUPAGE_EXIT/entry/0":{unloaded:"FEQ_SRW",loaded:"FEQ_SRE"}})
   assert.deepEqual(projection.fileMessages,{MENUPAGE_LOADING_IN_PROGRESS:"FELD_WR",MENUPAGE_DELETING_IN_PROGRESS:"FEDL_WR",MENUPAGE_SAVING_IN_PROGRESS:"FESZ_WR"})
   assert.deepEqual(projection.normalColour,[255,150,225,255])
   assert.deepEqual(projection.statusPanelColour,[50,50,50,210])

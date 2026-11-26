@@ -114,6 +114,156 @@ class AuthoredDictionary(unittest.TestCase):
             self.assertEqual(asset.read_bytes(), published)
             self.assertEqual(open_record(studio, "later-wording")["overrides"], record["overrides"])
 
+    def test_conditional_quit_wording_keeps_both_provider_keys_and_language_modes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            studio = root / ".vice-city-studio"
+            studio.mkdir()
+            (root / "TEXT").mkdir()
+            source = {"FEQ_SRW": "Quit before loading?", "FEQ_SRE": "Leave this game?", "FEM_YES": "Yes"}
+            for locale in ("american", "french"):
+                (root / "TEXT" / (locale + ".gxt")).write_bytes(authored_main(source))
+            self.enterContext(patch("authoring.verified_english", return_value=(None, source)))
+            revision = 0
+
+            def edit(command, **values):
+                nonlocal revision
+                saved = apply(root, dict(command=command, identity="quit-provider", revision=revision, **values))
+                revision = saved["revision"]
+                return saved
+
+            label = "MENUPAGE_EXIT/entry/0"
+            startup, loaded = (label + "/caption/" + key for key in ("FEQ_SRW", "FEQ_SRE"))
+            initial = open_record(studio, "quit-provider")
+            self.assertEqual([initial["originals"][resource]["text.key"] for resource in (startup, loaded)], ["FEQ_SRW", "FEQ_SRE"])
+            catalogue = json.loads((ROOT / "resources/catalogue/wasm-menus.json").read_text())
+            screen = next(page for page in catalogue["screens"] if page["id"] == "MENUPAGE_EXIT")
+            self.assertEqual((screen["entries"][0]["action"], screen["entries"][0]["captionKey"]), ("MENUACTION_LABEL", "FEQ_SRE"))
+            self.assertNotIn("text.mode", initial["originals"][label])
+            alternate = edit("set", element=startup, field="text.key", value="FEM_YES")
+            self.assertEqual(alternate["captionOverrides"][startup]["text.key"], "FEM_YES")
+            fallback = edit("set", element=startup, field="text.fallback", value="Leave?")
+            self.assertEqual(fallback["captionOverrides"][startup]["text.fallback"], "Leave?")
+            self.assertNotIn(loaded, fallback["captionOverrides"])
+            edit("reset", element=startup, field="text.key")
+            edit("reset", element=startup, field="text.fallback")
+            for resource, text in ((startup, "Leave the menu?"), (loaded, "Leave this session?")):
+                edit("set", element=resource, field="text.mode", value="literal")
+                saved = edit("set", element=resource, field="text.literal", value=text)
+            created = edit("shared-create", element=label, captionOwner=startup, value="Startup wording")
+            definition = created["sharedDesigns"][created["history"][-1]["element"]]
+            self.assertEqual(definition["content"]["text.caption"]["translations"]["american"]["values"]["text.literal"], "Leave the menu?")
+            first, second = (saved["localizedCaptions"][key]["key"] for key in (startup, loaded))
+            self.assertNotEqual(first, second)
+            english = (studio / "assets/TEXT/american.gxt").read_bytes()
+            self.assertEqual(main_strings(english, western=False)[1], {first: "Leave the menu?", second: "Leave this session?"})
+            edit("language", value="french")
+            edit("set", element=loaded, field="text.mode", value="formatted")
+            saved = edit("set", element=loaded, field="text.formatted", value="~r~Quitter ?~s~")
+            self.assertEqual([saved["localizedCaptions"][key]["key"] for key in (startup, loaded)], [first, second])
+            localized = (studio / "assets/TEXT/french.gxt").read_bytes()
+            self.assertEqual(main_strings(localized, western=False)[1], {second: "~r~Quitter ?~s~"})
+            self.assertEqual((studio / "assets/TEXT/american.gxt").read_bytes(), english)
+            protected = (studio / "installation.json").read_bytes()
+            with self.assertRaises(ValueError):
+                edit("set", element=loaded, field="text.formatted", value="~unknown~")
+            with self.assertRaises(ValueError):
+                edit("behavior", element=loaded, target="MENUPAGE_NEW_GAME")
+            with self.assertRaises(ValueError):
+                edit("set", element=label, field="text.key", value="FEM_YES")
+            self.assertEqual((studio / "installation.json").read_bytes(), protected)
+            edit("reset", element=loaded, field="text.formatted")
+            self.assertFalse((studio / "assets/TEXT/french.gxt").exists())
+            reset = edit("reset", element=loaded, field="text.mode")
+            self.assertEqual(reset["captionOverrides"][loaded]["text.languageModes"]["french"], "gxt")
+            self.assertNotIn("text.languageModes", reset["captionOverrides"][startup])
+            edit("undo")
+            edit("undo")
+            self.assertEqual((studio / "assets/TEXT/french.gxt").read_bytes(), localized)
+            edit("redo")
+            edit("redo")
+            self.assertEqual(open_record(studio, "quit-provider")["revision"], revision)
+
+    def test_conditional_shared_wording_is_grouped_while_each_resource_keeps_its_interpretation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            studio = root / ".vice-city-studio"
+            studio.mkdir()
+            (root / "TEXT").mkdir()
+            stock = {"FEQ_SRW": "Exit from startup?", "FEQ_SRE": "Exit this session?", "FEM_YES": "Yes"}
+            for lang in ("american", "french"):
+                (root / "TEXT" / (lang + ".gxt")).write_bytes(authored_main(stock))
+            self.enterContext(patch("authoring.verified_english", return_value=(None, stock)))
+            label = "MENUPAGE_EXIT/entry/0"
+            early, late = (label + "/caption/" + k for k in ("FEQ_SRW", "FEQ_SRE"))
+            revision = 0
+            def edit(cmd, **values):
+                nonlocal revision
+                saved = apply(root, dict(command=cmd, identity="conditional-link", revision=revision, **values))
+                revision = saved["revision"]
+                open_record(studio, "conditional-link")
+                return saved
+
+            # A pre-existing shared style originally offered only font and colour on this prompt.
+            design = edit("shared-create", element=label, value="Previous prompt style")["history"][-1]["element"]
+            edit("shared-set", design=design, field="text.key", value="FEM_YES")
+            edit("shared-apply", element=label, design=design)
+            store = studio / "installation.json"
+            old = json.loads(store.read_bytes())
+            for resource in (early, late):
+                old["originals"].pop(resource)
+                old["overrides"].pop(resource)
+            for key in ("owners","placements"):
+                old["history"][-1].pop(key)
+            historical = json.dumps(old, ensure_ascii=False).encode()
+            store.write_bytes(historical)
+            unchanged = open_record(studio, "conditional-link")
+            self.assertEqual(store.read_bytes(), historical)
+            self.assertTrue(all(key not in unchanged["overrides"] for key in (early, late)))
+            self.assertEqual(unchanged["overrides"][label]["core.shared"], design)
+            # Applying the same style explicitly enrolls its new caption resources in one transaction.
+            linked = edit("shared-apply", element=label, design=design)
+            self.assertEqual(set(linked["history"][-1]["owners"]), {label, early, late})
+            self.assertEqual([linked["sharedInherited"][key]["text.key"] for key in (early,late)], ["FEM_YES"]*2)
+            edit("undo")
+            self.assertEqual(open_record(studio, "conditional-link")["overrides"], unchanged["overrides"])
+            edit("redo")
+            edit("shared-set", design=design, field="text.literal", value="Shared English")
+            edit("set", element=early, field="text.mode", value="literal")
+            saved = edit("set", element=early, field="text.literal", value="Local startup")
+            keys = [saved["localizedCaptions"][key]["key"] for key in (early,late)]
+            self.assertEqual(len(set(keys)), 2)
+            asset = studio / "assets/TEXT/american.gxt"
+            self.assertEqual(main_strings(asset.read_bytes(), western=False)[1], {keys[0]:"Local startup",keys[1]:"Shared English"})
+            edit("language", value="french")
+            edit("set", element=late, field="text.mode", value="formatted")
+            edit("shared-set", design=design, field="text.formatted", value="~g~Quitter ?~s~")
+            edit("set", element=late, field="text.formatted", value="~r~Partir ?~s~")
+            edit("reset", element=late, field="text.formatted", resetTarget="baseline")
+            shared = edit("reset", element=late, field="text.formatted", resetTarget="shared")
+            self.assertEqual(shared["localizedCaptions"][late]["translations"]["french"]["values"]["text.formatted"], "~g~Quitter ?~s~")
+            self.assertEqual(shared["captionOverrides"][late]["text.languageModes"]["french"], "formatted")
+            self.assertNotIn("text.languageModes", shared["captionOverrides"][early])
+            before = open_record(studio, "conditional-link")["overrides"]
+            reset = edit("reset", element=label)
+            self.assertEqual(set(reset["history"][-1]["owners"]), {label, early, late})
+            for owner in (label, early, late):
+                self.assertNotIn(owner, open_record(studio, "conditional-link")["overrides"])
+            self.assertFalse(asset.exists())
+            edit("undo")
+            self.assertEqual(open_record(studio, "conditional-link")["overrides"], before)
+            self.assertEqual(main_strings(asset.read_bytes(), western=False)[1], {keys[0]:"Local startup", keys[1]:"Shared English"})
+            edit("redo")
+            edit("undo")
+            detached = edit("shared-detach", element=label)
+            for owner in [label, early, late]:
+                self.assertNotIn(owner, detached["sharedLinks"])
+            for i,key in enumerate((early,late)):
+                self.assertEqual(detached["localizedCaptions"][key]["key"], keys[i])
+            edit("undo")
+            self.assertEqual(open_record(studio, "conditional-link")["overrides"], before)
+            edit("redo")
+
     def test_previous_source_style_link_preserves_resource_baselines_across_history(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

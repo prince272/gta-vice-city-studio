@@ -50,8 +50,17 @@ export function sampledPromptState(screen:string,samples?:PromptSamples) {
   const choices=promptStates(screen), saved=samples?.[screen]
   return choices?.find(choice=>choice.id===saved)?.id??choices?.[0]?.id
 }
+const conditionalCaptions:Readonly<Record<string,Readonly<Record<string,string>>>>=sourceText.conditionalCaptionKeys
+const promptResources=new Map<string,{owner:string,state:string,key:string}>(Object.entries(conditionalCaptions).flatMap(([owner,states])=>
+  Object.entries(states).map(([state,key])=>[`${owner}/caption/${key}`,{owner,state,key}] as const)))
+export function promptCaptionContext(resource:string) {return promptResources.get(resource)}
+export function promptCaptionOwner(owner:string,state?:PromptState) {
+  const resources=conditionalCaptions[owner], key=resources?.[state??"unloaded"]
+  return key?`${owner}/caption/${key}`:undefined
+}
 export function promptKey(screen:MenuDocument,state?:PromptState){
-  if(screen.id==="MENUPAGE_EXIT" && state!=="loaded")return "FEQ_SRW"
+  const key=conditionalCaptions[screen.entries[0].id]?.[state??"unloaded"]
+  if(key)return key
   if(screen.id==="MENUPAGE_LOAD_SLOT_CONFIRM" && state!=="loaded")return "FES_LCG"
   if(screen.id==="MENUPAGE_SAVE_OVERWRITE_CONFIRM"){
     if(state==="occupied")return "FESZ_QO"

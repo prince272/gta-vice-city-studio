@@ -1574,6 +1574,8 @@ export function GameLanguageProperty({game,readOnly,edit}:{game:GameLanguageInsp
 }
 
 type CaptionInspector = {
+  ownerModified:boolean
+  shared:boolean
   original:CaptionValues
   values:CaptionValues
   modeBaseline?:CaptionMode
@@ -3542,7 +3544,7 @@ export function ElementProperties({localFields,paint,arrangement,installation,ow
   function resetField(field:string,label:string,available=Object.hasOwn(values,field),clearDraft?:()=>void,restore?:(target:FontResetTarget)=>EditCommand|undefined){
     const resetDisabled=readOnly || (field===textAlign || field===wrapRule) && boundsDraft ||
       polygon && (field===frameTexture && (frameFill===2 || frameWrap) || field===textureAddress && frameOutOfClamp)
-    const hasSharedScope=shared?.linked && (isSourceStyleKind(shared.kind)?isSourceStyleField(shared.kind,field):shared.kind==="polygon"?isSharedPolygonField(field):shared.kind==="image"?(isSharedImageField(field) || field===resourceOwner?.field ||
+    const hasSharedScope=shared?.linked && (!isCaptionWordingField(field) || !!captionFields?.shared) && (isSourceStyleKind(shared.kind)?isSourceStyleField(shared.kind,field):shared.kind==="polygon"?isSharedPolygonField(field):shared.kind==="image"?(isSharedImageField(field) || field===resourceOwner?.field ||
       field===cursorTint && cursorSprite || field===cursorShadowTint && cursorShadow):
       shared.kind==="container"?isSharedContainerSurfaceField(field)||isSharedContainerField(field):
       isCaptionWordingField(field) || ["layout.placement","layout.x","layout.y","layout.sizing","layout.width","layout.height"].includes(field) || isTransformField(field) || isLayoutAnchor(field) || isPaddingField(field) || field===imageOverflow || isImageSizeLimit(field) || field===textSize || isSharedCaptionLayoutField(field) || isCaptionEffect(field) || field===textFace || field===textColour || field===surfaceOpacity || fieldState(field,textSize) || fieldState(field,textFace) ||
@@ -4485,7 +4487,7 @@ export function ElementProperties({localFields,paint,arrangement,installation,ow
           </AccordionItem>)}
         </Accordion>
         {(original || captionFields || interaction) && !normalized && <Button variant="outline" size="sm"
-          disabled={readOnly || protectedBackdropReset || !(Object.keys(values).length || Object.keys(captionFields?.values??{}).length ||
+          disabled={readOnly || protectedBackdropReset || !(Object.keys(values).length || captionFields?.ownerModified || Object.keys(captionFields?.values??{}).length ||
             Object.keys(appearance?.values??{}).length || (resourceOwner?.field && Object.keys(imageValues??{}).length) ||
             condition?.local || interaction?.ordered || Object.keys(interaction?.local??{}).length)}
           onClick={()=>edit({command:"reset",element:id})}><RotateCcw/>Reset to {baseline}</Button>}

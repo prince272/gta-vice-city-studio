@@ -170,6 +170,74 @@ async function checkWorkflowHeadings(page) {
     workflows:observations,element:start.id,captionKey:start.captionKey,destination:start.target}
 }
 
+async function checkVirtualHierarchy(page) {
+  const browser = page.locator(".elements-browser")
+  const query = browser.getByRole("textbox", {name:"Search Elements"})
+  const tree = browser.getByRole("tree", {name:"Elements"})
+  const view = browser.locator('[data-slot="scroll-area-viewport"]')
+  const tabs = page.getByRole("tablist", {name:"Open documents"}).getByRole("tab")
+  const open = await tabs.allTextContents()
+  const row = id => tree.locator('[data-instance-id="'+id+'"]')
+  async function measure() {
+    return tree.evaluate(element => {
+      const viewport = element.closest('[data-slot="scroll-area-viewport"]')
+      const rect = viewport.getBoundingClientRect()
+      const items = Array.from(element.querySelectorAll('[role="treeitem"]'))
+      const visible = items.filter(item => {
+        const bounds = item.getBoundingClientRect()
+        return bounds.top >= rect.top - 1 && bounds.bottom <= rect.bottom + 1
+      })
+      return {total:Number(element.dataset.logicalCount), mounted:items.length, offset:viewport.scrollTop,
+        content:viewport.scrollHeight, height:viewport.clientHeight, visible:visible.map(item => item.dataset.instanceId)}
+    })
+  }
+  await query.fill("Screen")
+  const first = row("MENUPAGE_STATS"), last = row("HUD/vehicle-name"), previous = row("HUD/zone-name")
+  await first.waitFor()
+  const initial = await measure()
+  assert.ok(initial.total > 150 && initial.mounted < initial.total / 2, JSON.stringify(initial))
+  assert.ok(initial.content > initial.height * 3)
+  assert.equal(await view.count(), 1)
+  const header = await query.boundingBox()
+  await view.hover()
+  await page.mouse.wheel(0, Math.round(initial.content / 2))
+  await page.waitForFunction(() => document.querySelector('.elements-browser [data-slot="scroll-area-viewport"]').scrollTop > 500)
+  const middle = await measure()
+  assert.ok(middle.visible.length && middle.visible.every(id => !initial.visible.includes(id)))
+  assert.ok(middle.mounted < middle.total / 2)
+  assert.deepEqual(await query.boundingBox(), header)
+  await row(middle.visible[0]).press("End")
+  await last.and(page.locator(":focus")).waitFor()
+  assert.ok((await measure()).visible.includes("HUD/vehicle-name"))
+  const lastPosition = Number(await last.getAttribute("aria-posinset"))
+  assert.equal(lastPosition, Number(await last.getAttribute("aria-setsize")))
+  await last.press("ArrowUp")
+  await previous.and(page.locator(":focus")).waitFor()
+  assert.equal(Number(await previous.getAttribute("aria-posinset")), lastPosition - 1)
+  assert.equal(await previous.getAttribute("aria-level"), await last.getAttribute("aria-level"))
+  await previous.press("Home")
+  await first.and(page.locator(":focus")).waitFor()
+  assert.ok((await measure()).visible.includes("MENUPAGE_STATS"))
+  await first.click({button:"right"})
+  await page.getByRole("menuitem", {name:"Rename", exact:true}).click()
+  const draft = tree.getByRole("textbox", {name:"Rename Stats", exact:true})
+  await draft.fill("   ")
+  assert.equal(await draft.getAttribute("aria-invalid"), "true")
+  await view.hover()
+  await page.mouse.wheel(0, Math.round(initial.content / 2))
+  await page.waitForFunction(() => document.querySelector('.elements-browser [data-slot="scroll-area-viewport"]').scrollTop > 500)
+  const scrolledDraft = await measure()
+  assert.equal(scrolledDraft.visible.includes("MENUPAGE_STATS"), false)
+  assert.equal(await draft.inputValue(), "   ")
+  await draft.and(page.locator(":focus")).waitFor()
+  await page.keyboard.press("Escape")
+  await draft.waitFor({state:"detached"})
+  assert.deepEqual(await tabs.allTextContents(), open)
+  await browser.getByRole("button", {name:"Clear element search"}).click()
+  return {action:"Scroll the filtered hierarchy and navigate beyond mounted rows", initial, middle, lastPosition,
+    retainedRename:{owner:"MENUPAGE_STATS", offset:scrolledDraft.offset}}
+}
+
 export async function checkTreeKeyboard(page) {
   const browser=page.locator(".elements-browser")
   const tree=browser.getByRole("tree",{name:"Elements",exact:true})
@@ -256,7 +324,7 @@ if(import.meta.main){
     if(await main.getAttribute("aria-expanded")==="false")await main.locator(".disclosure").click()
     const before=await lease.journal()
     const errors=[]
-    for(const check of [checkTreeKeyboard,checkElementsHeader,checkWorkflowHeadings]){
+    for(const check of [checkTreeKeyboard,checkElementsHeader,checkWorkflowHeadings,checkVirtualHierarchy]){
       try{evidence.checks.push(await check(page))}
       catch(error){errors.push(String(error.stack??error))}
     }

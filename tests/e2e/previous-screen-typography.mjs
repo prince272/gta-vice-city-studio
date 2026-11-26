@@ -13,8 +13,9 @@ try{
   const canvas=()=>page.locator('canvas[aria-label="Main Menu Design canvas"][data-drawn=true]')
   async function view(entry,name){
     await button(page,"View Options").click()
-    for(const submenu of ["Backdrop Transition",entry])await page.getByRole("menuitem",{name:submenu,exact:true}).press("ArrowRight")
-    await page.getByRole("menuitemradio",{name,exact:true}).click()
+    await page.getByRole("menuitem",{name:"Backdrop Transition",exact:true}).press("ArrowRight")
+    await page.getByRole("menu",{name:"Backdrop Transition",exact:true}).getByRole("menuitem",{name:entry,exact:true}).press("ArrowRight")
+    await page.getByRole("menu",{name:entry,exact:true}).getByRole("menuitemradio",{name,exact:true}).click()
   }
   async function previous(name){
     await tree(main).press("Enter");await canvas().waitFor()
@@ -110,7 +111,8 @@ try{
     await page.getByRole("menuitem",{name:"Preview State",exact:true}).press("ArrowRight")
     await page.getByRole("menuitemradio",{name:sample,exact:true}).click()
     const source=page.locator('canvas[data-standard-screen="'+screen+'"][data-drawn=true]')
-    await until(async()=>Boolean(await source.getAttribute("aria-description"))===(sample==="Disabled"),"Ordinary audio helper sample")
+    const expectedHelper=sample==="Disabled"?"NO AUDIO HARDWARE":null
+    await until(async()=>await source.getAttribute("aria-description")===expectedHelper,"Ordinary audio helper sample")
     await previous("Options")
     await focusSample(focused)
     const frame=async(alpha,phase)=>{
@@ -137,6 +139,84 @@ try{
   await audioFrame("Normal","Start Game")
   assert.deepEqual(await lease.journal(),journal)
   evidence.checks.push({id:"previous-options-provider",available,unavailable,otherSlot})
+  evidence.step="Edit the two conditional Quit Game captions without changing the source provider"
+  const prompt="MENUPAGE_EXIT/entry/0", startupResource=prompt+"/caption/FEQ_SRW",loadedResource=prompt+"/caption/FEQ_SRE"
+  const authorBase=await lease.store(), properties=()=>page.getByRole("region",{name:"Selected properties"})
+  const property=field=>properties().locator(`[data-property-id="${field}"]`)
+  async function save(perform){
+    const current=(await lease.store()).revision
+    await perform()
+    return until(async()=>{const record=await lease.store();return record.revision===current+1 && record},"One caption transaction")
+  }
+  async function editPrompt(sample,key){
+    await tree("MENUPAGE_EXIT").press("Enter")
+    if(await tree("MENUPAGE_EXIT").getAttribute("aria-expanded")==="false")await tree("MENUPAGE_EXIT").locator(".disclosure").click()
+    await tree(prompt).press("Enter")
+    await page.getByRole("tab",{name:"Properties",exact:true}).press("Enter")
+    await button(page,"View Options").click()
+    await page.getByRole("menuitem",{name:"Preview State",exact:true}).press("ArrowRight")
+    await page.getByRole("menuitemradio",{name:sample,exact:true}).click()
+    await properties().getByLabel("Search Properties").fill("Content")
+    await property("source.promptKey").getByText(key,{exact:true}).waitFor()
+  }
+  async function literal(){
+    await property("text.mode").getByRole("combobox").click()
+    await save(()=>page.getByRole("option",{name:"Literal Text",exact:true}).click())
+  }
+  async function wording(text){
+    const input=property("text.literal").getByRole("textbox")
+    await input.fill(text)
+    return save(()=>input.press("Control+Enter"))
+  }
+  await editPrompt("Before a Game","FEQ_SRW")
+  await literal()
+  const authoredWords="Close the menu before starting?", savedPrompt=await wording(authoredWords)
+  const startupKey=savedPrompt.overrides[startupResource]["text.caption"].key
+  assert.ok(startupKey!=="FEQ_SRW" && !savedPrompt.overrides[loadedResource])
+  const edited=await promptFrame("Before a Game","FEQ_SRW")
+  assert.notEqual(edited.ordinary,before.ordinary);assert.notEqual(edited.previous,before.previous)
+  assert.notEqual(edited.midpoint,before.midpoint);assert.equal(edited.target,before.target)
+  assert.deepEqual(await promptFrame("Game Loaded","FEQ_SRE"),loaded)
+  await editPrompt("Before a Game","FEQ_SRW")
+  await tree(prompt).click({button:"right"})
+  await page.getByRole("menuitem",{name:"Manage Shared Designs",exact:true}).click()
+  await page.getByRole("textbox",{name:"New Design Name",exact:true}).fill("Quit Message Wording")
+  const created=await save(()=>button(page,"Create Shared Design").click()),definition=created.history[created.cursor-1].element
+  await button(page,"Return to Properties").click()
+  await properties().getByLabel("Search Properties").fill("Shared Design")
+  await properties().getByRole("combobox",{name:"Shared Design",exact:true}).fill("Quit Message Wording")
+  await page.getByRole("option",{name:"Quit Message Wording",exact:true}).click()
+  const savedLink=await save(()=>button(page,"Apply Shared Design").click())
+  assert.equal(savedLink.overrides[prompt]["core.shared"],definition)
+  const linked=savedLink.overrides[loadedResource]["text.sharedCaptionKey"]
+  assert.ok(linked && linked!==startupKey)
+  await editPrompt("Game Loaded","FEQ_SRE")
+  assert.equal((await property("text.mode").getByRole("combobox").innerText()).trim(),"Game Text Resource")
+  await literal()
+  await until(async()=>await property("text.literal").getByRole("textbox").inputValue()===authoredWords,
+    "Properties shows the shared wording in the loaded-game caption")
+  await wording("Locally worded session exit?")
+  await button(property("text.literal"),"Reset Text").click()
+  await save(()=>page.getByRole("menuitem",{name:"Reset to Shared",exact:true}).click())
+  await until(async()=>await property("text.literal").getByRole("textbox").inputValue()===authoredWords,
+    "Properties shows the shared wording in the loaded-game caption")
+  const linkedFrame=await promptFrame("Game Loaded","FEQ_SRE")
+  const reopenBytes=await lease.journal()
+  await editor.close();page=await editor.launch(path.join(dir,"previous-type-profile"));await lease.connect(page)
+  assert.deepEqual(await lease.journal(),reopenBytes)
+  assert.deepEqual(await promptFrame("Game Loaded","FEQ_SRE"),linkedFrame)
+  await editPrompt("Game Loaded","FEQ_SRE")
+  await properties().getByLabel("Search Properties").fill("")
+  const wholeReset=await save(()=>button(properties(),"Reset to Original").click())
+  assert.ok([prompt,startupResource,loadedResource].every(owner=>!wholeReset.overrides[owner]))
+  assert.deepEqual(await promptFrame("Before a Game","FEQ_SRW"),before)
+  assert.deepEqual(await promptFrame("Game Loaded","FEQ_SRE"),loaded)
+  await save(()=>button(page,"Undo").click())
+  assert.deepEqual(await promptFrame("Game Loaded","FEQ_SRE"),linkedFrame)
+  while((await lease.store()).cursor>authorBase.cursor)await save(()=>button(page,"Undo").click())
+  assert.deepEqual((await lease.store()).sharedDesigns??{},authorBase.sharedDesigns??{})
+  assert.deepEqual(await promptFrame("Game Loaded","FEQ_SRE"),loaded)
+  evidence.checks.push({id:"conditional-quit-wording",prompt,startupKey,linked,edited,linkedFrame,revision:savedLink.revision})
   assert.deepEqual((await lease.store()).overrides,base.overrides)
   evidence.outcome="Passed";delete evidence.step
 }catch(error){

@@ -50,6 +50,7 @@ function Tree({
 
   // Merge styles
   const mergedStyle = {
+    ...props.style,
     ...propStyle,
     "--tree-indent": `${indent}px`,
   } as React.CSSProperties

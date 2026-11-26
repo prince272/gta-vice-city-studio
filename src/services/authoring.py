@@ -89,7 +89,10 @@ for page in MENU_SCREENS:
         STANDARD_WORDING_KEYS[page["id"] + "/heading"] = page["titleKey"]
         STANDARD_WORDING_KEYS.update({row["id"]: row["captionKey"] for row in page["entries"]
                                      if row["captionKey"] and row["action"] != "MENUACTION_LABEL"})
-SOURCE_WORDING_KEYS = {**CAPTION_KEYS, **STANDARD_WORDING_KEYS}
+PROMPT_RESOURCES = {f"{owner}/caption/{key}": (owner, key)
+                    for owner, states in STANDARD_PRESENTATION["conditionalCaptionKeys"].items() for key in states.values()}
+FIELDS.update({resource: {} for resource in PROMPT_RESOURCES})
+SOURCE_WORDING_KEYS = {**CAPTION_KEYS, **STANDARD_WORDING_KEYS, **{resource: key for resource, (_, key) in PROMPT_RESOURCES.items()}}
 STYLE_ONLY_CAPTIONS = SOURCE_FONT_OWNERS - STANDARD_WORDING_KEYS.keys()
 TRANSLATABLE_FIELDS = {TEXT_LITERAL, TEXT_FORMATTED}
 RESOURCE_CAPTION_FIELDS = {TEXT_KEY, TEXT_FALLBACK}
@@ -613,7 +616,7 @@ def shared_kind(element, preset):
         return "image"
     if element in ROW_IDS or menu_button(preset):
         return "button-caption"
-    if element in FONT_OWNERS or preset is not None:
+    if element in FONT_OWNERS or element in PROMPT_RESOURCES or preset is not None:
         return "caption"
     return None
 
@@ -678,6 +681,8 @@ def inherited_fields(definitions, local, owner):
             fields = {key: value for key, value in fields.items() if key not in (WIDTH,HEIGHT)}
     pinned = local.get(SHARED_BASELINE, ())
     numbers = numeric_fields(owner, local.get(INSTANCE, {}).get("preset"))
+    if owner in PROMPT_RESOURCES:
+        return {key: value for key, value in fields.items() if key in RESOURCE_CAPTION_FIELDS and key not in local and key not in pinned}
     if owner in STANDARD_MENU_TEXT:
         eligible = {FONT_FACE, FONT_SIZE, TEXT_COLOUR}
         if owner in STANDARD_WORDING_KEYS:
@@ -913,6 +918,10 @@ def validate_shared_definition(element, definition):
 
 
 def validate_shared_links(state, changed_wrap_design=None):
+    for resource,(parent, _) in PROMPT_RESOURCES.items():
+        link = state["overrides"].get(resource, {}).get(SHARED_LINK)
+        if link and link != state["overrides"].get(parent, {}).get(SHARED_LINK):
+            raise ValueError("The prompt caption must use its owner's Shared Design.")
     definitions = state.get("sharedDesigns", {})
     for element, local in state["overrides"].items():
         if SHARED_LINK not in local:
@@ -1082,7 +1091,7 @@ def padding_axis_edit(request, state, root, dictionaries):
 
 
 def freeze_shared_caption_size(request, state, owner, local):
-    if owner in SOURCE_FONT_OWNERS or SHARED_FIXED_SIZE in local:
+    if owner in SOURCE_FONT_OWNERS or owner in PROMPT_RESOURCES or SHARED_FIXED_SIZE in local:
         return local
     instance = local.get(INSTANCE)
     original = creation_defaults(instance) if instance else state["originals"][owner]
@@ -1109,7 +1118,7 @@ def freeze_shared_caption_size(request, state, owner, local):
 def validate_shared_caption_size(state, owner, prior, old_definitions, request):
     local = state["overrides"][owner]
     definition = state["sharedDesigns"][local[SHARED_LINK]]
-    if definition["kind"] not in ("caption","button-caption") or owner in SOURCE_FONT_OWNERS:
+    if definition["kind"] not in ("caption","button-caption") or owner in SOURCE_FONT_OWNERS or owner in PROMPT_RESOURCES:
         return
     original = creation_defaults(local[INSTANCE]) if INSTANCE in local else state["originals"][owner]
     active = {**inherited_fields(state["sharedDesigns"],local,owner),**local}
@@ -1262,8 +1271,17 @@ def shared_edit(request, state, root, dictionaries):
         definition = dict(name=request.get("value"), kind=kind, baseline=deepcopy(fields), fields=fields)
         if kind == "button-caption":
             definition["insertionPreset"] = instance["preset"] if instance else "menu-text-button"
-        if kind in ("caption","button-caption") and TEXT_MODE in original:
-            wording = resolved_caption_content(state,owner,local).get(TEXT_CAPTION)
+        resource = request.get("captionOwner", owner)
+        if resource != owner and (not isinstance(resource, str) or PROMPT_RESOURCES.get(resource, (None,))[0] != owner):
+            raise ValueError("Select a caption resource on this source prompt.")
+        if kind in ("caption","button-caption") and (TEXT_MODE in original or resource != owner):
+            resource_local = local if resource == owner else state["overrides"].get(resource, {})
+            if resource != owner:
+                effective_caption = {**inherited_fields(definitions, resource_local, resource), **resource_local}
+                for key in RESOURCE_CAPTION_FIELDS:
+                    if key in effective_caption:
+                        definition["fields"][key] = definition["baseline"][key] = effective_caption[key]
+            wording = resolved_caption_content(state,resource,resource_local).get(TEXT_CAPTION)
             if wording:
                 content = {TEXT_CAPTION:wording}
                 definition.update(content=content,baselineContent=deepcopy(content))
@@ -1338,7 +1356,7 @@ def shared_edit(request, state, root, dictionaries):
             mode = before["fields"].get(SIZING)
             if mode is None:
                 modes = {local.get(SIZING, creation_defaults(local[INSTANCE])[SIZING] if INSTANCE in local else state["originals"][owner][SIZING])
-                         for owner,local in state["overrides"].items() if local.get(SHARED_LINK) == design and owner not in SOURCE_FONT_OWNERS}
+                         for owner,local in state["overrides"].items() if local.get(SHARED_LINK) == design and owner not in SOURCE_FONT_OWNERS and owner not in PROMPT_RESOURCES}
                 mode = FIXED if modes == {FIXED} else None
             if mode != FIXED:
                 raise ValueError("Select Fixed sizing before editing shared dimensions.")
@@ -1639,6 +1657,8 @@ def interaction_edit(request, before, original, state):
 
 
 def element_parent(element):
+    if element in PROMPT_RESOURCES:
+        return PROMPT_RESOURCES[element][0]
     return MAIN if authored_instance(element) else PARENTS.get(element)
 
 
@@ -1890,7 +1910,7 @@ def include_caption_baselines(originals):
         for field, value in ((TEXT_MODE, "gxt"), (TEXT_KEY, key), (TEXT_LITERAL, ""),
                              (TEXT_FORMATTED, ""), (TEXT_FALLBACK, "")):
             baseline.setdefault(field, value)
-        if element in STANDARD_WORDING_KEYS:
+        if element in STANDARD_WORDING_KEYS or element in PROMPT_RESOURCES:
             continue
         if element in ROW_IDS:
             baseline.setdefault(CAPTION_OVERFLOW, 0)
@@ -4333,13 +4353,16 @@ def verify_catalogued_record(state, identity):
                     original.setdefault(field, specs[field]["original"])
                 known.update({HIT_AREA, *button_creation_defaults("menu-text-button")})
                 known.difference_update(BUTTON_DERIVED)
-            if element in STANDARD_WORDING_KEYS:
+            if element in STANDARD_WORDING_KEYS or element in PROMPT_RESOURCES:
                 known.update(TEXT_FIELDS)
             if element in CAPTION_KEYS:
                 known.update({*TEXT_FIELDS, TEXT_COLOUR, *CAPTION_EFFECT_COLOURS})
             required = known - {WIDTH, HEIGHT} if element in CONTENT_SIZED else known
             if not required <= original.keys() <= known or (WIDTH in original) != (HEIGHT in original):
                 raise ValueError("Incomplete recorded source baseline")
+            if element in PROMPT_RESOURCES and original != {TEXT_MODE:"gxt", TEXT_KEY:PROMPT_RESOURCES[element][1],
+                                                           TEXT_LITERAL:"", TEXT_FORMATTED:"", TEXT_FALLBACK:""}:
+                raise ValueError("Invalid original message caption resource.")
             fields(element, original, "runtime")
             if IMAGE_CROP_WIDTH in specs:
                 validate_image_layout(element, original, original)
@@ -4436,6 +4459,9 @@ def verify_catalogued_record(state, identity):
         if event.get("field") == TEXT_MODE and "resetTarget" in event and (
                 event.get("command") != "reset" or event["resetTarget"] != "baseline"):
             raise ValueError("A caption Text Mode can only reset to its own baseline.")
+        prompt_group = (scope == "runtime" and element in STANDARD_PRESENTATION["conditionalCaptionKeys"] and
+                        (event.get("command") in ("shared-apply", "shared-detach") or
+                         event.get("command") == "reset" and event.get("field") is None))
         colour_fields = event.get("colourFields")
         if event.get("command") == "replace-colour" or colour_fields is not None:
             if (event.get("command") != "replace-colour" or scope != "runtime" or not isinstance(element,str) or not isinstance(colour_fields,dict)
@@ -4450,7 +4476,8 @@ def verify_catalogued_record(state, identity):
             owners = event.get("owners")
             if (not isinstance(owners, list) or not owners or any(not isinstance(key, str) or
                     not (key in (BACKDROP_OWNER, HEADING, LOGO, *ROW_IDS) or authored_instance(key)
-                         or scope == "shared" and event.get("field") in TRANSLATABLE_FIELDS and key in STANDARD_WORDING_KEYS
+                         or scope == "shared" and event.get("field") in TRANSLATABLE_FIELDS and (key in STANDARD_WORDING_KEYS or key in PROMPT_RESOURCES)
+                         or prompt_group and (key == element or PROMPT_RESOURCES.get(key, (None,))[0] == element)
                          or (scope == "editor" or colour_fields is not None) and key in PARENTS and key.startswith(MAIN+"/")
                          or scope == "runtime" and event.get("command") in ("set", "reset") and
                          key in PARENTS and key.startswith(MAIN+"/") and
@@ -4484,6 +4511,17 @@ def verify_catalogued_record(state, identity):
                         ("lock","editor.lock"),("set",EDITOR_VISIBLE),("reset",EDITOR_VISIBLE),
                         ("set",ASPECT_LOCK),("reset",ASPECT_LOCK)}):
                 raise ValueError("Invalid editor selection history.")
+        elif prompt_group and related:
+            if (not isinstance(related, dict) or owners != [element, *related] or
+                    any(PROMPT_RESOURCES.get(key, (None,))[0] != element for key in related)):
+                raise ValueError("Invalid grouped prompt resource links.")
+            for pair in related.values():
+                if not isinstance(pair, dict) or not all(isinstance(pair.get(edge), dict) for edge in ("before", "after")):
+                    raise ValueError("Invalid prompt resource link history.")
+                if event["command"] == "reset" and (after or pair["after"]):
+                    raise ValueError("Reset to Original must restore the entire prompt.")
+                if pair["after"].get(SHARED_LINK) != after.get(SHARED_LINK):
+                    raise ValueError("Invalid prompt resource Shared Design.")
         elif scope == "shared" and related and event.get("field") in TRANSLATABLE_FIELDS:
             if (event["command"] not in ("shared-set","shared-reset") or after.get("kind") not in ("caption","button-caption")
                     or not isinstance(related,dict) or owners != list(related)
@@ -4535,7 +4573,20 @@ def verify_catalogued_record(state, identity):
                 geometry_fields = {event["field"], SHARED_BASELINE}
             elif event["field"] in SELECTION_FIELDS:
                 geometry_fields = {event["field"]}
-        if related and scope == "runtime" and colour_fields is None:
+        if prompt_group and related and event["command"] == "reset":
+            # Each recorded resource has its own validated before value and an empty original override.
+            geometry_fields = {SHARED_LINK, SHARED_BASELINE, SHARED_CAPTION_KEY, LOCAL_WORDING, TEXT_CAPTION,
+                               TEXT_MODE, TEXT_LANGUAGE_MODES, *RESOURCE_CAPTION_FIELDS}
+            geometry_field = RESOURCE_CAPTION_FIELDS
+        elif prompt_group and related:
+            root_fields={SHARED_LINK,SHARED_BASELINE,SHARED_FIXED_SIZE,FONT_FACE,FONT_SIZE,TEXT_COLOUR}
+            if event["command"] == "shared-apply":
+                root_fields={SHARED_LINK,SHARED_BASELINE,SHARED_FIXED_SIZE}
+            verify_changed_fields(before, after, root_fields, shared_fields("caption"), element)
+            geometry_fields={SHARED_LINK,SHARED_CAPTION_KEY} if event["command"] == "shared-apply" else {
+                SHARED_LINK,SHARED_BASELINE,SHARED_CAPTION_KEY,LOCAL_WORDING,TEXT_CAPTION,*RESOURCE_CAPTION_FIELDS}
+            geometry_field=RESOURCE_CAPTION_FIELDS
+        elif related and scope == "runtime" and colour_fields is None:
             verify_changed_fields(before, after, geometry_fields, geometry_field, element)
         for placed, pair in related.items():
             if not isinstance(pair, dict) or pair.keys() != {"before", "after"} or placed not in owners:
@@ -4781,6 +4832,8 @@ def edit_element(request, state, root, dictionaries):
     element = request["element"]
     field = request.get("field")
     is_caption = field in TEXT_FIELDS and command in ("set", "reset")
+    if element in PROMPT_RESOURCES and not is_caption:
+        raise ValueError("Choose a caption property for this message resource.")
     is_appearance = field in APPEARANCE_FIELDS and command in ("set", "reset")
     is_font_edit = (field == FONT_FACE or field in STATE_FONT_FIELDS) and command in ("set", "reset")
     before = state["overrides"].get(element, {})
@@ -5693,7 +5746,18 @@ def apply(root, request):
             element, values = create_instance(request, state, *dictionaries())
             before = {}
         elif command in SHARED_COMMANDS:
+            if request.get("element") in PROMPT_RESOURCES:
+                raise ValueError("Apply the Shared Design to the source prompt.")
             scope, element, before, values = shared_edit(request, state, root, dictionaries)
+            if command in ("shared-apply","shared-detach") and element in STANDARD_PRESENTATION["conditionalCaptionKeys"]:
+                staged={**state, "overrides":dict(state["overrides"])}
+                for resource,(parent, _) in PROMPT_RESOURCES.items():
+                    if parent != element:
+                        continue
+                    _, _, existing, updated = shared_edit({**request, "element":resource}, staged, root, dictionaries)
+                    if existing != updated:
+                        placements[resource]={"before":existing, "after":updated}
+                        staged["overrides"][resource]=updated
             if (scope == "shared" and field in TRANSLATABLE_FIELDS and TEXT_CAPTION in values.get("content",{})):
                 occupied_keys = dictionaries()[1]
                 for owner,local in state["overrides"].items():
@@ -5727,6 +5791,11 @@ def apply(root, request):
         elif command in ("set","move","resize","reset","behavior"):
             element = request["element"]
             before, values = edit_element(request, state, root, dictionaries)
+            if command == "reset" and field is None and element in STANDARD_PRESENTATION["conditionalCaptionKeys"]:
+                for resource, (parent, _) in PROMPT_RESOURCES.items():
+                    local = state["overrides"].get(resource)
+                    if parent == element and local:
+                        placements[resource] = {"before": local, "after": {}}
         else:
             raise ValueError("Unknown authoring command")
         if command not in ("undo","redo"):
@@ -5737,7 +5806,7 @@ def apply(root, request):
             protection = lock_owner(access_target, state.get("editor", {}), relations)
             if protection and not (scope == "editor" and field in (EDITOR_VISIBLE, "editor.lock")):
                 raise ValueError("Unlock the element or its owner before editing.")
-            if before == values and subtree is None:
+            if before == values and subtree is None and not placements:
                 if image_payload:
                     publish_image(folder,image_payload)
                 return state_for_ui(state)
@@ -5753,7 +5822,7 @@ def apply(root, request):
                     event["owners"] = list(placements)
                 if scope in ("runtime", "editor"):
                     event["owners"] = [element, *placements]
-                    if command not in ("move", "replace-colour"):
+                    if command not in ("move", "replace-colour", "shared-apply", "shared-detach"):
                         event["field"] = field
             if command == "replace-colour":
                 event["colourFields"] = {owner: sorted(request["members"][owner]) for owner in (element, *placements)}

@@ -136,7 +136,7 @@ EDITOR_AREAS = {
                               "case/PROP-UX-08", "case/PROP-UX-10")),
     "main-menu-preview-state": ("tests/e2e/main-menu-preview-state.mjs", ("case/MENU-UX-07", "case/MENU-UX-10")),
     "element-search": ("tests/e2e/element-search.mjs", (
-        "case/ELTREE-02", "case/ELTREE-05", "case/ELTREE-06", "case/ELTREE-07", "case/THMB-03", "case/THMB-12")),
+        "case/ELTREE-02", "case/ELTREE-05", "case/ELTREE-06", "case/ELTREE-07", "case/THMB-03", "case/THMB-11", "case/THMB-12")),
     "main-menu-selection-transforms": ("tests/e2e/selection-transforms.mjs", (
         "field/core.parent", "field/layout.x", "field/layout.y", "field/layout.width", "field/layout.height",
         "case/MENU-07", "case/THMB-10", "case/ELTREE-06", "case/KBD-07")),
@@ -234,7 +234,8 @@ EDITOR_AREAS = {
         "case/ASSET-02", "case/ASSET-04", "field/text.face")),
     "previous-screen-typography": ("tests/e2e/previous-screen-typography.mjs", (
         "field/text.size", "case/PROP-UX-06", "field/sp.message.binding", "field/sp.helper.key",
-        "field/sp.backdrop.phase", "section/exit", "section/options")),
+        "field/sp.backdrop.phase", "section/exit", "section/options", "section/start-menu",
+        "field/text.mode", "field/text.literal", "field/text.key", "case/GXT-03", "case/SHARED-02")),
     "visual-command": ("tests/e2e/visual-command.mjs", (
         "field/behavior.action", "field/behavior.trigger", "field/focus.eligible")),
     "visual-actions": ("tests/e2e/visual-actions.mjs", (

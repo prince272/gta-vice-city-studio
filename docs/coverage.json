@@ -5454,11 +5454,25 @@
       "section": "Phase 12 — Verify Gate A First, Then Gate B and Whole-Product Completion",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/studio/renderer/features/interface-tool/elements/elements.tsx",
+        "src/studio/renderer/components/ui/tree.tsx",
+        "src/studio/renderer/lib/virtual-rows.ts",
+        "src/studio/renderer/components/ui/scroll-area.tsx"
+      ],
+      "tests": [
+        "tests/e2e/element-search.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Verify large filtered hierarchies in stopped Windows Studio, then exercise drag insertion, hierarchy edits, pane and device changes, Assets and reconnect.",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "element-search"
+        ],
+        "scope": "Scroll the compiled hierarchy in one viewport. Read mounted row counts, fixed search position, keyboard focus at the first and last source rows and sibling ARIA positions."
+      }
     },
     "A/case/THMB-12": {
       "gate": "A",
@@ -5799,7 +5813,9 @@
         "src/services/caption_mode_migration.py",
         "tools/upgrade_saved_project.py",
         "src/core/menu-button.ts",
-        "src/studio/renderer/design-canvas.tsx"
+        "src/studio/renderer/design-canvas.tsx",
+        "src/core/standard-menu-preview.ts",
+        "src/studio/renderer/history.tsx"
       ],
       "tests": [
         "tests/integration/test_authoring.py",
@@ -5814,7 +5830,8 @@
         "tests/e2e/button-artwork-layout.mjs",
         "tests/e2e/button-artwork-uv.mjs",
         "tests/e2e/button-artwork-sampling.mjs",
-        "tests/e2e/button-artwork-size.mjs"
+        "tests/e2e/button-artwork-size.mjs",
+        "tests/e2e/previous-screen-typography.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -5836,9 +5853,10 @@
           "button-artwork-layout",
           "button-artwork-uv",
           "button-artwork-sampling",
-          "button-artwork-size"
+          "button-artwork-size",
+          "previous-screen-typography"
         ],
-        "scope": "Main Menu caption Shared Designs, compatible treatment propagation, independent overrides, scoped Reset and history. Cross-screen and runtime parity remain pending. Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. Two linked Main Menu captions keep their own Text Mode per language while sharing wording and style. Check a local mode edit, surviving shared font propagation, Undo/Redo, reopen and Original or Creation Defaults. Exercise an optional image on linked stock and inserted Menu Text Buttons. Verify shared propagation, an instance override, Original or Creation and Shared resets, and rejection when image removal makes a linked hit inset invalid. Check the linked French wording Reset against each caption’s own mode, hit width and source or creation values."
+        "scope": "Main Menu caption Shared Designs, compatible treatment propagation, independent overrides, scoped Reset and history. Cross-screen and runtime parity remain pending. Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. Two linked Main Menu captions keep their own Text Mode per language while sharing wording and style. Check a local mode edit, surviving shared font propagation, Undo/Redo, reopen and Original or Creation Defaults. Exercise an optional image on linked stock and inserted Menu Text Buttons. Verify shared propagation, an instance override, Original or Creation and Shared resets, and rejection when image removal makes a linked hit inset invalid. Check the linked French wording Reset against each caption’s own mode, hit width and source or creation values. A prompt-level association applies to both conditional Quit Game resources in one recoverable transaction. Their Text Mode remains local to each caption and language."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -11871,7 +11889,9 @@
         "src/studio/renderer/studio.tsx",
         "src/studio/renderer/design-canvas.tsx",
         "src/services/caption_mode_migration.py",
-        "tools/upgrade_saved_project.py"
+        "tools/upgrade_saved_project.py",
+        "src/core/standard-menu-preview.ts",
+        "src/designer/standard-menu-text.ts"
       ],
       "tests": [
         "tests/integration/test_gxt.py",
@@ -11881,7 +11901,8 @@
         "tests/e2e/caption-translations.mjs",
         "tests/e2e/game-language.mjs",
         "tests/fixtures/linked-caption-schema-1.json",
-        "tests/e2e/main-menu-backdrop-motion.mjs"
+        "tests/e2e/main-menu-backdrop-motion.mjs",
+        "tests/e2e/previous-screen-typography.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -11896,9 +11917,10 @@
           "caption-translations",
           "game-language",
           "linked-caption-modes",
-          "main-menu-backdrop-motion"
+          "main-menu-backdrop-motion",
+          "previous-screen-typography"
         ],
-        "scope": "Main Menu Literal Text, Game Text Resource and Formatted Text on stock captions and inserted Text, Button and Menu Text Button. The text and typography journeys check mode history, reopen, measured bounds and Design output. Shared content uses the local instance selector while its definition edits the wording. Caption translations checks language capture and per-owner wording. Game Language checks that an unavailable saved dictionary disables the mode choice and that selecting an available language restores it. Two linked Main Menu captions keep their own Text Mode per language while sharing wording and style. Check a local mode edit, surviving shared font propagation, Undo/Redo, reopen and Original or Creation Defaults. The Main Menu transition journey edits the New Game heading that shares source key FEP_STG with Start Game, then compares the previous, midpoint and target frames, measures its edited width, reopens and resets the heading."
+        "scope": "Main Menu Literal Text, Game Text Resource and Formatted Text on stock captions and inserted Text, Button and Menu Text Button. The text and typography journeys check mode history, reopen, measured bounds and Design output. Shared content uses the local instance selector while its definition edits the wording. Caption translations checks language capture and per-owner wording. Game Language checks that an unavailable saved dictionary disables the mode choice and that selecting an available language restores it. Two linked Main Menu captions keep their own Text Mode per language while sharing wording and style. Check a local mode edit, surviving shared font propagation, Undo/Redo, reopen and Original or Creation Defaults. The Main Menu transition journey edits the New Game heading that shares source key FEP_STG with Start Game, then compares the previous, midpoint and target frames, measures its edited width, reopens and resets the heading. Each source-selected Quit Game question has its own mode in the active language when the prompt uses a Shared Design."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -11936,13 +11958,17 @@
         "src/studio/renderer/studio.tsx",
         "src/core/menu-document.ts",
         "src/designer/menu-text.ts",
-        "src/studio/renderer/design-canvas.tsx"
+        "src/studio/renderer/design-canvas.tsx",
+        "src/core/standard-menu-preview.ts",
+        "src/designer/standard-menu-text.ts",
+        "src/studio/renderer/history.tsx"
       ],
       "tests": [
         "tests/e2e/shared-caption-content.mjs",
         "tests/integration/test_authoring.py",
         "tests/integration/test_gxt.py",
-        "tests/e2e/main-menu-backdrop-motion.mjs"
+        "tests/e2e/main-menu-backdrop-motion.mjs",
+        "tests/e2e/previous-screen-typography.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -11952,9 +11978,10 @@
         "requiredAreas": [
           "shared-caption-content",
           "linked-caption-modes",
-          "main-menu-backdrop-motion"
+          "main-menu-backdrop-motion",
+          "previous-screen-typography"
         ],
-        "scope": "Main Menu shared wording can be edited independently of each linked caption’s Text Mode, including definitions with differently configured users. Other applicable owners and scopes remain open. French Literal Text Reset measures the source, creation or inherited wording with the caption’s local language mode and hit insets. The Main Menu transition journey edits the New Game heading that shares source key FEP_STG with Start Game, then compares the previous, midpoint and target frames, measures its edited width, reopens and resets the heading."
+        "scope": "Main Menu shared wording can be edited independently of each linked caption’s Text Mode, including definitions with differently configured users. Other applicable owners and scopes remain open. French Literal Text Reset measures the source, creation or inherited wording with the caption’s local language mode and hit insets. The Main Menu transition journey edits the New Game heading that shares source key FEP_STG with Start Game, then compares the previous, midpoint and target frames, measures its edited width, reopens and resets the heading. The two Quit Game prompt resources support independent local wording, inherited wording and scoped Reset."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -11992,12 +12019,15 @@
         "src/studio/renderer/studio.tsx",
         "src/core/menu-document.ts",
         "src/designer/menu-text.ts",
-        "src/studio/renderer/design-canvas.tsx"
+        "src/studio/renderer/design-canvas.tsx",
+        "src/core/standard-menu-preview.ts",
+        "src/designer/standard-menu-text.ts"
       ],
       "tests": [
         "tests/e2e/shared-caption-content.mjs",
         "tests/integration/test_authoring.py",
-        "tests/integration/test_gxt.py"
+        "tests/integration/test_gxt.py",
+        "tests/e2e/previous-screen-typography.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -12005,9 +12035,10 @@
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
-          "shared-caption-content"
+          "shared-caption-content",
+          "previous-screen-typography"
         ],
-        "scope": "Main Menu shared wording can be edited independently of each linked caption’s Text Mode, including definitions with differently configured users. Other applicable owners and scopes remain open. A resource-key Reset uses the chosen Original, Creation Defaults or Shared key when measuring the translated row."
+        "scope": "Main Menu shared wording can be edited independently of each linked caption’s Text Mode, including definitions with differently configured users. Other applicable owners and scopes remain open. A resource-key Reset uses the chosen Original, Creation Defaults or Shared key when measuring the translated row. Quit Game retains both original source keys and reserves a separate Studio key for each authored variant."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -12045,7 +12076,9 @@
         "src/studio/renderer/studio.tsx",
         "src/core/menu-document.ts",
         "src/designer/menu-text.ts",
-        "src/studio/renderer/design-canvas.tsx"
+        "src/studio/renderer/design-canvas.tsx",
+        "src/core/standard-menu-preview.ts",
+        "src/designer/standard-menu-text.ts"
       ],
       "tests": [
         "tests/e2e/shared-caption-content.mjs",
@@ -12099,7 +12132,9 @@
         "src/studio/renderer/studio.tsx",
         "src/core/menu-document.ts",
         "src/designer/menu-text.ts",
-        "src/studio/renderer/design-canvas.tsx"
+        "src/studio/renderer/design-canvas.tsx",
+        "src/core/standard-menu-preview.ts",
+        "src/designer/standard-menu-text.ts"
       ],
       "tests": [
         "tests/e2e/shared-caption-content.mjs",
@@ -17649,7 +17684,9 @@
         "src/studio/renderer/studio.tsx",
         "src/studio/renderer/design-canvas.tsx",
         "src/core/standard-menu-preview.ts",
-        "src/designer/standard-menu-text.ts"
+        "src/designer/standard-menu-text.ts",
+        "src/studio/renderer/history.tsx",
+        "src/studio/renderer/element-properties.tsx"
       ],
       "tests": [
         "tests/integration/test_gxt.py",
@@ -17664,7 +17701,7 @@
         "requiredAreas": [
           "previous-screen-typography"
         ],
-        "scope": "Both source-selected Quit Game question keys are composed with complementary fade as Main Menu’s previous screen."
+        "scope": "Both source-selected Quit Game question keys are composed with complementary fade as Main Menu’s previous screen. Both conditional Quit Game captions retain their own authored keys, per-language interpretation, scoped wording, and grouped prompt Reset."
       }
     },
     "A/section/start-menu": {
@@ -17682,7 +17719,9 @@
         "src/services/authoring.py",
         "src/studio/renderer/studio.tsx",
         "src/studio/renderer/design-canvas.tsx",
-        "tools/patches/studio-diagnostics.patch"
+        "tools/patches/studio-diagnostics.patch",
+        "src/core/standard-menu-preview.ts",
+        "src/designer/standard-menu-text.ts"
       ],
       "tests": [
         "tests/e2e/main-menu-screen-journey.mjs",
@@ -17691,7 +17730,8 @@
         "tests/e2e/main-menu-logo-appearance.mjs",
         "tests/e2e/main-menu-backdrop-motion.mjs",
         "tests/e2e/main-menu-cursor.mjs",
-        "tests/integration/test_gxt.py"
+        "tests/integration/test_gxt.py",
+        "tests/e2e/previous-screen-typography.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -17705,9 +17745,11 @@
           "main-menu-interaction",
           "main-menu-logo-appearance",
           "main-menu-backdrop-motion",
-          "main-menu-cursor"
+          "main-menu-cursor",
+          "previous-screen-typography"
         ],
-        "reason": "The stopped checks inspect the source title, previous screen, three centred row captions, explicit and automatic coordinates, three Change Menu destinations in Design, shared logo artwork, randomized backdrop, and the conditional cursor."
+        "reason": "The stopped checks inspect the source title, previous screen, three centred row captions, explicit and automatic coordinates, three Change Menu destinations in Design, shared logo artwork, randomized backdrop, and the conditional cursor.",
+        "scope": "The Main Menu previous-screen pass draws independently edited Before a Game and Game Loaded Quit Game prompts and preserves the target-only result."
       },
       "runtimeAcceptance": {
         "outcome": "Unverified",
@@ -25707,7 +25749,8 @@
       ],
       "tests": [
         "tests/e2e/main-menu-backdrop-motion.mjs",
-        "tests/e2e/previous-screen-typography.mjs"
+        "tests/e2e/previous-screen-typography.mjs",
+        "tests/integration/test_gxt.py"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -25718,7 +25761,7 @@
           "main-menu-backdrop-motion",
           "previous-screen-typography"
         ],
-        "scope": "The Main Menu transition journey edits the New Game heading that shares source key FEP_STG with Start Game, then compares the previous, midpoint and target frames, measures its edited width, reopens and resets the heading. The same outgoing provider sample is read at previous, midpoint and target. The source helper only submits at full outgoing opacity."
+        "scope": "The Main Menu transition journey edits the New Game heading that shares source key FEP_STG with Start Game, then compares the previous, midpoint and target frames, measures its edited width, reopens and resets the heading. The same outgoing provider sample is read at previous, midpoint and target. The source helper only submits at full outgoing opacity. The Quit Game question resolves the selected source caption at the previous-screen and midpoint samples."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -25824,10 +25867,12 @@
         "src/core/standard-menu-preview.ts",
         "src/designer/standard-menu-text.ts",
         "src/studio/renderer/design-canvas.tsx",
-        "src/studio/renderer/studio.tsx"
+        "src/studio/renderer/studio.tsx",
+        "src/services/authoring.py"
       ],
       "tests": [
-        "tests/e2e/previous-screen-typography.mjs"
+        "tests/e2e/previous-screen-typography.mjs",
+        "tests/integration/test_gxt.py"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -25837,7 +25882,7 @@
         "requiredAreas": [
           "previous-screen-typography"
         ],
-        "scope": "Quit Game’s Before a Game and Game Loaded samples resolve FEQ_SRW and FEQ_SRE through the active dictionary in its normal canvas and the Main Menu previous-screen pass."
+        "scope": "Quit Game’s Before a Game and Game Loaded samples resolve FEQ_SRW and FEQ_SRE through the active dictionary in its normal canvas and the Main Menu previous-screen pass. Before a Game and Game Loaded select independently editable wording while the displayed Message Text Source retains the real FEQ_SRW and FEQ_SRE keys."
       }
     },
     "B/field/sp.message.binding": {
@@ -30777,7 +30822,9 @@
         "src/core/hud-bank-captions.ts",
         "src/studio/renderer/design-canvas.tsx",
         "src/studio/renderer/dictionary-assets.tsx",
-        "src/studio/renderer/assets-browser.tsx"
+        "src/studio/renderer/assets-browser.tsx",
+        "src/core/standard-menu-preview.ts",
+        "src/designer/standard-menu-text.ts"
       ],
       "tests": [
         "tests/e2e/game-language.mjs",
@@ -30821,7 +30868,9 @@
         "src/studio/renderer/studio.tsx",
         "src/studio/renderer/element-properties.tsx",
         "src/services/caption_mode_migration.py",
-        "src/studio/renderer/design-canvas.tsx"
+        "src/studio/renderer/design-canvas.tsx",
+        "src/core/standard-menu-preview.ts",
+        "src/studio/renderer/history.tsx"
       ],
       "tests": [
         "tests/integration/test_gxt.py",
@@ -30829,7 +30878,8 @@
         "tests/e2e/caption-upgrade.mjs",
         "tests/e2e/game-language.mjs",
         "tests/e2e/shared-caption-content.mjs",
-        "tests/fixtures/linked-caption-schema-1.json"
+        "tests/fixtures/linked-caption-schema-1.json",
+        "tests/e2e/previous-screen-typography.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -30841,10 +30891,11 @@
           "caption-upgrade",
           "game-language",
           "shared-caption-content",
-          "linked-caption-modes"
+          "linked-caption-modes",
+          "previous-screen-typography"
         ],
         "mapping": "Partial",
-        "scope": "Two linked Main Menu captions keep their own Text Mode per language while sharing wording and style. Check a local mode edit, surviving shared font propagation, Undo/Redo, reopen and Original or Creation Defaults. French wording Reset retains English wording, published owner keys and the selected fallback interpretation across Undo, Redo and reconnect."
+        "scope": "Two linked Main Menu captions keep their own Text Mode per language while sharing wording and style. Check a local mode edit, surviving shared font propagation, Undo/Redo, reopen and Original or Creation Defaults. French wording Reset retains English wording, published owner keys and the selected fallback interpretation across Undo, Redo and reconnect. The two conditional Quit Game captions retain separate publication keys through shared/local changes and journal replay."
       },
       "runtimeAcceptance": {
         "outcome": "Not Applicable",
