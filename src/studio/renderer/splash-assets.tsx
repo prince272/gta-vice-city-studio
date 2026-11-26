@@ -93,7 +93,7 @@ export function SplashAssets({identity,outroImage,query,selection,inspect,proper
     {catalogue?.error?<p role="status">{catalogue.error}</p>:!items?<p role="status">Loading splash images…</p>:!items.length?
       <p className="text-xs text-muted-foreground">No matching splash images</p>:
       <ul className="grid gap-1">{items.map(asset=><li key={asset.id}><Button type="button" size="sm"
-        className="h-auto w-full justify-start" variant={selected?.id===asset.id?"secondary":"ghost"}
+        className="h-auto w-full justify-start" variant={selected?.id===asset.id?"default":"ghost"}
         aria-label={asset.path} aria-pressed={selected?.id===asset.id} onClick={()=>inspect({kind:"splash",id:asset.id})}>
         <SplashPreview asset={asset} load={catalogue!.load}/><span className="truncate">{asset.texture??asset.path}</span>
       </Button></li>)}</ul>}

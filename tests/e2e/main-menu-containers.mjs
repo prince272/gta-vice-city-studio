@@ -3,6 +3,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import {PNG} from "playwright-core/lib/utilsBundle"
 import {button,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {openEdgeEditor} from "./edge-editor.mjs"
 
 const output=process.argv[2],profile=path.join(path.dirname(output),"containers-profile")
 const evidence={outcome:"Failed",checks:[],gameplaySessionsStarted:null}
@@ -342,17 +343,24 @@ async function selectedRowLayout(){
   await row(options).click({modifiers:["Control"]})
   await search().fill("Padding")
   assert.equal(await field("Padding Left").getAttribute("placeholder"),"Mixed")
-  await panel().getByRole("status",{name:"Padding preview"}).waitFor()
+  const mixed=panel().getByRole("status",{name:"Padding preview",exact:true})
+  await mixed.getByText("Mixed bounds",{exact:true}).waitFor()
+  assert.equal(await panel().locator(".edge-dimensions").count(),0,"Mixed offsets cannot give one common content extent")
   const before=await lease.store(),beforeRaster=await designRaster(page)
   await field("Padding Top").fill("6.125")
   await until(async()=>await designRaster(page)!==beforeRaster,"selected rows preview their top padding")
   assert.deepEqual(await lease.store(),before)
   await field("Padding Top").press("Escape")
   await until(async()=>await designRaster(page)===beforeRaster,"Escape restores both rows")
+  const paddingEditor=await openEdgeEditor(page,panel(),"Padding","Top")
+  await paddingEditor.dialog.getByRole("status",{name:"Padding preview",exact:true}).waitFor()
+  assert.equal(await paddingEditor.dialog.getByLabel("Padding Left",{exact:true}).getAttribute("placeholder"),"Mixed")
+  await paddingEditor.dialog.screenshot({path:path.join(path.dirname(output),"selected-padding.png")})
   const padded=await act("Pad both rows with one edit",async()=>{
-    await field("Padding Top").fill("6.125")
-    await field("Padding Top").press("Enter")
+    await paddingEditor.input.fill("6.125")
+    await paddingEditor.input.press("Enter")
   })
+  await paddingEditor.close()
   for(const id of owners)assert.deepEqual(padded.overrides[id],{...before.overrides[id],"layout.paddingTop":6.13})
   await search().fill("Hit")
   const inset=await act("Use Insets on both stock rows",async()=>{
@@ -364,10 +372,20 @@ async function selectedRowLayout(){
   assert.equal(await field("Hit Inset Left").getAttribute("aria-invalid"),"true")
   assert.deepEqual(await lease.store(),inset)
   await field("Hit Inset Left").press("Escape")
+  const editInsets=button(panel(),"Edit Hit Insets")
+  await editInsets.click()
+  const insetEditor=page.getByRole("dialog",{name:"Hit Insets"})
+  await button(insetEditor,"Edit Left Edge").click()
+  const left=insetEditor.getByLabel("Hit Inset Left",{exact:true})
+  assert.ok(await left.evaluate(node=>node===document.activeElement))
+  await insetEditor.screenshot({path:path.join(path.dirname(output),"selected-hit-insets.png")})
   const edited=await act("Adjust left hit edge on both rows",async()=>{
-    await field("Hit Inset Left").fill("-3.125")
-    await field("Hit Inset Left").press("Enter")
+    await left.fill("-3.125")
+    await left.press("Enter")
   })
+  await left.press("Escape")
+  await insetEditor.waitFor({state:"hidden"})
+  assert.ok(await editInsets.evaluate(node=>node===document.activeElement))
   for(const id of owners)assert.deepEqual(edited.overrides[id],{...inset.overrides[id],"input.insetLeft":-3.13})
   const reset=await act("Reset only the selected left hit edges",()=>button(panel(),"Reset Hit Inset Left to Original").click())
   assert.deepEqual(reset.overrides,inset.overrides)
@@ -405,22 +423,26 @@ async function selectedRowLayout(){
   await commonNumber("Padding Left","8")
   await commonNumber("Padding Right","12")
   const diagram=panel().getByRole("img",{name:/Padding between outer bounds and content box/})
-  async function contentMatches(left,width){
-    const outer=await diagram.locator(".visual-bounds").boundingBox()
-    const inner=await diagram.locator(".content-bounds").boundingBox()
-    if(!outer || !inner)return false
-    const scale=outer.width/160
-    return Math.abs((inner.x-outer.x)/scale-left)<0.1 && Math.abs(inner.width/scale-width)<0.1
+  async function contentMatches(right) {
+    const [left,top,actualRight,bottom]=await Promise.all(["Left","Top","Right","Bottom"].map(async side=>
+      Number(await field("Padding "+side).inputValue())))
+    if(left!==8 || actualRight!==right || top!==6.13 || bottom!==0)return false
+    const exact="Content "+(160-left-right)+" × "+(32-top-bottom)+" px"
+    const outer=await diagram.locator(".edge-element").boundingBox(),inner=await diagram.locator(".edge-area").boundingBox()
+    return await panel().locator(".edge-dimensions").innerText()===exact &&
+      (await diagram.getAttribute("aria-label")).includes(exact) && outer && inner &&
+      inner.x>outer.x && inner.x+inner.width<outer.x+outer.width && inner.width
   }
-  await until(()=>contentMatches(8,140),"selected 160 px rows show 140 px content")
+  const initialWidth=await until(()=>contentMatches(12),"selected 160 px rows show 140 px content")
   const beforeRight=await lease.journal()
   await field("Padding Right").fill("16")
-  await until(()=>contentMatches(8,136),"both boxes scale together during right padding preview")
+  const narrower=await until(()=>contentMatches(16),"right padding preview shows 136 px content")
+  assert.ok(narrower<initialWidth,"The schematic content narrows with the real content")
   assert.deepEqual(await lease.journal(),beforeRight)
   await field("Padding Right").press("Escape")
-  await until(()=>contentMatches(8,140),"cancel restores both preview boxes")
+  assert.equal(await until(()=>contentMatches(12),"cancel restores both preview boxes"),initialWidth)
   await commonNumber("Padding Right","16")
-  await until(()=>contentMatches(8,136),"shared preview follows the committed right edge")
+  assert.equal(await until(()=>contentMatches(16),"shared preview follows the committed right edge"),narrower)
   while((await lease.store()).cursor>initial.cursor)await act("Undo selected layout fixture",()=>button(page,"Undo").click())
   const restored=await lease.store()
   assert.deepEqual(restored.overrides,initial.overrides)

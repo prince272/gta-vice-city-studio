@@ -12,7 +12,7 @@ const lease=privateAuthoringLease(output,"main-menu-placement")
 let page
 try{
   page=await editor.launch(path.join(dir,"map-profile"));await lease.connect(page)
-  const tree=id=>page.locator('[data-instance-id="'+id+'"]'),launcher=button(page,"Navigation Map")
+  const tree=id=>page.locator('[data-instance-id="'+id+'"]'),launcher=page.locator('.design-toolbar [data-command="map"]')
   if(await tree(main).getAttribute("aria-expanded")==="false")await tree(main).locator(".disclosure").click()
   await tree(main+"/entry/1").click()
   const initial=await lease.journal(),stock=await designRaster(page)
@@ -34,6 +34,7 @@ try{
       await launcher.press("Enter")
     }
   }
+  const openName=await launcher.count()?await launcher.getAttribute("aria-label"):null
   await activateMap()
   const graph=page.getByRole("region",{name:"Navigation Map"}),node=id=>graph.locator('.react-flow__node[data-id="'+id+'"]')
   await node(main).waitFor({timeout:20000})
@@ -74,6 +75,56 @@ try{
   await button(bar,"Zoom").click()
   await page.getByRole("menuitem",{name:"100%",exact:true}).click()
   await until(async()=>(await matrix()).zoom===1,"Toolbar changes graph zoom to 100%")
+  const layout=await graph.evaluate(region=>{
+    const nodes=[...region.querySelectorAll(".react-flow__node")].map(el=>{
+      const box=el.getBoundingClientRect(),name=el.getAttribute("aria-label")
+      return {id:el.dataset.id,name,left:box.left,right:box.right,top:box.top,bottom:box.bottom}
+    })
+    const overlaps=[]
+    for(const [i,a] of nodes.entries())for(const b of nodes.slice(i+1)){
+      if(a.left<b.right && b.left<a.right && a.top<b.bottom && b.top<a.bottom)overlaps.push([a.id,b.id])
+    }
+    const horizontal=[],vertical=[]
+    for(const edge of region.querySelectorAll(".react-flow__edge")){
+      const path=edge.querySelector("path.react-flow__edge-path")
+      if(!path?.getAttribute("marker-end"))throw Error("Missing arrow for "+edge.dataset.id)
+      let previous
+      for(const [,op,x,y] of path.getAttribute("d").matchAll(/([ML])(-?[\d.]+),(-?[\d.]+)/g)){
+        const point={x:Number(x),y:Number(y)}
+        if(op==="L" && previous){
+          const segment={id:edge.dataset.id,start:previous,end:point}
+          if(previous.x===point.x)vertical.push(segment)
+          else if(previous.y===point.y)horizontal.push(segment)
+          else throw Error("Non-orthogonal edge segment for "+edge.dataset.id)
+        }
+        previous=point
+      }
+    }
+    const crossings=new Set()
+    let intersectingPairs=0
+    for(const h of horizontal)for(const v of vertical){
+      const x=v.start.x,y=h.start.y
+      if(h.id!==v.id && x>Math.min(h.start.x,h.end.x) && x<Math.max(h.start.x,h.end.x) &&
+        y>Math.min(v.start.y,v.end.y) && y<Math.max(v.start.y,v.end.y)){
+        crossings.add(x+","+y);intersectingPairs++
+      }
+    }
+    return {nodes,overlaps,horizontal:horizontal.length,vertical:vertical.length,crossingLocations:crossings.size,intersectingPairs}
+  })
+  evidence.layout=layout
+  evidence.step="Measure actual Windows graph geometry for the registered menu entry points"
+  assert.deepEqual(layout.overlaps,[])
+  assert.ok(layout.horizontal>0 && layout.vertical>0)
+  for(const [root,destination] of [[main,options],[main,"MENUPAGE_NEW_GAME"],[main,"MENUPAGE_EXIT"],["MENUPAGE_PAUSE_MENU","MENUPAGE_MAP"]]){
+    const source=layout.nodes.find(node=>node.id===root),target=layout.nodes.find(node=>node.id===destination)
+    assert.ok(source.right<target.left,root+" must be left of "+destination)
+  }
+  evidence.checks.push({action:"Root directions, disjoint screen boxes and orthogonal route crossings at 100%",layout})
+  if(openName!==null){
+    assert.equal(openName,"Open Navigation Map")
+    assert.equal(await button(bar,"Close Navigation Map").getAttribute("aria-pressed"),"true")
+  }
+  delete evidence.layout
   await button(bar,"Fit").click()
   await until(async()=>(await matrix()).zoom<1,"Fit presents the complete graph")
   await node(options).focus();await node(options).press("Space")
@@ -129,7 +180,7 @@ try{
     const toolbar=page.locator(".design-toolbar"),menu=button(toolbar,"More")
     if(await menu.isVisible()){
       await menu.press("Enter");await page.getByRole("menuitemcheckbox",{name:"Navigation Map",exact:true}).press("Enter")
-    }else await button(toolbar,"Navigation Map").press("Enter")
+    }else await button(toolbar,"Open Navigation Map").press("Enter")
     const map=page.getByRole("region",{name:"Navigation Map"})
     await map.locator('.react-flow__edge[data-id="'+edge+'"] path').first().waitFor({state:"attached"})
     const route=map.locator('.react-flow__edge[data-id="'+assignedEdge+'"]')

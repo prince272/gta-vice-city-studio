@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {button,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {openEdgeEditor} from "./edge-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -111,8 +112,10 @@ try{
   await group().press("Space");assert.equal(await group().getAttribute("aria-expanded"),"false")
   await group().press("Enter");assert.equal(await group().getAttribute("aria-expanded"),"true")
   assert.deepEqual(await lease.journal(),beforeDisclosure)
-  await control("Left").fill("16")
-  await commit("Inset the native Content group from the left","set",()=>control("Left").press("Enter"))
+  const contentEditor=await openEdgeEditor(page,page.getByRole("region",{name:"Selected properties"}),"Padding","Left")
+  await contentEditor.input.fill("16")
+  await commit("Inset the native Content group from the left","set",()=>contentEditor.input.press("Enter"))
+  await contentEditor.close()
   await boxNear(backdrop,{x:0,y:0,width:1312,height:720})
   await boxNear(image,{x:32,y:0,width:1248,height:720})
   await boxNear(logo,references[logo]);await boxNear(heading,references[heading])
@@ -156,6 +159,7 @@ try{
   const toggle=()=>tree(image).locator("..").getByRole("button",{name:/^(Unl|L)ock Element/})
   await commit("Lock Background Image","lock",()=>toggle().click())
   await inspect();assert.ok(await control("Left").isDisabled())
+  assert.ok(await button(page,"Edit Padding").isDisabled(),"Locked backdrop parts protect the visual editor")
   await search("");assert.ok(await button(page,"Reset to Original").isDisabled())
   await commit("Unlock Background Image","lock",()=>toggle().click())
   await inspect();await control("Right").fill("640")

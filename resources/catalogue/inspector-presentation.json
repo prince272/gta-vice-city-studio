@@ -10,6 +10,22 @@
     {"label":"Pass Offset","aliases":["Shadow Pass Offset","Heading Shadow Pass Offset"],"fields":["header.passX","header.passY"],"unit":"px"}
   ],
   "shortLabels": {
+    "Top Left Radius": [
+      "surface.radiusTopLeft",
+      "Top Left"
+    ],
+    "Top Right Radius": [
+      "surface.radiusTopRight",
+      "Top Right"
+    ],
+    "Bottom Right Radius": [
+      "surface.radiusBottomRight",
+      "Bottom Right"
+    ],
+    "Bottom Left Radius": [
+      "surface.radiusBottomLeft",
+      "Bottom Left"
+    ],
     "Border Width": ["surface.borderWidth", "Weight"],
     "Stroke Position": ["surface.strokePosition", "Position"],
     "Border Style": ["surface.borderStyle", "Style"],
@@ -150,8 +166,8 @@
       "case": "PROP-UX-04"
     },
     {
-      "treatment": "Expandable compound",
-      "decision": "Hit Insets. Show four edges with an effective hit-region preview only when Insets applies. Preserve the source hit band for other policies.",
+      "treatment": "Compound with focused editor",
+      "decision": "Hit Insets. Show the four signed edges when Insets applies. Use the same labelled schematic inline and in the popover to distinguish visible bounds from the hit area at any element aspect ratio. Keep the signed numeric readings exact. Preserve the source hit band for other policies.",
       "fields": [
         "input.insetLeft",
         "input.insetTop",
@@ -185,7 +201,7 @@
     },
     {
       "treatment": "Independent field",
-      "decision": "Show Placement before the location and Sizing before dimensions. Preserve Automatic Y, Content and Fixed on their actual owners.",
+      "decision": "Place the Placement and Sizing labels above their controls, before the corresponding location and dimensions. Preserve Automatic Y, Content and Fixed on their actual owners.",
       "fields": [
         "layout.placement",
         "layout.sizing"
@@ -215,7 +231,7 @@
     },
     {
       "treatment": "Directly visible pair or strip",
-      "decision": "Anchor. Keep both three-way axis controls visible together. A nine-position visual summary is possible on a compatible owner after layout approval. Each axis retains the project’s anchoring semantics.",
+      "decision": "Anchor. Keep both three-way axis controls visible together. A nine-position visual summary is possible on a compatible owner after layout approval. Keep the axis labels concise. Describe the source setting accessibly and show mixed selections explicitly.",
       "fields": [
         "layout.anchorX",
         "layout.anchorY"
@@ -254,8 +270,8 @@
       "case": "PROP-UX-03"
     },
     {
-      "treatment": "Expandable compound",
-      "decision": "Padding. Summarize equal, symmetric or per-edge values. Offer the supported Sides/Axes editor and a content-box preview.",
+      "treatment": "Compound with focused editor",
+      "decision": "Padding. Summarize equal, symmetric or per-edge values. Show the visible element and content box in the same labelled schematic inline and in the popover. Keep the exact content dimensions beside the drawing. Preserve Sides/Axes on owners that support paired editing.",
       "fields": [
         "layout.paddingLeft",
         "layout.paddingTop",
@@ -266,8 +282,8 @@
       "case": "PROP-UX-03"
     },
     {
-      "treatment": "Expandable compound",
-      "decision": "Margin. Summarize equal, symmetric or per-edge values. Show only for children whose parent consumes margins.",
+      "treatment": "Compound with focused editor",
+      "decision": "Margin. Show the four signed values only for children whose parent consumes margins. Distinguish the element from its external flow spacing using the same labelled schematic inline and in the popover. Display the exact resulting dimensions.",
       "fields": [
         "layout.marginLeft",
         "layout.marginTop",
@@ -1794,7 +1810,7 @@
     },
     {
       "treatment": "Expandable compound",
-      "decision": "Highlight Insets. Group the four visual insets. Keep the independent input hit region intact.",
+      "decision": "Highlight Insets. Identify left, top, right and bottom in the summary. Each offset changes the painted selection outline independently of its input hit region.",
       "fields": [
         "sp.highlight.insetLeft",
         "sp.highlight.insetTop",

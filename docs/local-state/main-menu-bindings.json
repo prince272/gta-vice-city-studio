@@ -677,7 +677,7 @@
       "observation": "Positive shrinks this edge. Reject an empty interactive rect; test one point on every side.",
       "presentation": {
         "group": "input.insetLeft",
-        "treatment": "Expandable compound",
+        "treatment": "Compound with focused editor",
         "firstPhase": 6,
         "case": "PROP-UX-03"
       }
@@ -689,7 +689,7 @@
       "observation": "Positive shrinks this edge. Reject an empty interactive rect; test one point on every side.",
       "presentation": {
         "group": "input.insetLeft",
-        "treatment": "Expandable compound",
+        "treatment": "Compound with focused editor",
         "firstPhase": 6,
         "case": "PROP-UX-03"
       }
@@ -701,7 +701,7 @@
       "observation": "Positive shrinks this edge. Reject an empty interactive rect; test one point on every side.",
       "presentation": {
         "group": "input.insetLeft",
-        "treatment": "Expandable compound",
+        "treatment": "Compound with focused editor",
         "firstPhase": 6,
         "case": "PROP-UX-03"
       }
@@ -713,7 +713,7 @@
       "observation": "Positive shrinks this edge. Reject an empty interactive rect; test one point on every side.",
       "presentation": {
         "group": "input.insetLeft",
-        "treatment": "Expandable compound",
+        "treatment": "Compound with focused editor",
         "firstPhase": 6,
         "case": "PROP-UX-03"
       }
@@ -833,7 +833,7 @@
       "observation": "Moves the content boundary on this side. Preserve the outer hit rect.",
       "presentation": {
         "group": "layout.paddingLeft",
-        "treatment": "Expandable compound",
+        "treatment": "Compound with focused editor",
         "firstPhase": 6,
         "case": "PROP-UX-03"
       }
@@ -845,7 +845,7 @@
       "observation": "Moves the content boundary on this side. Preserve the outer hit rect.",
       "presentation": {
         "group": "layout.paddingLeft",
-        "treatment": "Expandable compound",
+        "treatment": "Compound with focused editor",
         "firstPhase": 6,
         "case": "PROP-UX-03"
       }
@@ -857,7 +857,7 @@
       "observation": "Moves the content boundary on this side. Preserve the outer hit rect.",
       "presentation": {
         "group": "layout.paddingLeft",
-        "treatment": "Expandable compound",
+        "treatment": "Compound with focused editor",
         "firstPhase": 6,
         "case": "PROP-UX-03"
       }
@@ -869,7 +869,7 @@
       "observation": "Moves the content boundary on this side. Preserve the outer hit rect.",
       "presentation": {
         "group": "layout.paddingLeft",
-        "treatment": "Expandable compound",
+        "treatment": "Compound with focused editor",
         "firstPhase": 6,
         "case": "PROP-UX-03"
       }
@@ -3370,7 +3370,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -3391,11 +3391,9 @@
         "dependentFields": false
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Partial",
+        "verified": [
           "control",
-          "design",
           "effective-value",
           "reopen",
           "scoped-reset",
@@ -3403,6 +3401,9 @@
           "sibling-preserved",
           "single-commit",
           "undo-redo"
+        ],
+        "pending": [
+          "design"
         ],
         "optionsExercised": [],
         "optionsListed": [],
@@ -3417,7 +3418,7 @@
           "Right"
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -3495,7 +3496,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -3516,9 +3517,8 @@
         "dependentFields": false
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Partial",
+        "verified": [
           "control",
           "design",
           "effective-value",
@@ -3529,6 +3529,7 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [
@@ -3542,7 +3543,7 @@
           "Top"
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -3676,7 +3677,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -3699,12 +3700,10 @@
         "dependentFields": false
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Partial",
+        "verified": [
           "cancel",
           "control",
-          "derived",
           "design",
           "effective-value",
           "invalid-recovery",
@@ -3716,12 +3715,15 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [
+          "derived"
+        ],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -3794,7 +3796,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -3815,15 +3817,12 @@
         "dependentFields": false
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Partial",
+        "verified": [
           "cancel",
           "control",
-          "design",
           "effective-value",
           "invalid-recovery",
-          "preview",
           "reopen",
           "scoped-reset",
           "setter",
@@ -3831,12 +3830,16 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [
+          "design",
+          "preview"
+        ],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -3909,7 +3912,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -3930,15 +3933,12 @@
         "dependentFields": false
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Partial",
+        "verified": [
           "cancel",
           "control",
-          "design",
           "effective-value",
           "invalid-recovery",
-          "preview",
           "reopen",
           "scoped-reset",
           "setter",
@@ -3946,12 +3946,16 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [
+          "design",
+          "preview"
+        ],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -4024,7 +4028,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -4045,15 +4049,12 @@
         "dependentFields": false
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Partial",
+        "verified": [
           "cancel",
           "control",
-          "design",
           "effective-value",
           "invalid-recovery",
-          "preview",
           "reopen",
           "scoped-reset",
           "setter",
@@ -4061,12 +4062,16 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [
+          "design",
+          "preview"
+        ],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -4139,7 +4144,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -4160,15 +4165,12 @@
         "dependentFields": false
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Partial",
+        "verified": [
           "cancel",
           "control",
-          "design",
           "effective-value",
           "invalid-recovery",
-          "preview",
           "reopen",
           "scoped-reset",
           "setter",
@@ -4176,12 +4178,16 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [
+          "design",
+          "preview"
+        ],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -4256,7 +4262,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -4276,10 +4282,8 @@
         "dependentFields": false
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
-          "cancel",
+        "outcome": "Partial",
+        "verified": [
           "control",
           "design",
           "effective-value",
@@ -4289,6 +4293,9 @@
           "sibling-preserved",
           "single-commit",
           "undo-redo"
+        ],
+        "pending": [
+          "cancel"
         ],
         "optionsExercised": [],
         "optionsListed": [],
@@ -4301,7 +4308,7 @@
           "Visible"
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -4373,7 +4380,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -4394,9 +4401,8 @@
         "dependentFields": false
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Passed",
+        "verified": [
           "cancel",
           "control",
           "design",
@@ -4410,12 +4416,13 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -4487,7 +4494,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -4508,9 +4515,8 @@
         "dependentFields": false
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Passed",
+        "verified": [
           "cancel",
           "control",
           "design",
@@ -4524,12 +4530,13 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -4601,7 +4608,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -4622,9 +4629,8 @@
         "dependentFields": false
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Passed",
+        "verified": [
           "cancel",
           "control",
           "design",
@@ -4638,12 +4644,13 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -4715,7 +4722,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -4736,9 +4743,8 @@
         "dependentFields": false
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Passed",
+        "verified": [
           "cancel",
           "control",
           "design",
@@ -4752,12 +4758,13 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -4878,7 +4885,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -4898,33 +4905,35 @@
         "dependentFields": true
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
-          "cancel",
+        "outcome": "Partial",
+        "verified": [
           "control",
-          "dependent-fields",
-          "design",
           "effective-value",
           "reopen",
-          "scoped-reset",
           "setter",
+          "single-commit"
+        ],
+        "pending": [
+          "cancel",
+          "dependent-fields",
+          "design",
+          "scoped-reset",
           "sibling-preserved",
-          "single-commit",
           "undo-redo"
         ],
-        "optionsExercised": [],
-        "optionsListed": [],
-        "optionsPending": [
+        "optionsExercised": [
+          "Fixed"
+        ],
+        "optionsListed": [
           "Content",
           "Fixed"
         ],
-        "listingPending": [
-          "Content",
-          "Fixed"
-        ]
+        "optionsPending": [
+          "Content"
+        ],
+        "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -4998,7 +5007,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -5021,12 +5030,10 @@
         "dependentFields": false
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Partial",
+        "verified": [
           "cancel",
           "control",
-          "derived",
           "design",
           "effective-value",
           "invalid-recovery",
@@ -5038,12 +5045,15 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [
+          "derived"
+        ],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -5115,7 +5125,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -5136,9 +5146,8 @@
         "dependentFields": false
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Passed",
+        "verified": [
           "cancel",
           "control",
           "design",
@@ -5152,12 +5161,13 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -5229,7 +5239,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -5250,9 +5260,8 @@
         "dependentFields": false
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Passed",
+        "verified": [
           "cancel",
           "control",
           "design",
@@ -5266,12 +5275,13 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -6312,7 +6322,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -6332,9 +6342,8 @@
         "dependentFields": false
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Partial",
+        "verified": [
           "control",
           "design",
           "effective-value",
@@ -6345,6 +6354,7 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [
@@ -6356,7 +6366,7 @@
           "On"
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -6431,7 +6441,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -6451,9 +6461,8 @@
         "dependentFields": false
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Partial",
+        "verified": [
           "control",
           "design",
           "effective-value",
@@ -6464,6 +6473,7 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [
@@ -6475,7 +6485,7 @@
           "On"
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop",
@@ -6547,7 +6557,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -6568,9 +6578,8 @@
         "dependentFields": false
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Passed",
+        "verified": [
           "cancel",
           "control",
           "design",
@@ -6584,12 +6593,13 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/image",
@@ -11731,7 +11741,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -11742,13 +11752,17 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Linked the source Background Image",
+          "Changed shared U and observed the composition",
+          "Undo restored the preceding composition"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/backdrop/image",
@@ -31047,7 +31061,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -31058,13 +31072,16 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Rejected Wrap on a masked link",
+          "Committed Clamp in the definition"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -31143,7 +31160,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -31154,13 +31171,17 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Committed one definition value",
+          "Observed Design change",
+          "Reset, Undo and Redo restored the recorded rasters"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -31239,7 +31260,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -31250,13 +31271,17 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Committed one definition value",
+          "Observed Design change",
+          "Reset, Undo and Redo restored the recorded rasters"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -31329,7 +31354,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -31340,13 +31365,16 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Committed an integer texel value",
+          "Saved raster matched the isolated preview"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -31419,7 +31447,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -31430,13 +31458,16 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Committed an integer texel value",
+          "Saved raster matched the isolated preview"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -31509,7 +31540,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -31520,13 +31551,16 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Committed an integer texel value",
+          "Saved raster matched the isolated preview"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -31599,7 +31633,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -31610,13 +31644,16 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Committed an integer texel value",
+          "Saved raster matched the isolated preview"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -31692,7 +31729,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -31703,13 +31740,17 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Committed one definition value",
+          "Observed Design change",
+          "Reset, Undo and Redo restored the recorded rasters"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -31797,7 +31838,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -31808,13 +31849,15 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Committed Center and observed a change in the combined Design raster"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -32083,7 +32126,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -32094,13 +32137,19 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Saved Left on the definition",
+          "Both image links remained inherited",
+          "Observed the projected logo origin at 1280 \u00d7 720",
+          "Saved Center on the definition",
+          "Saved Right on the definition"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -32178,7 +32227,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -32189,13 +32238,19 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Saved Top on the definition",
+          "Both image links remained inherited",
+          "Observed the projected logo origin at 800 \u00d7 600",
+          "Saved Middle on the definition",
+          "Saved Bottom on the definition"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -32447,7 +32502,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -32458,13 +32513,16 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Saved Max Height without local writes",
+          "Existing logo dimensions stayed fixed"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -32537,7 +32595,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -32548,13 +32606,16 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Saved Max Width without local writes",
+          "Existing logo dimensions stayed fixed"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -32627,7 +32688,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -32638,13 +32699,16 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Saved Min Height without local writes",
+          "Existing logo dimensions stayed fixed"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -32717,7 +32781,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -32728,13 +32792,16 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Saved Min Width without local writes",
+          "Existing logo dimensions stayed fixed"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -33719,7 +33786,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -33730,13 +33797,16 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "The committed setting preserved the previous raster",
+          "One definition edit preserved instance overrides and logo bounds"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -33842,7 +33912,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -33853,13 +33923,16 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Observed the changed Design raster",
+          "One definition edit preserved instance overrides and logo bounds"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -33936,7 +34009,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -33947,13 +34020,16 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Observed the changed Design raster",
+          "One definition edit preserved instance overrides and logo bounds"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -34036,7 +34112,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -34047,13 +34123,16 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Observed the changed Design raster",
+          "One definition edit preserved instance overrides and logo bounds"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -34125,7 +34204,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -34136,13 +34215,16 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Observed the changed Design raster",
+          "One definition edit preserved instance overrides and logo bounds"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -34219,7 +34301,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -34230,13 +34312,16 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Observed the changed Design raster",
+          "One definition edit preserved instance overrides and logo bounds"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -34316,7 +34401,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -34327,13 +34412,16 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "The committed setting preserved the previous raster",
+          "One definition edit preserved instance overrides and logo bounds"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -34416,7 +34504,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -34427,13 +34515,16 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Observed the changed Design raster",
+          "One definition edit preserved instance overrides and logo bounds"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -34595,7 +34686,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -34606,13 +34697,16 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Observed the changed Design raster",
+          "One definition edit preserved instance overrides and logo bounds"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -34695,7 +34789,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -34706,13 +34800,16 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Observed the changed Design raster",
+          "One definition edit preserved instance overrides and logo bounds"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -35063,7 +35160,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -35074,13 +35171,18 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Rejected out-of-range value",
+          "Preview and Escape without a journal write",
+          "Committed one rounded definition value",
+          "Reset restored the preceding Design raster"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -35158,7 +35260,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -35169,13 +35271,18 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Rejected out-of-range value",
+          "Preview and Escape without a journal write",
+          "Committed one rounded definition value",
+          "Reset restored the preceding Design raster"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -35253,7 +35360,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -35264,13 +35371,18 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Rejected out-of-range value",
+          "Preview and Escape without a journal write",
+          "Committed one rounded definition value",
+          "Reset restored the preceding Design raster"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -35348,7 +35460,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -35359,13 +35471,18 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Rejected out-of-range value",
+          "Preview and Escape without a journal write",
+          "Committed one rounded definition value",
+          "Reset restored the preceding Design raster"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -35443,7 +35560,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -35454,13 +35571,18 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Rejected out-of-range value",
+          "Preview and Escape without a journal write",
+          "Committed one rounded definition value",
+          "Reset restored the preceding Design raster"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -35538,7 +35660,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -35549,13 +35671,18 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Rejected out-of-range value",
+          "Preview and Escape without a journal write",
+          "Committed one rounded definition value",
+          "Reset restored the preceding Design raster"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -35633,7 +35760,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -35644,13 +35771,18 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Rejected out-of-range value",
+          "Preview and Escape without a journal write",
+          "Committed one rounded definition value",
+          "Reset restored the preceding Design raster"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/image/vc_logo",
@@ -35728,7 +35860,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -35739,13 +35871,18 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "Rejected out-of-range value",
+          "Preview and Escape without a journal write",
+          "Committed one rounded definition value",
+          "Reset restored the preceding Design raster"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/heading",
@@ -50744,7 +50881,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -50757,14 +50894,28 @@
         "designEffect": "Resolve the compatible definition and retain explicit instance values."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "receipts": [],
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective-value",
+          "setter",
+          "single-commit"
+        ],
+        "receipts": [
+          {
+            "path": "out/test-runs/editor-only/75be2a6733ac403a933a87fc7ca7c0a6/shared-image-cursor-parts/shared-image-cursor-parts.json",
+            "candidate": "62466f907c2c367a783daea028bc3884b38474e6ef320f5244e412f5e62f8344",
+            "sha256": "832353d05550cbf34fe9b8fcbc1e6c85263fbbf137725247e8b1a21b495c3133",
+            "current": true
+          }
+        ],
         "pending": [
           "Finish applicable controls, states and scopes for the owner."
-        ]
+        ],
+        "listedOptions": [],
+        "options": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/sprite",
@@ -51611,7 +51762,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -51622,13 +51773,32 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "design",
+          "effective-value",
+          "scoped-reset",
+          "setter",
+          "single-commit"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
+        ],
+        "listedOptions": [],
+        "options": [
+          "Nearest"
+        ],
+        "receipts": [
+          {
+            "path": "out/test-runs/editor-only/75be2a6733ac403a933a87fc7ca7c0a6/shared-image-cursor-parts/shared-image-cursor-parts.json",
+            "candidate": "62466f907c2c367a783daea028bc3884b38474e6ef320f5244e412f5e62f8344",
+            "sha256": "832353d05550cbf34fe9b8fcbc1e6c85263fbbf137725247e8b1a21b495c3133",
+            "current": true
+          }
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/sprite",
@@ -51814,7 +51984,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -51825,13 +51995,29 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "setter",
+          "single-commit"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
+        ],
+        "listedOptions": [],
+        "options": [
+          "No Mask"
+        ],
+        "receipts": [
+          {
+            "path": "out/test-runs/editor-only/75be2a6733ac403a933a87fc7ca7c0a6/shared-image-cursor-parts/shared-image-cursor-parts.json",
+            "candidate": "62466f907c2c367a783daea028bc3884b38474e6ef320f5244e412f5e62f8344",
+            "sha256": "832353d05550cbf34fe9b8fcbc1e6c85263fbbf137725247e8b1a21b495c3133",
+            "current": true
+          }
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/sprite",
@@ -52202,7 +52388,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -52213,13 +52399,32 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "design",
+          "effective-value",
+          "invalid-recovery",
+          "setter",
+          "single-commit"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
+        ],
+        "listedOptions": [],
+        "options": [
+          "Vice City Logo"
+        ],
+        "receipts": [
+          {
+            "path": "out/test-runs/editor-only/75be2a6733ac403a933a87fc7ca7c0a6/shared-image-cursor-parts/shared-image-cursor-parts.json",
+            "candidate": "62466f907c2c367a783daea028bc3884b38474e6ef320f5244e412f5e62f8344",
+            "sha256": "832353d05550cbf34fe9b8fcbc1e6c85263fbbf137725247e8b1a21b495c3133",
+            "current": true
+          }
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/sprite",
@@ -52295,7 +52500,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -52306,13 +52511,31 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "cancel",
+          "control",
+          "design",
+          "effective-value",
+          "preview",
+          "setter",
+          "single-commit"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
+        ],
+        "listedOptions": [],
+        "options": [],
+        "receipts": [
+          {
+            "path": "out/test-runs/editor-only/75be2a6733ac403a933a87fc7ca7c0a6/shared-image-cursor-parts/shared-image-cursor-parts.json",
+            "candidate": "62466f907c2c367a783daea028bc3884b38474e6ef320f5244e412f5e62f8344",
+            "sha256": "832353d05550cbf34fe9b8fcbc1e6c85263fbbf137725247e8b1a21b495c3133",
+            "current": true
+          }
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/sprite",
@@ -53182,7 +53405,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -53193,13 +53416,29 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "design",
+          "effective-value",
+          "setter",
+          "single-commit"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
+        ],
+        "listedOptions": [],
+        "options": [],
+        "receipts": [
+          {
+            "path": "out/test-runs/editor-only/75be2a6733ac403a933a87fc7ca7c0a6/shared-image-cursor-parts/shared-image-cursor-parts.json",
+            "candidate": "62466f907c2c367a783daea028bc3884b38474e6ef320f5244e412f5e62f8344",
+            "sha256": "832353d05550cbf34fe9b8fcbc1e6c85263fbbf137725247e8b1a21b495c3133",
+            "current": true
+          }
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/sprite",
@@ -54603,7 +54842,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -54616,14 +54855,28 @@
         "designEffect": "Resolve the compatible definition and retain explicit instance values."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "receipts": [],
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "effective-value",
+          "setter",
+          "single-commit"
+        ],
+        "receipts": [
+          {
+            "path": "out/test-runs/editor-only/75be2a6733ac403a933a87fc7ca7c0a6/shared-image-cursor-parts/shared-image-cursor-parts.json",
+            "candidate": "62466f907c2c367a783daea028bc3884b38474e6ef320f5244e412f5e62f8344",
+            "sha256": "832353d05550cbf34fe9b8fcbc1e6c85263fbbf137725247e8b1a21b495c3133",
+            "current": true
+          }
+        ],
         "pending": [
           "Finish applicable controls, states and scopes for the owner."
-        ]
+        ],
+        "listedOptions": [],
+        "options": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/shadow",
@@ -54952,7 +55205,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -54977,8 +55230,18 @@
         ]
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "design",
+          "effective-value",
+          "reopen",
+          "scoped-reset",
+          "setter",
+          "sibling-preserved",
+          "single-commit",
+          "undo-redo"
+        ],
         "pending": [
           "cancel",
           "control",
@@ -54996,9 +55259,19 @@
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
-        "listingPending": []
+        "listingPending": [],
+        "listedOptions": [],
+        "options": [],
+        "receipts": [
+          {
+            "path": "out/test-runs/editor-only/75be2a6733ac403a933a87fc7ca7c0a6/shared-image-cursor-parts/shared-image-cursor-parts.json",
+            "candidate": "62466f907c2c367a783daea028bc3884b38474e6ef320f5244e412f5e62f8344",
+            "sha256": "832353d05550cbf34fe9b8fcbc1e6c85263fbbf137725247e8b1a21b495c3133",
+            "current": true
+          }
+        ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/shadow",
@@ -55013,7 +55286,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -55024,13 +55297,31 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "cancel",
+          "control",
+          "design",
+          "effective-value",
+          "preview",
+          "setter",
+          "single-commit"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
+        ],
+        "listedOptions": [],
+        "options": [],
+        "receipts": [
+          {
+            "path": "out/test-runs/editor-only/75be2a6733ac403a933a87fc7ca7c0a6/shared-image-cursor-parts/shared-image-cursor-parts.json",
+            "candidate": "62466f907c2c367a783daea028bc3884b38474e6ef320f5244e412f5e62f8344",
+            "sha256": "832353d05550cbf34fe9b8fcbc1e6c85263fbbf137725247e8b1a21b495c3133",
+            "current": true
+          }
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/shadow",
@@ -55352,7 +55643,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Partial",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -55363,13 +55654,29 @@
         "designEffect": "Apply the treatment to inheriting images while preserving instance overrides and source slots."
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
+        "outcome": "Partial",
+        "verified": [
+          "control",
+          "design",
+          "effective-value",
+          "setter",
+          "single-commit"
+        ],
         "pending": [
           "Verify remaining options, local overrides, per-owner paint and recovery."
+        ],
+        "listedOptions": [],
+        "options": [],
+        "receipts": [
+          {
+            "path": "out/test-runs/editor-only/75be2a6733ac403a933a87fc7ca7c0a6/shared-image-cursor-parts/shared-image-cursor-parts.json",
+            "candidate": "62466f907c2c367a783daea028bc3884b38474e6ef320f5244e412f5e62f8344",
+            "sha256": "832353d05550cbf34fe9b8fcbc1e6c85263fbbf137725247e8b1a21b495c3133",
+            "current": true
+          }
         ]
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/cursor/shadow",
@@ -57783,7 +58090,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -57805,9 +58112,8 @@
         "recordedOriginal": 0
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Passed",
+        "verified": [
           "cancel",
           "control",
           "design",
@@ -57821,12 +58127,13 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -57899,7 +58206,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -57921,9 +58228,8 @@
         "recordedOriginal": 0
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Passed",
+        "verified": [
           "cancel",
           "control",
           "design",
@@ -57937,12 +58243,13 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -58015,7 +58322,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -58037,9 +58344,8 @@
         "recordedOriginal": 0
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Passed",
+        "verified": [
           "cancel",
           "control",
           "design",
@@ -58053,12 +58359,13 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -58131,7 +58438,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -58153,9 +58460,8 @@
         "recordedOriginal": 0
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Passed",
+        "verified": [
           "cancel",
           "control",
           "design",
@@ -58169,12 +58475,13 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/0",
@@ -74429,7 +74736,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -74451,9 +74758,8 @@
         "recordedOriginal": 0
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Passed",
+        "verified": [
           "cancel",
           "control",
           "design",
@@ -74467,12 +74773,13 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -74545,7 +74852,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -74567,9 +74874,8 @@
         "recordedOriginal": 0
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Passed",
+        "verified": [
           "cancel",
           "control",
           "design",
@@ -74583,12 +74889,13 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -74661,7 +74968,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -74683,9 +74990,8 @@
         "recordedOriginal": 0
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Passed",
+        "verified": [
           "cancel",
           "control",
           "design",
@@ -74699,12 +75005,13 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -74777,7 +75084,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -74799,9 +75106,8 @@
         "recordedOriginal": 0
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Passed",
+        "verified": [
           "cancel",
           "control",
           "design",
@@ -74815,12 +75121,13 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/1",
@@ -91083,7 +91390,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -91105,9 +91412,8 @@
         "recordedOriginal": 0
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Passed",
+        "verified": [
           "cancel",
           "control",
           "design",
@@ -91121,12 +91427,13 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -91199,7 +91506,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -91221,9 +91528,8 @@
         "recordedOriginal": 0
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Passed",
+        "verified": [
           "cancel",
           "control",
           "design",
@@ -91237,12 +91543,13 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -91315,7 +91622,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -91337,9 +91644,8 @@
         "recordedOriginal": 0
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Passed",
+        "verified": [
           "cancel",
           "control",
           "design",
@@ -91353,12 +91659,13 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -91431,7 +91738,7 @@
       "nameConsumer": false,
       "lockConsumer": false,
       "editorImplementation": "Implemented",
-      "editorVerification": "Pending",
+      "editorVerification": "Passed",
       "runtimeIntegration": "Open",
       "runtimeVerification": "Pending",
       "preInventoryConsumer": false,
@@ -91453,9 +91760,8 @@
         "recordedOriginal": 0
       },
       "editorJourney": {
-        "outcome": "Pending",
-        "verified": [],
-        "pending": [
+        "outcome": "Passed",
+        "verified": [
           "cancel",
           "control",
           "design",
@@ -91469,12 +91775,13 @@
           "single-commit",
           "undo-redo"
         ],
+        "pending": [],
         "optionsExercised": [],
         "optionsListed": [],
         "optionsPending": [],
         "listingPending": []
       },
-      "validatedDevelopmentEvidence": false
+      "validatedDevelopmentEvidence": true
     },
     {
       "owner": "MENUPAGE_START_MENU/entry/2",
@@ -105611,12 +105918,12 @@
     "registeredNumericConsumers": 422,
     "preInventoryConsumers": 13,
     "workingConsumers": 1969,
-    "editorVerified": 0,
-    "editorPartiallyVerified": 0,
+    "editorVerified": 19,
+    "editorPartiallyVerified": 56,
     "runtimeVerified": 0,
     "editorNameConsumers": 17,
     "currentlyProvenReadouts": 0,
-    "observedWithValidEvidence": 0,
+    "observedWithValidEvidence": 75,
     "independentlyObservedNumericEdits": 10
   },
   "numericEvidence": {
@@ -105698,10 +106005,10 @@
     "current": false
   },
   "paddingEvidence": {
-    "path": null,
-    "candidate": null,
-    "sha256": null,
-    "current": false
+    "path": "out/test-runs/editor-only/75be2a6733ac403a933a87fc7ca7c0a6/main-menu-padding/main-menu-padding.json",
+    "candidate": "62466f907c2c367a783daea028bc3884b38474e6ef320f5244e412f5e62f8344",
+    "sha256": "39872795047da2fb4578d8f3176e8cfa0d9b1bcf1e75c1e21b19419e2c455f98",
+    "current": true
   },
   "captionEvidence": {
     "path": null,
@@ -106162,16 +106469,16 @@
     "runtimeVerification": "Pending"
   },
   "sharedImageEvidence": {
-    "path": null,
-    "candidate": null,
-    "sha256": null,
-    "current": false
+    "path": "out/test-runs/editor-only/75be2a6733ac403a933a87fc7ca7c0a6/shared-image-design/shared-image-design.json",
+    "candidate": "62466f907c2c367a783daea028bc3884b38474e6ef320f5244e412f5e62f8344",
+    "sha256": "37ee34369722810920531b6ba56f1a5130ab20b1ca614f40090fc87cc4bbf53d",
+    "current": true
   },
   "sharedCursorPartEvidence": {
-    "path": null,
-    "candidate": null,
-    "sha256": null,
-    "current": false
+    "path": "out/test-runs/editor-only/75be2a6733ac403a933a87fc7ca7c0a6/shared-image-cursor-parts/shared-image-cursor-parts.json",
+    "candidate": "62466f907c2c367a783daea028bc3884b38474e6ef320f5244e412f5e62f8344",
+    "sha256": "832353d05550cbf34fe9b8fcbc1e6c85263fbbf137725247e8b1a21b495c3133",
+    "current": true
   },
   "sharedShadowOffsetEvidence": {
     "path": null,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import { button, connect, journal, stoppedEditor, until } from "./stopped-editor.mjs"
+import { button, connect, editorFailure, journal, stoppedEditor, until } from "./stopped-editor.mjs"
 
 const output = process.argv[2]
 const evidence = { outcome:"Failed", gameplaySessionsStarted:null, checks:[] }
@@ -9,6 +9,7 @@ const { launch, close } = stoppedEditor(evidence)
 const tabList = (page, name) => page.getByRole("tablist", {name, exact:true})
 const tab = (list, name) => list.getByRole("tab", {name, exact:true})
 const active = list => list.getByRole("tab", {selected:true})
+let currentPage
 const groups = {
   "Interface Browser":["Elements", "Assets"],
   "Open documents":["Main Menu"],
@@ -161,10 +162,14 @@ async function checkDesignWorkspaceScrollbar(page) {
   const size=page.getByRole("menuitem",{name:"Preview Size",exact:true})
   await size.press("ArrowRight")
   await page.getByRole("menuitemradio",{name:"1280 × 720",exact:true}).waitFor()
-  await page.keyboard.press("Escape");await page.keyboard.press("Escape")
+  await page.getByRole("menuitemradio").and(page.locator(":focus")).waitFor()
+  await page.keyboard.press("Escape")
+  await size.and(page.locator(":focus")).waitFor()
+  await page.keyboard.press("Escape")
+  await more.and(page.locator(":focus")).waitFor()
   await page.locator('[data-instance-id="MENUPAGE_STATS"]').press("Enter")
   await page.getByRole("tab",{name:"Stats",exact:true,selected:true}).waitFor()
-  await button(toolbar,"Navigation Map").waitFor()
+  await button(toolbar,"Open Navigation Map").waitFor()
   assert.deepEqual(await metrics(),compact)
   await button(page,"Close Stats").click()
   await more.waitFor()
@@ -176,7 +181,7 @@ try {
   assert.equal(process.platform, "win32")
   const before = await journal()
   const profile = path.join(path.dirname(output), "profile")
-  const page = await launch(profile)
+  const page = currentPage = await launch(profile)
   await connect(page, true)
   for (const theme of ["Light","Dark"]) {
     await button(page, "Theme").click()
@@ -227,7 +232,7 @@ try {
   await fs.mkdir(narrowProfile)
   await fs.writeFile(path.join(narrowProfile,"studio-preferences.json"),
     JSON.stringify({width:780,height:580,theme:"light"}))
-  const narrow = await launch(narrowProfile)
+  const narrow = currentPage = await launch(narrowProfile)
   await connect(narrow, true)
   assert.ok(await narrow.evaluate(()=>innerWidth<=800), "Expected the minimum-width Windows window")
   await layout(narrow, "narrow")
@@ -240,7 +245,11 @@ try {
   evidence.journalUnchanged = true
   evidence.outcome = "Passed"
 } catch (error) {
-  evidence.failure = String(error)
+  evidence.failure = String(error.stack ?? error)
+  if (currentPage && !currentPage.isClosed()) {
+    evidence.editor = await editorFailure(currentPage)
+    await currentPage.screenshot({path:path.join(path.dirname(output), "studio-tabs-failure.png")})
+  }
   process.exitCode = 1
   console.error(error)
 } finally {

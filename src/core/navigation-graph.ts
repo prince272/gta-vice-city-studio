@@ -7,6 +7,7 @@ export interface ScreenNode {
   sourceLine?:number
   workflow?:string
   roots:string[]
+  rootDistance?:number
 }
 export interface NavigationEdge {
   id:string
@@ -178,11 +179,14 @@ export function navigationGraph(screens:MenuDocument[],rows:ReadonlyMap<string,B
   }
   for(const root of [start,pause,"MENUPAGE_CHOOSE_SAVE_SLOT","MENUPAGE_SAVE_CHEAT_WARNING"]){
     if(!registry.has(root))continue
-    const found=new Set([root])
-    for(const id of found){
-      byId.get(id)!.roots.push(root)
+    const distances=new Map([[root,0]])
+    for(const [id,distance] of distances){
+      const node=byId.get(id)!
+      node.roots.push(root)
+      node.rootDistance=Math.min(node.rootDistance??distance,distance)
       for(const edge of outgoing.get(id)??[]){
-        if(!edge.gameState || edge.gameState===(root===start?"unloaded":"loaded"))found.add(edge.target)
+        if(edge.gameState && edge.gameState!==(root===start?"unloaded":"loaded"))continue
+        if(!distances.has(edge.target))distances.set(edge.target,distance+1)
       }
     }
   }

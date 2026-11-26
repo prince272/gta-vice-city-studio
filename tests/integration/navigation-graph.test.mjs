@@ -36,6 +36,12 @@ test("Compiled menu routes, conditional Back, and authored target identity",()=>
   assert.deepEqual(graph.edges.filter(e=>e.owner===options+"/back").map(e=>[e.target,e.gameState]),[[main,"unloaded"],[pause,"loaded"]])
   assert.ok(!graph.nodes.find(s=>s.id===pause).roots.includes(main))
   assert.ok(!graph.nodes.find(s=>s.id===main).roots.includes(pause))
+  for(const id of [main,pause,"MENUPAGE_CHOOSE_SAVE_SLOT","MENUPAGE_SAVE_CHEAT_WARNING"]){
+    assert.equal(graph.nodes.find(screen=>screen.id===id).rootDistance,0)
+  }
+  for(const id of [options,"MENUPAGE_MAP","MENUPAGE_NEW_GAME","MENUPAGE_EXIT"]){
+    assert.equal(graph.nodes.find(screen=>screen.id===id).rootDistance,1)
+  }
   const cpp=fs.readFileSync("engine/revc/src/core/Frontend.cpp")
   assert.equal(createHash("sha256").update(cpp).digest("hex"),profile.dispatcher)
   assert.equal(createHash("sha256").update(fs.readFileSync("engine/revc/src/core/MenuScreensCustom.cpp")).digest("hex"),profile.table)

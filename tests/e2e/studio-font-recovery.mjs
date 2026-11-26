@@ -178,7 +178,7 @@ async function ink(area){
 async function observeOwner(owner,item,missing,explicit=false){
   evidence.step=(missing?"Missing ":"Available ")+item.label+" on "+owner
   await select(owner)
-  const text=missing?(explicit?"Unavailable font":(item.roleLabel??item.label)+" unavailable (Default)"):item.label+(explicit?"":" (Default)")
+  const text=missing?(explicit?"Unavailable font":(item.roleLabel??item.label)+" unavailable (Default)"):item.label
   await until(async()=>await picker().inputValue()===text,owner+" picker label "+text)
   const sampleHash=missing?undefined:await sample(field(),item.id)
   if(missing){
@@ -268,7 +268,16 @@ try{
   evidence.step="Reconnect with empty Studio font catalogue"
   await reconnect()
   await tab("Assets").click()
-  await page.getByText("No Studio fonts are available. Restore the bundled font files and reconnect.",{exact:true}).waitFor()
+  const fonts=page.getByRole("region",{name:"Font assets"})
+  await fonts.getByRole("status").filter({hasText:"No Studio fonts are available. Restore the bundled font files and reconnect."}).waitFor()
+  const assignedFace=JSON.parse(saved).overrides[options]["text.face"]
+  const unavailable=button(fonts,"Unavailable font · "+assignedFace)
+  await unavailable.press("Enter")
+  const detail=page.getByRole("region",{name:"Selected font"})
+  await detail.getByText(assignedFace,{exact:true}).waitFor()
+  await button(detail,"Find Uses").press("Enter")
+  await detail.getByRole("list",{name:"Font uses"}).getByText(options,{exact:true}).first().waitFor()
+  assert.deepEqual(await lease.journal(),saved)
   assert.deepEqual(await page.evaluate(session=>window.studio.fontFaces(session),editor.connectionId()),[])
   await tab("Elements").click()
   await select(options)

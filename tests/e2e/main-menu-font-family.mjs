@@ -24,6 +24,7 @@ const digest=bytes=>createHash("sha256").update(bytes).digest("hex")
 const tree=id=>page.locator(`[data-instance-id="${id}"]`)
 const properties=()=>page.getByRole("region",{name:"Selected properties"})
 const input=()=>properties().getByRole("combobox",{name:"Font Family",exact:true})
+const faceRow=()=>properties().locator('[data-property-id="text.face"]')
 const saved=async()=>JSON.parse(await fs.readFile(path.join(installation,".vice-city-studio/installation.json")))
 const option=label=>page.getByRole("option",{name:label,exact:true})
 const dimensions=()=>page.locator(`.design-selection[data-owner="${target}"]`).evaluate(node=>
@@ -31,6 +32,12 @@ const dimensions=()=>page.locator(`.design-selection[data-owner="${target}"]`).e
 const coverage=()=>properties().locator("[data-font-coverage]")
 const diagnostics=()=>page.getByRole("tabpanel",{name:"Diagnostics",exact:true})
 const targetGlyphs=()=>page.locator("canvas.design-surface").evaluate(canvas=>Number(canvas.dataset.glyphs))
+
+async function checkBaselineFamily(name){
+  assert.equal(await input().inputValue(),name)
+  assert.equal(await input().getAttribute("aria-description"),name+" (Default)")
+  assert.equal(await faceRow().getAttribute("data-modified"),"false")
+}
 
 async function caption(value){
   await properties().getByLabel("Search Properties").fill("Content")
@@ -116,10 +123,13 @@ try {
   })])
   installation=JSON.parse(ready).path
   await open(true)
-  assert.equal(await properties().locator('[data-property-id="text.font"]').innerText(),"Style Preset\nStandard")
+  const role=properties().locator('[data-property-id="text.font"]')
+  assert.equal(await role.locator('[data-slot="field-label"]').innerText(),"Style Preset")
+  assert.equal(await role.locator('[data-property-readout][aria-label="Vice City Style Preset"]').innerText(),"Standard")
   evidence.checks.push({id:"property-observations",owner:target,field:"text.font",scope:"source",state:"normal",
     verified:["read-only Standard provenance"]})
-  const defaultLabel=await input().inputValue()
+  const defaultFamily="Pricedown Semi Bold"
+  await checkBaselineFamily(defaultFamily)
   const size=properties().getByLabel("Font Size",{exact:true})
   assert.equal(await size.inputValue(),"21")
   const stock=await designRaster(page), stockBounds=await dimensions(), initial=await saved()
@@ -149,6 +159,7 @@ try {
     return JSON.stringify(bounds)!==JSON.stringify(stockBounds) && bounds
   },"selected exact face reflow")
   assert.equal(await input().inputValue(),choice)
+  assert.equal(await faceRow().getAttribute("data-modified"),"true")
   assert.equal(await properties().locator('[data-property-id="text.face"] canvas').count(),0)
   await search(choice)
   await until(async()=>await option(choice).locator(`canvas[data-font-preview="${reference}"]`).evaluate(canvas=>
@@ -169,7 +180,7 @@ try {
   await rasterMatching(hash=>hash===rendered,"reopened exact face raster")
   await transaction("Reset Font Family to Original",()=>button(properties(),"Reset Font Family to Original").click())
   await rasterMatching(hash=>hash===stock,"Reset restored original raster")
-  assert.equal(await input().inputValue(),defaultLabel)
+  await checkBaselineFamily(defaultFamily)
 
   evidence.step="Inspect a bundled font and restore the original Typography controls"
   const inspectorFilter=await properties().getByLabel("Search Properties").inputValue()
@@ -192,7 +203,7 @@ try {
   await page.getByRole("tab",{name:"Elements",exact:true}).click()
 
   assert.equal(await properties().getByLabel("Search Properties").inputValue(),inspectorFilter)
-  assert.equal(await input().inputValue(),defaultLabel)
+  await checkBaselineFamily(defaultFamily)
   evidence.checks.push({label:"Element Properties restored the Typography filter and expanded Font control",filter:inspectorFilter})
   await search(choice)
   await transaction("Assign Pricedown Black for glyph coverage",()=>option(choice).click())
@@ -317,7 +328,8 @@ try {
   assert.notEqual(record["text.caption"].key,duplicated.overrides[authored]["text.caption"].key)
   await tree(copy).click()
   await properties().getByLabel("Search Properties").fill("Typography")
-  await until(async()=>await input().inputValue()===authoredChoice+" (Default)","duplicated font creation baseline")
+  await until(async()=>await input().inputValue()===authoredChoice,"duplicated font creation baseline")
+  await checkBaselineFamily(authoredChoice)
   const copyBaseline=await designRaster(page)
   await search(choice)
   await transaction("Change duplicate Font Family",()=>chooseFace(choice),1,copy)
@@ -326,6 +338,7 @@ try {
     button(properties(),"Reset Font Family to Creation Defaults").click(),1,copy)
   assert.deepEqual(resetCopy.overrides[copy],record)
   await rasterMatching(hash=>hash===copyBaseline,"duplicate returned to its creation face")
+  await checkBaselineFamily(authoredChoice)
   assert.deepEqual(await journal(),parentJournal)
   assert.deepEqual((await editorFailure(page)).rendererErrors,[])
   evidence.outcome="Passed"

@@ -38,15 +38,15 @@ export function FontAssets({query,identity,faces,error,selection,inspect,propert
             {name!==owner && <div>{owner}</div>}<div>{scope} · {field}</div></li>
         })}</ul>:<p>No uses</p>}</>}
     </section>,properties)}
+    {!error && faces?.length===0 && <p role="status">No Studio fonts are available. Restore the bundled font files and reconnect.</p>}
     {error?<FieldError>{error}</FieldError>:!matches?<p role="status">Loading fonts…</p>:
-      !faces?.length && !unavailable.length?<p role="status">No Studio fonts are available. Restore the bundled font files and reconnect.</p>:
-      matches.length===0 && !missing.length?<p className="text-xs text-muted-foreground">No matching fonts</p>:
+      matches.length===0 && !missing.length?(filter && <p className="text-xs text-muted-foreground">No matching fonts</p>):
       <ul className="grid gap-1">{matches.map(face=><li key={face.id}>
-        <Button type="button" variant={face.id===selectedId?"secondary":"ghost"} size="sm"
+        <Button type="button" variant={face.id===selectedId?"default":"ghost"} size="sm"
           className="w-full justify-start" aria-pressed={face.id===selectedId} onClick={()=>inspect({kind:"font",id:face.id})}>
           <span className="truncate">{face.family} {face.style}</span>
         </Button>
-      </li>)}{missing.map(id=><li key={id}><Button type="button" variant={id===selectedId?"secondary":"ghost"} size="sm"
+      </li>)}{missing.map(id=><li key={id}><Button type="button" variant={id===selectedId?"default":"ghost"} size="sm"
         className="w-full justify-start" aria-pressed={id===selectedId} onClick={()=>inspect({kind:"font",id})}>
         <span className="truncate">Unavailable font · {id}</span></Button></li>)}</ul>}
   </section>

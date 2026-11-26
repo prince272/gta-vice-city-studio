@@ -34,7 +34,6 @@ export function ConnectDialog({ open, setOpen, folder, setFolder, connected,clos
   const [error, setError] = useState("")
   const currentStep = busy || error ? checkpoints[checkpoint].row : 0
   const status = busy ? checkpoints[checkpoint].text : ""
-  const FolderIcon = error ? CircleAlert : phase === "committing" ? CircleCheck : FolderOpen
   useEffect(()=>window.studio.connectionCheck(({id,check})=>{
     if(operation.current===id) setCheckpoint(check==="folder" ? "executable" : "files")
   }),[])
@@ -81,7 +80,7 @@ export function ConnectDialog({ open, setOpen, folder, setFolder, connected,clos
         void choose(()=>window.studio.droppedFolder(files[0]))
       }}>
       <DialogHeader>
-        <DialogTitle>Connect Game</DialogTitle>
+        <DialogTitle className="flex items-center gap-2"><FolderOpen aria-hidden="true" className="size-4 shrink-0"/>Connect Game</DialogTitle>
         <DialogDescription className="text-xs leading-4">
           Choose your Vice City folder. Studio will check it before connecting.
         </DialogDescription>
@@ -105,7 +104,7 @@ export function ConnectDialog({ open, setOpen, folder, setFolder, connected,clos
           <div className="connection-folder" data-state={error ? "invalid" : phase}>
             <InputGroup className="flex-1">
               <InputGroupAddon aria-hidden="true">
-                <FolderIcon />
+                <FolderOpen aria-hidden="true"/>
               </InputGroupAddon>
               <InputGroupInput id="installation" value={folder} readOnly={busy} title={folder || undefined} className="read-only:text-muted-foreground"
                 placeholder="Select the game installation folder…"

@@ -29,7 +29,7 @@ export function ImageAssets({query,identity,saved,disabled,edit,assignment,selec
       <Button variant="outline" size="sm" disabled={disabled} onClick={()=>void edit({command:"image-import"})}>Import Image</Button></div>
     {matches.length===0?<p className="text-xs">No matching images</p>:
       <ul className="grid gap-1">{matches.map(item=><li key={item.id}>
-        <Button variant={selected?.id===item.id?"secondary":"ghost"} size="sm" aria-pressed={selected?.id===item.id}
+        <Button variant={selected?.id===item.id?"default":"ghost"} size="sm" aria-pressed={selected?.id===item.id}
           aria-description={item.id} className="w-full justify-start" onClick={()=>{inspect({kind:item.mask?"mask":"image",id:item.id});setDetail(undefined)}}>
           <ResourceThumbnail identity={identity} image={item.image} mask={item.mask}/><span className="truncate">{item.label}</span>
         </Button></li>)}</ul>}

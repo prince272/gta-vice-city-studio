@@ -61,11 +61,13 @@ async function asset(label){
   await page.getByRole("tab",{name:"Assets",exact:true}).click()
   const assets=page.getByRole("region",{name:"Image assets"})
   await button(assets,label).click()
-  return assets
+  const detail=page.getByRole("region",{name:"Selected image",exact:true})
+  await detail.getByText(label,{exact:true}).waitFor()
+  return detail
 }
 async function colour(label,hex){
   await button(page,label).click()
-  const field=page.locator('[data-slot="color-picker-panel"]:visible').getByRole("textbox",{name:"Hex",exact:true})
+  const field=page.getByRole("dialog",{name:label,exact:true}).getByRole("textbox",{name:"Hex",exact:true})
   await field.fill(hex)
   await field.press("Enter")
   if(await field.isVisible())await field.press("Escape")

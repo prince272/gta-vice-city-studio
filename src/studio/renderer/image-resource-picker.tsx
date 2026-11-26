@@ -4,6 +4,7 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { frontendImages, type ImageId, type ImageResourceField, type MaskId } from "../../core/image-resources"
 import { isButtonMaskField } from "../../core/menu-button"
 import { designImageRaster } from "./design-canvas"
+import { propertyPresentation } from "./property-label"
 
 export type ResourceValue = ImageId | MaskId | null
 export type ImageResourceOption<Value extends string|null=ResourceValue> = {
@@ -47,24 +48,35 @@ export function ResourceThumbnail({identity,image,mask}:{identity:string;image:I
   return <canvas ref={surface} data-resource-preview={image} data-preview-kind={mask?"mask":"image"} width={32} height={32} className="size-6 shrink-0 rounded bg-muted" aria-hidden="true"/>
 }
 
-export function ImageResourcePicker<Value extends string|null=ResourceValue>({identity,field,label,value,items,disabled,preview,commit,reset,mixed=false}:{
+export function ImageResourcePicker<Value extends string|null=ResourceValue>({identity,field,label,value,items,disabled,preview,commit,reset,mixed=false,inheritedLabel}:{
   identity:string;mixed?:boolean;field:ImageResourceField|"sp.loading.outroImage";label:string;value:Value|undefined;items:ImageResourceOption<Value>[];
-  disabled:boolean;preview:(value?:Value)=>void;commit:(value:Value)=>void;reset:ReactNode;
+  disabled:boolean;preview:(value?:Value)=>void;commit:(value:Value)=>void;reset:ReactNode;inheritedLabel?:string;
 }) {
   const id=useId()
   const option=mixed?undefined:items.find(item=>item.value===value)
   const issue=option?.error??(value && frontendImages[value as ImageId]?.issue)
-  const selectedLabel=option?.label
+  const selectedLabel=inheritedLabel??option?.label
   const [open,setOpen]=useState(false)
   // Preview repaints the parent and recomputes compatibility. Preserve the
   // selection identity so Base UI keeps the user's search through that render.
-  const selected=useMemo(()=>selectedLabel && value!==undefined?{value,label:selectedLabel}:null,[value,selectedLabel])
+  const selected=useMemo(()=>selectedLabel?{value,label:selectedLabel}:null,[value,selectedLabel])
   const inheritedMask=isButtonMaskField(field) && value===undefined
   const unavailable=!mixed && !inheritedMask && !selected
-  return <Field className="property-row" data-property-id={field} data-invalid={unavailable}>
+  const error=issue || (unavailable?"The assigned resource is unavailable.":undefined)
+  const repeatedNames=useMemo(()=>{
+    const seen=new Set<string>(),repeated=new Set<string>()
+    for(const item of items){
+      if(seen.has(item.label))repeated.add(item.label)
+      seen.add(item.label)
+    }
+    return repeated
+  },[items])
+  const origin=inheritedLabel?"Instance Value":undefined
+  type PickerChoice=Omit<ImageResourceOption<Value>,"value"> & {value:Value|undefined}
+  return <Field className="property-row" data-property-id={field} data-invalid={!!error} {...propertyPresentation(reset,origin)}>
     <FieldLabel htmlFor={id}>{label}</FieldLabel>
     <div className="property-value-action">
-      <Combobox<ImageResourceOption<Value>> items={items} value={selected} disabled={disabled}
+      <Combobox<PickerChoice> items={items} value={selected} disabled={disabled}
         isItemEqualToValue={(item,chosen)=>item.value===chosen.value}
         itemToStringLabel={item=>item.label} itemToStringValue={item=>item.value??""}
         filter={(item,query)=>[item.label,item.value??""].some(text=>text.toLowerCase().includes(query.toLowerCase()))}
@@ -76,30 +88,31 @@ export function ImageResourcePicker<Value extends string|null=ResourceValue>({id
           }
         }}
         onOpenChange={open=>{setOpen(open);if(!open)preview()}}
-        onValueChange={item=>{if(item && !item.error && (mixed || item.value!==value)) commit(item.value)}}>
+        onValueChange={item=>{if(item && item.value!==undefined && !item.error && (mixed || item.value!==value)) commit(item.value)}}>
         <ComboboxInput id={id} className={"min-w-0 flex-1 "+(!open && (option?.raster || option?.thumbnail)?"picker-has-thumbnail":"")} disabled={disabled}
-          title={mixed?"Mixed":selectedLabel}
-          placeholder={mixed?"Mixed":inheritedMask?"Instance Mask":"Search resources"} aria-invalid={unavailable}
-          aria-describedby={unavailable || issue?id+"-error":undefined}>
+          title={mixed?"Mixed":selectedLabel??value??undefined}
+          placeholder={mixed?"Mixed":inheritedMask?"Instance Mask":unavailable && !open?"Unavailable":"Search resources"} aria-invalid={!!error}
+          aria-description={origin} aria-describedby={error?id+"-error":undefined}>
           {!open && (option?.thumbnail || option?.raster) && <span className="picker-selected-thumbnail">
             {option.thumbnail??<ResourceThumbnail key={identity+option.raster} identity={identity} image={option.raster!} mask={option.mask}/>}
           </span>}
         </ComboboxInput>
-        <ComboboxContent align="end" className="property-resource-options">
+        <ComboboxContent data-property-options="" align="end" className="property-resource-options">
           <ComboboxEmpty>No matching resources</ComboboxEmpty>
           <ComboboxList>{item=><ComboboxItem key={item.value??"none"} value={item}
-            aria-label={item.label} disabled={!!item.error} aria-description={item.error??item.value??undefined}>
+            aria-label={item.label} disabled={!!item.error} title={item.value??item.label}
+            aria-description={item.error??item.value??undefined}>
             {item.thumbnail??(item.raster && <ResourceThumbnail identity={identity} image={item.raster} mask={item.mask}/>)}
             <span className="min-w-0">
               <span className="block wrap-anywhere">{item.label}</span>
-              {(item.error || item.value) && <span className="block text-xs text-muted-foreground">{item.error??item.value}</span>}
+              {repeatedNames.has(item.label) && item.value && <span className="block wrap-anywhere text-xs text-muted-foreground">{item.value}</span>}
+              {item.error && <span className="block text-xs text-muted-foreground">{item.error}</span>}
             </span>
           </ComboboxItem>}</ComboboxList>
         </ComboboxContent>
       </Combobox>
       {reset}
     </div>
-    {issue && <FieldError id={id+"-error"}>{label} · {issue}</FieldError>}
-    {unavailable && <FieldError id={id+"-error"}>The assigned resource is unavailable.</FieldError>}
+    {error && <FieldError id={id+"-error"}>{error}</FieldError>}
   </Field>
 }

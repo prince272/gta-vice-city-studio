@@ -85,7 +85,7 @@ EDITOR_AREAS = {
     "source-names": ("tests/e2e/source-names.mjs", ("field/core.name", "case/ELTREE-03", "case/NAV-12")),
     "confirmation-design": ("tests/e2e/confirmation-design.mjs", ("case/THMB-02", "case/THMB-03", "case/NAV-07")),
     "design-navigation-targets": ("tests/e2e/design-navigation-targets.mjs", ("case/NAV-07", "case/NAV-14", "case/THMB-10")),
-    "navigation-map": ("tests/e2e/navigation-map.mjs", ("case/NAV-01", "case/NAV-02", "case/NAV-05", "case/NAV-09")),
+    "navigation-map": ("tests/e2e/navigation-map.mjs", ("case/NAV-01", "case/NAV-02", "case/NAV-04", "case/NAV-05", "case/NAV-09")),
     "assets-search": ("tests/e2e/assets-search.mjs", ("case/ASSET-UX-01", "case/ASSET-01")),
     "main-menu-screen-journey": ("tests/e2e/main-menu-screen-journey.mjs", ("field/layout.y", "field/text.size", "field/surface.opacity", "case/THMB-03", "case/PROP-UX-06")),
     "main-menu-source": ("tests/e2e/main-menu-source.mjs", ("case/PROP-UX-01", "case/PROP-UX-06")),

@@ -377,7 +377,9 @@ async function journey(){
 
   await search().fill("Font Family")
   const font=panel().getByRole("combobox",{name:"Font Family",exact:true})
-  await until(async()=>await font.inputValue()==="Pricedown Black (Default)","source exact heading family")
+  await until(async()=>await font.inputValue()==="Pricedown Black","source exact heading family")
+  assert.equal(await font.getAttribute("aria-description"),"Pricedown Black (Default)")
+  assert.equal(await row(face).getAttribute("data-modified"),"false")
   const choice="Pricedown Semi Bold", fontBefore=await raster()
   await font.click()
   await font.fill(choice)
@@ -386,6 +388,8 @@ async function journey(){
   const selectedFace=`font:${createHash("sha256").update(selectedBytes).digest("hex")}:0`
   await edit(owner,face,selectedFace,()=>option.click())
   const fontInk=await changed(fontBefore,"exact heading face changes ink")
+  assert.equal(await font.inputValue(),choice)
+  assert.equal(await row(face).getAttribute("data-modified"),"true")
   await lifecycle(face,"Font Family",selectedFace,fontBefore,fontInk)
 
   await phase("Previous (0%)",0)
@@ -436,6 +440,7 @@ async function journey(){
   for(const field of [shadow,foreground]) observe(field,complete,["HEX","RGB"])
   await search().fill("Font Family")
   assert.equal(await panel().getByRole("combobox",{name:"Font Family",exact:true}).inputValue(),choice)
+  assert.equal(await row(face).getAttribute("data-modified"),"true")
   observe(face,["control","effective-value","setter","single-commit","design","scoped-reset","sibling-preserved","undo-redo","reopen"])
 
   const placement="layout.placement",x="layout.x",y="layout.y",sizing="layout.sizing"

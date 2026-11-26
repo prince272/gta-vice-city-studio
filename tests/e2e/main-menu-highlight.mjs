@@ -28,7 +28,7 @@ const row=field=>panel().locator(`[data-property-id="${field}"]`)
 const value=(field,label)=>row(field).getByLabel(label,{exact:true})
 const canvas=()=>page.locator('canvas[aria-label="Main Menu Design canvas"][data-drawn="true"]')
 const raster=()=>designRaster(page)
-const corners=async()=>JSON.parse(await canvas().getAttribute("data-highlight-corners"))
+const corners=()=>until(async()=>JSON.parse(await canvas().getAttribute("data-highlight-corners")),"the four painted Selection Highlight corners")
 const equalRaster=(expected,label)=>until(async()=>await raster()===expected,label)
 const changeRaster=(previous,label)=>until(async()=>{
   const next=await raster()
@@ -51,7 +51,7 @@ async function view(submenu,steps,label,role="menuitem"){
 const highlightView=(steps,label,role)=>view("Selection Highlight",steps,label,role)
 async function fixed(blend){
   await highlightView(["Fixed Phase"],phases.find(([value])=>value===blend)[1],"menuitemradio")
-  await until(async()=>Number(await canvas().getAttribute("data-highlight-phase"))===blend,"painted highlight phase "+blend)
+  await until(async()=>await canvas().getAttribute("data-highlight-phase")===String(blend),"painted highlight phase "+blend)
   return corners()
 }
 
@@ -96,6 +96,7 @@ try{
     assert.deepEqual(after.overrides,overrides)
     assert.deepEqual(after.editor??{},before.editor??{})
     assert.deepEqual(after.project??{},before.project??{})
+    await until(async()=>await canvas().getAttribute("data-design-revision")===String(after.revision),"Publish "+evidence.step)
     evidence.checks.push({id:"transaction",owner:id,field,authored,revision:after.revision})
   }
   async function choose(field,label,option,authored,id=owner){
@@ -211,7 +212,21 @@ try{
   await fixed(255)
   await search().fill("Top Left X Offset")
   assert.equal(await row("sp.highlight.topLeft.deltaX").count(),0)
+  const continuity=await canvas().evaluateHandle(node=>{
+    const field="data-highlight-corners"
+    let present=node.hasAttribute(field)
+    const observer=new MutationObserver(records=>{
+      if(!node.hasAttribute(field) || records.some(record=>record.oldValue===null))present=false
+    })
+    observer.observe(node,{attributes:true,attributeOldValue:true,attributeFilter:[field]})
+    return ()=>{observer.disconnect();return present && node.isConnected}
+  })
   await choose(basis,"Geometry Basis","Authored Offsets",1)
+  const authoredRevision=String((await state()).revision)
+  await until(async()=>await canvas().getAttribute("data-design-revision")===authoredRevision,"Render the authored geometry basis")
+  equalPoints(await corners(),target)
+  assert.ok(await continuity.evaluate(finish=>finish()),"An edit to the same screen retains measured highlight geometry")
+  await continuity.dispose()
   const cornerSpecs=[["topLeft","Top Left"],["topRight","Top Right"],["bottomLeft","Bottom Left"],["bottomRight","Bottom Right"]]
   for(const [index,[corner,label]] of cornerSpecs.entries()){
     for(const [axisIndex,axis] of ["X","Y"].entries()){
@@ -250,6 +265,11 @@ try{
   await until(async()=>JSON.stringify(await corners())===JSON.stringify(target),"Source corners after offset resets")
   const insetBaseline=await raster()
   await number("sp.highlight.insetLeft","Highlight Inset Left",-5)
+  const insetReading=panel().getByRole("button",{name:"Highlight Insets",exact:true}).locator(".property-summary")
+  assert.equal(await insetReading.innerText(),"L -5 · T 0 · R 0 · B 0 px")
+  assert.deepEqual(await insetReading.locator("[data-summary-value]").evaluateAll(parts=>parts.map(part=>part.dataset.modified)),
+    ["true","false","false","false"])
+
   const inset=structuredClone(target)
   inset[0][0]-=5
   inset[2][0]-=5

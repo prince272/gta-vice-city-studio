@@ -39,6 +39,51 @@ async function inspect(id,query=""){
   }
 }
 
+async function setInspectorWidth(width){
+  const current=(await panel().boundingBox()).width
+  if(Math.abs(current-width)<=1)return
+  const handle=await page.getByRole("separator",{name:"Resize Properties pane"}).boundingBox()
+  const x=handle.x+handle.width/2,y=handle.y+handle.height/2
+  await page.mouse.move(x,y)
+  await page.mouse.down()
+  await page.mouse.move(x+current-width,y,{steps:6})
+  await page.mouse.up()
+  await until(async()=>Math.abs((await panel().boundingBox()).width-width)<=1,"320px Properties pane")
+}
+
+async function checkSwitchLayout(field,label,modified,file){
+  const row=panel().locator(`[data-property-id="${field}"]`)
+  const resetLabel=`Reset ${label} to Original`
+  const resetButton=button(row,resetLabel)
+  assert.equal(await row.getByRole("switch",{name:label,exact:true}).isChecked(),modified)
+  assert.equal(await resetButton.count(),modified?1:0)
+  await row.scrollIntoViewIfNeeded()
+  await panel().locator(".property-owner").hover()
+  await page.getByRole("tooltip").waitFor({state:"hidden"})
+  const geometry=await row.evaluate((element,resetLabel)=>{
+    const box=element.getBoundingClientRect(),style=getComputedStyle(element)
+    const label=element.querySelector('[data-slot="field-label"]'),range=document.createRange()
+    range.selectNodeContents(label)
+    const ink=range.getBoundingClientRect(),toggle=element.querySelector('[role="switch"]').getBoundingClientRect()
+    const reset=element.querySelector(`button[aria-label="${resetLabel}"]`)?.getBoundingClientRect()
+    return {label:range.toString(),lines:range.getClientRects().length,
+      leftInset:ink.left-box.left-parseFloat(style.paddingLeft)-parseFloat(style.borderLeftWidth),
+      rightInset:box.right-parseFloat(style.paddingRight)-parseFloat(style.borderRightWidth)-(reset??toggle).right,
+      labelGap:toggle.left-ink.right,resetGap:reset?reset.left-toggle.right:null,
+      panelWidth:element.closest('[aria-label="Selected properties"]').getBoundingClientRect().width}
+  },resetLabel)
+  if(file){
+    assert.equal(await panel().getByLabel("Search Properties").inputValue(),"")
+    await panel().screenshot({path:path.join(path.dirname(output),file),animations:"disabled"})
+  }
+  observe("Inspect switch row layout",{field,modified,file,...geometry})
+  assert.equal(geometry.label,label)
+  assert.equal(geometry.lines,1,JSON.stringify(geometry))
+  assert.ok(Math.abs(geometry.panelWidth-320)<=1 && Math.abs(geometry.leftInset)<=1 && Math.abs(geometry.rightInset)<=1,JSON.stringify(geometry))
+  assert.ok(geometry.labelGap>=4,JSON.stringify(geometry))
+  if(modified)assert.ok(geometry.resetGap!==null && geometry.resetGap>=0 && geometry.resetGap<=8,JSON.stringify(geometry))
+}
+
 async function paint(revision){
   await until(async()=>await canvas().getAttribute("data-design-revision")===String(revision),"painted revision "+revision)
 }
@@ -149,11 +194,15 @@ const report=(field,facets={})=>evidence.checks.push({id:"property-observations"
 try {
   await connect()
   await inspect(main)
+  await setInspectorWidth(320)
+  await checkSwitchLayout("menu.borderPolicy",borders,false,"main-menu-border-switch-original.png")
   assert.equal(await panel().getByText("Left/Right Helper",{exact:true}).count(),0)
-  assert.equal(await borderSwitch().getAttribute("aria-checked"),"false")
   assert.equal(Number(await input(firstX).inputValue()),320)
   assert.equal(Number(await input(firstY).inputValue()),100)
   await optionsAt(320,199)
+  await inspect(start,"Editor Locked")
+  await checkSwitchLayout("editor.lock","Editor Locked",false)
+  await panel().getByLabel("Search Properties").fill("")
   await location(start,"Explicit",320,170)
   await location(options,"Automatic",320,199)
   await location(quit,"Automatic",320,228)
@@ -239,6 +288,7 @@ try {
     const current=await designRaster(page)
     return current!==originalFrame && current
   },"cleared framing painted")
+  await checkSwitchLayout("menu.borderPolicy",borders,true,"main-menu-border-switch-modified.png")
   await reset(main,borders,["menu.borderPolicy"])
   await matchRaster(originalFrame)
   await undo(main,["menu.borderPolicy"])

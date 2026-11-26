@@ -1,7 +1,8 @@
 import {useState} from "react"
 import {Accordion,AccordionContent,AccordionItem,AccordionTrigger} from "@/components/ui/accordion"
 import {Button} from "@/components/ui/button"
-import {DropdownMenu,DropdownMenuContent,DropdownMenuGroup,DropdownMenuItem,DropdownMenuTrigger} from "@/components/ui/dropdown-menu"
+import {DropdownMenuContent,DropdownMenuGroup,DropdownMenuItem,DropdownMenuTrigger} from "@/components/ui/dropdown-menu"
+import {PropertyRestoreMenu} from "./property-label"
 import {RotateCcw} from "lucide-react"
 import {PropertyColour} from "./property-colour"
 import {colourHex,type AppearanceField,type AppearanceSample,type Rgba8} from "../../core/menu-appearance"
@@ -45,7 +46,8 @@ export function groupedColours(authored:AuthoredRevision,owners:string[],ownerNa
         group.created++
         group.canResetShared=false
         const current=definition.fields as Record<string,unknown>,baseline=definition.baseline as Record<string,unknown>
-        group.canReset ||= JSON.stringify(current[field])!==JSON.stringify(baseline[field])
+        group.local ||= JSON.stringify(current[field])!==JSON.stringify(baseline[field])
+        group.canReset=group.local
         groups.set(hex,group)
         continue
       }
@@ -67,18 +69,18 @@ export function SelectionColourRows({groups,paint,sample,disabled}:{groups:Colou
     const hex=colourHex(group.value),display=hex.slice(0,7).toUpperCase(),alpha=formatStudioNumber(group.value[3]*100/255)+"%"
     const name=display+" at "+alpha,field="selectionColour."+sample+"."+hex.slice(1)
     const replace=(value:Rgba8)=>paint.apply(sample,group,{value})
-    const reset=group.canReset && <DropdownMenu>
+    const reset=group.canReset && <PropertyRestoreMenu modified={group.local}>
       <DropdownMenuTrigger render={<Button type="button" size="icon-xs" variant="ghost" disabled={disabled} aria-label={"Reset "+name}/>}>
         <RotateCcw/></DropdownMenuTrigger>
-      <DropdownMenuContent><DropdownMenuGroup>
+      <DropdownMenuContent data-property-options=""><DropdownMenuGroup>
         <DropdownMenuItem onClick={()=>paint.apply(sample,group,{resetTarget:"baseline"})}>Reset to {group.created===0?"Original":group.created===group.count?"Creation Defaults":"Each Baseline"}</DropdownMenuItem>
         {group.canResetShared && <DropdownMenuItem disabled={!group.local} onClick={()=>paint.apply(sample,group,{resetTarget:"shared"})}>Reset to Shared</DropdownMenuItem>}
       </DropdownMenuGroup></DropdownMenuContent>
-    </DropdownMenu>
+    </PropertyRestoreMenu>
     return <AccordionItem key={hex} value={hex}>
-      <AccordionTrigger className="selection-colour-summary" aria-label={name+", "+group.count+(group.count===1?" field":" fields")}>
+      <AccordionTrigger className="selection-colour-summary" data-modified={group.local} aria-description={group.local?"Modified":undefined} aria-label={name+", "+group.count+(group.count===1?" field":" fields")}>
         <span aria-hidden="true" className="property-summary-swatch" style={{backgroundColor:hex}}/>
-        <span>{display}</span><span>{alpha}</span><span>{group.count}</span>
+        <span data-colour-value>{display}</span><span data-colour-value>{alpha}</span><span>{group.count}</span>
       </AccordionTrigger>
       <AccordionContent>
         <ul aria-label={"Fields using "+name} className="text-xs">{group.labels.map((label,index)=><li key={index}>{label}</li>)}</ul>

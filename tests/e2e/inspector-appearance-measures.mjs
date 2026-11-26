@@ -118,6 +118,7 @@ async function capture(){
       assert.ok(box.y+box.height<=blend.y+1)
       assert.equal(await row("surface.blend").locator("dd").innerText(),"Normal")
       await panel().screenshot({path:path.join(run,`appearance-${theme.toLowerCase()}-${width}.png`)})
+      assert.equal(await readCornerSummary(),"Uniform · 0 px")
       await openCorners()
       const paneBox=await panel().boundingBox()
       for(const key of cornerFields){
@@ -135,12 +136,24 @@ async function capture(){
 }
 const cornerLabels=["Top Left Radius","Top Right Radius","Bottom Right Radius","Bottom Left Radius"]
 const cornerFields=["surface.radiusTopLeft","surface.radiusTopRight","surface.radiusBottomRight","surface.radiusBottomLeft"]
+async function readCornerSummary(){
+  return button(panel(),"Individual Corners").evaluate(node=>document.getElementById(node.getAttribute("aria-describedby"))?.innerText)
+}
+async function measureNumber(field,label){
+  return input(field,label).evaluate(node=>{
+    const style=getComputedStyle(node)
+    return {weight:Number(style.fontWeight),fontSize:style.fontSize,height:node.getBoundingClientRect().height}
+  })
+}
 async function openCorners(){
   const disclosure=button(panel(),"Individual Corners")
   evidence.step="Open Individual Corners on a rounded selection"
   assert.equal(await disclosure.count(),1,evidence.step)
   if(await disclosure.getAttribute("aria-expanded")!=="true")await disclosure.press("Space")
-  for(let index=0;index<cornerFields.length;index++)await input(cornerFields[index],cornerLabels[index]).waitFor()
+  for(const [index,id] of cornerFields.entries()){
+    await input(id,cornerLabels[index]).waitFor()
+    assert.equal(await row(id).locator("label").innerText(),cornerLabels[index].replace(" Radius",""))
+  }
 }
 async function cornerPixels(){
   const bytes=await page.locator("canvas.design-surface").evaluate(node=>{
@@ -277,10 +290,20 @@ try{
   assert.deepEqual(await Promise.all(cornerFields.map((field,i)=>input(field,cornerLabels[i]).inputValue())),["0","0","0","0"])
 
   const square=input(cornerFields[2],cornerLabels[2])
+  const originalStyle=await measureNumber(cornerFields[2],cornerLabels[2])
+  assert.equal(originalStyle.weight,400,"An inherited corner value has regular weight")
   await square.fill("0.00")
   const pinnedSquare=await commit("set","Pin a square corner at the displayed uniform value",()=>square.press("Enter"))
   assert.equal(pinnedSquare.overrides[logo][cornerFields[2]],0)
+  assert.equal(await readCornerSummary(),"Bottom Right 0 px · Other corners 0 px")
+  const pinnedStyle=await measureNumber(cornerFields[2],cornerLabels[2])
+  assert.ok(pinnedStyle.weight>=600,"An explicitly pinned zero is visibly modified")
+  assert.equal(pinnedStyle.fontSize,originalStyle.fontSize)
+  assert.equal(pinnedStyle.height,originalStyle.height)
+  assert.deepEqual(await measureNumber(cornerFields[0],cornerLabels[0]),originalStyle)
   await commit("reset","Release the square corner pin",()=>button(row(cornerFields[2]),"Reset Bottom Right Radius to Original").click())
+  assert.deepEqual(await measureNumber(cornerFields[2],cornerLabels[2]),originalStyle)
+  evidence.checks.push({action:"Equal-value corner pin and reset preserve control size and independent sibling weight",originalStyle,pinnedStyle})
   const before=await lease.journal(),stock=await raster()
   await input(opacity,"Opacity").fill("64")
   await until(async()=>await raster()!==stock,"Opacity draft paints the logo")
@@ -292,6 +315,29 @@ try{
   assert.equal(faded.overrides[logo][opacity],0.64)
   await input(radius,"Corner Radius").fill("9999")
   assert.equal(await input(radius,"Corner Radius").getAttribute("aria-invalid"),"true")
+  await input(radius,"Corner Radius").press("ArrowLeft")
+  assert.equal(await input(radius,"Corner Radius").inputValue(),"9999","The focus check preserves the invalid draft")
+  const invalidFocus=await input(radius,"Corner Radius").evaluate(el=>{
+    const group=el.closest('[data-slot="number-field-group"]')
+    const spread=control=>Math.max(0,...Array.from(getComputedStyle(control).boxShadow.matchAll(/0px 0px 0px ([\d.]+)px/g),match=>Number(match[1])))
+    const forced=matchMedia("(forced-colors: active)").matches
+    // Compare resolved widths at the current Windows scale, including fractional DPI.
+    const reference=document.createElement("span")
+    reference.style.cssText="position:fixed;visibility:hidden;outline:1px solid"
+    document.body.append(reference)
+    const expectedOutline=getComputedStyle(reference).outlineWidth
+    reference.remove()
+    const style=getComputedStyle(group)
+    return {keyboard:el.matches(":focus-visible"),forced,groupSpread:spread(group),inputSpread:spread(el),
+      outline:style.outlineStyle,outlineWidth:style.outlineWidth,expectedOutline}
+  })
+  assert.equal(invalidFocus.keyboard,true)
+  assert.equal(invalidFocus.inputSpread,0)
+  if(invalidFocus.forced){
+    assert.equal(invalidFocus.outline,"solid")
+    assert.equal(invalidFocus.outlineWidth,invalidFocus.expectedOutline)
+  }else assert.equal(invalidFocus.groupSpread,1)
+  evidence.checks.push({action:"Invalid Corner Radius has one keyboard focus indicator on the numeric group",...invalidFocus})
   const saved=await lease.journal()
   await editor.close()
   await launch()
@@ -321,9 +367,11 @@ try{
   assert.equal(await input(radius,"Corner Radius").getAttribute("placeholder"),"Mixed")
   await openCorners()
   assert.equal(await input(cornerFields[0],cornerLabels[0]).getAttribute("placeholder"),"Mixed")
+  assert.equal(await readCornerSummary(),"Uniform · Mixed")
   await input(cornerFields[0],cornerLabels[0]).fill("0")
   const pinned=await commit("set","Keep the top left square on both Images",()=>input(cornerFields[0],cornerLabels[0]).press("Enter"))
   for(const id of [logo,background])assert.equal(pinned.overrides[id][cornerFields[0]],0)
+  assert.equal(await readCornerSummary(),"Top Left 0 px · Other corners Mixed")
   for(const owner of owners){
     await select(owner)
     await choose("button.treatment","Button Style","Filled")
@@ -355,11 +403,13 @@ try{
   await inspectBlend(design,"shared-definition")
   await search("Appearance")
   await checkPair("shared Button definition")
+  assert.equal(await readCornerSummary(),"Uniform · 4.13 px")
   const sharedBefore=await raster()
   await input(radius,"Corner Radius").fill("5.5")
   const sharedPreview=await until(async()=>{const painted=await raster();return painted!==sharedBefore && painted},"Preview linked Button radius")
   const definition=await commit("shared-set","Edit shared radius",()=>input(radius,"Corner Radius").press("Enter"))
   assert.equal(definition.sharedDesigns[design].fields[radius],5.5)
+  assert.equal(await readCornerSummary(),"Uniform · 5.5 px")
   assert.equal(definition.overrides[peer][radius],undefined)
   assert.equal(await raster(),sharedPreview)
   await commit("shared-reset","Reset shared radius",()=>button(row(radius),"Reset Corner Radius to Creation Defaults").click())

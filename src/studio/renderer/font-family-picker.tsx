@@ -4,6 +4,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { formatStudioNumber } from "../../core/number-format"
 import { textFace, unavailableAssignedFace, type FontFaceId, type StudioFontFace } from "../../core/font-resources"
 import { paintFontChoice,paintFontSample } from "./design-canvas"
+import { propertyPresentation } from "./property-label"
 
 type Choice={id:FontFaceId|null;label:string;face?:StudioFontFace}
 export const FocusedFontEditor=createContext(false)
@@ -68,13 +69,14 @@ export function FontFamilyPicker({identity,label,field=textFace,fieldLabel="Font
   const preview=highlight??selected
   const sample=preview.id===null?defaultFace:preview.face
   const error=availability??(value && !selected.face && !disabled?unavailableAssignedFace:undefined)
-  const describedBy=[origin && id+"-origin",error && id+"-error",glyphCoverage?.length && id+"-coverage"].filter(Boolean).join(" ")
-  return <Field className="property-row" data-property-id={field} data-invalid={!!error}>
+  const provenance=origin??(selected.id===null && !mixed?label:undefined)
+  const describedBy=[error && id+"-error",glyphCoverage?.length && id+"-coverage"].filter(Boolean).join(" ")
+  return <Field className="property-row" data-property-id={field} data-invalid={!!error} {...propertyPresentation(reset,provenance)}>
     <FieldLabel htmlFor={id}>{caption}</FieldLabel>
     <div className="property-value-action">
       <Combobox<Choice> items={items} value={mixed?null:selected} disabled={disabled||saving} limit={32}
         isItemEqualToValue={(item,current)=>item.id===current.id}
-        itemToStringLabel={item=>item.label} itemToStringValue={item=>item.id??""}
+        itemToStringLabel={item=>item.id===null && defaultName?defaultName:item.label} itemToStringValue={item=>item.id??""}
         filter={(item,query)=>`${item.label} ${item.face?.weight??""} ${item.face?"Studio":""}`
           .toLowerCase().includes(query.trim().toLowerCase())}
         onItemHighlighted={item=>setHighlight(item??undefined)}
@@ -92,8 +94,8 @@ export function FontFamilyPicker({identity,label,field=textFace,fieldLabel="Font
         }}>
         <ComboboxInput id={id} aria-label={fieldLabel} className="min-w-0 flex-1" title={mixed?"Mixed":selected.label}
           placeholder={mixed && !open?"Mixed":"Search fonts"} disabled={disabled||saving}
-          aria-invalid={!!error} aria-describedby={describedBy||undefined}/>
-        <ComboboxContent align="end" className="property-font-options">
+          aria-invalid={!!error} aria-description={provenance} aria-describedby={describedBy||undefined}/>
+        <ComboboxContent data-property-options="" align="end" className="property-font-options">
           <ComboboxEmpty>No matching fonts</ComboboxEmpty>
           <ComboboxList>{(item:Choice)=><ComboboxItem key={item.id??"role"} value={item} aria-label={item.label}>
             <span className="min-w-0">
@@ -108,7 +110,6 @@ export function FontFamilyPicker({identity,label,field=textFace,fieldLabel="Font
       </Combobox>
       {reset}
     </div>
-    {origin && <FieldDescription id={id+"-origin"}>{origin}</FieldDescription>}
     {focused && sample && (!mixed || highlight) && <FontSample key={identity+sample.id} identity={identity} face={sample}/>}
     {error && <FieldError id={id+"-error"}>{error}</FieldError>}
     {!!glyphCoverage?.length && <FieldDescription id={id+"-coverage"} data-font-coverage>

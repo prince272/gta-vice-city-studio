@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {openEdgeEditor} from "./edge-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -82,10 +83,13 @@ async function exercise(source,users){
   await value("Top").press("Escape")
   await until(async()=>await designRaster(page)===initial,"Cancel shared padding")
   assert.deepEqual(await lease.journal(),saved)
-  await value("Top").fill("11.126")
-  const changed=await commit("Set top padding","shared-set",()=>value("Top").press("Enter"))
+  const scope=()=>page.getByRole("region",{name:"Shared Design Properties",exact:true})
+  const topEditor=await openEdgeEditor(page,scope(),"Padding","Top")
+  await topEditor.input.fill("11.126")
+  const changed=await commit("Set top padding","shared-set",()=>topEditor.input.press("Enter"))
   assert.equal(changed.sharedDesigns[design].fields[key("Top")],11.13)
   assert.equal(await designRaster(page),preview)
+  await topEditor.close()
   await button(page,"Axes").click()
   const axis=value("Horizontal")
   await axis.fill("9.876")
@@ -102,7 +106,9 @@ async function exercise(source,users){
   assert.deepEqual(await lease.journal(),beforeError)
   await value("Bottom").press("Escape")
   const beforeReset=await designRaster(page)
-  await commit("Reset top edge","shared-reset",()=>button(field(key("Top")),"Reset Padding Top to Creation Defaults").click())
+  const resetEditor=await openEdgeEditor(page,scope(),"Padding","Top")
+  await commit("Reset top edge","shared-reset",()=>button(resetEditor.dialog,"Reset Padding Top to Creation Defaults").click())
+  await resetEditor.close()
   assert.notEqual(await designRaster(page),beforeReset)
   await commit("Undo shared Reset","shared-reset",()=>button(page,"Undo").click(),-1)
   assert.equal(await designRaster(page),beforeReset)

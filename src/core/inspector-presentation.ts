@@ -16,6 +16,17 @@ export function shortPropertyLabel(label:string){
   return shortLabels[label]?.[1]??label
 }
 
+export function commonReading(values:readonly number[]):number|"Mixed"|"Instance Value" {
+  if(!values.length)return "Instance Value"
+  return values.every(value=>value===values[0])?values[0]:"Mixed"
+}
+
+export function axisSummary(axes:readonly {label:string;value:string}[],unit=""){
+  const first=axes[0].value
+  if(["Instance Value","Mixed","Unset","Unavailable"].includes(first) && axes.every(axis=>axis.value===first))return first
+  return axes.map(({label,value})=>label+" "+value).join(" · ")+(unit?" "+unit:"")
+}
+
 export function matchesPropertySearch(query:string,...labels:string[]){
   const search=query.trim().toLowerCase()
   return labels.some(label=>(pairTerms.get(label)??[label,...(shortLabels[label]??[])]).some(name=>name.toLowerCase().includes(search)))

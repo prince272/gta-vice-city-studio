@@ -175,9 +175,29 @@ async function checkShared(id){
   evidence.checks.push({id:"property-observations",owner:image,field:id,scope:"shared-definition",state:"normal",options:choices[id],
     listedOptions:choices[id],verified:["control","effective-value","setter","design","single-commit","scoped-reset","undo-redo","reopen","sibling-preserved"]})
 }
+async function sourceAnchor(id){
+  const row=field(id),group=row.getByRole("group",{name:labels[id],exact:true})
+  await until(async()=>await group.count()===1 && (await group.getAttribute("aria-description"))?.split(" · ").includes("Source"),labels[id]+" exposes the source anchor")
+  assert.equal(await row.getByText("Source",{exact:true}).count(),0)
+  assert.equal(await group.getByRole("button",{pressed:true}).count(),0)
+}
+async function stackedControl(id){
+  return field(id).evaluate(row=>{
+    const label=row.querySelector('[data-slot="field-label"]').getBoundingClientRect()
+    const value=row.querySelector('.property-value-action').getBoundingClientRect()
+    return {gap:value.top-label.bottom,start:Math.abs(value.left-label.left),width:value.width,rowWidth:row.getBoundingClientRect().width}
+  })
+}
 async function inspectAnchorStrips(){
   const panel=page.getByRole("region",{name:"Selected properties"})
-  const origin=(await panel.boundingBox()).width,bytes=await lease.journal()
+  const origin=(await panel.boundingBox()).width
+  const original=await lease.store()
+  for(const owner of [backdrop,image]){
+    await select(owner)
+    for(const id of axes)await sourceAnchor(id)
+    await setChoice(horizontal,0)
+  }
+  const bytes=await lease.journal()
   await button(page,"Theme").click()
   const originalTheme=await page.getByRole("menuitemradio",{checked:true}).innerText()
   await page.keyboard.press("Escape")
@@ -197,17 +217,71 @@ async function inspectAnchorStrips(){
         await select(owner)
         const h=await field(horizontal).boundingBox(),v=await field(vertical).boundingBox(),pane=await panel.boundingBox()
         assert.ok(h && v && h.x>=pane.x-1 && Math.abs(h.y-v.y)<1 && h.x+h.width<=v.x+1 && v.x+v.width<=pane.x+pane.width+1)
+        const active=field(horizontal).getByRole("button",{pressed:true})
+        assert.equal(await active.count(),1)
+        const colours=await active.evaluate(el=>{
+          const style=getComputedStyle(el)
+          const context=document.createElement("canvas").getContext("2d")
+          const normalized=value=>{context.fillStyle=value;return context.fillStyle}
+          return {surface:normalized(style.backgroundColor),ink:normalized(style.color),
+            primary:normalized(style.getPropertyValue("--primary")),onPrimary:normalized(style.getPropertyValue("--primary-foreground"))}
+        })
+        assert.equal(colours.surface,colours.primary)
+        assert.equal(colours.ink,colours.onPrimary)
+        assert.notEqual(colours.surface,colours.ink)
         await button(field(horizontal),"Left").press("ArrowRight")
         assert.ok(await button(field(horizontal),"Center").evaluate(el=>el===document.activeElement && el.matches(":focus-visible")))
         const file="backdrop-"+(i?"image":"root")+"-anchors-"+theme.toLowerCase()+"-"+width+".png"
         await panel.screenshot({path:path.join(directory,file)})
-        evidence.checks.push({id:"backdrop-anchor-strips",owner,width,theme,file})
+        const identity=await panel.locator(".property-owner").evaluate(node=>{
+          const title=node.querySelector("h2"),badge=node.querySelector('[data-slot="badge"]')
+          const a=title.getBoundingClientRect(),b=badge.getBoundingClientRect(),row=node.getBoundingClientRect()
+          return {name:title.textContent,kind:badge.textContent,leftInset:a.left-row.left,gap:b.left-a.right,
+            centerOffset:Math.abs((a.top+a.height/2)-(b.top+b.height/2)),rightInset:row.right-b.right}
+        })
+        assert.deepEqual([identity.name,identity.kind],i?["Background Image","Image"]:["Menu Backdrop","Backdrop"])
+        assert.ok(identity.leftInset>=6 && identity.rightInset>=6 && identity.gap>=4 && identity.gap<=12 && identity.centerOffset<=1,JSON.stringify(identity))
+        evidence.checks.push({id:"backdrop-anchor-strips",owner,width,theme,file,colours,identity})
+        if(owner===image){
+          await search("Texture")
+          const filter=await field("image.filter").boundingBox(),address=await field("image.address").boundingBox()
+          const gap=address.y-(filter.y+filter.height)
+          assert.ok(gap>=15 && gap<=17,"Spacing between Texture Filter and Texture Addressing: "+gap)
+          const filterRow=field("image.filter")
+          const labelSize=await filterRow.locator('[data-slot="field-label"]').evaluate(node=>getComputedStyle(node).fontSize)
+          const picker=filterRow.getByRole("combobox")
+          const valueSize=await picker.locator('[data-slot="select-value"]').evaluate(node=>getComputedStyle(node).fontSize)
+          await picker.click()
+          const options=page.getByRole("option")
+          await options.first().waitFor()
+          const optionSizes=await options.evaluateAll(items=>items.map(node=>getComputedStyle(node).fontSize))
+          assert.equal(labelSize,valueSize)
+          assert.ok(optionSizes.every(size=>size===valueSize),"Every open option matches its property value")
+          await page.keyboard.press("Escape")
+          evidence.checks.push({id:"property-text-size",theme,width,labelSize,valueSize,optionSizes})
+          const textureFile=`backdrop-image-texture-${theme.toLowerCase()}-${width}.png`
+          await panel.screenshot({path:path.join(directory,textureFile)})
+          evidence.checks.push({id:"adjacent-property-spacing",owner,width,theme,gap,file:textureFile})
+        }
       }
     }
   }
   await widthTo(origin)
   await button(page,"Theme").click();await page.getByRole("menuitemradio",{name:originalTheme.trim(),exact:true}).click()
   assert.deepEqual(await lease.journal(),bytes)
+  for(const owner of [backdrop,image]){
+    await select(owner)
+    await reset(horizontal)
+    await sourceAnchor(horizontal)
+  }
+  assert.deepEqual((await lease.store()).overrides,original.overrides)
+  await select(logo);await search("Position")
+  for(const id of ["layout.placement","transform.rotation"]){
+    const geometry=await stackedControl(id)
+    assert.ok(geometry.gap>=7 && geometry.gap<=9 && geometry.start<=1 && Math.abs(geometry.width-geometry.rowWidth)<=1,JSON.stringify({id,geometry}))
+    evidence.checks.push({id:"above-control-label",owner:logo,field:id,...geometry})
+  }
+  await panel.screenshot({path:path.join(directory,"logo-position-stacked.png")})
 }
 async function fixedPointer(){
   await button(page,"View Options").click()
@@ -299,6 +373,9 @@ async function groupLock(){
   await select(backdrop);await setChoice(horizontal,2)
   await tree(logo).click({modifiers:["Control"]});await search("Horizontal Anchor")
   assert.ok(await field(horizontal).getByText("Mixed",{exact:true}).isVisible())
+  const mixed=field(horizontal).getByRole("group",{name:labels[horizontal],exact:true})
+  assert.ok((await mixed.getAttribute("aria-description")).split(" · ").includes("Mixed"))
+  assert.equal(await mixed.getByRole("button",{pressed:true}).count(),0)
   const update=await setChoice(horizontal,1)
   for(const owner of [backdrop,logo])assert.equal(update.overrides[owner][horizontal],1)
   const toggle=()=>tree(image).locator("..").getByRole("button",{name:/^(Unl|L)ock Element/})

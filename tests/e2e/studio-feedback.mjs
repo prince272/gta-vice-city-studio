@@ -11,6 +11,26 @@ const evidence = { outcome:"Failed", gameplaySessionsStarted:null, checks:[] }
 const { launch, close, processId } = stoppedEditor(evidence)
 const capture = (page, name) => page.screenshot({path:path.join(directory,name+".png"), animations:"disabled"})
 
+async function checkToolbarWithoutCanvas(page, canOpenMap) {
+  const toolbar=page.locator(".design-toolbar")
+  await toolbar.waitFor()
+  for(const name of ["View Options","Preview Size","Zoom","Fit"]){
+    assert.equal(await button(toolbar,name).count(),0,"No canvas command "+name)
+  }
+  const more=button(toolbar,"More")
+  if(await more.isVisible()){
+    await more.press("Enter")
+    const map=page.getByRole("menuitemcheckbox",{name:"Navigation Map",exact:true})
+    assert.equal(await map.count(),1)
+    assert.equal(await map.isEnabled(),canOpenMap)
+    await page.keyboard.press("Escape")
+  }else{
+    const map=button(toolbar,"Open Navigation Map")
+    assert.equal(await map.count(),1)
+    assert.equal(await map.isEnabled(),canOpenMap)
+  }
+}
+
 function designColors(page) {
   return page.evaluate(()=>{
     const background = selector => {
@@ -32,6 +52,25 @@ function designColors(page) {
       toolbar:background(".design-toolbar"),surround:background(".viewport"),
       border:[styles.borderTopWidth,styles.borderRightWidth,styles.borderBottomWidth,styles.borderLeftWidth]}
   })
+}
+
+async function browserHeader(page,connected){
+  const header=page.locator('.browser-pane-header')
+  const geometry=await header.evaluate(el=>{
+    const names=[...el.querySelectorAll('[role="tab"] > span')].map(label=>{
+      const range=new Range()
+      range.selectNodeContents(label)
+      return {name:label.textContent,fullWidth:range.getBoundingClientRect().width,
+        visibleWidth:label.getBoundingClientRect().width,clipped:label.scrollWidth>label.clientWidth}
+    })
+    const add=el.querySelector('[aria-label="Add Element"]')?.getBoundingClientRect()
+    const menu=el.querySelector('[role="tablist"]').getBoundingClientRect(),pane=el.getBoundingClientRect()
+    return {width:pane.width,names,addWidth:add?.width??0,contained:!add || add.left>=menu.right && add.right<=pane.right}
+  })
+  assert.deepEqual(geometry.names.map(n=>n.name),["Elements","Assets"])
+  assert.ok(geometry.names.every(n=>!n.clipped && n.fullWidth<=n.visibleWidth+0.5),JSON.stringify(geometry))
+  assert.ok(geometry.contained && (connected?geometry.addWidth>0:geometry.addWidth===0),JSON.stringify(geometry))
+  return geometry
 }
 
 async function checkAlert(alert, icon) {
@@ -75,6 +114,10 @@ try {
     const footer = el.querySelector('[data-slot="dialog-footer"]')
     const group = el.querySelector('[data-slot="input-group"]')
     const title = el.querySelector('[data-slot="dialog-title"]')
+    const titleIcon=title.querySelector('svg.lucide-folder-open[aria-hidden="true"]')?.getBoundingClientRect()
+    const titleText=document.createRange()
+    titleText.selectNodeContents(title.lastChild)
+    const text=titleText.getBoundingClientRect()
     const description = el.querySelector('[data-slot="dialog-description"]')
     const describedBy = el.getAttribute("aria-describedby")?.split(/\s+/)
     const label = el.querySelector('label[for="installation"]')
@@ -83,6 +126,8 @@ try {
     return {
       width:el.offsetWidth,height:el.offsetHeight,field:group.offsetHeight,
       titleSize:getComputedStyle(title).fontSize,
+      titleIconBesideText:!!titleIcon && titleIcon.width>0 && titleIcon.right<text.left &&
+        Math.abs((titleIcon.top+titleIcon.bottom-text.top-text.bottom)/2)<2,
       description:description.textContent.trim(),
       descriptionLinked:!!description.id && describedBy?.includes(description.id),
       descriptionGap:Math.round(description.getBoundingClientRect().top-title.getBoundingClientRect().bottom),
@@ -96,7 +141,7 @@ try {
     }
   })
   assert.deepEqual(referenceLayout,{
-    width:448,height:324,field:32,titleSize:"16px",
+    width:448,height:324,field:32,titleSize:"16px",titleIconBesideText:true,
     description:"Choose your Vice City folder. Studio will check it before connecting.",
     descriptionLinked:true,descriptionGap:8,folderGap:24,gapAboveChecklist:16,gapBelowChecklist:16,
     browse:32,cancel:32,connect:32,footerSeparated:true,folderIcon:true,divided:true,
@@ -145,6 +190,7 @@ try {
     const status = el.querySelector("#connection-status")
     const feedback = status.closest('[data-slot="scroll-area-viewport"]')
     const rows = []
+    const originalIcon=el.querySelector('.connection-folder [data-slot="input-group-addon"] svg')
     const record = ()=>{
       if (!el.isConnected || el.hasAttribute("data-closed")) return
       const message = status.textContent.trim()
@@ -166,6 +212,8 @@ try {
         pathOpacity:getComputedStyle(pathInput).opacity,groupOpacity:getComputedStyle(pathInput.parentElement).opacity,
         checking:el.querySelector(".connection-folder").dataset.state==="validating",
         inputFolderIcon:folderIcon.classList.contains("lucide-folder-open"),
+        sameFolderIcon:folderIcon===originalIcon,
+        folderIconColour:getComputedStyle(folderIcon).color,
         inputAnimation:getComputedStyle(folderIcon).animationName,
         activeSpinner:!!activeIcon?.classList.contains("lucide-loader-circle"),
         checkingAnimation:activeIcon ? getComputedStyle(activeIcon).animationName : "none",
@@ -173,8 +221,8 @@ try {
         checks, checklistFits:feedback.scrollHeight===feedback.clientHeight,
         reducedMotion:matchMedia("(prefers-reduced-motion: reduce)").matches,
         announcementClipped:announcementStyle.position==="absolute" && announcementStyle.clipPath==="inset(50%)",
-        opening:folderIcon.classList.contains("lucide-circle-check") && checks[2]?.text==="Opening Studio data…",
-        error:folderIcon.classList.contains("lucide-circle-alert") && !!list.querySelector('li[data-state="error"] svg.lucide-circle-alert'),
+        opening:el.querySelector(".connection-folder").dataset.state==="committing",
+        error:!!list.querySelector('li[data-state="error"] svg.lucide-circle-alert'),
         statusAlerts:el.querySelectorAll('[role="alert"],[data-slot="alert"]').length,
         progressBars:el.querySelectorAll('[role="progressbar"]').length,
       })
@@ -262,7 +310,8 @@ try {
     assert.equal(checks.length,3,message)
     assert.equal(checklistGap,"8px",message)
     assert.ok(checklistFits,message)
-    if (checking) assert.ok(inputFolderIcon,message)
+    assert.ok(inputFolderIcon && layout.sameFolderIcon,message)
+    assert.equal(layout.folderIconColour,layouts[0].folderIconColour,message)
     if (checking || opening) {
       assert.ok(layout.pathValue.length>0,message)
       assert.equal(layout.pathTitle,layout.pathValue,message)
@@ -286,6 +335,22 @@ try {
 
   const theme = button(page,"Theme")
   const original = await designRaster(page)
+  const workspaceBounds=await page.evaluate(()=>{
+    const bounds=selector=>{
+      const {left,right,width}=document.querySelector(selector).getBoundingClientRect()
+      return {left,right,width}
+    }
+    return {window:innerWidth,rem:parseFloat(getComputedStyle(document.documentElement).fontSize),
+      browser:bounds('#browser'),design:bounds('#documents'),inspector:bounds('#inspector'),
+      commands:[...document.querySelectorAll('.design-toolbar button')].filter(el=>el.getBoundingClientRect().width>0)
+        .map(el=>({name:el.getAttribute('aria-label')||el.textContent.trim(),...el.getBoundingClientRect().toJSON()}))}
+  })
+  assert.ok(workspaceBounds.browser.width>0 && workspaceBounds.browser.right<=workspaceBounds.design.left+1)
+  assert.ok(workspaceBounds.design.width>0 && workspaceBounds.design.right<=workspaceBounds.inspector.left+1)
+  assert.ok(workspaceBounds.inspector.width>=14*workspaceBounds.rem-1 && workspaceBounds.inspector.right<=workspaceBounds.window+1)
+  assert.ok(workspaceBounds.commands.some(command=>command.name==="View Options"))
+  assert.ok(workspaceBounds.commands.every(command=>command.left>=workspaceBounds.design.left-1 && command.right<=workspaceBounds.design.right+1))
+  evidence.checks.push({minimumWindowLayout:workspaceBounds,connectedBrowserHeader:await browserHeader(page,true)})
   for (const name of ["Light","Dark","System"]) {
     await theme.press("Enter")
     await page.getByRole("menuitemradio",{name,exact:true}).click()
@@ -321,7 +386,8 @@ try {
         const unavailable = await designColors(page)
         assert.equal(unavailable.surround,unavailable.selected)
         assert.notEqual(unavailable.selected,unavailable.strip)
-        assert.equal(unavailable.toolbar,null)
+        assert.equal(unavailable.toolbar,unavailable.surround)
+        await checkToolbarWithoutCanvas(page,true)
         await capture(page,"design-display-dark")
         evidence.checks.push({screen:"Display",...unavailable})
         await button(page,"Close Display").click()
@@ -331,7 +397,8 @@ try {
         const empty = await designColors(page)
         assert.equal(empty.surround,colors.selected)
         assert.equal(empty.strip,colors.strip)
-        assert.equal(empty.toolbar,null)
+        assert.equal(empty.toolbar,empty.surround)
+        await checkToolbarWithoutCanvas(page,false)
         await capture(page,"design-no-tabs-dark")
         evidence.checks.push({openScreens:0,...empty})
         await page.locator('[data-instance-id="MENUPAGE_START_MENU"]').press("Enter")
@@ -354,17 +421,29 @@ try {
 
   const activeSurface = (await designColors(page)).selectedPaneTab
   assert.ok(activeSurface)
-  await button(page,"Map Tool").click()
+  const tools=page.getByRole("navigation",{name:"Tools"})
+  const interfaceTool=button(tools,"Interface Tool"), mapTool=button(tools,"Map Tool")
+  assert.equal(await interfaceTool.getAttribute("aria-current"),"page")
+  await interfaceTool.focus()
+  await page.keyboard.press("Tab")
+  await mapTool.and(page.locator(":focus-visible")).waitFor()
+  await page.getByRole("tooltip",{name:"Map Tool"}).waitFor()
+  await mapTool.press("Enter")
   await page.getByRole("heading",{name:"Map Tool",exact:true}).waitFor()
+  assert.equal(await mapTool.getAttribute("aria-current"),"page")
+  assert.equal(await interfaceTool.getAttribute("aria-current"),null)
   const mapSurface = await page.locator('#root > main').evaluate(el=>getComputedStyle(el).backgroundColor)
   assert.equal(mapSurface,activeSurface)
-  await button(page,"Interface Tool").click()
+  await interfaceTool.press("Enter")
+  assert.equal(await interfaceTool.getAttribute("aria-current"),"page")
+  assert.equal(await mapTool.getAttribute("aria-current"),null)
   await button(page,"File").click()
   await page.getByRole("menuitem",{name:"Disconnect Game",exact:true}).click()
   await page.getByText("No Game Connected",{exact:true}).waitFor()
   await page.getByRole("menu",{name:"File",exact:true}).waitFor({state:"hidden"})
   await button(page,"Not Connected").waitFor()
   const disconnected = await designColors(page)
+  evidence.checks.push({disconnectedBrowserHeader:await browserHeader(page,false)})
   assert.equal(disconnected.selected,null)
   assert.ok(disconnected.selectedPaneTab)
   assert.equal(disconnected.surround,disconnected.selectedPaneTab)
@@ -373,15 +452,57 @@ try {
   assert.equal(disconnected.stripHeight,40)
   assert.equal(disconnected.stripAligned,true)
   assert.equal(await page.getByRole("tablist",{name:"Open documents",exact:true}).count(),0)
+  const empty=page.locator('.viewport [data-slot="empty"]')
+  await empty.getByRole("heading",{name:"No Game Connected",level:1}).waitFor()
+  assert.match(await empty.innerText(),/Choose Connect Game from the Not Connected menu/)
+  assert.equal(await empty.getByRole("button").count(),0)
+  const emptyIcon=await empty.evaluate(el=>{
+    const icon=el.querySelector('[data-slot="empty-icon"] svg.lucide-folder-open[aria-hidden="true"]').getBoundingClientRect()
+    const title=el.querySelector('[data-slot="empty-title"]').getBoundingClientRect()
+    return {size:icon.width,above:icon.bottom<title.top,centered:Math.abs((icon.left+icon.right-title.left-title.right)/2)<1}
+  })
+  assert.ok(emptyIcon.size>0 && emptyIcon.above && emptyIcon.centered,JSON.stringify(emptyIcon))
   await capture(page,"design-disconnected")
-  evidence.checks.push({mapSurface,disconnected})
+  const connectionCommands=[]
+  for(const origin of ["Not Connected","File"]){
+    await button(page,origin).press("Enter")
+    const item=page.getByRole("menu",{name:origin,exact:true}).getByRole("menuitem",{name:"Connect Game",exact:true})
+    await item.waitFor()
+    const geometry=await item.evaluate(async el=>{
+      await Promise.all(el.closest('[role="menu"]').getAnimations().map(animation=>animation.finished))
+      const icon=el.querySelector("svg.lucide-folder-open"), label=[...el.childNodes].find(node=>
+        node.nodeType===Node.TEXT_NODE && node.textContent.trim()==="Connect Game")
+      if(!icon || !label)throw Error("The command must contain its folder icon and visible label")
+      const range=document.createRange()
+      range.selectNodeContents(label)
+      const text=range.getBoundingClientRect(), svg=icon.getBoundingClientRect(), item=el.getBoundingClientRect()
+      return {width:svg.width,height:svg.height,cssWidth:getComputedStyle(icon).width,cssHeight:getComputedStyle(icon).height,
+        labelWidth:text.width,gap:text.left-svg.right,
+        gapStyle:parseFloat(getComputedStyle(el).columnGap),aligned:svg.top<text.bottom && text.top<svg.bottom,
+        contained:svg.left>=item.left && text.right<=item.right && text.bottom<=item.bottom && svg.top>=item.top,
+        decorative:icon.getAttribute("aria-hidden")==="true"}
+    })
+    assert.equal(geometry.cssWidth,geometry.cssHeight,JSON.stringify(geometry))
+    assert.ok(geometry.width>0 && Math.abs(geometry.width-geometry.height)<1 && geometry.labelWidth>0,JSON.stringify(geometry))
+    assert.ok(geometry.gap>=0 && Math.abs(geometry.gap-geometry.gapStyle)<1)
+    assert.ok(geometry.contained && geometry.aligned && geometry.decorative)
+    await capture(page,origin==="File"?"connect-file-command":"connect-toolbar-command")
+    await item.press("Enter")
+    await dialog.waitFor()
+    assert.equal(await page.getByRole("dialog").count(),1)
+    await button(dialog,"Cancel").press("Enter")
+    await dialog.waitFor({state:"detached"})
+    await button(page,"Not Connected").and(page.locator(":focus")).waitFor()
+    connectionCommands.push({origin,...geometry})
+  }
+  evidence.checks.push({mapSurface,disconnected,emptyIcon,toolSelection:true,connectionCommands})
 
   await close()
   assert.ok((await journal()).equals(before), "The isolated QA journal changed during the Studio feedback check")
   evidence.checks.push({themeKeyboardFocus:true,smallAlertTextAndIcons:true,aboutAlertDismissed:true,journalUnchanged:true})
   evidence.outcome = "Passed"
 } catch (error) {
-  evidence.failure = String(error)
+  evidence.failure = String(error.stack ?? error)
   process.exitCode = 1
   console.error(error)
 } finally {

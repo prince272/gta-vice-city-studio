@@ -197,7 +197,7 @@ function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, se
         }}>
         <span className="element-row">
           {item.isFolder() ? <button type="button" aria-label={(item.isExpanded()?"Collapse ":"Expand ")+row.label} aria-expanded={item.isExpanded()}
-            className="disclosure rounded-sm focus-visible:outline-2 focus-visible:outline-ring" onKeyDownCapture={e=>e.stopPropagation()} onClick={e=>{ e.stopPropagation(); toggle() }} onDoubleClick={e=>e.stopPropagation()}>
+            className="disclosure rounded-sm focus-visible:outline-1 focus-visible:outline-ring" onKeyDownCapture={e=>e.stopPropagation()} onClick={e=>{ e.stopPropagation(); toggle() }} onDoubleClick={e=>e.stopPropagation()}>
             {item.isExpanded() ? <ChevronDown/> : <ChevronRight/>}
           </button> : <span className="disclosure"/>}
           <Icon aria-hidden="true"/>{item.isRenaming()?<Input {...item.getRenameInputProps()} aria-label={"Rename "+row.label}

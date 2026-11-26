@@ -57,9 +57,9 @@ const size=profileEditorStep(evidence,"Inspect size and outline",async(mode,expe
   const record=await store()
   for (const name of ["Width","Height"]) {
     const key=name.toLowerCase(), row=panel().locator('[data-property-id="layout.'+key+'"]')
-    await row.waitFor()
+    const control=row.getByLabel(name,{exact:true}).and(row.locator(mode==="Fixed"?'[data-slot="number-field-input"]':"output"))
+    await control.waitFor({state:"visible"})
     assert.equal(await row.locator('[data-slot="number-field-input"]').count(),mode==="Fixed" ? 1 : 0)
-    const control=field(name)
     if (mode==="Fixed") assert.ok(await control.isEditable())
     else assert.ok(await control.evaluate(node=>node.tagName==="OUTPUT"))
     const result=await until(async()=>{
@@ -292,6 +292,10 @@ try {
   evidence.failure=String(error).split("Browser logs:")[0]
   console.error(evidence.step,error)
   process.exitCode=1
+  if(page && !page.isClosed()){
+    evidence.dimensionControls=await panel().locator('[data-property-id="layout.width"], [data-property-id="layout.height"]').evaluateAll(rows=>
+      rows.map(row=>({field:row.dataset.propertyId,control:row.querySelector("input,output")?.outerHTML,reading:row.innerText})))
+  }
   evidence.inspectorFailure=await editorFailure(page).catch(error=>({error:String(error)}))
   try {
     if (page?.isClosed()) await openSession()

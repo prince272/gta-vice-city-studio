@@ -43,7 +43,7 @@ export async function inspectMainMenuOwners(page) {
       if(await choice.count()){
         assert.equal((await choice.innerText()).trim(),"Main Menu")
         assert.equal(await choice.isDisabled(),true)
-        assert.ok((await control.innerText()).includes(parent))
+        assert.equal(await choice.getAttribute("aria-description"),parent)
       }else assert.equal(await read("core.parent"),parent)
     }
     assert.equal(await row(id).getAttribute("aria-selected"),"true")

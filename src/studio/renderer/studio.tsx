@@ -67,6 +67,7 @@ import {buttonAppearance,buttonReferences,buttonArtworkReference,buttonCoordinat
 import { mainLogo,movable,elementNumbers,lockingOwner,fitView,zoomPresets,offsetPosition,mainMenuGeometry,mainMenuSize,mainMenuHitSettings,selectionLayoutEdit,PlacementMode,SizingMode,TextureAddress,TextureFilter,
   validInstanceName,type SizeMeasurement,type FieldValues,type MenuTextRow,type MovableElement,type Point,type CanvasView,type AuthoredRevision,type EditCommand,
   isTransformField,type SharedCaptionField,type SharedCaptionFields } from "../../core/menu-document"
+import {commonReading} from "../../core/inspector-presentation"
 import {clampUvError,editedOutsideClamp,frameCornerColour,frameCorners,framePoints,frameTexture,frameUvFields,frameUvs,frameVertexFields,spriteUvValues,spriteUvBias,spriteUvNumbers,type FrameNumbers,type FramePoint} from "../../core/menu-frame"
 import {backdropMotionNumbers,backdropPreviousScreens,fadeIncrement,fadeThreshold,motionStyle,motionStyles,targetSpan} from "../../core/menu-backdrop"
 import {highlightEnabledShadow,highlightFade,highlightFill,highlightMotion,highlightOffsets,highlightShadowColour,
@@ -107,8 +108,8 @@ function changedSizeSamples(before:FieldValues[string]|undefined,after:FieldValu
 }
 
 type MenuOverlay = {acquire:()=>Promise<string|null>; release:(token:string)=>Promise<void>; error:(e:unknown)=>void}
-function Menu({ label, children, name, tooltip, overlay }: {
-  label: ReactNode; name?: string; tooltip?:string; children: ReactNode; overlay?:MenuOverlay
+function Menu({ label, children, name, tooltip, overlay, triggerClassName }: {
+  label: ReactNode; name?: string; tooltip?:string; children: ReactNode; overlay?:MenuOverlay; triggerClassName?:string
 }) {
   const [open,setOpen]=useState(false)
   const wanted=useRef(false)
@@ -135,7 +136,7 @@ function Menu({ label, children, name, tooltip, overlay }: {
     setOpen(true)
   }
   useEffect(()=>()=>{wanted.current=false;release()},[])
-  const trigger=<DropdownMenuTrigger render={<Button aria-label={name} variant="ghost" size={tooltip?"icon-sm":"sm"}/>}>
+  const trigger=<DropdownMenuTrigger render={<Button aria-label={name} className={triggerClassName} variant="ghost" size={tooltip?"icon-sm":"sm"}/>}>
     {label}</DropdownMenuTrigger>
   return <DropdownMenu open={open} onOpenChange={change} onOpenChangeComplete={next=>{
     if(!next && !wanted.current) release()
@@ -188,8 +189,8 @@ function CanvasViewCommands({zoom,changeZoom,fit,previewId,changePreview,canZoom
       {formatStudioNumber(previewSizes[previewId].width)} × {formatStudioNumber(previewSizes[previewId].height)}<ChevronDown/></>}>{sizeItems}</Menu></span>}
     {canZoom && overflow!==2 && <><span data-command="zoom"><Menu name="Zoom" label={<><ZoomIn/>
       {formatStudioNumber(zoom*100)}%<ChevronDown/></>}>{zoomItems}</Menu></span><Button data-command="fit" variant="ghost" size="sm" onClick={fit}><Scan/>Fit</Button></>}
-    {!overflow?<Tooltip><TooltipTrigger render={<Button data-command="map" ref={trigger} variant={mapOpen?"secondary":"ghost"}
-      size="icon-sm" aria-label="Navigation Map" aria-pressed={mapOpen} disabled={!canOpen} onClick={switchMap}/>}>
+    {!overflow?<Tooltip><TooltipTrigger render={<Button data-command="map" ref={trigger} variant={mapOpen?"default":"ghost"}
+      size="icon-sm" aria-label={mapOpen?"Close Navigation Map":"Open Navigation Map"} aria-pressed={mapOpen} disabled={!canOpen} onClick={switchMap}/>}>
       <Workflow/></TooltipTrigger><TooltipContent>Navigation Map</TooltipContent></Tooltip>:
       <DropdownMenu><DropdownMenuTrigger render={<Button data-command="more" ref={trigger} variant="ghost" size="icon-sm" aria-label="More"/>}>
         <Ellipsis/></DropdownMenuTrigger><DropdownMenuContent align="end">
@@ -950,8 +951,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   }
   function extent(element:MovableElement,fields:FieldValues,captions:Record<string,CaptionValues>,sample:AppearanceSample="normal"){
     const measured=measure(element,fields,captions,sample)
-    return originals && measured?mainMenuSize(element,fields,originals,rowSize(element,fields,measured,
-      fields===design?designImages:committedImages)):undefined
+    return originals && mainMenuSize(element,fields,originals,measured && rowSize(element,fields,measured,
+      fields===design?designImages:committedImages))
   }
   const [orderDraft,setOrderDraft]=useState<{element:string;index:number;revision:number;identity:string}>()
   const paintOrder=useMemo(()=>{
@@ -1698,7 +1699,6 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       catch(e){setMessage(String(e));setPlaying(false)}
     }
   }
-  const connectionLabel = name ? "Change Game" : "Connect Game"
   const sharedScopeDisabled=playing||busy
   const sharedOwner=docs.selectedOwner
   function artworkSampling(element:string){
@@ -2004,9 +2004,40 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     }
     return sources
   }
-  function sharedButtonCropReading(axis:keyof ImageCrop){
-    const values=[...new Set(sharedButtonCropSources(imageCropFields[axis]).map(item=>buttonCrop(item.image,item.fields)[axis]))]
-    return values.length>1?"Mixed":values[0]??"Instance Value"
+  function sharedCropReading(axis:keyof ImageCrop){
+    if(sharedDefinition?.kind==="button-caption"){
+      const crops=sharedButtonCropSources(imageCropFields[axis]).map(item=>buttonCrop(item.image,item.fields))
+      return commonReading(crops.map(crop=>crop[axis]))
+    }
+    const own=sharedDefinition && definitionCrop(sharedDefinition.fields)
+    const values=own?[own.values[axis]]:[]
+    for(const id of sharedUses){
+      if(!inherits(id,imageCropFields[axis]))continue
+      const crop=cropFor(id,committed,committedImages)
+      if(crop)values.push(crop[axis])
+    }
+    return commonReading(values)
+  }
+  function inheritedResources(field:"image.source"|"image.mask"){
+    return sharedUses.flatMap(id=>{
+      if(!inherits(id,field))return []
+      const resolved=selectedImage(id,committedImages)
+      if(!resolved)return []
+      return [field==="image.source"?resolved.image:resolved.mask]
+    })
+  }
+  function sharedImageReading(field:string){
+    const values:number[]=[]
+    for(const id of sharedUses){
+      const target=sharedImageTarget(id,field),source=originals?.[id]
+      if(!target || !source || !Object.hasOwn(source,target))continue
+      const local=committed[id]??{}
+      const tiled=(local[imageFit]??source[imageFit])===ImageFit.Tile
+      const value=frameUvFields.includes(target)?spriteUvValues(source,local,tiled && !isAuthoredImage(id)?spriteUvBias:0)[target]:
+        local[target]??source[target]
+      if(value!==undefined)values.push(value)
+    }
+    return commonReading(values)
   }
   function sharedCropLimit(axis:keyof ImageCrop) {
     const field=imageCropFields[axis]
@@ -2128,7 +2159,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     }
     return null
   }
-  const localFontValues=Object.keys(authored?.overrides[docs.selected]??{}).concat(
+  const localFieldIds=Object.keys(authored?.overrides[docs.selected]??{}).concat(
     authored?.fontOverrides[docs.selected]?[textFace]:[], Object.keys(authored?.stateFontOverrides[docs.selected]??{}),
     authored?.sharedBaseline[docs.selected]??[],Object.keys(authored?.appearanceOverrides[docs.selected]??{}),
     Object.keys(authored?.imageOverrides[docs.selected]??{}),authored?.captionLocalFields?.[docs.selected]??[])
@@ -2196,7 +2227,12 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>(".global-toolbar button")?.focus())
     }catch(e){setMessage(String(e))}
   }
-  const disconnectItem=name && <DropdownMenuItem onClick={disconnect} disabled={busy}><Unplug/>Disconnect Game</DropdownMenuItem>
+  const connectionItems=<>
+    <DropdownMenuItem onClick={connectDialog} disabled={busy}>
+      <FolderOpen aria-hidden="true"/>{name ? "Change Game" : "Connect Game"}
+    </DropdownMenuItem>
+    {name && <DropdownMenuItem onClick={disconnect} disabled={busy}><Unplug/>Disconnect Game</DropdownMenuItem>}
+  </>
   const themes={light:{label:"Light",Icon:Sun},dark:{label:"Dark",Icon:Moon},system:{label:"System",Icon:Monitor}}
   const ThemeIcon=themes[appearance.theme].Icon
   const themeOverlay:MenuOverlay|undefined=playing?{
@@ -2210,8 +2246,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     <Icon/>{label}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup>
   return <>
     <header className="caption"><strong>Vice City Studio</strong>
-      <Menu label="File"><DropdownMenuItem onClick={connectDialog}><FolderOpen/>{connectionLabel}</DropdownMenuItem>
-        {disconnectItem}
+      <Menu label="File">{connectionItems}
         <DropdownMenuItem onClick={() => window.studio.exit()}><X/>Exit</DropdownMenuItem></Menu>
       <Menu label="Edit"><DropdownMenuItem disabled={!authored?.canUndo||playing} onClick={()=>edit({command:"undo"})}><Undo2/>Undo</DropdownMenuItem>
         <DropdownMenuItem disabled={!authored?.canRedo||playing} onClick={()=>edit({command:"redo"})}><Redo2/>Redo</DropdownMenuItem>
@@ -2225,22 +2260,28 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       <Menu label="Help"><DropdownMenuItem onClick={() => setInfo("Vice City Studio 0.1.0")}><AppWindow/>About</DropdownMenuItem></Menu>
       <div className="grow"/><Menu name="Theme" tooltip="Theme" overlay={themeOverlay} label={<ThemeIcon/>}>{themeItems}</Menu>
     </header>
-    <div className="global-toolbar"><Menu label={<><Plug/>{name || "Not Connected"}<ChevronDown/></>}>
-      <DropdownMenuItem onClick={connectDialog}><FolderOpen/>{connectionLabel}</DropdownMenuItem>{disconnectItem}</Menu>
+    <div className="global-toolbar"><Menu triggerClassName="min-w-0 shrink" label={<><Plug/>
+      <span className="truncate" title={name || undefined}>{name || "Not Connected"}</span><ChevronDown/></>}>
+      {connectionItems}</Menu>
       <div className="grow"/>
       {!playing && <><Button variant="ghost" size="icon-sm" disabled={!authored?.canUndo} aria-label="Undo" onClick={()=>edit({command:"undo"})}><Undo2/></Button>
         <Button variant="ghost" size="icon-sm" disabled={!authored?.canRedo} aria-label="Redo" onClick={()=>edit({command:"redo"})}><Redo2/></Button></>}
       <Button size="sm" onClick={play} disabled={!name || busy || map}>{busy ? <Spinner/> : playing ? <Pencil/> : <Play/>}
         {playing ? "Return to Design" : "Play Game"}</Button>
     </div>
-    <main><nav aria-label="Tools"><Button size="icon" variant={map ? "ghost" : "secondary"} aria-label="Interface Tool"
-      onClick={() => setMap(false)}><LayoutPanelLeft/></Button><Button size="icon" variant={map ? "secondary" : "ghost"}
-        aria-label="Map Tool" disabled={playing} onClick={() => setMap(true)}><MapIcon/></Button></nav>
+    <main><nav aria-label="Tools">
+      <Tooltip><TooltipTrigger render={<Button size="icon" variant={map ? "ghost" : "default"}
+        aria-label="Interface Tool" aria-current={!map ? "page" : undefined} onClick={() => setMap(false)}/>}>
+        <LayoutPanelLeft/></TooltipTrigger><TooltipContent side="right" role="tooltip">Interface Tool</TooltipContent></Tooltip>
+      <Tooltip><TooltipTrigger render={<Button size="icon" variant={map ? "default" : "ghost"}
+        aria-label="Map Tool" aria-current={map ? "page" : undefined} disabled={playing} onClick={() => setMap(true)}/>}>
+        <MapIcon/></TooltipTrigger><TooltipContent side="right" role="tooltip">Map Tool</TooltipContent></Tooltip>
+    </nav>
     {map ? <h1 className="p-4">Map Tool</h1> : <ResizablePanelGroup id="interface-dock" orientation="vertical"
       defaultLayout={layouts.current.down} onLayoutChanged={saveLayout("down")}>
       <ResizablePanel id="work" defaultSize="78%" minSize="45%"><ResizablePanelGroup id="interface-columns" orientation="horizontal"
         defaultLayout={layouts.current.across} onLayoutChanged={saveLayout("across")}>
-        <ResizablePanel id="browser" defaultSize="21%" minSize="13%"><Pane label="Interface Browser" names={["Elements","Assets"]} selection={{value:browserTab,change:changeBrowserTab}} headerAction={{tab:"Elements",mount:setElementHeader}} content={{
+        <ResizablePanel id="browser" defaultSize="21%" minSize="12rem"><Pane label="Interface Browser" names={["Elements","Assets"]} selection={{value:browserTab,change:changeBrowserTab}} headerAction={{tab:"Elements",mount:setElementHeader}} content={{
           Elements: name && <Elements header={elementHeader} batch={selectionBatch} setBatch={docs.selectBatch} hierarchy={authored?.hierarchy} revision={authored?.revision} moveHierarchy={playing||busy?undefined:edit} key={identity} screens={docs.screens} editor={authored?.editor} instances={authored?.instances}
             bindings={authored?.bindings}
             active={docs.active} selected={docs.selected} select={docs.select}
@@ -2347,8 +2388,9 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 await window.studio.stop(); setPlaying(false)
               }}><Square/></Button></div>}
               <div className="viewport" ref={viewport}>{!name && <Empty><EmptyHeader>
-                <EmptyMedia variant="icon"><FolderOpen/></EmptyMedia><EmptyTitle>No Game Connected</EmptyTitle>
-                <EmptyDescription>Connect an existing GTA Vice City installation to begin editing.</EmptyDescription>
+                <EmptyMedia variant="icon"><FolderOpen aria-hidden="true"/></EmptyMedia>
+                <EmptyTitle role="heading" aria-level={1}>No Game Connected</EmptyTitle>
+                <EmptyDescription>Choose Connect Game from the Not Connected menu to select your Vice City folder.</EmptyDescription>
               </EmptyHeader></Empty>}{busy && <p role="status"><Spinner/>Starting game…</p>}
               {!playing && !busy && docs.screen && <TabsContent value={docs.active} className={graph?"absolute inset-0 min-h-0":"flex-none"}>
                 {graph?<Suspense fallback={<p role="status">Opening Navigation Map…</p>}><NavigationMap graph={graph}
@@ -2420,7 +2462,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             </Tabs>
           </ScrollArea>
         </ResizablePanel>
-        <ResizableHandle aria-label="Resize Properties pane"/><ResizablePanel id="inspector" defaultSize="24%" minSize="16%"><Pane label="Inspector" names={["Properties","Actions"]}
+        <ResizableHandle aria-label="Resize Properties pane"/><ResizablePanel id="inspector" defaultSize="24%" minSize="14rem"><Pane label="Inspector" names={["Properties","Actions"]}
           selection={{value:inspector,change:setInspector,disabled:activeShared||inspectingAsset?"Actions":undefined}} content={{
           Properties: <><div className="h-full min-h-0" hidden={!!inspectingAsset}>{activeShared && sharedDefinition?<SharedDesignProperties sourceStyles={isSourceStyleDefinition(sharedDefinition) && authored?{
               geometryLocked:field=>sharedDefinition.kind==="backdrop" && sharedUses.includes(mainBackdrop)
@@ -2455,7 +2497,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                   }
                 }
                 return null
-              }}} paint={definitionPaint} sample={sharedSample} setSample={setSharedSample} resourceError={sharedResourceError} buttonImageError={sharedButtonImageError} buttonCropReading={sharedButtonCropReading} linkedArtworkLayout={linkedArtworkLayout} linkedArtworkGaps={linkedArtworkGaps} linkedTints={linkedTints} samplingError={sharedSamplingError} uvWrap={sharedUvWrap} key={identity+"/"+activeShared}
+              }}} paint={definitionPaint} sample={sharedSample} setSample={setSharedSample} resourceError={sharedResourceError} buttonImageError={sharedButtonImageError} cropReading={sharedCropReading} imageReading={sharedImageReading} inheritedResources={inheritedResources} linkedArtworkLayout={linkedArtworkLayout} linkedArtworkGaps={linkedArtworkGaps} linkedTints={linkedTints} samplingError={sharedSamplingError} uvWrap={sharedUvWrap} key={identity+"/"+activeShared}
             frameTint={frameTint!} polygonUses={field=>sharedUses.filter(id=>inherits(id,field)).map(id=>({
               numbers:{...originals![id],...committed[id],"surface.borderWidth":committed[id]?.["surface.borderWidth"]??1},paint:committedAppearance[id]??{},
               image:(({...imageOriginals?.[id],...committedImages[id]})[frameTexture] as ImageId|null|undefined)??null
@@ -2477,7 +2519,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             positionSources={sharedUses.length && !sharedUses.some(id=>originals?.[id]?.["layout.x"]!==undefined)?undefined:
               sharedUses.flatMap(id=>originals?.[id]?.["layout.x"]!==undefined?[originals[id]]:[])}
             alignmentUses={sharedUses.filter(id=>originals?.[id]?.[imageAlignX]!==undefined).map(id=>({...originals![id],...committed[id]}))}
-            captionSources={captionDefinition?sharedUses.filter(id=>!docs.owners.get(id)?.hudCaption).flatMap(id=>originals?.[id]?[originals[id]]:[]):[]}
+            captionSources={captionDefinition?sharedUses.filter(id=>!docs.owners.get(id)?.hudCaption).flatMap(id=>
+              originals?.[id]?[{...originals[id],...committed[id]}]:[]):[]}
             captionPaddingSizes={captionDefinition?sharedUses.filter(id=>!docs.owners.get(id)?.hudCaption && originals?.[id])
               .map(id=>movable(id)?extent(id,design,designCaptions,sampleFor(id)):undefined):[]}
             shadowValues={sharedUses.includes(mainCursorShadow)?{...originals?.[mainCursorShadow],...committed[mainCursorShadow]}:undefined}
@@ -2535,7 +2578,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               pair={fields=>edit({command:"set-fields",elements:selectionIds,expectedRevision:authored.revision,fields})}
               changeCondition={value=>value===undefined?edit({command:"reset",elements:selectionIds,expectedRevision:authored.revision,field:runtimeCondition}):
                 edit({command:"set",elements:selectionIds,expectedRevision:authored.revision,field:runtimeCondition,value})}
-              change={(field,value,resetTarget)=>edit({command:value===undefined?"reset":"set",elements:selectionIds,expectedRevision:authored.revision,field,value,resetTarget})}/>) || sharedOwner && <ElementProperties paint={paint} key={identity+"/"+docs.selected} installation={identity} owner={sharedOwner} hierarchy={authored?.hierarchy} hierarchyRows={docs.owners} hierarchyEditor={authored?.editor} revision={authored?.revision??0} previewOrder={index=>setOrderDraft(index===null?undefined:{element:docs.selected,index,revision:authored!.revision,identity})}
+              change={(field,value,resetTarget)=>edit({command:value===undefined?"reset":"set",elements:selectionIds,expectedRevision:authored.revision,field,value,resetTarget})}/>) || sharedOwner && <ElementProperties localFields={localFieldIds} paint={paint} key={identity+"/"+docs.selected} installation={identity} owner={sharedOwner} hierarchy={authored?.hierarchy} hierarchyRows={docs.owners} hierarchyEditor={authored?.editor} revision={authored?.revision??0} previewOrder={index=>setOrderDraft(index===null?undefined:{element:docs.selected,index,revision:authored!.revision,identity})}
             focusAfterOpen={focusAfterPartOpen} openChild={id=>{
               const child=docs.owners.get(id)
               if(!child?.screen || child.parent!==docs.selected)return
@@ -2552,7 +2595,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             fontAvailability={id=>typeof fontStatus(id)==="string"?unavailableAssignedFace:undefined}
             stateFaces={stateFonts?.[docs.selected]} stateFaceOriginals={originalStateFonts?.[docs.selected]}
             shared={sharedKind?{controls:sharedAssociation,linked:!!selectedShared,kind:sharedKind,
-              inherited:inherited?.[docs.selected]??{},local:localFontValues}:undefined}
+              inherited:inherited?.[docs.selected]??{},local:localFieldIds}:undefined}
             previewState={activeSample} glyphCoverage={glyphCoverage}
             values={gestureFields?.[docs.selected]?design[docs.selected]:committed[docs.selected]??{}} geometry={selectedGeometry} originalGeometry={originalGeometry}
             arrangement={arrangementOwner(docs.selected)} sizing={sizing} originalFields={sourceFields} hit={hit} hitPreview={hitPreview} interaction={interactionInspector}
@@ -2597,7 +2640,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               previous?.field===field && previous.element===docs.selected && previous.identity===identity?null:previous:
               {identity,element:docs.selected,field,value:next,language:isTranslationField(field)?captionLanguage:undefined})}/> || (name && <div className="property-fields">
                 <GameLanguageProperty game={game} readOnly={playing||busy} edit={edit}/></div>)}</div>
-            {inspectingAsset && <ScrollArea className="h-full"><div className="p-2" ref={setAssetTarget}/></ScrollArea>}</>,
+            {inspectingAsset && <ScrollArea className="h-full"><div className="asset-properties p-2" ref={setAssetTarget}/></ScrollArea>}</>,
           Actions: !activeShared && sharedOwner && authored && selectionIds.every(id=>docs.owners.has(id)) &&
             <ElementActions key={identity+"/"+selectionKey} revision={authored.revision} screens={docs.screens} editor={authored.editor}
             selection={selectionIds.map(id=>({owner:docs.owners.get(id)!,binding:authored.bindings[id],originalBinding:authored.bindingOriginals[id]}))}

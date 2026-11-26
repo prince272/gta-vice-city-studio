@@ -40,7 +40,7 @@ export function NavigationMap({graph,view,commands,onZoom,open,close}:{
   const [error,setError]=useState(""),[attempt,retry]=useState(0)
   const [flow,setFlow]=useState<ReactFlowInstance<Screen,Route>>()
   const region=useRef<HTMLDivElement>(null),firstFocus=useRef(true)
-  const topology=JSON.stringify([graph.nodes.map(n=>[n.id,n.label]),graph.edges.map(e=>[e.id,e.source,e.target])])
+  const topology=JSON.stringify([graph.nodes.map(n=>[n.id,n.label,n.rootDistance]),graph.edges.map(e=>[e.id,e.source,e.target])])
   const latest=useRef(graph);latest.current=graph
   useEffect(()=>{
     const controller=new AbortController()

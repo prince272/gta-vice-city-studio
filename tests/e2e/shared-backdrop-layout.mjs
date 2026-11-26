@@ -126,6 +126,33 @@ async function update(design,key,label,value,choice){
     await same(preview,"Commit matches draft "+label)
     facets.push("invalid-recovery","cancel");if(preview!==plain)facets.push("preview")
   }
+  if(key==="layout.maxWidth"){
+    const inspector=page.getByRole("region",{name:"Shared Design Properties"})
+    const disclosure=button(inspector,"Maximum Size")
+    assert.equal(await disclosure.getAttribute("aria-expanded"),"true")
+    const metrics=await field(key).evaluate(row=>{
+      const fields=row.closest(".property-compound-fields"),body=fields.closest(".property-compound-body")
+      const bounds=node=>{const {x,y,width,height}=node.getBoundingClientRect();return {x,y,width,height}}
+      const context=document.createElement("canvas").getContext("2d")
+      const cells=[...fields.querySelectorAll("[data-property-id]")].map(cell=>{
+        const input=cell.querySelector("input"),style=getComputedStyle(input)
+        context.font=[style.fontStyle,style.fontWeight,style.fontSize,style.fontFamily].join(" ")
+        return {id:cell.dataset.propertyId,value:input.value,box:bounds(cell),
+          available:input.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight),text:context.measureText(input.value).width}
+      })
+      return {panel:bounds(row.closest(".properties-panel")),body:bounds(body),fields:bounds(fields),cells}
+    })
+    assert.deepEqual(metrics.cells.map(cell=>[cell.id,cell.value]),[["layout.maxWidth","580"],["layout.maxHeight","16384"]])
+    assert.ok(Math.abs(metrics.fields.x-metrics.body.x)<=1 && Math.abs(metrics.fields.width-metrics.body.width)<=1,JSON.stringify(metrics))
+    for(const cell of metrics.cells){
+      assert.ok(cell.available+0.5>=cell.text,JSON.stringify(cell))
+      assert.ok(cell.box.y+cell.box.height<=metrics.body.y+metrics.body.height+1,JSON.stringify(metrics))
+    }
+    const [width,height]=metrics.cells.map(cell=>cell.box)
+    assert.ok(width.x+width.width<=height.x+1 || width.y+width.height<=height.y+1,JSON.stringify(metrics))
+    await inspector.screenshot({path:path.join(directory,"maximum-size-expanded.png")})
+    evidence.checks.push({action:"Read both complete Maximum Size values",...metrics})
+  }
   assert.equal(result.sharedDesigns[design].fields[key],value)
   assert.deepEqual(result.overrides,before.overrides);assert.deepEqual(result.hierarchy,before.hierarchy)
   const final=await raster()

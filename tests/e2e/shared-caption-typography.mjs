@@ -367,10 +367,13 @@ async function linkedCaptions(){
   }
   await select(first)
   await search("Text Mode")
-  await transact("Author the source Start Game caption as literal text","set",async()=>{
-    await field("Text Mode").press("Enter")
-    await page.getByRole("option",{name:"Literal Text",exact:true}).press("Enter")
-  })
+  const originalBytes=await record(),inherited=JSON.parse(originalBytes)
+  assert.equal(await field("Text Mode").innerText(),"Literal Text")
+  assert.equal(inherited.overrides[first]["core.shared"],design)
+  assert.match(inherited.overrides[first]["text.sharedCaptionKey"],/^S[0-9A-F]{6}$/)
+  await field("Text Mode").press("Enter")
+  await page.getByRole("option",{name:"Literal Text",exact:true}).press("Enter")
+  assert.deepEqual(await record(),originalBytes,"Choosing the inherited literal mode leaves the journal untouched")
   await search("Location")
   await transact("Place the first linked caption above its peer","set",()=>size("Y","95"))
   for(const [owner,wording] of [[first,"OCEAN BEACH\nNorth entrance"],[second,"VICE POINT\nSouth entrance"]]){
@@ -1431,13 +1434,21 @@ async function journey(){
   const sourceWidth=await width(source)
   await choose("Shared Design","Studio Lettering")
   const linkedSource=await transact("Apply to a source-backed caption","shared-apply",()=>button(page,"Apply Shared Design").click())
-  assert.deepEqual(linkedSource.overrides[source],{"core.shared":design})
+  const sourceKey=linkedSource.overrides[source]["text.sharedCaptionKey"]
+  assert.match(sourceKey,/^S[0-9A-F]{6}$/)
+  assert.deepEqual(linkedSource.overrides[source],{"core.shared":design,"text.sharedCaptionKey":sourceKey})
+  for(const [other,fields] of Object.entries(linkedSource.overrides)){
+    if(other!==source)assert.notEqual(fields["text.sharedCaptionKey"],sourceKey,"Each linked occurrence owns its wording key")
+  }
   await expectValue("Font Family","Pricedown Light")
   await expectValue("Font Size","27.46")
-  await until(async()=>await width(source)!==sourceWidth,"source font reflow")
+  const linkedWidth=await width(source)
+  assert.notEqual(linkedWidth,sourceWidth,"The linked source adopts the shared caption and typography")
   const resetSource=await transact("Reset source Font Size to Original","reset",()=>resetSharedMetric("Font Size","Reset to Original"))
   assert.equal(resetSource.overrides[source]["text.size"],resetSource.originals[source]["text.size"])
   await expectValue("Font Size",String(resetSource.originals[source]["text.size"]))
+  assert.notEqual(await width(source),linkedWidth,"Resetting only the size reflows the same linked wording")
+  assert.equal(resetSource.overrides[source]["text.sharedCaptionKey"],sourceKey)
   await transact("Reveal Shared value on source caption","reset",()=>resetSharedMetric("Font Size","Reset to Shared"))
   await expectValue("Font Size","27.46")
   await select(first)
@@ -1474,6 +1485,51 @@ async function journey(){
     evidence.checks.push({action:"Keyboard focus in "+theme,theme,file,sha256:createHash("sha256").update(png).digest("hex")})
   }
   check("Reconnected with identical journal, preserved unlinked peer and guarded deletion")
+}
+
+async function maskPreviewContrast(locator){
+  const png=await locator.screenshot()
+  return locator.evaluate(async(_,encoded)=>{
+    const bytes=Uint8Array.from(atob(encoded),char=>char.charCodeAt(0))
+    const bitmap=await createImageBitmap(new Blob([bytes],{type:"image/png"}))
+    const {width,height}=bitmap
+    const ctx=new OffscreenCanvas(width,height).getContext("2d",{willReadFrequently:true})
+    ctx.drawImage(bitmap,0,0)
+    bitmap.close()
+    // Stay inside the rounded corners of the displayed thumbnail.
+    const pixels=ctx.getImageData(2,2,width-4,height-4).data
+    function linear(byte){
+      const value=byte/255
+      return value<=0.04045?value/12.92:((value+0.055)/1.055)**2.4
+    }
+    let darkest=1,lightest=0
+    for(let i=0;i<pixels.length;i+=4){
+      const light=0.2126*linear(pixels[i])+0.7152*linear(pixels[i+1])+0.0722*linear(pixels[i+2])
+      darkest=Math.min(darkest,light)
+      lightest=Math.max(lightest,light)
+    }
+    return (lightest+0.05)/(darkest+0.05)
+  },png.toString("base64"))
+}
+
+function restrictionContrast(reason){
+  const option=reason.closest('[role="option"]'),popup=option.closest('[data-slot="combobox-content"]')
+  const ctx=new OffscreenCanvas(1,1).getContext("2d",{willReadFrequently:true})
+  function luminance(){
+    const [r,g,b]=Array.from(ctx.getImageData(0,0,1,1).data.slice(0,3),byte=>{
+      const value=byte/255
+      return value<=0.04045?value/12.92:((value+0.055)/1.055)**2.4
+    })
+    return 0.2126*r+0.7152*g+0.0722*b
+  }
+  ctx.fillStyle=getComputedStyle(popup).backgroundColor
+  ctx.fillRect(0,0,1,1)
+  const background=luminance()
+  for(let node=reason;node!==popup;node=node.parentElement)ctx.globalAlpha*=Number(getComputedStyle(node).opacity)
+  ctx.fillStyle=getComputedStyle(reason).color
+  ctx.fillRect(0,0,1,1)
+  const foreground=luminance()
+  return (Math.max(foreground,background)+0.05)/(Math.min(foreground,background)+0.05)
 }
 
 async function inspectorVisualPickers(){
@@ -1519,8 +1575,13 @@ async function inspectorVisualPickers(){
     await page.getByRole("menuitemradio",{name:theme,exact:true}).click()
     for(const pixels of [520,320]){
       await width(pixels)
+      const hoveredStyle=node=>({cursor:getComputedStyle(node).cursor,decoration:getComputedStyle(node).textDecorationLine})
+      await font.hover()
+      assert.deepEqual(await font.evaluate(hoveredStyle),{cursor:"pointer",decoration:"none"})
       await typography.hover()
-      const hover=await typography.evaluate(node=>getComputedStyle(node).textDecorationLine)
+      const hover=await typography.evaluate(hoveredStyle)
+      assert.deepEqual(hover,{cursor:"pointer",decoration:"none"})
+      await panel.getByLabel("Search Properties").hover()
       await typography.focus()
       await page.keyboard.press("Tab")
       await page.keyboard.press("Shift+Tab")
@@ -1535,6 +1596,20 @@ async function inspectorVisualPickers(){
       })
       assert.ok(header.focus && header.keyboard.includes("underline") && header.ring==="none" && header.iconLeft-header.left<18)
       assert.notEqual(header.focusIcon,header.background)
+      await typography.hover()
+      assert.deepEqual(await typography.evaluate(hoveredStyle),{cursor:"pointer",decoration:"none"})
+      const hoveredFocus=await typography.evaluate(node=>{
+        // Chromium snaps a one-CSS-pixel outline to the display's physical pixels.
+        const reference=document.createElement("span")
+        reference.style.cssText="position:fixed;visibility:hidden;outline:1px solid"
+        document.body.append(reference)
+        const expected=getComputedStyle(reference).outlineWidth
+        reference.remove()
+        const style=getComputedStyle(node)
+        return {focused:node.matches(":focus-visible"),outline:style.outlineStyle,width:style.outlineWidth,expected}
+      })
+      assert.ok(hoveredFocus.focused && hoveredFocus.outline==="solid" && hoveredFocus.width===hoveredFocus.expected,JSON.stringify(hoveredFocus))
+      await panel.getByLabel("Search Properties").hover()
       assert.equal(header.body,header.background)
       assert.ok(header.border===0 && header.gap>=6)
       assert.equal(await appearance.getAttribute("aria-expanded"),"true")
@@ -1543,39 +1618,67 @@ async function inspectorVisualPickers(){
       assert.equal(await panel.locator('[data-property-id="text.face"] canvas').count(),0)
       assert.equal(await family.evaluate(node=>getComputedStyle(node).fontFamily),await search.evaluate(node=>getComputedStyle(node).fontFamily))
       const aligned=await panel.evaluate(node=>{
-        const summary=node.querySelector('.property-font-fields').closest('[data-slot="accordion-item"]').querySelector('.property-summary').getBoundingClientRect()
-        return [...node.querySelectorAll('.property-font-fields .property-row, [data-property-id="text.font"], [data-property-id="text.scaleX"]')].map(row=>{
-          const label=row.querySelector('[data-slot="field-label"]'), style=getComputedStyle(label)
-          const box=label.getBoundingClientRect(),value=row.querySelector('.property-value-action, [data-property-readout]').getBoundingClientRect()
+        const fontFields=node.querySelector(".property-font-fields")
+        const rows=[...node.querySelectorAll('.property-font-fields .property-row, [data-property-id="text.font"], [data-property-id="text.scaleX"]')]
+        return rows.map(row=>{
+          const label=row.querySelector('[data-slot="field-label"]'),style=getComputedStyle(label)
+          const box=label.getBoundingClientRect(),bounds=row.getBoundingClientRect()
+          const value=row.querySelector('.property-value-action, [data-property-readout]').getBoundingClientRect()
+          const body=row.closest(".property-compound-body")?.getBoundingClientRect()
           return {name:label.innerText,size:parseFloat(style.fontSize),labelHeight:box.height,line:parseFloat(style.lineHeight),
-            valueOrigin:value.x-summary.x,beside:box.right<=value.left+1 && Math.abs(box.y+box.height/2-value.y-value.height/2)<2}
+            inFont:fontFields.contains(row),top:bounds.top,bottom:bounds.bottom,valueLeft:value.left,valueRight:value.right,
+            full:Math.abs(value.left-bounds.left)<=1 && Math.abs(value.right-bounds.right)<=1,
+            contained:!body || bounds.top>=body.top-1 && bounds.bottom<=body.bottom+1,
+            stacked:value.top-box.bottom>=7 && value.top-box.bottom<=9 && Math.abs(value.left-box.left)<=1,
+            beside:box.right<=value.left+1 && Math.abs(box.y+box.height/2-value.y-value.height/2)<2}
         })
       })
       assert.deepEqual(aligned.map(row=>row.name),["Family","Weight","Style","Size","Style Preset","Scale X"])
-      assert.ok(aligned.every(row=>row.beside && Math.abs(row.valueOrigin)<=1 && row.labelHeight<=row.line+1 && row.size<header.size),JSON.stringify(aligned))
+      assert.ok(aligned.every(row=>row.labelHeight<=row.line+1 && row.size<header.size && row.contained),JSON.stringify(aligned))
+      assert.ok(aligned.slice(1).every((row,i)=>row.top>=aligned[i].bottom-1),JSON.stringify(aligned))
+      const fontRows=aligned.filter(row=>row.inFont)
+      assert.equal(fontRows.length,4)
+      for(const row of fontRows){
+        assert.ok(pixels===320?row.stacked && row.full:row.beside,JSON.stringify(row))
+        assert.ok(Math.abs(row.valueLeft-fontRows[0].valueLeft)<=1 && Math.abs(row.valueRight-fontRows[0].valueRight)<=1,JSON.stringify(fontRows))
+      }
+      assert.ok(aligned.find(row=>row.name==="Style Preset").beside)
+      const scale=aligned.find(row=>row.name==="Scale X")
+      assert.ok(scale.stacked && scale.full)
       const geometry=await panel.evaluate(node=>({width:node.getBoundingClientRect().width,overflow:node.scrollWidth-node.clientWidth}))
       assert.ok(geometry.overflow<=1)
       const capture=path.join(run,`inspector-${theme.toLowerCase()}-${pixels}.png`)
       await button(page,"Content").evaluate(node=>node.scrollIntoView({block:"start"}))
-      const visible=await Promise.all([button(page,"Content"),typography,appearance,font].map(control=>
-        control.evaluate(node=>{
+      function visible(control){
+        return control.evaluate(node=>{
           const clip=node.closest('[data-slot="scroll-area-viewport"]').getBoundingClientRect()
           const box=node.getBoundingClientRect()
-          return box.top>=clip.top-1 && box.bottom<=clip.bottom+1
-        })))
-      assert.ok(visible.every(Boolean),"The capture shows the neighboring section, Typography, Font and Appearance together")
+          return box.top>=clip.top-1 && box.bottom<=clip.bottom+1 && box.left>=clip.left-1 && box.right<=clip.right+1
+        })
+      }
+      assert.ok((await Promise.all([button(page,"Content"),typography,font].map(visible))).every(Boolean),
+        "Content, Typography and the nested Font heading share the capture")
       const keyboardCapture=path.join(run,`inspector-keyboard-${theme.toLowerCase()}-${pixels}.png`)
       await panel.screenshot({path:keyboardCapture})
       await panel.locator(".property-owner h2").click()
       await button(page,"Content").evaluate(node=>node.scrollIntoView({block:"start"}))
       assert.equal(await typography.evaluate(node=>node.matches(":focus-visible")),false)
       await panel.screenshot({path:capture})
-      evidence.checks.push({action:"Tonal sections, compact left labels, plain selected font and keyboard cue",theme,pixels,geometry,aligned,header,collapsed,hover,capture:path.basename(capture),keyboardCapture:path.basename(keyboardCapture)})
+      for(const control of [family,field("Font Weight"),field("Font Style"),field("Font Size"),appearance]){
+        await control.evaluate(node=>node.scrollIntoView({block:"nearest"}))
+        assert.ok(await visible(control),"Every Font control and the adjacent Appearance section can be scrolled fully into view")
+      }
+      const appearanceCapture=path.join(run,`inspector-appearance-${theme.toLowerCase()}-${pixels}.png`)
+      await panel.screenshot({path:appearanceCapture})
+      evidence.checks.push({action:"Tonal sections, responsive font fields, stacked scale, plain selected font and keyboard cue",theme,pixels,
+        geometry,aligned,header,collapsed,hover,capture:path.basename(capture),keyboardCapture:path.basename(keyboardCapture),appearanceCapture:path.basename(appearanceCapture)})
       const committedFace=await family.inputValue()
+      const selectedName=await family.getAttribute("title")
+      assert.ok(selectedName.includes(committedFace))
       await family.click()
       await family.fill("Pricedown")
       const list=page.getByRole("listbox")
-      const selected=list.getByRole("option",{name:committedFace,exact:true})
+      const selected=list.getByRole("option",{name:selectedName,exact:true,selected:true})
       assert.ok(await selected.locator("svg.lucide-check").isVisible())
       const selectedInk=await ink(selected.locator("canvas"))
       const thin=list.getByRole("option",{name:"Pricedown Thin",exact:true})
@@ -1599,9 +1702,10 @@ async function inspectorVisualPickers(){
     }
   }
   const beforeBrowse=await family.inputValue()
+  const selectedName=await family.getAttribute("title")
   await family.click()
   await family.fill("Pricedown")
-  const currentOption=page.getByRole("option",{name:beforeBrowse,exact:true})
+  const currentOption=page.getByRole("option",{name:selectedName,exact:true})
   assert.equal(await currentOption.getAttribute("aria-selected"),"true")
   assert.ok(await currentOption.locator('svg.lucide-check').isVisible())
   const regular=page.getByRole("option",{name:"Pricedown Regular",exact:true})
@@ -1697,22 +1801,39 @@ async function inspectorVisualPickers(){
         await search.fill(name)
         await until(async()=>await control.inputValue()===expected,"Show the source "+name)
         const row=panel.locator('[data-property-id="'+(kind==="mask"?"image.mask":"sp.menu.logo.texture")+'"]')
-        await ink(row.locator(`.picker-selected-thumbnail canvas[data-preview-kind="${kind}"]`))
+        const closedPreview=row.locator(`.picker-selected-thumbnail canvas[data-preview-kind="${kind}"]`)
+        await ink(closedPreview)
+        const maskContrast={}
+        if(kind==="mask")maskContrast.closed=await maskPreviewContrast(closedPreview)
         await control.click()
         const list=page.getByRole("listbox")
         const selected=list.getByRole("option",{name:expected,exact:true})
-        await ink(selected.locator("canvas"))
+        const optionPreview=selected.locator("canvas")
+        await ink(optionPreview)
+        if(kind==="mask")maskContrast.selected=await maskPreviewContrast(optionPreview)
         assert.ok(await selected.locator("svg.lucide-check").isVisible())
         const filename=`${kind}-options-${theme.toLowerCase()}-${pixels}.png`
         await list.screenshot({path:path.join(run,filename)})
         await control.fill(kind==="mask"?"Mouse Mask":"Background")
         const alternative=list.getByRole("option",{name:kind==="mask"?"Mouse Mask":"Background",exact:true})
-        await ink(alternative.locator("canvas"))
+        const incompatiblePreview=alternative.locator("canvas")
+        await ink(incompatiblePreview)
         assert.equal(await alternative.getAttribute("aria-disabled"),"true")
+        if(kind==="mask"){
+          maskContrast.disabled=await maskPreviewContrast(incompatiblePreview)
+          for(const [state,ratio] of Object.entries(maskContrast))
+            assert.ok(ratio>=3,`${theme} ${pixels}px ${state} mask thumbnail contrast ${ratio}`)
+        }
+        const reason="The mask must match the source raster dimensions."
+        assert.equal(await alternative.getAttribute("aria-description"),reason)
+        const note=alternative.getByText(reason,{exact:true})
+        await note.waitFor({state:"visible"})
+        const reasonContrast=await note.evaluate(restrictionContrast)
+        assert.ok(reasonContrast>=4.5,`${theme} ${kind} restriction contrast ${reasonContrast}`)
         await control.press("Escape")
         await until(async()=>await control.inputValue()===expected,"Restore "+name+" after filtering")
         assert.deepEqual(await record(),imageBytes)
-        evidence.checks.push({action:"Registered resource, selected indicator, matching thumbnail and incompatible search result",theme,pixels,kind,capture:filename})
+        evidence.checks.push({action:"Registered resource, selected indicator, matching thumbnail and incompatible search result",theme,pixels,kind,reasonContrast,...(kind==="mask"?{maskContrast}:{}),capture:filename})
       }
     }
   }

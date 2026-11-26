@@ -55,7 +55,7 @@ try{
   const search=page.getByRole("textbox",{name:"Search Elements",exact:true})
   await search.fill(control);await tree(row).waitFor()
   await search.fill("")
-  await button(page,"Navigation Map").press("Enter")
+  await button(page,"Open Navigation Map").press("Enter")
   const map=page.getByRole("region",{name:"Navigation Map"})
   const node=map.locator('.react-flow__node[data-id="'+screen+'"]')
   await node.waitFor();assert.equal(await node.getAttribute("aria-label"),alias)

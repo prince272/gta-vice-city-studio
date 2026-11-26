@@ -337,12 +337,13 @@ export type CaptionExtent=Extent & {top:number;lines?:number}
 type MeasureCaption=(caption:CaptionLines,role?:MenuTextRole,size?:number,face?:DesignFace,scale?:number,verticalScale?:number,
   typography?:TextLayout)=>CaptionExtent
 export function useDesignContent(identity:string,screen:MenuDocument|undefined,raster:Extent){
-  type Sample={identity:string;screen:MenuDocument;raster:Extent;logo?:Extent;measure?:MeasureCaption;arrange?:ArrangeChildren}
+  const screenId=screen && (screen.id==="MENUPAGE_START_MENU" || hasStandardMenuPreview(screen))?screen.id:undefined
+  type Sample={identity:string;screenId:string;raster:Extent;measure?:MeasureCaption;arrange?:ArrangeChildren}
   const [sample,setSample]=useState<Sample>()
   useEffect(()=>{
-    if(!identity || !screen || (screen.id!=="MENUPAGE_START_MENU" && !hasStandardMenuPreview(screen)))return
+    if(!identity || !screenId)return
     let active=true
-    designResources(identity).then(({presenter,raster:source,roleFace})=>{
+    baseResources(identity).then(({presenter,roleFace})=>{
       if(!active)return
       const cache=new Map<string,CaptionExtent>()
       function measure(caption:CaptionLines,role:MenuTextRole="row",size=defaultMenuFontSize,face=roleFace(role),scale=1,
@@ -355,12 +356,11 @@ export function useDesignContent(identity:string,screen:MenuDocument|undefined,r
         cache.set(key,extent)
         return extent
       }
-      const logo=source(stockLogo)
-      setSample({identity,screen,raster,logo:{width:logo.width,height:logo.height},measure,arrange:(settings,children)=>arrangeContainer(presenter,settings,children)})
-    }).catch(()=>{if(active)setSample({identity,screen,raster})})
+      setSample({identity,screenId,raster,measure,arrange:(settings,children)=>arrangeContainer(presenter,settings,children)})
+    }).catch(()=>{if(active)setSample({identity,screenId,raster})})
     return ()=>{active=false}
-  },[identity,screen,raster])
-  return sample?.identity===identity && sample.screen===screen && sample.raster===raster?sample:undefined
+  },[identity,screenId,raster])
+  return sample?.identity===identity && sample.screenId===screenId && sample.raster===raster?sample:undefined
 }
 
 interface FrameAppearance {

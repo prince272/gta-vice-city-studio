@@ -75,6 +75,17 @@ async function captureLayouts(){
       await header()
       const a=await row("surface.strokePosition").boundingBox(),b=await row("surface.borderWidth").boundingBox()
       assert.ok(a.x+a.width<=b.x+1 && Math.abs(a.y-b.y)<2,JSON.stringify({a,b}))
+      const trigger=row("surface.borderColor").locator('[data-slot="color-picker-trigger"]')
+      for(const token of ["#D34B87","86.27%"]){
+        const bounds=await trigger.getByText(token,{exact:true}).evaluate(node=>{
+          const range=document.createRange()
+          range.selectNodeContents(node)
+          const ink=range.getBoundingClientRect(),box=node.getBoundingClientRect(),button=node.closest("button").getBoundingClientRect()
+          return {shown:ink.left>=box.left-1 && ink.right<=box.right+1 && ink.left>=button.left-1 && ink.right<=button.right+1 &&
+            ink.top>=button.top-1 && ink.bottom<=button.bottom+1,text:ink.width,available:box.width}
+        })
+        assert.ok(bounds.shown,`${token} clipped at ${pixels} CSS px in ${theme}: ${JSON.stringify(bounds)}`)
+      }
       const file=`stroke-${theme.toLowerCase()}-${pixels}.png`
       await panel.screenshot({path:path.join(run,file)})
       evidence.checks.push({action:"Stroke layout",theme,pixels,file,position:a,weight:b})

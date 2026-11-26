@@ -29,7 +29,7 @@ export function DictionaryAssets({inventory,savedLanguage,englishDigest,query,se
       <SourceAssetUses key={selected.path} uses={dictionaryUses(selected,inventory,savedLanguage,englishDigest)}/>
     </section>,properties)}
     {matches.length?<ul className="grid gap-1">{matches.map(item=><li key={item.path}>
-      <Button type="button" variant={item.path===selected?.path?"secondary":"ghost"} size="sm" className="w-full justify-start"
+      <Button type="button" variant={item.path===selected?.path?"default":"ghost"} size="sm" className="w-full justify-start"
         aria-pressed={item.path===selected?.path} onClick={()=>inspect({kind:"dictionary",id:item.path})}>
         <FileText aria-hidden="true"/><span className="truncate">{item.filename}</span>
       </Button>

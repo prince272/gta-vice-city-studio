@@ -539,11 +539,12 @@ export function mainMenuGeometry(element:MovableElement, overrides:FieldValues, 
 }
 
 export function mainMenuSize(element:MovableElement, overrides:FieldValues, originals:FieldValues,
-                            measurement:LayoutSize) {
+                            measurement?:LayoutSize) {
   const values = overrides[element] ?? {}
   const source = originals[element]
   const sizing:SizingMode = values["layout.sizing"] ?? source["layout.sizing"]
   if (sizing === SizingMode.Content) {
+    if (!measurement) return
     if (element !== mainLogo && !Object.hasOwn(source,imageFit)) return {sizing, ...paddedSize(measurement, mainMenuPadding(element, overrides, originals))}
     return {sizing, width:measurement.width, height:measurement.height}
   }

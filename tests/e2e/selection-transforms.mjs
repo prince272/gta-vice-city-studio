@@ -36,6 +36,7 @@ async function dragHandle(locator, dx, dy) {
   await page.mouse.move(x,y)
   await page.mouse.down()
   await page.mouse.move(x+dx,y+dy,{steps:5})
+  return {x,y,endX:x+dx,endY:y+dy}
 }
 try {
   page = await editor.launch(path.join(path.dirname(output), "selection-profile"))
@@ -199,8 +200,16 @@ try {
     await page.mouse.up()
     await until(async()=>Number(await rotation.inputValue())===originalAngle && await designRaster(page)===originalRaster,"cancelled angle and content")
     check("Rotate a child then cancel",true,"restored inspector, pixels and journal","unchanged")
-    await dragHandle(rotate,27,5)
-    const previewAngle=Number(await rotation.inputValue())
+    const logoBox=await outlines().boundingBox()
+    const logoPivot={x:logoBox.x+logoBox.width/2,y:logoBox.y+logoBox.height/2}
+    const gesture=await dragHandle(rotate,27,5)
+    // The menu projects 480 horizontal units and 448 vertical units per raster height.
+    const direction=(x,y)=>Math.atan2((y-logoPivot.y)*448/480,x-logoPivot.x)
+    const endpointAngle=originalAngle+(direction(gesture.endX,gesture.endY)-direction(gesture.x,gesture.y))*180/Math.PI
+    const previewAngle=await until(async()=>{
+      const angle=Number(await rotation.inputValue())
+      return Math.abs(angle-endpointAngle)<0.03 && angle
+    },"Inspector reaches the final pointer position before release")
     await page.mouse.up()
     const rotated=await persisted(initial)
     assert.equal(rotated.overrides[logo]["transform.rotation"],previewAngle)

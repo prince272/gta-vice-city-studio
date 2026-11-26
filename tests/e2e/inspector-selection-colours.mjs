@@ -12,6 +12,11 @@ let page
 const panel=()=>page.getByRole("region",{name:"Selected properties"})
 const tree=id=>page.locator(`[data-instance-id="${id}"]`)
 const group=hex=>panel().getByRole("button",{name:new RegExp("^"+hex+" at ")})
+async function groupWeight(hex) {
+  const values=group(hex).locator("[data-colour-value]")
+  assert.equal(await values.count(),2)
+  return values.evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).fontWeight))
+}
 const hex=()=>page.locator('[data-slot="color-picker-panel"]:visible').getByRole("textbox",{name:"Hex"})
 const raster=()=>designRaster(page)
 async function launch(){
@@ -59,6 +64,7 @@ try{
   await launch()
   evidence.step="Expand the effective black swatch for two original frames"
   const list=await open("#000000")
+  assert.deepEqual(await groupWeight("#000000"),["400","400"])
   assert.equal(await list.getByRole("listitem").count(),10)
   const labels=await list.getByRole("listitem").allTextContents()
   for(const owner of ["Left Frame","Bottom Frame"])for(const label of ["Fill Colour","Top Left Colour","Top Right Colour","Bottom Left Colour","Bottom Right Colour"])
@@ -89,10 +95,12 @@ try{
   assert.notEqual(painted[1],original[1])
   assert.equal(painted[2],original[2])
   await open("#9361CE")
+  assert.deepEqual(await groupWeight("#9361CE"),["700","700"])
   await page.screenshot({path:path.join(run,"selection-colours.png")})
   await panel().getByRole("button",{name:/^Reset #9361CE/}).click()
   await transaction("Reset the selected colour fields",()=>page.getByRole("menuitem",{name:"Reset to Original"}).click())
   await until(async()=>await raster()===stock,"Reset restores original raster")
+  assert.deepEqual(await groupWeight("#000000"),["400","400"])
   await transaction("Undo grouped Reset",()=>button(page,"Undo").click(),-1)
   await until(async()=>await raster()===paint,"Undo restores the selected colour")
   await editor.close()
