@@ -1227,7 +1227,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           }
           if(isCaptionField(command.field)){
             const values={...captions[command.element]}
-            if(command.command==="reset")delete values[command.field]
+            if(command.command==="reset" && command.field==="text.mode"){
+              const restored=current.state.captionModeResets[element]?.[command.resetTarget??"baseline"]
+              if(restored!==undefined)values["text.mode"]=restored
+            }else if(command.command==="reset")delete values[command.field]
             else if(typeof command.value==="string")Object.assign(values,{[command.field]:command.value})
             captions[command.element]=values
           }
@@ -2624,7 +2627,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             hitSize={rowSelection?extent(rowSelection,design,designCaptions,activeSample):undefined}
             captionFields={authored?.captionOriginals[docs.selected] && {
               original:authored.captionOriginals[docs.selected],values:committedCaptions[docs.selected]??{},
-              modeResets:authored.captionModeResets?.[docs.selected]??[],
+              modeResets:authored.captionModeResets[docs.selected]??{},
               resolved:caption(docs.selected,designCaptions[docs.selected]),resources,validate:validateCaption,
               generatedKey:authored.localizedCaptions[docs.selected]?.key, availableLanguage:!!availableLanguage,
             }}

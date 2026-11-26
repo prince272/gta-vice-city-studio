@@ -179,6 +179,89 @@ async function language(label){
   await page.getByRole("combobox",{name:"Language",exact:true}).click()
   await commit("Switch language to "+label,"language",()=>option(label).click())
 }
+async function constrainedModeReset(){
+  const owner=rows[0],name="French Start Game",inset=222
+  const sharedFrench="Reprendre le voyage avec les options choisies"
+  const localFrench="~g~Une destination personnalisée pour ce menu~s~"
+  const localEnglish="~b~A separate caption for the English menu~s~"
+  const frame=()=>canvas().evaluate((node,id)=>{
+    const {bounds,hit}=JSON.parse(node.dataset.buttonFrames)[id]
+    return {width:bounds.width*480/node.height,hitWidth:hit?.right-hit?.left}
+  },owner)
+  async function writeFormatted(locale,value){
+    await search("Content");await mode().click()
+    await commit("Choose Formatted Text in "+locale,"set",()=>option("Formatted Text").click())
+    await area("text.formatted").fill(value)
+    await commit("Save "+locale+" instance wording","set",()=>area("text.formatted").press("Control+Enter"))
+  }
+  await select(owner);await language("French")
+  const stockWidth=(await frame()).width
+  assert.ok(stockWidth<inset,"The stock French caption must be narrower than the inset")
+  const design=await create(owner,name)
+  await link(owner,name);await shared(owner);await policy("Literal Text")
+  await area("text.literal").fill(sharedFrench)
+  await commit("Save shared French wording","shared-set",()=>area("text.literal").press("Control+Enter"))
+  await instanceScope();await select(owner);await language("English")
+  await writeFormatted("English",localEnglish)
+  await language("French");await search("Content")
+  assert.equal(await area("text.literal").inputValue(),sharedFrench)
+  const sharedWidth=(await frame()).width,sharedRaster=await raster()
+  assert.ok(sharedWidth>inset,"The inherited French caption must accommodate the inset")
+  await writeFormatted("French",localFrench)
+  const key=await field("source.authoredCaptionKey").locator("dd").innerText()
+  await search("Hit")
+  await page.getByRole("combobox",{name:"Hit Area",exact:true}).click()
+  await commit("Choose inset hit bounds for Start Game","set",()=>option("Insets").click())
+  const disclosure=button(page,"Hit Insets")
+  if(await disclosure.getAttribute("aria-expanded")!=="true")await disclosure.click()
+  const left=field("input.insetLeft").locator('[data-slot="number-field-input"]')
+  await left.fill(String(inset))
+  const local=await commit("Set the French caption hit inset","set",()=>left.press("Enter"))
+  const localWidth=(await frame()).width,localRaster=await raster()
+  assert.ok(localWidth>inset)
+  assert.notEqual(localRaster,sharedRaster)
+  await search("Content")
+  async function expectCaption(label,wording,width,hash){
+    await until(async()=>await mode().innerText()===label,label+" after Reset or history")
+    assert.equal(await area(label==="Literal Text"?"text.literal":"text.formatted").inputValue(),wording)
+    assert.equal(await published("french",key),wording)
+    assert.equal(await published("american",key),localEnglish)
+    await same(hash,"Restore "+label+" pixels")
+    const actual=await frame()
+    assert.equal(actual.width,width)
+    assert.ok(Math.abs(actual.hitWidth-(width-inset))<0.01,"Keep the authored inset on the measured row")
+  }
+  await expectCaption("Formatted Text",localFrench,localWidth,localRaster)
+  const beforeReset=await lease.journal()
+  evidence.step="Reject the narrower original French caption at the authored inset"
+  await button(field("text.mode"),"Reset Text Mode").click()
+  await page.getByRole("menuitem",{name:"Reset to Original",exact:true}).click()
+  await page.getByText(/Left and Right insets must leave a positive hit width/).waitFor()
+  assert.deepEqual(await lease.journal(),beforeReset)
+  await expectCaption("Formatted Text",localFrench,localWidth,localRaster)
+  await button(field("text.mode"),"Reset Text Mode").click()
+  const restored=await commit("Reset French Text Mode directly to Shared with a 222 px inset","reset",
+    ()=>page.getByRole("menuitem",{name:"Reset to Shared",exact:true}).click())
+  assert.equal(restored.overrides[owner]["core.shared"],design)
+  assert.equal(restored.overrides[owner]["text.mode"],"formatted")
+  assert.equal(restored.overrides[owner]["input.insetLeft"],inset)
+  assert.deepEqual(restored.sharedDesigns,local.sharedDesigns)
+  for(const peer of [heading,...rows.slice(1)])assert.deepEqual(restored.overrides[peer],local.overrides[peer])
+  await expectCaption("Literal Text",sharedFrench,sharedWidth,sharedRaster)
+  const undone=await history("Undo","reset")
+  assert.deepEqual(undone.overrides,local.overrides)
+  await expectCaption("Formatted Text",localFrench,localWidth,localRaster)
+  const redone=await history("Redo","reset")
+  assert.deepEqual(redone.overrides,restored.overrides)
+  await expectCaption("Literal Text",sharedFrench,sharedWidth,sharedRaster)
+  const saved=await lease.journal()
+  await editor.close();await open();await select(owner);await search("Content")
+  assert.deepEqual(await lease.journal(),saved)
+  await expectCaption("Literal Text",sharedFrench,sharedWidth,sharedRaster)
+  evidence.checks.push({id:"property-observations",field:"text.mode",owner,state:"normal",scope:"instance",
+    verified:["scoped-reset","invalid-recovery","single-commit","undo-redo","reopen","design","sibling-preserved","publication","language"],
+    key,design,inset,stockWidth,localWidth,sharedWidth,localRaster,sharedRaster,revision:redone.revision})
+}
 async function linkedTranslations(name,design){
   await link(rows[1],name);await shared(rows[0]);await policy("Literal Text")
   await area("text.literal").fill("Shared English")
@@ -244,6 +327,10 @@ try{
   await open()
   const stock=stockMainMenuRaster
   await same(stock,"Verified original raster");evidence.stockRaster=stock
+  await constrainedModeReset()
+  await editor.close();await lease.close()
+  lease=privateAuthoringLease(output,"main-menu-placement")
+  await open();await same(stock,"Stock raster on the next isolated installation")
   const designs=[]
   for(const [index,owner] of [heading,...rows].entries())designs.push(await stockCaption(owner,index))
   await linkedTranslations(designs[1].name,designs[1].design)

@@ -38,7 +38,7 @@ class AuthoredDictionary(unittest.TestCase):
                 return result
 
             def modes(result,owner=HEADING):
-                return result.get("captionModeResets",{}).get(owner,[])
+                return result["captionModeResets"].get(owner,{})
 
             def published(result,owner=HEADING):
                 key = result["localizedCaptions"][owner]["key"]
@@ -48,10 +48,11 @@ class AuthoredDictionary(unittest.TestCase):
             edit("language",value="french")
             for owner in (HEADING,create):
                 changed=edit("set",element=owner,field="text.mode",value="formatted")
-                self.assertEqual(modes(changed,owner),["baseline"])
+                baseline = "gxt" if owner == HEADING else "literal"
+                self.assertEqual(modes(changed,owner),{"baseline":baseline})
                 restored=edit("reset",element=owner,field="text.mode")
                 self.assertNotIn("french",restored["captionOverrides"].get(owner,{}).get("text.languageModes",{}))
-                self.assertEqual(modes(restored,owner),[])
+                self.assertEqual(modes(restored,owner),{})
             edit("language",value="american")
             design=edit("shared-create",element=HEADING,value="Reusable heading")["history"][-1]["element"]
             edit("shared-apply",element=HEADING,design=design)
@@ -61,19 +62,20 @@ class AuthoredDictionary(unittest.TestCase):
             edit("set",element=HEADING,field="text.mode",value="literal")
             edit("set",element=HEADING,field="text.literal",value="Sans format")
             edit("set",element=HEADING,field="text.mode",value="formatted")
-            edit("set",element=HEADING,field="text.formatted",value="~g~Format~s~")
+            changed=edit("set",element=HEADING,field="text.formatted",value="~g~Format~s~")
+            self.assertEqual(modes(changed),{"baseline":"gxt","shared":"literal"})
             restored=edit("reset",element=HEADING,field="text.mode",resetTarget="baseline")
-            self.assertEqual(modes(restored),["shared"])
+            self.assertEqual(modes(restored),{"shared":"literal"})
             resumed=edit("reset",element=HEADING,field="text.mode",resetTarget="shared")
-            self.assertEqual(modes(resumed),["baseline"])
+            self.assertEqual(modes(resumed),{"baseline":"gxt"})
             self.assertNotIn("text.mode",resumed["captionLocalFields"][HEADING])
             self.assertTrue(resumed["captionIndependent"][HEADING]["inheritsLanguageMode"])
             self.assertEqual(resumed["captionOverrides"][HEADING]["text.languageModes"]["french"],"literal")
             self.assertEqual(published(resumed),"Sans format")
             before_reopen=open_record(studio,"mode-reset")["overrides"][HEADING]
             self.assertNotIn("french",before_reopen.get("text.languageModes",{}))
-            self.assertEqual(modes(edit("undo")),["shared"])
-            self.assertEqual(modes(edit("redo")),["baseline"])
+            self.assertEqual(modes(edit("undo")),{"shared":"literal"})
+            self.assertEqual(modes(edit("redo")),{"baseline":"gxt"})
             self.assertEqual(open_record(studio,"mode-reset")["overrides"][HEADING],before_reopen)
             en=edit("language",value="american")
             self.assertEqual(en["captionOverrides"][HEADING]["text.mode"],"formatted")
@@ -91,6 +93,10 @@ class AuthoredDictionary(unittest.TestCase):
                 self.assertEqual(detached["captionOverrides"][owner]["text.languageModes"]["french"],"literal")
                 self.assertEqual(published(detached,owner),"Sans format")
                 self.assertNotIn("text.sharedModeLanguages",open_record(studio,"mode-reset")["overrides"][owner])
+            edited_copy=edit("set",element=copy,field="text.mode",value="gxt")
+            self.assertEqual(modes(edited_copy,copy)["baseline"],"literal")
+            restored_copy=edit("reset",element=copy,field="text.mode",resetTarget="baseline")
+            self.assertEqual(restored_copy["captionOverrides"][copy]["text.languageModes"]["french"],"literal")
 
     def test_caption_mode_commits_require_the_captured_language_in_each_scope(self):
         with tempfile.TemporaryDirectory() as temporary:

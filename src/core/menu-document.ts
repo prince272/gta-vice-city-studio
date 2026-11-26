@@ -15,7 +15,7 @@ import {highlightNumbers,highlightShadowNumbers,mainHighlight,mainHighlightShado
 import {cursorNumbers,cursorShadowNumbers,cursorSpriteNumbers,cursorTint,cursorShadowTint,cursorShadowX,cursorShadowY,mainCursor,mainCursorShadow,mainCursorSprite,
   type settledCursorCondition} from "./menu-cursor"
 import { hudBankFontSize, hudBankOwner, hudBankOwners, hudScreen } from "./hud-bank-captions"
-import type { CaptionField, CaptionValues, CaptionLines, LocalizedCaption, CaptionTreatment } from "./menu-caption"
+import type { CaptionField, CaptionMode, CaptionValues, CaptionLines, LocalizedCaption, CaptionTreatment } from "./menu-caption"
 import type {CaptionEffectNumber} from "./caption-effects"
 import {captionTypographyNumbers,type SharedCaptionLayoutField} from "./caption-typography"
 import type { AppearanceField, AppearanceSample, AppearanceValues, Rgba8, SharedButtonColour, StateField } from "./menu-appearance"
@@ -678,7 +678,7 @@ export interface AuthoredRevision {
   originals:FieldValues
   captionIndependent?:Record<string,{values:CaptionValues;caption?:LocalizedCaption;inheritsLanguageMode?:boolean}>
   captionLocalFields?:Record<string,CaptionField[]>
-  captionModeResets?:Record<string,("baseline"|"shared")[]>
+  captionModeResets:Record<string,Partial<Record<"baseline"|"shared",CaptionMode>>>
   captionOverrides:Record<string,CaptionValues>
   captionOriginals:Record<string,CaptionValues>
   localizedCaptions:Record<string,LocalizedCaption>

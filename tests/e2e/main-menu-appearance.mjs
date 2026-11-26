@@ -246,12 +246,20 @@ async function checkChannels(slot, stock) {
     assert.deepEqual(result.overrides[owner],{[textColour]:bytes})
   }
   assert.equal(await channel("Opacity").inputValue(),"75.29%")
+  const opacity=picker().getByRole("slider",{name:"Opacity",exact:true})
+  const hue=picker().getByRole("slider",{name:"Hue",exact:true})
+  const opacityText=await opacity.getAttribute("aria-valuetext")
+  const hueText=await hue.getAttribute("aria-valuetext")
+  assert.equal(await opacity.getAttribute("aria-valuenow"),"75.29")
+  assert.equal(opacityText,"75.29%")
+  assert.equal(await hue.getAttribute("aria-valuenow"),"141.58")
+  assert.ok(hueText.startsWith("141.58°, "),hueText)
   await page.keyboard.press("Escape")
   await picker().waitFor({state:"hidden"})
   await reset(label)
   await assertInk(slot,stock,false)
   assert.deepEqual((await store()).overrides,JSON.parse(baseline).overrides)
-  evidence.checks.push({id:"rgb-opacity-blur",owner,rgba:bytes})
+  evidence.checks.push({id:"rgb-opacity-blur",owner,rgba:bytes,opacityText,hueText})
 }
 
 async function checkRetainedDraft(slot,stock) {

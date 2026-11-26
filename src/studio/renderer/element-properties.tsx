@@ -61,7 +61,7 @@ import { type FrameVertexField, clampUvError, editedOutsideClamp, frameCornerCol
 import {backdropMotionFields,backdropPhaseLabel,motionStyle,motionStyles,transitionPhase} from "../../core/menu-backdrop"
 import { captionError, captionLabels, captionModes, defaultMenuFontSize, formattedCaptionHelp, headingAnchor,
   headingShadowX, headingShadowY, isCaptionField, isLocalizedCaptionField, isTranslationField, localizeCaption, textSize,
-  type CaptionContentField, type CaptionField, type CaptionValues, type resolveCaption } from "../../core/menu-caption"
+  type CaptionContentField, type CaptionField, type CaptionMode, type CaptionValues, type resolveCaption } from "../../core/menu-caption"
 import { defaultGameLanguage, gameLanguage, type GameTextInventory } from "../../core/game-text"
 
 import {highlightCornerField,highlightEnabledShadow,highlightEntries,highlightFade,highlightFill,highlightGeometry,
@@ -1585,7 +1585,7 @@ export function GameLanguageProperty({game,readOnly,edit}:{game:GameLanguageInsp
 type CaptionInspector = {
   original:CaptionValues
   values:CaptionValues
-  modeResets:readonly FontResetTarget[]
+  modeResets:Partial<Record<FontResetTarget,CaptionMode>>
   resolved:ReturnType<typeof resolveCaption> & {translationFallback?:"english"|"original"}
   generatedKey?:string
   availableLanguage:boolean
@@ -3610,7 +3610,7 @@ export function ElementProperties({localFields,paint,arrangement,installation,ow
     if(!captionFields || isLocalizedCaptionField(field) && !captionFields.availableLanguage)return undefined
     if(field==="text.mode"){
       const targets=captionFields.modeResets
-      return targets.length?resetField(field,label,true,undefined,target=>targets.includes(target)?
+      return Object.keys(targets).length?resetField(field,label,true,undefined,target=>targets[target]?
         {command:"reset",element:id,field,resetTarget:target}:undefined):undefined
     }
     return resetField(field,label,Object.hasOwn(captionFields.values,field))

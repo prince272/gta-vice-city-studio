@@ -955,12 +955,13 @@ function channelValueText(
   i18n: ColorPickerI18nConfig
 ) {
   const value = readChannel(color, space, channel)
-  if (channel === "alpha") return `${Math.round(value * 100)}%`
-  if (channel === "chroma") return fixed(value, 3)
+  if (channel === "alpha") return `${formatStudioNumber(value * 100)}%`
+  const amount = formatStudioNumber(value)
+  if (channel === "chroma") return amount
   if (channel === "hue") {
-    return `${Math.round(value)}°, ${i18n.functions.getColorName(color)}`
+    return `${amount}°, ${i18n.functions.getColorName(color)}`
   }
-  return space === "rgb" ? String(Math.round(value)) : `${Math.round(value)}%`
+  return space === "rgb" ? amount : `${amount}%`
 }
 
 /* The colors a track runs through: the full spectrum for hue, so a gray
@@ -2300,7 +2301,7 @@ export function ColorPickerWheel({
         aria-label={context.i18n.labels.hue}
         aria-valuemin={0}
         aria-valuemax={360}
-        aria-valuenow={Math.round(hue)}
+        aria-valuenow={normalizeAuthoredNumber(hue)}
         aria-valuetext={channelValueText(
           context.display,
           "hsv",

@@ -3925,8 +3925,12 @@ def state_for_ui(state):
         targets = ["baseline"]
         if SHARED_LINK in local and TEXT_MODE in local_fields:
             targets.append("shared")
-        mode_resets[owner] = [target for target in targets
-                              if reset_caption_mode(local, originals[owner], language, target) != local]
+        choices = {}
+        for target in targets:
+            restored = reset_caption_mode(local, originals[owner], language, target)
+            if restored != local:
+                choices[target] = saved_caption_mode(restored, originals[owner], state)
+        mode_resets[owner] = choices
     caption_values = {owner:{**{k:v for k,v in inherited_fields(definitions,local,owner).items() if k in RESOURCE_CAPTION_FIELDS},
                               **{k:v for k,v in local.items() if k in TEXT_FIELDS},**resolved_caption_content(state,owner,local)}
                       for owner,local in state["overrides"].items() if owner in caption_originals}

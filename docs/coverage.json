@@ -5745,7 +5745,9 @@
       "tests": [
         "tests/integration/test_authoring.py",
         "tests/e2e/shared-image-design.mjs",
-        "tests/integration/test_requirement_discovery.py"
+        "tests/integration/test_requirement_discovery.py",
+        "tests/integration/test_gxt.py",
+        "tests/e2e/shared-caption-content.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -5758,9 +5760,10 @@
           "shared-caption-font-hit",
           "shared-caption-font-variants",
           "shared-image-cursor-parts",
-          "shared-cursor-shadow-offsets"
+          "shared-cursor-shadow-offsets",
+          "shared-caption-content"
         ],
-        "scope": "Main Menu caption Shared Designs, compatible treatment propagation, independent overrides, scoped Reset and history. Cross-screen and runtime parity remain pending. Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs."
+        "scope": "Main Menu caption Shared Designs, compatible treatment propagation, independent overrides, scoped Reset and history. Cross-screen and runtime parity remain pending. Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. French Start Game Text Mode Reset, measured against the resolved target with a 222 px hit inset and a separate English override."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -6885,7 +6888,10 @@
         "src/core/inspector-presentation.ts",
         "src/studio/renderer/styles/studio.css",
         "tools/inspector_presentation.py",
-        "src/core/menu-frame.ts"
+        "src/core/menu-frame.ts",
+        "src/core/number-format.ts",
+        "src/studio/renderer/components/ui/color-picker.tsx",
+        "src/studio/renderer/property-colour.tsx"
       ],
       "tests": [
         "tests/integration/test_requirement_discovery.py",
@@ -6895,7 +6901,8 @@
         "tests/e2e/main-menu-image-layout.mjs",
         "tests/e2e/main-menu-heading-typography.mjs",
         "tests/e2e/authored-caption-typography.mjs",
-        "tests/e2e/main-menu-frames.mjs"
+        "tests/e2e/main-menu-frames.mjs",
+        "tests/e2e/main-menu-appearance.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -6913,9 +6920,10 @@
           "shared-caption-effects",
           "main-menu-heading-typography",
           "authored-caption-typography",
-          "main-menu-frames"
+          "main-menu-frames",
+          "main-menu-appearance"
         ],
-        "scope": "Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. L01/8 visual picker and section checks on stopped Main Menu. Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs. Tonal groups, compact labels and selected font name in Studio lettering on the stopped Main Menu."
+        "scope": "Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. L01/8 visual picker and section checks on stopped Main Menu. Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs. Tonal groups, compact labels and selected font name in Studio lettering on the stopped Main Menu. Main Menu text colour channels, including the opacity and hue slider announcements for the committed RGBA bytes."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -7071,17 +7079,28 @@
       "section": "Phase 12 — Verify Gate A First, Then Gate B and Whole-Product Completion",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/core/number-format.ts",
+        "src/studio/renderer/components/ui/color-picker.tsx",
+        "src/studio/renderer/property-colour.tsx"
+      ],
+      "tests": [
+        "tests/e2e/main-menu-appearance.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Exercise the colour picker through stopped Studio and retain the observed owner, state and revision. Remaining contexts and embedded behavior require their own evidence.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-appearance"
+        ],
+        "scope": "Main Menu text colour channels, including the opacity and hue slider announcements for the committed RGBA bytes."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "A/section/whole-product-completion-and-continuation-acceptance": {
       "gate": "A",
@@ -11634,7 +11653,7 @@
           "caption-translations",
           "game-language"
         ],
-        "scope": "Main Menu Literal Text, Game Text Resource and Formatted Text on stock captions and inserted Text, Button and Menu Text Button. The text and typography journeys check mode history, reopen, measured bounds and Design output. Shared content checks definition and linked-instance edits. Caption translations checks language capture and per-owner wording. Game Language checks that an unavailable saved dictionary disables the mode choice and that selecting an available language restores it."
+        "scope": "Main Menu Literal Text, Game Text Resource and Formatted Text on stock captions and inserted Text, Button and Menu Text Button. The text and typography journeys check mode history, reopen, measured bounds and Design output. Shared content checks definition and linked-instance edits. Caption translations checks language capture and per-owner wording. Game Language checks that an unavailable saved dictionary disables the mode choice and that selecting an available language restores it. French Start Game Text Mode Reset, measured against the resolved target with a 222 px hit inset and a separate English override."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -12571,17 +12590,28 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/core/number-format.ts",
+        "src/studio/renderer/components/ui/color-picker.tsx",
+        "src/studio/renderer/property-colour.tsx"
+      ],
+      "tests": [
+        "tests/e2e/main-menu-appearance.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Exercise the colour picker through stopped Studio and retain the observed owner, state and revision. Remaining contexts and embedded behavior require their own evidence.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-appearance"
+        ],
+        "scope": "Main Menu text colour channels, including the opacity and hue slider announcements for the committed RGBA bytes."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/text.color": {
       "gate": "B",
@@ -30070,7 +30100,8 @@
           "game-language",
           "shared-caption-content"
         ],
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "scope": "French Start Game Text Mode Reset, measured against the resolved target with a 222 px hit inset and a separate English override."
       },
       "runtimeAcceptance": {
         "outcome": "Not Applicable",
