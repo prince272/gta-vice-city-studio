@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react"
+import type {ElementsExpansion} from "../../../documents"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react"
 import { dragAndDropFeature, keyboardDragAndDropFeature, isOrderedDragTarget, type DragTarget, type ItemInstance, hotkeysCoreFeature, renamingFeature, selectionFeature, searchFeature, syncDataLoaderFeature } from "@headless-tree/core"
 import { useVirtualRows } from "@/lib/virtual-rows"
 import { AssistiveTreeDescription, useTree } from "@headless-tree/react"
@@ -379,7 +380,8 @@ function ElementPicker({parent,instances,insert,reusable}:{parent:string;instanc
   </Popover>
 }
 
-export function Elements({header,batch,setBatch,screens,hierarchy,revision,moveHierarchy,editor,instances,bindings,active,selected,select,navigate,rename,setLock,setVisible,insert,duplicate,commands,manageShared,reusable,expanded,setExpanded}: Expansion & EditorAccess & {
+export function Elements({header,batch,setBatch,screens,hierarchy,revision,moveHierarchy,editor,instances,bindings,active,selected,select,navigate,rename,setLock,setVisible,insert,duplicate,commands,manageShared,reusable,expansion}: EditorAccess & {
+  expansion:ElementsExpansion
   rename?:Rename
   insert?:Insert
   reusable:ReusableDesign[]
@@ -393,6 +395,7 @@ export function Elements({header,batch,setBatch,screens,hierarchy,revision,moveH
   editor?:EditorProperties
   screens:MenuDocument[]; selected:string; select:(row:BrowserRow)=>void; navigate?:(row:BrowserRow)=>void
 }) {
+  const expanded=useSyncExternalStore(expansion.subscribe,expansion.getSnapshot)
   const [query,setQuery] = useState("")
   const region=useRef<HTMLDivElement>(null)
   const input=useRef<HTMLInputElement>(null)
@@ -426,7 +429,7 @@ export function Elements({header,batch,setBatch,screens,hierarchy,revision,moveH
       if(!parent || parent.id==="root") break
       ancestors.push(parent.id);id=parent.id
     }
-    setExpanded(current=>[...new Set([...current,...ancestors])])
+    expansion.set(current=>[...new Set([...current,...ancestors])])
     revealOnReady.current=true
     setQuery("")
   }
@@ -449,7 +452,7 @@ export function Elements({header,batch,setBatch,screens,hierarchy,revision,moveH
       return added
     }):undefined}/>,header)}
     <ScrollArea viewportRef={setViewport} className="min-h-0 flex-1"><Rows viewport={viewport} revealRow={revealRow} screens={screens} batch={batch} setBatch={setBatch} key={query} hierarchy={hierarchy} revision={revision} moveHierarchy={moveHierarchy} rows={rows} selected={selected} select={select} bindings={bindings}
-      expanded={expanded} setExpanded={setExpanded} navigate={navigate} rename={rename} editor={editor} setLock={setLock} setVisible={setVisible}
+      expanded={expanded} setExpanded={expansion.set} navigate={navigate} rename={rename} editor={editor} setLock={setLock} setVisible={setVisible}
       duplicate={duplicate} commands={commands} manageShared={manageShared} searching={!!query} onReady={restoreViewport}/></ScrollArea>
   </div>
 }

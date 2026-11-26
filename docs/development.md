@@ -104,6 +104,8 @@ Before a release or a setup change, exercise the README commands in a fresh chec
 
 The Elements tree and Add Element picker use each visual descriptor for its Lucide glyph. Menu Text keeps its text glyph and original Button behavior. An authored Button uses the Button glyph. Structural Screens, Containers and source parts use the same 20 px glyph slot. The row reserves room for its name and drops the visible descriptor on narrow rows. The accessible description retains the descriptor and ancestor path. The stopped `element-search`, `element-tree-insertion` and `assets-search` areas exercise the header, row geometry, keyboard context menu, compressed hierarchy and tab-local browsing state.
 
+The Elements tree and document workspace persistence subscribe to disclosure changes. Opening a branch leaves the active Design canvas and its resources idle. The stopped `element-search` journey checks the usable Screen row up to the scrollbar, independent keyboard focus, drawing and capture calls, and expansion restored after reconnect.
+
 Elements and Properties share each owner’s `core.name` draft. An invalid inline Rename survives filtering and reconnect. Enter or blur commits a valid name, and Escape discards the draft. The `source-names` journey checks the tree, inspector and saved journal together.
 
 Content-sized Main Menu Buttons validate Hit Area and Hit Insets against the bounds of each distinct state font. In the stopped `main-menu-hit-area` area, a narrower Disabled row constrains edits from Normal and from a multi-selection. The preview displays the active state.

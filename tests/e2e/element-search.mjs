@@ -45,7 +45,25 @@ export async function findMenuEntry(page) {
     assert.ok(metrics.ordered && metrics.centered && metrics.fullWidth && metrics.type==="Screen" && !metrics.previews,JSON.stringify(metrics))
     const expanded=await measureElementRow(screen,"Screen","app-window")
     assert.equal(expanded.row.height,collapsed.row.height)
-    geometry.push({...metrics,collapsed,expanded})
+    const hitSurface=await screen.evaluate(node=>{
+      const {left,right,top,height}=node.getBoundingClientRect()
+      const bar=node.closest('[data-slot="scroll-area"]').querySelector('[data-slot="scroll-area-scrollbar"][data-orientation="vertical"]')
+      const y=top+height/2,track=bar?.getBoundingClientRect()
+      const end=track && track.width && y>=track.top && y<track.bottom ? Math.min(right,track.left) : right
+      const misses=[]
+      for(let x=Math.ceil(left)+1;x<Math.floor(end);x++){
+        if(!node.contains(document.elementFromPoint(x,y))) misses.push(x)
+      }
+      return {left,end,right,misses,labelEnd:node.querySelector(".element-descriptor").getBoundingClientRect().right}
+    })
+    assert.ok(hitSurface.end>=hitSurface.labelEnd-1,JSON.stringify(hitSurface))
+    assert.deepEqual(hitSurface.misses,[])
+    await screen.press("ArrowDown")
+    const firstChild=id+(id==="MENUPAGE_CHOOSE_SAVE_SLOT"?"/entry/0":"/heading")
+    await row(firstChild).and(page.locator(":focus")).waitFor({timeout:3000})
+    const focused=await row(firstChild).getAttribute("data-instance-id")
+    assert.equal(await screen.getAttribute("aria-selected"),"true")
+    geometry.push({...metrics,collapsed,expanded,hitSurface,focused})
   }
   await logo.click()
   const header=page.getByRole("tab",{name:"Elements",exact:true})
@@ -174,6 +192,60 @@ async function checkWorkflowHeadings(page) {
   await browser.getByRole("button",{name:"Clear element search"}).click()
   return {action:"Four workflow headings expand independently of open documents; inspect the Main Menu Start Game source occurrence",
     workflows:observations,element:start.id,captionKey:start.captionKey,destination:start.target}
+}
+
+async function browseStructuralScreens(page){
+  const browser=page.locator(".elements-browser"),query=browser.getByRole("textbox",{name:"Search Elements"})
+  const group=browser.locator('[data-instance-id="workflow/Save Game"]')
+  const screen=browser.locator('[data-instance-id="MENUPAGE_CHOOSE_SAVE_SLOT"]')
+  const tabs=page.getByRole("tablist",{name:"Open documents"})
+  const documents=()=>tabs.getByRole("tab").evaluateAll(nodes=>nodes.map(tab=>[tab.getAttribute("aria-label"),tab.getAttribute("aria-selected")]))
+  const selected=()=>browser.getByRole("treeitem",{selected:true}).getAttribute("data-instance-id")
+  const before={documents:await documents(),owner:await selected()}
+  const settle=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+  await settle()
+  const monitor=await page.evaluateHandle(()=>{
+    const calls=[],restore=[]
+    function count(target,key,include=()=>true){
+      const original=target[key]
+      target[key]=function(...args){
+        if(include.call(this))calls.push(key)
+        return Reflect.apply(original,this,args)
+      }
+      restore.push(()=>{target[key]=original})
+    }
+    count(CanvasRenderingContext2D.prototype,"clearRect",function(){return this.canvas.matches("canvas.design-surface")})
+    count(OffscreenCanvas.prototype,"getContext")
+    count(HTMLCanvasElement.prototype,"getContext",function(){return !this.isConnected || !!this.closest(".elements-browser")})
+    for(const method of ["toDataURL","toBlob"])count(HTMLCanvasElement.prototype,method)
+    for(const method of ["convertToBlob","transferToImageBitmap"])count(OffscreenCanvas.prototype,method)
+    count(globalThis,"createImageBitmap")
+    return ()=>{restore.forEach(undo=>undo());return calls}
+  })
+  let operations
+  try{
+    if(await group.getAttribute("aria-expanded")==="true")await group.click()
+    await group.click()
+    if(await screen.getAttribute("aria-expanded")==="true")await screen.locator(".disclosure").click()
+    await screen.locator(".disclosure").click()
+    await screen.getByRole("button",{name:/Collapse/}).waitFor()
+    await query.fill("Screen")
+    await browser.locator('[data-slot="scroll-area-viewport"]').hover()
+    await page.mouse.wheel(0,900)
+    await page.waitForFunction(()=>document.querySelector('.elements-browser [data-slot="scroll-area-viewport"]').scrollTop>500)
+    assert.equal(await browser.locator("img,canvas,[data-slot=skeleton]").count(),0)
+    await query.fill("")
+    await settle()
+  }finally{
+    operations=await monitor.evaluate(stop=>stop())
+    await monitor.dispose()
+  }
+  assert.deepEqual(operations,[])
+  assert.deepEqual(await documents(),before.documents)
+  assert.equal(await selected(),before.owner)
+  assert.equal(await screen.getAttribute("aria-expanded"),"true")
+  return {action:"Browse, filter and scroll structural Screens without drawing or capturing an image",
+    ...before,operations,expanded:["workflow/Save Game","MENUPAGE_CHOOSE_SAVE_SLOT"]}
 }
 
 async function checkVirtualHierarchy(page) {
@@ -418,6 +490,15 @@ if(import.meta.main){
     const observed=await findMenuEntry(page)
     assert.deepEqual(await lease.journal(),before)
     evidence.checks.push({action:"Filtered Elements selection, layout and focus restoration",...observed})
+    const browsing=await browseStructuralScreens(page)
+    await editor.close()
+    page=await editor.launch(path.join(path.dirname(output),"elements-profile"))
+    await lease.connect(page)
+    for(const id of browsing.expanded){
+      assert.equal(await page.locator('[data-instance-id="'+id+'"]').getAttribute("aria-expanded"),"true")
+    }
+    assert.deepEqual(await lease.journal(),before)
+    evidence.checks.push({...browsing,expansionRestored:true})
     evidence.outcome="Passed"
   }catch(error){
     evidence.error=String(error.stack??error)

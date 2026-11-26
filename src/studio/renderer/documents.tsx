@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type SetStateAction } from "react"
 import { documentRows, resolveDesignNavigationTarget, type AuthoredInstances, type BrowserRow, type DocumentWorkspace, type MenuDocument, type EditorProperties, type NavigationBindings, type MenuHierarchy } from "../../core/menu-document"
 import { AppWindow, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -6,6 +6,26 @@ import { ContextMenu, ContextMenuContent, ContextMenuGroup, ContextMenuItem, Con
 import { TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+
+// The tree and workspace persistence subscribe to disclosure changes independently.
+function createElementsExpansion(){
+  let expanded:string[]=[]
+  const listeners=new Set<()=>void>()
+  return {
+    getSnapshot:()=>expanded,
+    subscribe(listener:()=>void){
+      listeners.add(listener)
+      return ()=>{listeners.delete(listener)}
+    },
+    set(update:SetStateAction<string[]>){
+      const next=typeof update==="function"?update(expanded):update
+      if(next===expanded)return
+      expanded=next
+      for(const listener of listeners)listener()
+    },
+  }
+}
+export type ElementsExpansion=ReturnType<typeof createElementsExpansion>
 
 export function useDocuments(identity:string, report:(message:string)=>void, pendingEdit:()=>Promise<boolean>|null,
                              editor?:EditorProperties, dictionary?:Readonly<Record<string,string>>, instances?:AuthoredInstances,
@@ -21,13 +41,14 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
   const [active,setActive] = useState("")
   const [selection,setSelection] = useState<Record<string,string>>({})
   const [inspectingScreen,setInspectingScreen]=useState(false)
-  const [elementsExpanded,setElementsExpanded]=useState<string[]>([])
+  const [elementsExpansion]=useState(createElementsExpansion)
   const [numericDrafts,setNumericDrafts]=useState<DocumentWorkspace["numericDrafts"]>({})
   const [selectionBatch,setSelectionBatch]=useState<DocumentWorkspace["selectionBatch"]>()
   const [previewSize,setPreviewSize]=useState<DocumentWorkspace["previewSize"]>("standard")
-  useEffect(()=>{
-    if(identity) window.studio.documentWorkspace(identity,{tabs,active,selection,inspectingScreen,selectionBatch,elementsExpanded,numericDrafts,previewSize}).catch(e=>report(String(e)))
-  },[identity,tabs,active,selection,inspectingScreen,selectionBatch,elementsExpanded,numericDrafts,previewSize,report])
+  const persistWorkspace=useCallback((elementsExpanded:string[])=>{
+    if(identity) window.studio.documentWorkspace(identity,{tabs,active,selection,inspectingScreen,selectionBatch,
+      elementsExpanded,numericDrafts,previewSize}).catch(e=>report(String(e)))
+  },[identity,tabs,active,selection,inspectingScreen,selectionBatch,numericDrafts,previewSize,report])
   const screen = screens.find(s=>s.id === active)
   const owners=useMemo(()=>documentRows(screens,"",editor,instances,hierarchy),[screens,editor,instances,hierarchy])
   const selected = !inspectingScreen && owners.has(selection[active]) ? selection[active] : active
@@ -88,7 +109,7 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
   function revealInstance(id:string, parent:string,ancestors:string[]=[parent]) {
     if(!showScreen(parent))return
     inspect(parent,id)
-    setElementsExpanded(old=>[...new Set([...old,...ancestors])])
+    elementsExpansion.set(old=>[...new Set([...old,...ancestors])])
   }
   async function navigate(owner:string, instance:string) {
     const row=owners.get(instance)
@@ -104,7 +125,7 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
     if (!main) throw new Error("The compiled catalogue is missing Main Menu")
     setScreens(list); setTabs(workspace.tabs); setActive(workspace.active); setSelection(workspace.selection)
     setInspectingScreen(workspace.inspectingScreen===true)
-    setElementsExpanded(workspace.elementsExpanded)
+    elementsExpansion.set(workspace.elementsExpanded)
     setNumericDrafts(workspace.numericDrafts)
     setSelectionBatch(workspace.selectionBatch)
     setPreviewSize(workspace.previewSize)
@@ -113,7 +134,7 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
     setSelectionBatch(undefined)
     setInspectingScreen(false)
     navigation.current++;setBlocked("")
-    setScreens([]);setTabs([]);setActive("");setSelection({});setElementsExpanded([]);setNumericDrafts({});setPreviewSize("standard")
+    setScreens([]);setTabs([]);setActive("");setSelection({});elementsExpansion.set([]);setNumericDrafts({});setPreviewSize("standard")
   }
   function setFieldDraft(field:string,text:string|undefined,owner=selected) {
     setBlocked("")
@@ -141,8 +162,14 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
       target?.focus()
     })
   }
-  return {navigation,finishInspection,selectBatch,screens,tabs,screen,active,selected,selectedOwner,owners,editor,open,close,connect,disconnect,select,selectInstance,navigate,blocked,elementsExpanded,setElementsExpanded,
+  return {navigation,finishInspection,selectBatch,screens,tabs,screen,active,selected,selectedOwner,owners,editor,open,close,connect,disconnect,select,selectInstance,navigate,blocked,elementsExpansion,persistWorkspace,
     fieldDrafts:numericDrafts[selected]??{},numericDrafts,setFieldDraft,selectionBatch,setSelectionBatch,revealInstance,previewSize,setPreviewSize}
+}
+export function PersistDocumentWorkspace({docs}:{docs:ReturnType<typeof useDocuments>}){
+  const {elementsExpansion,persistWorkspace}=docs
+  const expanded=useSyncExternalStore(elementsExpansion.subscribe,elementsExpansion.getSnapshot)
+  useEffect(()=>persistWorkspace(expanded),[expanded,persistWorkspace])
+  return null
 }
 export function DocumentsBar({docs}:{docs:ReturnType<typeof useDocuments>}) {
   const strip=useRef<HTMLDivElement>(null)

@@ -5577,7 +5577,9 @@
       "implementation": [
         "src/studio/renderer/features/interface-tool/elements/elements.tsx",
         "src/core/menu-document.ts",
-        "src/studio/renderer/styles/studio.css"
+        "src/studio/renderer/styles/studio.css",
+        "src/studio/renderer/documents.tsx",
+        "src/studio/renderer/studio.tsx"
       ],
       "tests": [
         "tests/e2e/element-search.mjs",
@@ -5585,13 +5587,14 @@
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Instrument browsing for tree-triggered render and capture jobs before closing the requirement.",
+      "next": "Run the mapped structural Screen journey on the stable stopped editor candidate.",
       "editorAcceptance": {
-        "mapping": "Partial",
+        "mapping": "Complete",
         "requiredAreas": [
           "element-search"
         ],
-        "scope": "Measure two collapsed and expanded source Screens, aligned 20 px disclosure and glyph slots, full row, accessible ellipsis, right descriptor, fixed row height, visible focus independent of selection, and absence of preview nodes."
+        "scope": "Measure Choose Slot and Confirm Overwrite collapsed and expanded, accessible names, 20 px slots, aligned descriptors and a continuous hit surface across each usable row. Move keyboard focus to the first child while its Screen remains selected. Monitor canvas drawing, bitmap creation and capture during workflow/Screen disclosure, filtering and scrolling. Reconnect to the same journal and verify the saved expansion.",
+        "assertions": "10daf6f2a46627ac5fcb81d5a8d56d5ea522ccbd028348d5dae66eb128a0a5ed"
       }
     },
     "A/case/ELTREE-03": {
@@ -17905,10 +17908,10 @@
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Run the six stopped Design journeys on the stable editor candidate. After the complete editor milestone, exercise the same authored revision at actual game entry and through each source action.",
+      "next": "Run the seven mapped stopped areas on the stable editor candidate. After the complete editor milestone, exercise the same authored revision at game entry and through all three source actions.",
       "editorAcceptance": {
         "mapping": "Complete",
-        "assertions": "8bf524ca2b0b5d8a5759c9cf763bfcf83b527192a473c4569b85a2db6330e816",
+        "assertions": "10daf6f2a46627ac5fcb81d5a8d56d5ea522ccbd028348d5dae66eb128a0a5ed",
         "requiredAreas": [
           "main-menu-screen-journey",
           "main-menu-placement",
@@ -17918,7 +17921,7 @@
           "main-menu-cursor",
           "previous-screen-typography"
         ],
-        "reason": "The stopped checks inspect the source title, previous screen, three centred row captions, explicit and automatic coordinates, three Change Menu destinations in Design, shared logo artwork, randomized backdrop, and the conditional cursor.",
+        "reason": "Stock Design matches the source PNG. Check FEM_MM, the disabled previous page, three centred GXT captions, explicit and automatic placement, three Change Menu destinations, shared logo, randomized backdrop and conditional cursor. The pinned custom Main Menu declaration uses a null layout, so the default helper branch in Frontend.cpp cannot draw the left/right helper on this screen.",
         "scope": "The Main Menu previous-screen pass draws independently edited Before a Game and Game Loaded Quit Game prompts and preserves the target-only result."
       },
       "runtimeAcceptance": {

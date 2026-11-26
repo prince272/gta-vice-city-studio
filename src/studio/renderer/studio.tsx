@@ -20,7 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Spinner } from "@/components/ui/spinner"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { ConnectDialog } from "./connect-dialog"
-import { useDocuments, DocumentsBar } from "./documents"
+import { useDocuments, DocumentsBar, PersistDocumentWorkspace } from "./documents"
 import {arrangeHierarchy,axisPolicy,containerEdges} from "../../designer/container-scene"
 import {OutroDesignCanvas} from "./outro-stage"
 import {outroArt,stockOutroImage,type StageImageRef,outroSamples,outroScreen} from "../../core/outro-stage"
@@ -2318,6 +2318,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   }}>{Object.entries(themes).map(([value,{Icon,label}])=><DropdownMenuRadioItem key={value} value={value} closeOnClick>
     <Icon/>{label}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup>
   return <>
+    <PersistDocumentWorkspace docs={docs}/>
     <header className="caption"><strong>Vice City Studio</strong>
       <Menu label="File">{connectionItems}
         <DropdownMenuItem onClick={() => window.studio.exit()}><X/>Exit</DropdownMenuItem></Menu>
@@ -2377,7 +2378,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             setLock={playing||busy?undefined:(element,value)=>void edit({command:"lock",element,value})}
             setVisible={playing||busy?undefined:(element,value)=>void edit({command:"set",element,field:editorVisibility,value:Number(value)})}
             navigate={playing||busy?undefined:item=>{if(item.screen) void docs.navigate(item.screen.id,item.id)}}
-            expanded={docs.elementsExpanded} setExpanded={docs.setElementsExpanded}/>,
+            expansion={docs.elementsExpansion}/>,
           Assets: name && authored && <AssetsBrowser key={identity} stageTarget={!activeShared && docs.selected===outroArt && !locked(outroArt)} identity={identity} inventory={inventory} englishDigest={englishSourceDigest.current} ownerName={id=>docs.owners.get(id)?.label} inspect={inspectAsset} selection={inspectingAsset?asset:undefined} properties={assetTarget} saved={authored}
             edit={edit} disabled={playing||busy} assignment={(id,mask)=>{
               if(activeShared && (sharedDefinition?.kind==="container" || sharedDefinition?.kind==="polygon" || sharedDefinition?.kind==="highlight")){
