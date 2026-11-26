@@ -48,7 +48,7 @@ import { authoredInstance, canAssignMenuNavigation, mainMenuInteractionOwner, ha
   focusDirections, settledMenuCondition, mainMenuLayout, mainMenuLayoutError, defaultMenuTextMargin,
   type CaptionTypographyOwner, type ImageCrop, type ImageLayout, type ImageOverflow, type LayoutBox } from "../../core/menu-document"
 import { captionContent, captionError, defaultMenuFontSize, headingNumberFields, headingShadowX, headingShadowY,
-  isCaptionField, isLocalizedCaptionField, isTranslationField, localizeCaption, projectCaptionTreatment, resolveCaption, textSize, translationFields,
+  type CaptionFallback, captionWordingFields, isCaptionField, isCaptionWordingField, isLocalizedCaptionField, isTranslationField, localizeCaption, projectCaptionTreatment, resolveCaption, textSize, translationFields,
   type CaptionField, type CaptionValues } from "../../core/menu-caption"
 import {captionEffectColours,captionEffectNumbers,headingPassOffsets,isCaptionEffect} from "../../core/caption-effects"
 import {alignmentFraction,captionTypography,captionTypographyFields,selectionCaptionMetrics,sharedCaptionLayoutFields,isSharedCaptionLayoutField,type SharedCaptionLayoutField,isCaptionWrapField,captionWrapError,usesAuthoredCaptionTypography,textBackground,textBackgroundOnly,textOutlineWidth,textShadowOffset,TextAlign,TextWrap,
@@ -598,7 +598,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   }
   const designCaptions={...committedCaptions}
   if(sharedDraft && sharedDraft.design===activeShared && sharedDraft.language===captionLanguage &&
-      isCaptionField(sharedDraft.field) && typeof sharedDraft.value==="string"){
+      isCaptionWordingField(sharedDraft.field) && typeof sharedDraft.value==="string"){
     for(const [element,design] of Object.entries(authored?.sharedLinks??{})){
       if(design===activeShared && authored?.captionOriginals[element] && inherits(element,sharedDraft.field))
         designCaptions[element]={...designCaptions[element],[sharedDraft.field]:sharedDraft.value}
@@ -832,17 +832,13 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const resolvedSize=(element:string,fields:FieldValues,sample=sampleFor(element))=>
     resolveSampleField(defaultMenuFontSize,textSize,fields[element],sample,originals?.[element])
   const exactFont=(element:string)=>fontHandle(resolvedFace(element))
-  function caption(element:string,values?:CaptionValues) {
+  function caption(element:string,values?:CaptionValues & {fallbackWording?:CaptionFallback}) {
     const effectiveValues={...authored?.captionOriginals[element],...values}
     const field=captionContent(effectiveValues["text.mode"])
     const translation=values && field && !Object.hasOwn(values,field)
-      ? localizeCaption(authored?.captionOverrides[element]??{},authored?.localizedCaptions[element],captionLanguage).fallback()
+      ? values.fallbackWording??localizeCaption(authored?.captionOverrides[element]??{},authored?.localizedCaptions[element],captionLanguage).fallback()
       : undefined
-    if(translation){
-      effectiveValues["text.mode"]=translation.field==="text.literal"?"literal":"formatted"
-      effectiveValues[translation.field]=translation.value
-    }
-    return {...resolveCaption(effectiveValues,dictionary,english),translationFallback:translation?.source}
+    return {...resolveCaption(effectiveValues,dictionary,english,translation),translationFallback:translation?.source}
   }
   const selectedFaceId=resolvedFace(docs.selected)
   const selectedFontStatus=fontStatus(selectedFaceId)
@@ -1228,7 +1224,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           if(isCaptionField(command.field)){
             const values={...captions[command.element]}
             if(command.command==="reset" && command.field==="text.mode"){
-              const restored=current.state.captionModeResets[element]?.[command.resetTarget??"baseline"]
+              const restored=current.state.captionModeBaselines[element]
               if(restored!==undefined)values["text.mode"]=restored
             }else if(command.command==="reset")delete values[command.field]
             else if(typeof command.value==="string")Object.assign(values,{[command.field]:command.value})
@@ -1270,7 +1266,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         return command
       }
       if(command.command==="shared-apply" || command.command==="shared-set-fields" || (command.command==="shared-set" || command.command==="shared-reset") &&
-          (measuresSharedCaption(command.field) || changesButtonCorners(command.field) || isCaptionField(command.field) || isCaptionFaceField(command.field))){
+          (measuresSharedCaption(command.field) || changesButtonCorners(command.field) || isCaptionWordingField(command.field) || isCaptionFaceField(command.field))){
         const definition=current.state.sharedDesigns[command.design]
         if(definition?.kind==="button-caption" || definition?.kind==="caption"){
           const snapshot=current.state
@@ -1296,33 +1292,30 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           }
           const previousFields=designNumbers(snapshot)
           const fields=designNumbers(prospective),images=imagesFor(prospective),captions=captionsFor(prospective)
-          const contentEdit=(command.command==="shared-set" || command.command==="shared-reset") && isCaptionField(command.field)
+          const contentEdit=(command.command==="shared-set" || command.command==="shared-reset") && isCaptionWordingField(command.field)
           const linkingContent=command.command==="shared-apply"
           const changedCaptionUsers=new Set<string>()
           if(contentEdit || linkingContent){
-            const change=(command.command==="shared-set" || command.command==="shared-reset") && isCaptionField(command.field)?
+            const change=(command.command==="shared-set" || command.command==="shared-reset") && isCaptionWordingField(command.field)?
               {field:command.field,value:command.command==="shared-set"?String(command.value):undefined}:undefined
             const {layer,resources}=projectCaptionTreatment(definition,captionLanguage,change)
-            const inherited=localizeCaption(layer,layer["text.caption"],captionLanguage)
             for(const id of users){
               if(!snapshot.captionOriginals[id])continue
               const own=snapshot.captionIndependent?.[id]
               const perUse=localizeCaption(own?.values??{},own?.caption,captionLanguage)
-              const next={...perUse.local}
-              if(own?.inheritsLanguageMode)delete next["text.mode"]
+              const inherited=localizeCaption(own?.values??{},layer["text.caption"],captionLanguage)
+              const next:CaptionValues & {fallbackWording?:CaptionFallback}={...perUse.local}
               const explicit=snapshot.captionLocalFields?.[id]??[]
-              for(const field of ["text.mode","text.key","text.fallback","text.literal","text.formatted"] as const){
+              for(const field of captionWordingFields){
                 if(explicit.includes(field) || snapshot.sharedBaseline[id]?.includes(field))continue
-                const value=field==="text.key" || field==="text.fallback"?resources[field]:inherited.local[field]
+                const value=field==="text.key" || field==="text.fallback"?resources[field]:layer["text.caption"]?.translations[captionLanguage]?.values[field]
                 if(value!==undefined)Object.assign(next,{[field]:value})
               }
               const active=captionContent(next["text.mode"]??snapshot.captionOriginals[id]["text.mode"])
               if(active && next[active]===undefined){
                 const fallback=perUse.fallback()??inherited.fallback()
-                if(fallback){
-                  next["text.mode"]=fallback.field==="text.literal"?"literal":"formatted"
-                  next[fallback.field]=fallback.value
-                }else next[active]=snapshot.captionOriginals[id][active]??""
+                if(fallback)next.fallbackWording=fallback
+                else next[active]=snapshot.captionOriginals[id][active]??""
               }
               if(JSON.stringify(caption(id,next).lines)!==JSON.stringify(caption(id,captions[id]).lines) ||
                  next["text.mode"]!==captions[id]?.["text.mode"] || next["text.key"]!==captions[id]?.["text.key"])
@@ -1862,7 +1855,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   function inherits(element:string,field:string) {
     const target=sharedDefinition?.kind==="image"?sharedImageTarget(element,field):field
     if(!target)return false
-    if(isCaptionField(target))return !!authored?.captionOriginals[element] && !authored.captionLocalFields?.[element]?.includes(target)
+    if(isCaptionWordingField(target))return !!authored?.captionOriginals[element] && !authored.captionLocalFields?.[element]?.includes(target)
       && !authored.sharedBaseline[element]?.includes(target)
     const local=isImageResourceField(target)?authored?.imageOverrides[element]:isAppearanceField(target)?
       authored?.appearanceOverrides[element]:authored?.overrides[element]
@@ -2540,7 +2533,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             numericPreview={sharedDraft?.design===activeShared && typeof sharedDraft.value==="number"?{field:sharedDraft.field,value:sharedDraft.value}:undefined}
             fonts={fontCatalogue?.session===identity?fontCatalogue.faces:undefined} disabled={sharedScopeDisabled} edit={edit}
             leave={hasCanvas?undefined:leaveShared}
-            preview={(field,value)=>setSharedDraft(value===undefined?undefined:{design:activeShared,field,value,language:isCaptionField(field)?captionLanguage:undefined})}
+            preview={(field,value)=>setSharedDraft(value===undefined?undefined:{design:activeShared,field,value,language:isCaptionWordingField(field)?captionLanguage:undefined})}
             uses={<>{sharedUses.length>0?<ul aria-label="Shared Design Uses">{sharedUses.map(element=>{
               const row=docs.owners.get(element)
               return <li key={element}><Button variant="ghost" size="sm" title={row?.label} disabled={!row?.screen}
@@ -2627,7 +2620,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             hitSize={rowSelection?extent(rowSelection,design,designCaptions,activeSample):undefined}
             captionFields={authored?.captionOriginals[docs.selected] && {
               original:authored.captionOriginals[docs.selected],values:committedCaptions[docs.selected]??{},
-              modeResets:authored.captionModeResets[docs.selected]??{},
+              modeBaseline:authored.captionModeBaselines[docs.selected],
               resolved:caption(docs.selected,designCaptions[docs.selected]),resources,validate:validateCaption,
               generatedKey:authored.localizedCaptions[docs.selected]?.key, availableLanguage:!!availableLanguage,
             }}

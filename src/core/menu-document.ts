@@ -15,7 +15,7 @@ import {highlightNumbers,highlightShadowNumbers,mainHighlight,mainHighlightShado
 import {cursorNumbers,cursorShadowNumbers,cursorSpriteNumbers,cursorTint,cursorShadowTint,cursorShadowX,cursorShadowY,mainCursor,mainCursorShadow,mainCursorSprite,
   type settledCursorCondition} from "./menu-cursor"
 import { hudBankFontSize, hudBankOwner, hudBankOwners, hudScreen } from "./hud-bank-captions"
-import type { CaptionField, CaptionMode, CaptionValues, CaptionLines, LocalizedCaption, CaptionTreatment } from "./menu-caption"
+import type { CaptionField, CaptionWordingField, CaptionMode, CaptionValues, CaptionLines, LocalizedCaption, CaptionTreatment } from "./menu-caption"
 import type {CaptionEffectNumber} from "./caption-effects"
 import {captionTypographyNumbers,type SharedCaptionLayoutField} from "./caption-typography"
 import type { AppearanceField, AppearanceSample, AppearanceValues, Rgba8, SharedButtonColour, StateField } from "./menu-appearance"
@@ -676,9 +676,9 @@ export interface AuthoredRevision {
   canRedo:boolean
   overrides:FieldValues
   originals:FieldValues
-  captionIndependent?:Record<string,{values:CaptionValues;caption?:LocalizedCaption;inheritsLanguageMode?:boolean}>
+  captionIndependent?:Record<string,{values:CaptionValues;caption?:LocalizedCaption}>
   captionLocalFields?:Record<string,CaptionField[]>
-  captionModeResets:Record<string,Partial<Record<"baseline"|"shared",CaptionMode>>>
+  captionModeBaselines:Partial<Record<string,CaptionMode>>
   captionOverrides:Record<string,CaptionValues>
   captionOriginals:Record<string,CaptionValues>
   localizedCaptions:Record<string,LocalizedCaption>
@@ -708,8 +708,8 @@ export interface AuthoredRevision {
 }
 export type CaptionPositionField="layout.placement"|"layout.x"|"layout.y"
 type CaptionSizeField="layout.sizing"|"layout.width"|"layout.height"
-export type SharedCaptionField=CaptionField|CaptionPositionField|CaptionSizeField|TransformField|PaddingField|typeof imageOverflow|typeof layoutAnchorX|typeof layoutAnchorY|keyof typeof imageSizeLimits|SharedCaptionLayoutField|CaptionEffectNumber|"header.passColor"|"text.size"|"text.face"|StateField<"text.size">|StateField<"text.face">|SharedButtonField
-export type SharedCaptionFields=Omit<CaptionValues,"text.languageModes"> & Partial<Record<CaptionPositionField|CaptionSizeField|TransformField|PaddingField|typeof imageOverflow|typeof layoutAnchorX|typeof layoutAnchorY|keyof typeof imageSizeLimits|SharedCaptionLayoutField|CaptionEffectNumber|"text.size"|StateField<"text.size">|ButtonNumberField|ButtonStateNumber|ButtonSamplerField,number> &
+export type SharedCaptionField=CaptionWordingField|CaptionPositionField|CaptionSizeField|TransformField|PaddingField|typeof imageOverflow|typeof layoutAnchorX|typeof layoutAnchorY|keyof typeof imageSizeLimits|SharedCaptionLayoutField|CaptionEffectNumber|"header.passColor"|"text.size"|"text.face"|StateField<"text.size">|StateField<"text.face">|SharedButtonField
+export type SharedCaptionFields=Partial<Record<CaptionWordingField,string>> & Partial<Record<CaptionPositionField|CaptionSizeField|TransformField|PaddingField|typeof imageOverflow|typeof layoutAnchorX|typeof layoutAnchorY|keyof typeof imageSizeLimits|SharedCaptionLayoutField|CaptionEffectNumber|"text.size"|StateField<"text.size">|ButtonNumberField|ButtonStateNumber|ButtonSamplerField,number> &
   Record<"text.face"|StateField<"text.face">,import("./font-resources").FontFaceId> & Record<SharedButtonColour|"header.passColor",Rgba8> &
   Record<Exclude<ButtonResourceField,"image.mask"|StateField<"image.mask">>,ImageId|null> & Record<"image.mask"|StateField<"image.mask">,MaskId|null>>
 export interface SharedCaptionDesign {

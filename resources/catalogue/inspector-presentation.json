@@ -393,7 +393,7 @@
     },
     {
       "treatment": "Independent field",
-      "decision": "Text Mode. Put it before the applicable source-key, literal or formatted editor.",
+      "decision": "Text Mode belongs to the individual caption in the active language. Put it before the applicable source-key, literal or formatted editor. Shared Designs expose the wording fields directly.",
       "fields": [
         "text.mode"
       ],

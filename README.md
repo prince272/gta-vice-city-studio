@@ -52,6 +52,8 @@ HUD Design includes source-backed zone and vehicle caption samples. Their Bank d
 
 ## Upgrade an older saved project
 
+Connecting a schema-1 journal with the current installation identity upgrades caption Text Mode to schema 2. Studio records the effective mode on each caption for its saved languages and keeps an exact recovery copy beside the journal. Source Original and Creation Defaults remain the instance reset targets.
+
 Close Studio, then run `python tools/upgrade_saved_project.py "C:\path\to\Vice City"` to check the installation's saved journals. Add `--apply` to upgrade them and keep byte-for-byte copies in the installation's `.vice-city-studio` folder. Open Studio and reconnect after the upgrade.
 
 ## Verification

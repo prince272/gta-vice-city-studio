@@ -12,7 +12,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "src/services"))
-from authoring import HEADING, LOGO, MAIN, ROW_IDS, TEXT_CAPTION, apply, open_record, source_originals
+from authoring import HEADING, LOGO, MAIN, ROW_IDS, TEXT_CAPTION, apply, authored_dictionary_payloads, caption_signature, creation_defaults, open_record, source_originals
 from connect import directory_identity, initialize, refresh_dictionaries
 from gxt import authored_main, discover, main_strings
 from storage import save, windows_io_path
@@ -20,83 +20,150 @@ from upgrade_saved_project import upgrade_records
 
 
 class AuthoredDictionary(unittest.TestCase):
-    def test_scoped_caption_mode_reset_and_live_shared_fallback(self):
+    def test_local_mode_and_shared_wording_keep_per_language_keys_and_publication(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
             studio, text = root/".vice-city-studio", root/"TEXT"
             studio.mkdir()
             text.mkdir()
-            stock = {"FEM_MM":"Main Menu","FEP_STG":"Start Game"}
-            for language in ("american","french","german"):
+            stock = {"FEM_MM":"Main Menu", "FEP_STG":"Start Game"}
+            for language in ("american", "french", "german"):
                 (text/(language+".gxt")).write_bytes(authored_main(stock))
             self.enterContext(patch("authoring.verified_english",return_value=(None,stock)))
             revision = 0
-            def edit(command,**fields):
+
+            def edit(command, **fields):
                 nonlocal revision
                 result = apply(root,dict(command=command,identity="mode-reset",revision=revision,**fields))
                 revision = result["revision"]
                 return result
 
-            def modes(result,owner=HEADING):
-                return result["captionModeResets"].get(owner,{})
+            def wording(state, owner, locale):
+                key = state["localizedCaptions"][owner]["key"]
+                return main_strings((studio/"assets"/"TEXT"/(locale+".gxt")).read_bytes(),western=False)[1][key]
 
-            def published(result,owner=HEADING):
-                key = result["localizedCaptions"][owner]["key"]
-                return main_strings((studio/"assets/TEXT/french.gxt").read_bytes(),western=False)[1][key]
-
-            create = edit("insert",parent=MAIN,preset="text")["history"][-1]["element"]
+            other = edit("insert",parent=MAIN,preset="text")["history"][-1]["element"]
+            design = edit("shared-create",element=HEADING,value="Common wording")["history"][-1]["element"]
+            for owner in (HEADING, other):
+                edit("shared-apply",element=owner,design=design)
             edit("language",value="french")
-            for owner in (HEADING,create):
-                changed=edit("set",element=owner,field="text.mode",value="formatted")
-                baseline = "gxt" if owner == HEADING else "literal"
-                self.assertEqual(modes(changed,owner),{"baseline":baseline})
-                restored=edit("reset",element=owner,field="text.mode")
-                self.assertNotIn("french",restored["captionOverrides"].get(owner,{}).get("text.languageModes",{}))
-                self.assertEqual(modes(restored,owner),{})
-            edit("language",value="american")
-            design=edit("shared-create",element=HEADING,value="Reusable heading")["history"][-1]["element"]
-            edit("shared-apply",element=HEADING,design=design)
-            edit("shared-set",design=design,field="text.mode",value="literal")
             edit("set",element=HEADING,field="text.mode",value="formatted")
-            edit("language",value="french")
-            edit("set",element=HEADING,field="text.mode",value="literal")
-            edit("set",element=HEADING,field="text.literal",value="Sans format")
-            edit("set",element=HEADING,field="text.mode",value="formatted")
-            changed=edit("set",element=HEADING,field="text.formatted",value="~g~Format~s~")
-            self.assertEqual(modes(changed),{"baseline":"gxt","shared":"literal"})
-            restored=edit("reset",element=HEADING,field="text.mode",resetTarget="baseline")
-            self.assertEqual(modes(restored),{"shared":"literal"})
-            resumed=edit("reset",element=HEADING,field="text.mode",resetTarget="shared")
-            self.assertEqual(modes(resumed),{"baseline":"gxt"})
-            self.assertNotIn("text.mode",resumed["captionLocalFields"][HEADING])
-            self.assertTrue(resumed["captionIndependent"][HEADING]["inheritsLanguageMode"])
-            self.assertEqual(resumed["captionOverrides"][HEADING]["text.languageModes"]["french"],"literal")
-            self.assertEqual(published(resumed),"Sans format")
-            before_reopen=open_record(studio,"mode-reset")["overrides"][HEADING]
-            self.assertNotIn("french",before_reopen.get("text.languageModes",{}))
-            self.assertEqual(modes(edit("undo")),{"shared":"literal"})
-            self.assertEqual(modes(edit("redo")),{"baseline":"gxt"})
-            self.assertEqual(open_record(studio,"mode-reset")["overrides"][HEADING],before_reopen)
-            en=edit("language",value="american")
-            self.assertEqual(en["captionOverrides"][HEADING]["text.mode"],"formatted")
-            de=edit("language",value="german")["captionOverrides"][HEADING]
-            self.assertEqual(de.get("text.languageModes",{}).get("german",de["text.mode"]),"formatted")
-            edit("language",value="american")
-            edit("shared-set",design=design,field="text.mode",value="formatted")
-            updated=edit("language",value="french")
-            self.assertEqual(updated["captionOverrides"][HEADING]["text.languageModes"]["french"],"formatted")
-            self.assertEqual(published(updated),"~g~Format~s~")
-            edit("shared-set",design=design,field="text.mode",value="literal")
+            edit("set",element=other,field="text.mode",value="literal")
+            edit("shared-set",design=design,field="text.literal",value="Rouge")
+            state=edit("shared-set",design=design,field="text.formatted",value="~r~Rouge~s~")
+            keys = {owner:state["localizedCaptions"][owner]["key"] for owner in (HEADING,other)}
+            self.assertNotEqual(keys[HEADING],keys[other])
+            self.assertEqual(wording(state,HEADING,"french"),"~r~Rouge~s~")
+            self.assertEqual(wording(state,other,"french"),"Rouge")
+            self.assertEqual(state["captionModeBaselines"][HEADING],"gxt")
+            restored=edit("reset",element=HEADING,field="text.mode")
+            self.assertNotIn(HEADING,restored["captionModeBaselines"])
+            self.assertEqual(wording(restored,other,"french"),"Rouge")
+            self.assertEqual(wording(edit("undo"),HEADING,"french"),"~r~Rouge~s~")
+            edit("redo")
+            lane=edit("set",element=HEADING,field="text.mode",value="literal")
+            self.assertEqual(wording(lane,HEADING,"french"),"Rouge")
             copy=edit("duplicate",element=HEADING)["history"][-1]["element"]
-            detached=edit("shared-detach",element=HEADING)
-            for owner in (HEADING,copy):
-                self.assertEqual(detached["captionOverrides"][owner]["text.languageModes"]["french"],"literal")
-                self.assertEqual(published(detached,owner),"Sans format")
-                self.assertNotIn("text.sharedModeLanguages",open_record(studio,"mode-reset")["overrides"][owner])
-            edited_copy=edit("set",element=copy,field="text.mode",value="gxt")
-            self.assertEqual(modes(edited_copy,copy)["baseline"],"literal")
-            restored_copy=edit("reset",element=copy,field="text.mode",resetTarget="baseline")
-            self.assertEqual(restored_copy["captionOverrides"][copy]["text.languageModes"]["french"],"literal")
+            saved=edit("shared-detach",element=HEADING)
+            self.assertEqual(wording(saved,HEADING,"french"),"Rouge")
+            self.assertEqual(wording(saved,copy,"french"),"Rouge")
+            self.assertEqual(open_record(studio,"mode-reset")["overrides"][HEADING]["text.languageModes"]["french"],"literal")
+            edit("language",value="american")
+            changed=edit("set",element=other,field="text.mode",value="formatted")
+            self.assertEqual(changed["captionModeBaselines"][other],"literal")
+            edited=edit("shared-set",design=design,field="text.formatted",value="~g~Green~s~")
+            self.assertEqual(wording(edited,other,"american"),"~g~Green~s~")
+            edit("language",value="german")
+            changed=edit("set",element=other,field="text.mode",value="literal")
+            self.assertEqual(changed["captionOverrides"][other]["text.languageModes"]["german"],"literal")
+            project=open_record(studio,"mode-reset")
+            local=project["overrides"][other]
+            fallback=caption_signature(project,project["sharedDesigns"],other,local,creation_defaults(local["core.instance"]))
+            self.assertEqual(fallback,("text.formatted","~g~Green~s~"))
+            self.assertFalse((studio/"assets/TEXT/german.gxt").exists())
+            dictionary=(studio/"assets/TEXT/french.gxt").read_bytes()
+            j=studio/"installation.json"
+            before=j.read_bytes()
+            for command, target in (("shared-set",{"design":design,"value":"formatted"}),("shared-reset",{"design":design}),
+                                    ("reset",{"element":other,"resetTarget":"shared"})):
+                with self.assertRaises(ValueError):
+                    edit(command,field="text.mode",**target)
+                self.assertEqual(j.read_bytes(),before)
+                self.assertEqual((studio/"assets/TEXT/french.gxt").read_bytes(),dictionary)
+
+    def test_implicit_created_mode_preserves_last_published_wording_across_migration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            folder=root/".vice-city-studio"
+            folder.mkdir()
+            (root/"TEXT").mkdir()
+            for language in ("american","french"):
+                (root/"TEXT"/(language+".gxt")).write_bytes(authored_main({"FEM_MM":"Main Menu"}))
+            self.enterContext(patch("authoring.verified_english",return_value=(None,{"FEM_MM":"Main Menu"})))
+            identity="implicit-caption-mode"
+            revision=0
+
+            def edit(command, **fields):
+                nonlocal revision
+                updated=apply(root, dict(identity=identity, revision=revision, command=command, **fields))
+                revision=updated["revision"]
+                return updated
+
+            design=edit("shared-create",element=HEADING,value="Two wording channels")["history"][-1]["element"]
+            donor=edit("insert",parent=MAIN,preset="text")["history"][-1]["element"]
+            edit("shared-apply",element=donor,design=design)
+            literal, formatted = "Literal English", "~g~Formatted English~s~"
+            edit("shared-set",design=design,field="text.literal",value=literal)
+            edit("set",element=donor,field="text.mode",value="formatted")
+            edit("shared-set",design=design,field="text.formatted",value=formatted)
+            peer=edit("insert",parent=MAIN,preset="text")["history"][-1]["element"]
+            state=edit("shared-apply",element=peer,design=design)
+            donor_key,peer_key=(state["localizedCaptions"][owner]["key"] for owner in (donor,peer))
+            expected=authored_main({donor_key:formatted,peer_key:formatted})
+            american=folder/"assets/TEXT/american.gxt"
+            self.assertEqual(american.read_bytes(),expected)
+            # This history contains only local mode edits and has the schema-1 shape.
+            journal=folder/"installation.json"
+            record=json.loads(journal.read_bytes())
+            record["schema"]=1
+            save(journal,record)
+            migrated=open_record(folder,identity)
+            local=migrated["overrides"][peer]
+            self.assertNotIn("text.mode",local)
+            self.assertNotIn("text.languageModes",local)
+            baseline=creation_defaults(local["core.instance"])
+            self.assertEqual(baseline["text.mode"],"literal")
+            self.assertEqual(caption_signature(migrated,migrated["sharedDesigns"],peer,local,baseline),("literal",literal))
+            self.assertEqual(american.read_bytes(),expected)
+            # A new publication of the migrated state must preserve the exact two keys and bytes.
+            self.assertEqual(authored_dictionary_payloads(migrated,discover(root),set())["american.gxt"],expected)
+            edit("set",element=peer,field="text.mode",value="literal")
+            explicit=authored_main({donor_key:formatted,peer_key:literal})
+            self.assertEqual(american.read_bytes(),explicit)
+            edit("reset",element=peer,field="text.mode")
+            self.assertEqual(american.read_bytes(),expected)
+            edit("undo")
+            self.assertEqual(american.read_bytes(),explicit)
+            edit("redo")
+            self.assertEqual(american.read_bytes(),expected)
+            edit("language",value="french")
+            edit("set",element=peer,field="text.mode",value="literal")
+            edit("shared-set",design=design,field="text.literal",value="Bonjour")
+            edit("shared-set",design=design,field="text.formatted",value="~g~Bonjour~s~")
+            self.assertEqual((folder/"assets/TEXT/french.gxt").read_bytes(),
+                             authored_main({peer_key:"Bonjour",donor_key:"~g~Bonjour~s~"}))
+            self.assertEqual(american.read_bytes(),expected)
+
+            unlinked=edit("insert",parent=MAIN,preset="text")["history"][-1]["element"]
+            for locale in ("french","american"):
+                edit("language",value=locale)
+                edit("set",element=unlinked,field="text.mode",value="literal")
+                local=open_record(folder,identity)["overrides"][unlinked]
+                self.assertEqual(local.get("text.mode") if locale=="american" else local["text.languageModes"][locale],"literal")
+                edit("reset",element=unlinked,field="text.mode")
+                local=open_record(folder,identity)["overrides"][unlinked]
+                self.assertNotIn("text.mode",local)
+                self.assertNotIn(locale,local.get("text.languageModes",{}))
 
     def test_caption_mode_commits_require_the_captured_language_in_each_scope(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -125,7 +192,7 @@ class AuthoredDictionary(unittest.TestCase):
             def reject_mode(target, prefix="", language="american"):
                 before = snapshot()
                 for command, options in (("set", {"value": "formatted"}), ("reset", {})):
-                    with self.subTest(target=target, command=prefix+command), self.assertRaisesRegex(ValueError, "available Language"):
+                    with self.subTest(target=target, command=prefix+command), self.assertRaisesRegex(ValueError, "does not support" if prefix else "available Language"):
                         edit(prefix+command, **target, field="text.mode", language=language, **options)
                     self.assertEqual(snapshot(), before)
 
@@ -169,7 +236,7 @@ class AuthoredDictionary(unittest.TestCase):
                         reject_mode({"element": peer}, language=captured)
                     before = snapshot()
                     for captured in ("american", None, 7):
-                        with self.assertRaisesRegex(ValueError, "available Language"):
+                        with self.assertRaisesRegex(ValueError, "Text Mode resets"):
                             edit("reset", element=peer, field="text.mode", resetTarget="shared", language=captured)
                         self.assertEqual(snapshot(), before)
                 (text / "FrEnCh.GxT").rename(text / "absent.bin")
@@ -532,6 +599,217 @@ class AuthoredDictionary(unittest.TestCase):
                 self.assertNotEqual(peer_key, key)
                 self.assertEqual(dictionary("FrEnCh.GxT"), {peer_key: "~r~Café~s~"})
             self.assertEqual((source / "FrEnCh.GxT").read_bytes(), french)
+
+
+class SavedCaptionMigration(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.studio = self.root / ".vice-city-studio"
+        self.studio.mkdir()
+        self.journal = self.studio / "installation.json"
+        self.backup = self.studio / "installation.previous.json"
+        text = self.root / "TEXT"
+        text.mkdir()
+        stock = {"FEP_STG": "Start Game", "FEP_OPT": "Options"}
+        for language in ("american", "french"):
+            (text / (language + ".gxt")).write_bytes(authored_main(stock))
+        self.enterContext(patch("authoring.verified_english", return_value=(None, stock)))
+        fragment = json.loads((ROOT / "tests/fixtures/linked-caption-schema-1.json").read_text())
+        self.legacy = dict(schema=1, base="migration", originals=source_originals(), **fragment)
+        self.design, = self.legacy["sharedDesigns"]
+        self.first, self.second = list(self.legacy["overrides"])
+
+    def append(self, scope, command, owner, after, **attrs):
+        state = self.legacy
+        store = state[{"runtime": "overrides", "shared": "sharedDesigns", "project": "project"}[scope]]
+        state["revision"] += 1
+        state["runtimeRevision"] = state["revision"]
+        state["cursor"] += 1
+        state["history"].append(dict(element=owner, before=store.get(owner, {}), after=after,
+                                     command=command, scope=scope, revision=state["revision"], **attrs))
+        store[owner] = after
+
+    def test_french_inherited_literal_english_local_gxt_and_retained_redo(self):
+        from copy import deepcopy
+        from authoring import (PROJECT_SCHEMA, TEXT_MODE, TEXT_LANGUAGE_MODES, authored_dictionary_payloads,
+                               saved_caption_mode, verify_record)
+        state, owner, design = self.legacy, self.first, self.design
+        local = {**state["overrides"][owner], TEXT_MODE: "gxt"}
+        self.append("runtime", "set", owner, local, field=TEXT_MODE, language="american")
+        self.append("project", "language", "game", {"game.language": "french"})
+        shared = deepcopy(state["sharedDesigns"][design])
+        del shared["content"][TEXT_LANGUAGE_MODES]
+        self.append("shared", "shared-reset", design, shared, field=TEXT_MODE, language="french")
+        wording = deepcopy(shared)
+        french = wording["content"][TEXT_CAPTION]["translations"]["french"]
+        french["values"]["text.literal"] = "Acheter un billet"
+        french["field"] = "text.literal"
+        self.append("shared", "shared-set", design, wording, field="text.literal", language="french")
+        self.append("runtime", "set", owner, {**local, TEXT_LANGUAGE_MODES: {"french": "formatted"}},
+                    field=TEXT_MODE, language="french")
+        self.append("runtime", "reset", owner, {**local, "text.sharedModeLanguages": ["french"]},
+                    field=TEXT_MODE, language="french", resetTarget="shared")
+        saved = deepcopy(state)
+        changed = deepcopy(wording)
+        changed["content"][TEXT_LANGUAGE_MODES] = {"french": "formatted"}
+        self.append("shared", "shared-set", design, changed, field=TEXT_MODE, language="french")
+        unused = "shared:" + "0"*32
+        self.append("shared", "shared-duplicate", unused, {**changed, "name": "Unused"})
+        self.append("shared", "shared-reset", unused, {**wording, "name": "Unused"},
+                    field=TEXT_MODE, language="french")
+        # The user saved with the next three entries still on the Redo branch.
+        saved.update(history=state["history"], revision=state["revision"]+3, runtimeRevision=state["revision"]+3)
+        self.journal.write_text(json.dumps(saved), encoding="utf-8")
+        self.backup.write_text(json.dumps(state), encoding="utf-8")
+        originals = {path: path.read_bytes() for path in (self.journal, self.backup)}
+        current = open_record(self.studio, "migration")
+        self.assertEqual(current["schema"], PROJECT_SCHEMA)
+        for key in ("cursor", "revision", "runtimeRevision", "originals", "project"):
+            self.assertEqual(current[key], saved[key])
+        for path, raw in originals.items():
+            archive = self.studio / f"{path.name}.pre-local-caption-mode-{hashlib.sha256(raw).hexdigest()}.json"
+            self.assertEqual(archive.read_bytes(), raw)
+            self.assertEqual(json.loads(path.read_text())["schema"], PROJECT_SCHEMA)
+        once = self.journal.read_bytes()
+        self.assertEqual(open_record(self.studio, "migration"), current)
+        self.assertEqual(self.journal.read_bytes(), once)
+        self.assertEqual(current["history"][-1]["command"], "checkpoint")
+        self.assertEqual(current["history"][-4]["command"], "set")
+        self.assertNotIn("resetTarget", current["history"][-4])
+        self.assertEqual(current["history"][-3]["owners"], [self.first, self.second])
+        self.assertNotIn("text.sharedModeLanguages", json.dumps(current))
+        self.assertEqual(current["sharedDesigns"][design]["content"], {TEXT_CAPTION: wording["content"][TEXT_CAPTION]})
+        self.assertEqual([edge["revision"] for edge in current["history"]], [edge["revision"] for edge in saved["history"]])
+        keys = {saved["overrides"][row]["text.sharedCaptionKey"] for row in (self.first, self.second)}
+        def french_output(record):
+            payloads = authored_dictionary_payloads(record, discover(self.root), set())
+            return main_strings(payloads["french.gxt"], western=False)[1]
+        def edit(command, **args):
+            nonlocal current
+            apply(self.root, dict(identity="migration", revision=current["revision"], command=command, **args))
+            current = open_record(self.studio, "migration")
+        def modes(record, row):
+            return [saved_caption_mode(record["overrides"][row], record["originals"][row],
+                    {**record, "project": {"game": {"game.language": language}}})
+                    for language in ("american", "french", "undiscovered")]
+        self.assertEqual(modes(current, self.first), ["gxt", "literal", "gxt"])
+        self.assertEqual(modes(current, self.second), ["literal", "literal", "literal"])
+        self.assertEqual(french_output(current), dict.fromkeys(keys, "Acheter un billet"))
+        edit("redo")
+        self.assertEqual(modes(current, self.first), ["gxt", "formatted", "gxt"])
+        self.assertEqual(french_output(current), dict.fromkeys(keys, "~g~Billetterie~s~"))
+        self.assertEqual(main_strings((self.studio/"assets/TEXT/french.gxt").read_bytes(), western=False)[1], french_output(current))
+        for command in ("redo", "redo", "undo", "undo", "undo"):
+            edit(command)
+        self.assertEqual(current["cursor"], saved["cursor"])
+        self.assertEqual(french_output(current), dict.fromkeys(keys, "Acheter un billet"))
+        edit("reset", element=self.first, field=TEXT_MODE, resetTarget="baseline", language="french")
+        self.assertEqual(modes(current, self.first), ["gxt", "gxt", "gxt"])
+        self.assertEqual(modes(current, self.second), ["literal", "literal", "literal"])
+        verify_record(current, "migration")
+
+    def test_mode_only_definition_materializes_which_local_translation_was_published(self):
+        from authoring import TEXT_MODE, authored_dictionary_payloads
+        state = self.legacy
+        design = self.design
+        initial = state["history"][:3]
+        state.update(history=initial, revision=3, runtimeRevision=3, cursor=3,
+                     overrides={edge["element"]: edge["after"] for edge in initial[1:]},
+                     sharedDesigns={design: initial[0]["after"]})
+        keys = {self.first:"STEST1", self.second:"STEST2"}
+        variants = {"text.literal":"plain", "text.formatted":"~g~green~s~"}
+        for row, key in keys.items():
+            caption = dict(key=key, original=dict(language="american", field="text.literal", value="plain"),
+                           translations={"american":{"field":"text.formatted", "values":variants}})
+            self.append("runtime", "set", row, {**state["overrides"][row], TEXT_CAPTION:caption, TEXT_MODE:"formatted"},
+                        field="text.formatted", language="american")
+        definition = {**initial[0]["after"], "content": {TEXT_MODE:"literal"}}
+        self.append("shared", "shared-set", design, definition, field=TEXT_MODE, language="american")
+        for row in keys:
+            self.append("runtime", "reset", row, {k:v for k,v in state["overrides"][row].items() if k != TEXT_MODE},
+                        field=TEXT_MODE, language="american", resetTarget="shared")
+        self.append("shared", "shared-set", design, {**definition, "content":{TEXT_MODE:"formatted"}},
+                    field=TEXT_MODE, language="american")
+        self.journal.write_text(json.dumps(state))
+        current = open_record(self.studio, "migration")
+        self.assertNotIn("content", current["sharedDesigns"][design])
+        self.assertEqual(set(current["history"][-1]["owners"]), set(keys))
+        for command, expected in (("undo","text.literal"), ("redo","text.formatted")):
+            apply(self.root, dict(identity="migration",revision=current["revision"],command=command))
+            current = open_record(self.studio, "migration")
+            payloads = authored_dictionary_payloads(current, discover(self.root), set())
+            self.assertEqual(main_strings(payloads["american.gxt"], western=False)[1], dict.fromkeys(keys.values(), variants[expected]))
+            for row, key in keys.items():
+                caption = current["overrides"][row][TEXT_CAPTION]
+                self.assertEqual(caption["key"], key)
+                self.assertEqual(caption["translations"]["american"], {"field":expected, "values":variants})
+
+    def test_deleted_linked_descendant_preserves_creation_reset_and_detached_copy(self):
+        from authoring import INSTANCE, TEXT_LANGUAGE_MODES, TEXT_MODE
+        self.journal.write_text(json.dumps(self.legacy))
+        current = open_record(self.studio, "migration")
+        def edit(command, **args):
+            nonlocal current
+            ui = apply(self.root, dict(identity="migration", revision=current["revision"], command=command, **args))
+            current = open_record(self.studio, "migration")
+            return ui
+        group = edit("insert", parent=MAIN, preset="container")["history"][-1]["element"]
+        child = edit("insert", parent=group, preset="menu-text-button", sharedDesign=self.design)["history"][-1]["element"]
+        copied = edit("duplicate", element=group)["history"][-1]["element"]
+        detached, = current["history"][-1]["subtree"]["children"]
+        edit("delete", elements=[group], expectedRevision=current["revision"])
+        detached_record = current["overrides"][detached]
+        self.assertNotIn("core.shared", detached_record)
+        # Attach the actual subtree records to the schema-1 design. The old
+        # caption uses shared French Formatted, but its French creation Reset is GXT.
+        current.update(schema=1, sharedDesigns=self.legacy["sharedDesigns"])
+        current["history"][:self.legacy["cursor"]] = self.legacy["history"]
+        current["overrides"].update(self.legacy["overrides"])
+        inserted = current["history"][-3]["after"]
+        deleted = current["history"][-1]["subtree"]["runtime"][child]["before"]
+        for edge in (inserted, deleted):
+            edge[INSTANCE]["modes"]["french"] = "gxt"
+        creation = json.loads(json.dumps(deleted[INSTANCE]))
+        self.journal.write_text(json.dumps(current))
+        current = open_record(self.studio, "migration")
+        self.assertEqual(current["overrides"][detached], detached_record)
+        self.assertEqual(current["overrides"][detached][INSTANCE]["parent"], copied)
+        for edge in (current["history"][-3]["after"], current["history"][-1]["subtree"]["runtime"][child]["before"]):
+            self.assertEqual(edge[INSTANCE], creation)
+            self.assertEqual(edge[TEXT_LANGUAGE_MODES]["french"], "formatted")
+        edit("undo")
+        self.assertEqual(current["overrides"][child][INSTANCE], creation)
+        self.assertEqual(current["overrides"][child][TEXT_LANGUAGE_MODES]["french"], "formatted")
+        edit("redo")
+        self.assertNotIn(child, current["overrides"])
+        edit("undo")
+        edit("language", value="french")
+        edit("reset", element=child, field=TEXT_MODE, resetTarget="baseline", language="french")
+        self.assertEqual(current["overrides"][child][TEXT_LANGUAGE_MODES]["french"], "gxt")
+        self.assertEqual(current["overrides"][detached], detached_record)
+
+    def test_current_journal_rejects_a_foreign_mode_reset_target(self):
+        self.journal.write_bytes(json.dumps(self.legacy).encode())
+        migrated = open_record(self.studio, "migration")
+        entry = next(e for e in migrated["history"] if e.get("field") == "text.mode" and e.get("scope") == "runtime")
+        entry.update(command="reset", resetTarget="shared")
+        raw = json.dumps(migrated).encode()
+        self.journal.write_bytes(raw)
+        with self.assertRaisesRegex(ValueError, "own baseline"):
+            open_record(self.studio, "migration")
+        self.assertEqual(self.journal.read_bytes(), raw)
+
+    def test_recovery_from_an_unreadable_primary_migrates_backup_and_preserves_both_inputs(self):
+        from authoring import PROJECT_SCHEMA
+        self.journal.write_bytes(b"{broken")
+        raw = json.dumps(self.legacy).encode()
+        self.backup.write_bytes(raw)
+        recovered = open_record(self.studio, "migration")
+        self.assertEqual(recovered["schema"], PROJECT_SCHEMA)
+        self.assertEqual(recovered["revision"], self.legacy["revision"])
+        self.assertEqual(self.backup.read_bytes(), self.journal.read_bytes())
+        self.assertEqual(next(self.studio.glob("unreadable-*.json")).read_bytes(), b"{broken")
+        self.assertEqual(next(self.studio.glob("*.pre-local-caption-mode-*.json")).read_bytes(), raw)
 
 
 if __name__ == "__main__":

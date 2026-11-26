@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "src/services"))
 from authoring import (
     CAPTION_CONTENT, DEFAULT_LANGUAGE, EXPLICIT, PLACEMENT, ROW_IDS, TEXT_CAPTION, TEXT_MODE,
     TRANSLATABLE_FIELDS, X, Y, authored_dictionary_payloads, caption_key, plain,
-    source_originals, transaction, validate_caption_field, verify_record, write_authoring_bytes,
+    PROJECT_SCHEMA, migrate_caption_record, source_originals, transaction, validate_caption_field, verify_record, write_authoring_bytes,
 )
 from connect import validate
 
@@ -41,7 +41,7 @@ def upgrade_records(folder, manifest, dictionaries, occupied, *, apply=False):
             plain(path)
             data = path.read_bytes()
             state = json.loads(data.decode("utf-8"))
-            if not isinstance(state, dict) or state.get("schema") != 1 or state.get("base") not in accepted:
+            if not isinstance(state, dict) or state.get("schema") not in (1, PROJECT_SCHEMA) or state.get("base") not in accepted:
                 raise ValueError(f"{name} belongs to a different installation or Studio schema.")
             recorded[path] = data, state
     if folder / "installation.json" not in recorded:
@@ -79,6 +79,9 @@ def upgrade_records(folder, manifest, dictionaries, occupied, *, apply=False):
             variant["values"] = {**english, **variant["values"]}
             for field in TRANSLATABLE_FIELDS:
                 values.pop(field, None)
+            changed = True
+        if state["schema"] != PROJECT_SCHEMA:
+            state = migrate_caption_record(state)
             changed = True
         # Validation fills other source baselines for use in Studio.
         verify_record(deepcopy(state), identity)

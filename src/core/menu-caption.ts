@@ -11,6 +11,7 @@ export const headingAnchor = {right:640-headingNumberFields["layout.x"].original
 
 export type CaptionMode = "literal" | "gxt" | "formatted"
 export type CaptionField = "text.mode" | "text.key" | "text.literal" | "text.formatted" | "text.fallback"
+export type CaptionWordingField = Exclude<CaptionField,"text.mode">
 export type CaptionContentField = "text.literal" | "text.formatted" | "text.fallback"
 export type CaptionValues = Partial<Record<Exclude<CaptionField,"text.mode">,string>> & {
   "text.mode"?:CaptionMode
@@ -31,6 +32,8 @@ export type LocalizedCaption = {
   translations:Record<string,Translation>
 }
 
+export type CaptionFallback = {field:TranslationField;value:string;source:"english"|"original"}
+
 export function captionContent(mode:CaptionMode|undefined):TranslationField|undefined {
   if(mode==="literal") return "text.literal"
   if(mode==="formatted") return "text.formatted"
@@ -45,7 +48,7 @@ export function localizeCaption(values:CaptionValues, caption:LocalizedCaption|u
     if(modes && Object.hasOwn(modes,language)) local["text.mode"]=modes[language]
   }
   Object.assign(local,caption?.translations[language]?.values)
-  function fallback() {
+  function fallback():CaptionFallback|undefined {
     if(language!=="american" && englishVariant) {
       const field=captionContent(values["text.mode"])??englishVariant.field
       const english=englishVariant.values
@@ -57,10 +60,10 @@ export function localizeCaption(values:CaptionValues, caption:LocalizedCaption|u
   }
   return {local,fallback}
 }
-export type CaptionTreatment=CaptionValues & {"text.caption"?:LocalizedCaption}
+export type CaptionTreatment={"text.caption"?:LocalizedCaption}
 
 export function projectCaptionTreatment(definition:{content?:CaptionTreatment;baselineContent?:CaptionTreatment;
-    fields:CaptionValues;baseline:CaptionValues},language:string,change?:{field:CaptionField;value?:string}){
+    fields:Partial<Record<CaptionWordingField,string>>;baseline:Partial<Record<CaptionWordingField,string>>},language:string,change?:{field:CaptionWordingField;value?:string}){
   const layer=structuredClone(definition.content??{})
   const resources:CaptionValues={"text.key":definition.fields["text.key"],"text.fallback":definition.fields["text.fallback"]}
   if(!change)return {layer,resources}
@@ -68,14 +71,6 @@ export function projectCaptionTreatment(definition:{content?:CaptionTreatment;ba
   const baseline=definition.baselineContent
   if(field==="text.key" || field==="text.fallback"){
     resources[field]=change.value??definition.baseline[field]
-  }else if(field==="text.mode"){
-    const mode=(change.value??(language==="american"?baseline?.["text.mode"]:baseline?.["text.languageModes"]?.[language])) as CaptionMode|undefined
-    if(language==="american")layer["text.mode"]=mode
-    else{
-      const modes=layer["text.languageModes"]??={}
-      if(mode===undefined)delete modes[language]
-      else modes[language]=mode
-    }
   }else{
     const value=change.value??baseline?.["text.caption"]?.translations[language]?.values[field]
     if(value!==undefined){
@@ -102,9 +97,12 @@ export const captionLabels:Record<CaptionMode,string> = {
   literal:"Literal Text", gxt:"Game Text Resource", formatted:"Formatted Text",
 }
 export const captionModes = (format.modes as CaptionMode[]).map(value=>({value,label:captionLabels[value]}))
-const fields = ["text.mode","text.key","text.literal","text.formatted","text.fallback"]
+export const captionWordingFields = ["text.key","text.literal","text.formatted","text.fallback"] as const
+export function isCaptionWordingField(field:string|undefined):field is CaptionWordingField {
+  return captionWordingFields.some(key=>key===field)
+}
 export function isCaptionField(field:string|undefined):field is CaptionField {
-  return field!==undefined && fields.includes(field)
+  return field==="text.mode" || isCaptionWordingField(field)
 }
 const colours:Readonly<Record<string,string>> = format.colours
 export type CaptionRun = {text:string;colour?:string}
@@ -161,7 +159,7 @@ export function captionError(value:string, formatted:boolean) {
 }
 
 export function resolveCaption(values:CaptionValues, dictionary:Readonly<Record<string,string>>,
-                               fallback?:Readonly<Record<string,string>>) {
+                               fallback?:Readonly<Record<string,string>>, fallbackWording?:CaptionFallback) {
   const mode=values["text.mode"]??"gxt"
   const key=values["text.key"]??""
   const localized=mode==="gxt" && Object.hasOwn(dictionary,key) ? dictionary[key] : undefined
@@ -169,9 +167,11 @@ export function resolveCaption(values:CaptionValues, dictionary:Readonly<Record<
   const english=fallback && Object.hasOwn(fallback,key) ? fallback[key] : undefined
   const fromResource=primary??(english!==undefined && !captionError(english,true) ? english : undefined)
   const unavailable=mode==="gxt" && fromResource===undefined
-  const text=mode==="literal" ? values["text.literal"]??"" :
+  // A missing translation displays its source wording with its original formatting.
+  const wording=mode==="gxt"?undefined:fallbackWording
+  const text=wording?wording.value:mode==="literal" ? values["text.literal"]??"" :
     mode==="formatted" ? values["text.formatted"]??"" : fromResource??values["text.fallback"]??""
-  const lines=parseCaption(text,mode!=="literal" && !unavailable)
+  const lines=parseCaption(text,wording?wording.field==="text.formatted":mode!=="literal" && !unavailable)
   return {mode,key,lines,text:lines.map(line=>line.map(run=>run.text).join("")).join("\n"),unavailable,
     usedEnglishFallback:mode==="gxt" && primary===undefined && fromResource!==undefined}
 }

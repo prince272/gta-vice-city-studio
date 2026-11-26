@@ -60,8 +60,8 @@ import { type FrameVertexField, clampUvError, editedOutsideClamp, frameCornerCol
   type FrameColourField, type FrameNumbers, type FramePoint } from "../../core/menu-frame"
 import {backdropMotionFields,backdropPhaseLabel,motionStyle,motionStyles,transitionPhase} from "../../core/menu-backdrop"
 import { captionError, captionLabels, captionModes, defaultMenuFontSize, formattedCaptionHelp, headingAnchor,
-  headingShadowX, headingShadowY, isCaptionField, isLocalizedCaptionField, isTranslationField, localizeCaption, textSize,
-  type CaptionContentField, type CaptionField, type CaptionMode, type CaptionValues, type resolveCaption } from "../../core/menu-caption"
+  headingShadowX, headingShadowY, isCaptionWordingField, isLocalizedCaptionField, isTranslationField, textSize,
+  type CaptionContentField, type CaptionWordingField, type CaptionField, type CaptionMode, type CaptionValues, type resolveCaption } from "../../core/menu-caption"
 import { defaultGameLanguage, gameLanguage, type GameTextInventory } from "../../core/game-text"
 
 import {highlightCornerField,highlightEnabledShadow,highlightEntries,highlightFade,highlightFill,highlightGeometry,
@@ -337,7 +337,7 @@ export function SharedDesignProperties({paint,design,definition,sourceStyles,cap
   sourceStyles?:{numeric:Record<string,number>;colour:AppearanceValues;local:Record<string,number>;
     geometryLocked:(field:string)=>boolean;measureBackdrop:(values:Record<string,number>)=>LayoutSize|undefined};
   captionContent:{language:string;ready:boolean;resources:Readonly<Record<string,string>>;
-    uses:CaptionValues[];validate:(field:CaptionField,value:string)=>string|null};
+    uses:CaptionValues[];validate:(field:CaptionWordingField,value:string)=>string|null};
   paint?:SelectionPaint;polygonUses:(field:PolygonField)=>PolygonContext[];frameTint:Rgba8;
   layoutDrafts:Record<string,string>;rememberLayout:(field:string,value?:string)=>void;
   design:string;definition:SharedDesign;headingUse:boolean;shadowValues?:Record<string,number>;alignmentUses:Record<string,number>[];containerUsers:LayoutInspectorOwner[];installation:string;fonts?:readonly StudioFontFace[];
@@ -388,27 +388,21 @@ export function SharedDesignProperties({paint,design,definition,sourceStyles,cap
   function sharedContent() {
     if(!captionDefinition)return null
     const {language,ready,resources,uses,validate}=captionContent
-    function localized(content:NonNullable<typeof captionDefinition>["content"]) {
-      return localizeCaption(content??{},content?.["text.caption"],language).local
-    }
-    const saved={...captionDefinition.fields,...localized(captionDefinition.content)}
-    const baseline={...captionDefinition.baseline,...localized(captionDefinition.baselineContent)}
-    function reading(field:CaptionField) {
+    const saved={...captionDefinition.fields,...captionDefinition.content?.["text.caption"]?.translations[language]?.values}
+    const baseline={...captionDefinition.baseline,...captionDefinition.baselineContent?.["text.caption"]?.translations[language]?.values}
+    function reading(field:CaptionWordingField) {
       if(saved[field]!==undefined)return {value:saved[field],mixed:false}
-      const options=new Set(uses.map(values=>values[field]??(field==="text.mode"?"gxt":"")))
+      const options=new Set(uses.map(values=>values[field]??""))
       return {value:options.size>1?undefined:Array.from(options)[0],mixed:options.size>1}
     }
-    function restore(field:CaptionField,label:string) {
+    function restore(field:CaptionWordingField,label:string) {
       if(saved[field]===baseline[field])return null
       return <PropertyReset label={`Reset ${label} to Creation Defaults`} disabled={disabled || !ready}
         reset={()=>{remember(field+"@"+language,undefined);preview(field,undefined);void edit({command:"shared-reset",design,field,language})}}/>
     }
-    const set=(field:CaptionField,value:string)=>edit({command:"shared-set",design,field,value,language})
-    const source=(field:CaptionField)=>saved[field]!==undefined?"Shared Design":"Instance Value"
-    const mode=reading("text.mode")
-    const selected=mode.value===undefined && !mode.mixed?"gxt":mode.value
-    const visible=(field:CaptionField,label:string)=>matches("Content",field,label)
-    const modeVisible=matches("Content","Text Mode",...Object.values(captionLabels))
+    const set=(field:CaptionWordingField,value:string)=>edit({command:"shared-set",design,field,value,language})
+    const source=(field:CaptionWordingField)=>saved[field]!==undefined?"Shared Design":"Instance Value"
+    const visible=(field:CaptionWordingField,label:string)=>matches("Content",field,label)
     const text=(field:CaptionContentField,label:string)=>{
       if(!visible(field,label))return null
       const {value,mixed}=reading(field),key=field+"@"+language
@@ -418,21 +412,14 @@ export function SharedDesignProperties({paint,design,definition,sourceStyles,cap
         preview={value=>preview(field,value??undefined)} commit={value=>set(field,value)} reset={restore(field,label)}/>
     }
     const key=reading("text.key")
-    const resource=selected==="gxt" && visible("text.key","Game Text Resource") && <CaptionResource
+    const resource=visible("text.key","Game Text Resource") && <CaptionResource
       value={key.value??""} mixed={key.mixed} origin={source("text.key")} resources={resources}
       unavailable={!!key.value && !Object.hasOwn(resources,key.value)} disabled={disabled || !ready}
       validate={value=>validate("text.key",value)} commit={value=>void set("text.key",value)} reset={restore("text.key","Game Text Resource")}/>
-    const content=selected==="literal"?text("text.literal","Text"):selected==="formatted"?text("text.formatted","Formatted Text"):null
-    const fallback=selected==="gxt"?text("text.fallback","Fallback Text"):null
-    if(!modeVisible && !resource && !content && !fallback)return null
+    const literal=text("text.literal","Text"),formatted=text("text.formatted","Formatted Text"),fallback=text("text.fallback","Fallback Text")
+    if(!resource && !literal && !formatted && !fallback)return null
     return <InspectorSection label="Content" search={search}>
-      {modeVisible && <PropertyChoice field="text.mode" label="Text Mode" value={selected??null} mixed={mode.mixed}
-        origin={source("text.mode")} disabled={disabled || !ready} commit={value=>void set("text.mode",value)}
-        reset={restore("text.mode","Text Mode")} options={captionModes.map(option=>{
-          const reason=validate("text.mode",option.value)??undefined
-          return {...option,disabled:!!reason,reason}
-        })}/>}
-      {resource}{content}{fallback}
+      {resource}{fallback}{literal}{formatted}
     </InspectorSection>
   }
   function sourceProperties(style:SourceStyleDesign){
@@ -1585,7 +1572,7 @@ export function GameLanguageProperty({game,readOnly,edit}:{game:GameLanguageInsp
 type CaptionInspector = {
   original:CaptionValues
   values:CaptionValues
-  modeResets:Partial<Record<FontResetTarget,CaptionMode>>
+  modeBaseline?:CaptionMode
   resolved:ReturnType<typeof resolveCaption> & {translationFallback?:"english"|"original"}
   generatedKey?:string
   availableLanguage:boolean
@@ -3553,7 +3540,7 @@ export function ElementProperties({localFields,paint,arrangement,installation,ow
     const hasSharedScope=shared?.linked && (isSourceStyleKind(shared.kind)?isSourceStyleField(shared.kind,field):shared.kind==="polygon"?isSharedPolygonField(field):shared.kind==="image"?(isSharedImageField(field) || field===resourceOwner?.field ||
       field===cursorTint && cursorSprite || field===cursorShadowTint && cursorShadow):
       shared.kind==="container"?isSharedContainerSurfaceField(field)||isSharedContainerField(field):
-      isCaptionField(field) || ["layout.placement","layout.x","layout.y","layout.sizing","layout.width","layout.height"].includes(field) || isTransformField(field) || isLayoutAnchor(field) || isPaddingField(field) || field===imageOverflow || isImageSizeLimit(field) || field===textSize || isSharedCaptionLayoutField(field) || isCaptionEffect(field) || field===textFace || field===textColour || field===surfaceOpacity || fieldState(field,textSize) || fieldState(field,textFace) ||
+      isCaptionWordingField(field) || ["layout.placement","layout.x","layout.y","layout.sizing","layout.width","layout.height"].includes(field) || isTransformField(field) || isLayoutAnchor(field) || isPaddingField(field) || field===imageOverflow || isImageSizeLimit(field) || field===textSize || isSharedCaptionLayoutField(field) || isCaptionEffect(field) || field===textFace || field===textColour || field===surfaceOpacity || fieldState(field,textSize) || fieldState(field,textFace) ||
       shared.kind==="button-caption" && isSharedButtonField(field) && (!isButtonArtworkField(field) || artworkEligible))
     const local=hasSharedScope && shared.local.includes(field)
     const inherited=hasSharedScope && Object.hasOwn(shared.inherited,field)
@@ -3608,11 +3595,7 @@ export function ElementProperties({localFields,paint,arrangement,installation,ow
   }
   function captionReset(field:CaptionField,label:string){
     if(!captionFields || isLocalizedCaptionField(field) && !captionFields.availableLanguage)return undefined
-    if(field==="text.mode"){
-      const targets=captionFields.modeResets
-      return Object.keys(targets).length?resetField(field,label,true,undefined,target=>targets[target]?
-        {command:"reset",element:id,field,resetTarget:target}:undefined):undefined
-    }
+    if(field==="text.mode")return resetField(field,label,captionFields.modeBaseline!==undefined)
     return resetField(field,label,Object.hasOwn(captionFields.values,field))
   }
   function captionText(field:CaptionContentField,label:string){
@@ -4101,7 +4084,7 @@ export function ElementProperties({localFields,paint,arrangement,installation,ow
               </CompoundProperty>)}
             </FieldGroup></fieldset>}{category==="Content" && <FieldGroup className="gap-2">
               {captionFields && <>
-                {showMode && <PropertyChoice field="text.mode" label="Text Mode" value={captionMode} origin={sharedOrigin("text.mode")} disabled={readOnly || !captionFields.availableLanguage}
+                {showMode && <PropertyChoice field="text.mode" label="Text Mode" value={captionMode} disabled={readOnly || !captionFields.availableLanguage}
                   help={captionFields.availableLanguage?undefined:"Choose an available Language in Game properties to edit this caption."}
                   commit={setCaption("text.mode")} reset={captionReset("text.mode","Text Mode")}
                   options={captionModes.map(option=>{

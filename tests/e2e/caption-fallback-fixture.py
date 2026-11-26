@@ -12,7 +12,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src/services"))
-from authoring import apply, BACKDROP_MOTION, CAPTION_KEYS, HEADING, HEADING_SHADOW_COLOUR, MAIN, source_originals, verify_record
+from authoring import apply, BACKDROP_MOTION, CAPTION_KEYS, HEADING, HEADING_SHADOW_COLOUR, MAIN, PROJECT_SCHEMA, source_originals, verify_record
 from gxt import authored_main
 from installation import digest, direct_dictionary, resource_fingerprint, verified_english
 from storage import linked, save, windows_io_path
@@ -135,6 +135,7 @@ def lease(parent, scenario):
             overrides, history = {"unavailable-caption": seed_caption, "game-language": seed_language,
                                   "caption-translations": seed_language,
                                   "caption-upgrade": lambda: ({}, []),
+                                  "linked-caption-upgrade": lambda: ({}, []),
                                   "main-menu-text": lambda: ({}, []),
                                   "main-menu-image-geometry": lambda: ({}, []),
                                   "main-menu-appearance": lambda: ({}, []),
@@ -181,15 +182,31 @@ def lease(parent, scenario):
                                   "hud-bank-font": seed_language,
                                   "main-menu-preview-state": seed_preview_state}[scenario]()
             base = resource_fingerprint([entry for entry in manifest["entries"] if not direct_dictionary(entry["path"])])
-            state = dict(schema=1, base=base, revision=len(history), runtimeRevision=len(history),
+            state = dict(schema=PROJECT_SCHEMA, base=base, revision=len(history), runtimeRevision=len(history),
                          originals=source_originals(), overrides=overrides, cursor=len(history), history=history)
             verify_record(state, base)
+            if scenario == "linked-caption-upgrade":
+                # Nine actual schema-1 transactions captured with the previous authoring service.
+                legacy = ROOT / "tests/fixtures/linked-caption-schema-1.json"
+                state.update(json.loads(legacy.read_text(encoding="utf-8")), schema=1)
+                # Start with the published files present as well as the old on-disk journal.
+                words = {"american": "Ticket counter", "french": "~g~Billetterie~s~"}
+                keys = [state["overrides"][MAIN + "/entry/" + str(i)]["text.sharedCaptionKey"] for i in (0, 1)]
+                target = root / ".vice-city-studio/assets/TEXT"
+                target.mkdir(parents=True)
+                hashes = {}
+                for locale, value in words.items():
+                    original = next(file for file in (root / "TEXT").iterdir() if file.name.casefold() == locale + ".gxt")
+                    dictionary = target / original.name
+                    dictionary.write_bytes(authored_main(dict.fromkeys(keys, value)))
+                    hashes[original.name] = digest(dictionary)
+                save(target.parent / "text-publication.json", {"before": {}, "after": hashes})
             if scenario == "caption-upgrade":
                 # This is the shape saved before per-language captions. Keep the
                 # first generated Heading key occupied in an installed dictionary.
                 legacy = {"text.mode": "literal", "text.literal": "Saved Studio title",
                           "text.formatted": "~g~Dormant title~s~"}
-                state.update(revision=1, runtimeRevision=1, cursor=1, overrides={HEADING: legacy},
+                state.update(schema=1, revision=1, runtimeRevision=1, cursor=1, overrides={HEADING: legacy},
                              history=[dict(command="set", revision=1, element=HEADING, before={}, after=legacy)])
                 with (root / "TEXT/Occupied.GxT").open("xb") as dictionary:
                     dictionary.write(authored_main({"S985BA9": "Installed key"}))
@@ -247,6 +264,9 @@ def lease(parent, scenario):
             save(root / ".vice-city-studio/installation.json", state)
             if scenario == "caption-upgrade":
                 with (parent / "legacy-journal.json").open("xb") as evidence:
+                    evidence.write((root / ".vice-city-studio/installation.json").read_bytes())
+            if scenario == "linked-caption-upgrade":
+                with (parent / "linked-caption-before-connect.json").open("xb") as evidence:
                     evidence.write((root / ".vice-city-studio/installation.json").read_bytes())
             if scenario == "main-menu-hierarchy":
                 revision = state["revision"]

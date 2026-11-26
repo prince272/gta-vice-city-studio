@@ -16,6 +16,12 @@ Start a new Windows checkout with the [setup commands](../README.md#run-the-deve
 
 Connect Game validates the folder and inventories the connected resources. An edit goes through the Electron bridge to the authoring service with the expected revision. The service validates the owner, field and scope, persists the installation journal, and returns a revision for the renderer to display. Undo, Redo and contextual Reset use the same transaction history. Language resources and font IDs resolve against the connected dictionaries and bundled fonts. A private Design lease has its own writable journal and protected source assets. Play Game passes the authored revision to the embedded guest through the resource host. The stopped-editor milestone precedes embedded verification. Gate A precedes Web ZIP development and independent hosting for Gate B. [Verification workflow](../README.md#verification)
 
+### Caption modes and shared wording
+
+A caption stores its default interpretation in `text.mode` and language-specific choices in `text.languageModes`. An absent language uses the caption’s default, which falls back to its recorded source or creation value. The instance inspector shows the field for that mode. Reset restores the selected language’s Original or Creation Defaults. If a translation is missing, the English or original wording retains its recorded formatting.
+
+A caption Shared Design can supply the GXT key and fallback and can store both literal and formatted translations. Edit Shared exposes each wording field. Each linked caption uses its own mode to select among them. A shared font or colour change still reaches inheriting captions across modes. The one-time schema-1 migration converts historic shared choices and their undo history into local caption values. [Saved-project upgrade](../README.md#upgrade-an-older-saved-project)
+
 ## Moving to another machine
 
 | Keep in Git | Supply or rebuild locally |

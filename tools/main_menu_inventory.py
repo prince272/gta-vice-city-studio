@@ -14,7 +14,8 @@ CATALOGUE = ROOT / "resources/catalogue"
 GEOMETRY_FIELDS = {"layout.placement", "layout.x", "layout.y", "layout.sizing", "layout.width", "layout.height"}
 HIT_FIELDS = {"input.hitBounds", "input.insetLeft", "input.insetTop", "input.insetRight", "input.insetBottom"}
 PADDING_FIELDS = {"layout.paddingLeft", "layout.paddingTop", "layout.paddingRight", "layout.paddingBottom"}
-CAPTION_FIELDS = {"text.mode", "text.key", "text.literal", "text.formatted", "text.fallback"}
+CAPTION_WORDING = {"text.key", "text.literal", "text.formatted", "text.fallback"}
+CAPTION_FIELDS = {"text.mode", *CAPTION_WORDING}
 INTERACTION_FIELDS = {
     "editor.visible": ("Switch", True, "Mask the row for Design drawing, picking and preview focus."),
     "runtime.visible": ("Switch", True, "Omit hidden drawings and exclude the row from preview input."),
@@ -650,7 +651,8 @@ def inventory():
     backdrop_padding_observations = {check["field"]: check for check in backdrop_padding_checks if check.get("id") == "property-observations"}
     backdrop_size_area, backdrop_size_checks = editor_evidence(accepted, "A/field/layout.sizing", "backdrop-size")
     backdrop_size_observations = {check["field"]: check for check in backdrop_size_checks if check.get("id") == "property-observations"}
-    _, shared_content_checks = editor_evidence(accepted,"A/field/text.mode","shared-caption-content")
+    linked_modes = shared_property_observations(editor_evidence(accepted, "A/field/text.mode", "linked-caption-modes"))
+    _, shared_content_checks = editor_evidence(accepted,"A/field/text.literal","shared-caption-content")
     shared_content_observations = {(c["owner"],c["field"]):c for c in shared_content_checks
                                    if c.get("id") == "property-observations" and c.get("scope") == "shared-definition"}
     _, caption_size_checks = editor_evidence(accepted, "A/field/layout.sizing", "shared-caption-size")
@@ -992,7 +994,7 @@ def inventory():
                 scopes = ["screen"]
             # Source registration, screen membership and hierarchy belong to the
             # instance. Shareable visual fields resolve both shared and local edits.
-            if mode=="edit" and (id_ in source_styles or family not in {"Screen","Cursor","Highlight","Backdrop","Shadow"}) and not field.startswith(("core.","behavior.","focus.","runtime.","input.")):
+            if mode=="edit" and field != "text.mode" and (id_ in source_styles or family not in {"Screen","Cursor","Highlight","Backdrop","Shadow"}) and not field.startswith(("core.","behavior.","focus.","runtime.","input.")):
                 scopes.append("shared-definition")
             image_placement = part == "backdrop/image" and field == "layout.placement"
             if image_placement:
@@ -1084,7 +1086,7 @@ def inventory():
                     if scope == "editor" and part and id_ not in entries and field == "editor.visible":
                         geometry_spec = image_geometry["visibility"][field]
                     cursor_readout = id_ == cursor_catalogue["owner"] and field in {"sp.cursor.visible", pointer_position, pointer_owner}
-                    shared_content = typography_owner and scope == "shared-definition" and state == "normal" and field in CAPTION_FIELDS
+                    shared_content = typography_owner and scope == "shared-definition" and state == "normal" and field in CAPTION_WORDING
                     caption_position = (typography_owner and state == "normal" and scope == "shared-definition"
                                         and field in {"layout.x","layout.y","layout.placement"})
                     caption_size = (typography_owner and scope == "shared-definition" and state == "normal"
@@ -1295,8 +1297,7 @@ def inventory():
                                         designEffect="Position inheriting captions and resolve dependent source rows.")
                         journey = dict(contract=contract, editorJourney=property_journey(contract, caption_positions.get((id_,field), {})))
                     if shared_content:
-                        contract = dict(control="Select" if field == "text.mode" else "Combobox" if field == "text.key" else "Textarea",
-                            options=["Literal Text","Game Text Resource","Formatted Text"] if field == "text.mode" else [],
+                        contract = dict(control="Combobox" if field == "text.key" else "Textarea",
                             default="Instance Value",scope=scope,calculatedIn=[],reset="Reset to Creation Defaults",
                             designEffect="Resolve the linked caption for the active language, measure and paint its glyphs.",
                             requiredFacets=["language","publication"] if field in ("text.literal","text.formatted") else [])
@@ -1447,8 +1448,10 @@ def inventory():
                         if field == "text.fallback" and id_ in fallback_owners:
                             field_assertions = [*field_assertions, "recoverable-missing-resource-preview"]
                         pending = [facet for facet in required if facet not in field_assertions]
-                        journey["editorJourney"] = dict(outcome="Partial" if assertions else "Pending",
-                                                       verified=assertions + field_assertions, pending=pending)
+                        linked = linked_modes.get((id_, field, state, scope), {})
+                        verified = sorted(set(assertions + field_assertions + linked.get("verified", [])))
+                        journey["editorJourney"] = dict(outcome="Partial" if verified else "Pending",
+                                                       verified=verified, pending=pending, receipts=linked.get("receipts", []))
                     if registered_colour:
                         binding = (id_, state)
                         verified = []

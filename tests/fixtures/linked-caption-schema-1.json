@@ -1,0 +1,406 @@
+{
+  "revision": 9,
+  "overrides": {
+    "MENUPAGE_START_MENU/entry/0": {
+      "core.shared": "shared:d74bb4e2906b464cb2b047f082b42f49",
+      "text.sharedCaptionKey": "S683C10"
+    },
+    "MENUPAGE_START_MENU/entry/1": {
+      "core.shared": "shared:d74bb4e2906b464cb2b047f082b42f49",
+      "text.sharedCaptionKey": "S8E607E"
+    }
+  },
+  "history": [
+    {
+      "element": "shared:d74bb4e2906b464cb2b047f082b42f49",
+      "before": {},
+      "after": {
+        "name": "Imported ticket lettering",
+        "kind": "button-caption",
+        "baseline": {
+          "text.scaleX": 0.6,
+          "text.size": 21
+        },
+        "fields": {
+          "text.scaleX": 0.6,
+          "text.size": 21
+        },
+        "insertionPreset": "menu-text-button"
+      },
+      "command": "shared-create",
+      "scope": "shared",
+      "revision": 1,
+      "time": "2026-11-26T10:29:01.019+00:00"
+    },
+    {
+      "element": "MENUPAGE_START_MENU/entry/0",
+      "before": {},
+      "after": {
+        "core.shared": "shared:d74bb4e2906b464cb2b047f082b42f49"
+      },
+      "command": "shared-apply",
+      "scope": "runtime",
+      "revision": 2,
+      "time": "2026-11-26T10:29:01.079+00:00"
+    },
+    {
+      "element": "MENUPAGE_START_MENU/entry/1",
+      "before": {},
+      "after": {
+        "core.shared": "shared:d74bb4e2906b464cb2b047f082b42f49"
+      },
+      "command": "shared-apply",
+      "scope": "runtime",
+      "revision": 3,
+      "time": "2026-11-26T10:29:01.117+00:00"
+    },
+    {
+      "element": "shared:d74bb4e2906b464cb2b047f082b42f49",
+      "before": {
+        "name": "Imported ticket lettering",
+        "kind": "button-caption",
+        "baseline": {
+          "text.scaleX": 0.6,
+          "text.size": 21
+        },
+        "fields": {
+          "text.scaleX": 0.6,
+          "text.size": 21
+        },
+        "insertionPreset": "menu-text-button"
+      },
+      "after": {
+        "name": "Imported ticket lettering",
+        "kind": "button-caption",
+        "baseline": {
+          "text.scaleX": 0.6,
+          "text.size": 21
+        },
+        "fields": {
+          "text.scaleX": 0.6,
+          "text.size": 21
+        },
+        "insertionPreset": "menu-text-button",
+        "content": {
+          "text.mode": "literal"
+        }
+      },
+      "command": "shared-set",
+      "scope": "shared",
+      "revision": 4,
+      "time": "2026-11-26T10:29:01.163+00:00",
+      "field": "text.mode",
+      "language": "american"
+    },
+    {
+      "element": "shared:d74bb4e2906b464cb2b047f082b42f49",
+      "before": {
+        "name": "Imported ticket lettering",
+        "kind": "button-caption",
+        "baseline": {
+          "text.scaleX": 0.6,
+          "text.size": 21
+        },
+        "fields": {
+          "text.scaleX": 0.6,
+          "text.size": 21
+        },
+        "insertionPreset": "menu-text-button",
+        "content": {
+          "text.mode": "literal"
+        }
+      },
+      "after": {
+        "name": "Imported ticket lettering",
+        "kind": "button-caption",
+        "baseline": {
+          "text.scaleX": 0.6,
+          "text.size": 21
+        },
+        "fields": {
+          "text.scaleX": 0.6,
+          "text.size": 21
+        },
+        "insertionPreset": "menu-text-button",
+        "content": {
+          "text.mode": "literal",
+          "text.caption": {
+            "key": "S5326F2",
+            "original": {
+              "language": "american",
+              "field": "text.literal",
+              "value": "Ticket counter"
+            },
+            "translations": {
+              "american": {
+                "field": "text.literal",
+                "values": {
+                  "text.literal": "Ticket counter"
+                }
+              }
+            }
+          }
+        }
+      },
+      "command": "shared-set",
+      "scope": "shared",
+      "revision": 5,
+      "time": "2026-11-26T10:29:01.208+00:00",
+      "placements": {
+        "MENUPAGE_START_MENU/entry/0": {
+          "before": {
+            "core.shared": "shared:d74bb4e2906b464cb2b047f082b42f49"
+          },
+          "after": {
+            "core.shared": "shared:d74bb4e2906b464cb2b047f082b42f49",
+            "text.sharedCaptionKey": "S683C10"
+          }
+        },
+        "MENUPAGE_START_MENU/entry/1": {
+          "before": {
+            "core.shared": "shared:d74bb4e2906b464cb2b047f082b42f49"
+          },
+          "after": {
+            "core.shared": "shared:d74bb4e2906b464cb2b047f082b42f49",
+            "text.sharedCaptionKey": "S8E607E"
+          }
+        }
+      },
+      "owners": [
+        "MENUPAGE_START_MENU/entry/0",
+        "MENUPAGE_START_MENU/entry/1"
+      ],
+      "field": "text.literal",
+      "language": "american"
+    },
+    {
+      "element": "game",
+      "before": {},
+      "after": {
+        "game.language": "french"
+      },
+      "command": "language",
+      "scope": "project",
+      "revision": 6,
+      "time": "2026-11-26T10:29:01.269+00:00"
+    },
+    {
+      "element": "shared:d74bb4e2906b464cb2b047f082b42f49",
+      "before": {
+        "name": "Imported ticket lettering",
+        "kind": "button-caption",
+        "baseline": {
+          "text.scaleX": 0.6,
+          "text.size": 21
+        },
+        "fields": {
+          "text.scaleX": 0.6,
+          "text.size": 21
+        },
+        "insertionPreset": "menu-text-button",
+        "content": {
+          "text.mode": "literal",
+          "text.caption": {
+            "key": "S5326F2",
+            "original": {
+              "language": "american",
+              "field": "text.literal",
+              "value": "Ticket counter"
+            },
+            "translations": {
+              "american": {
+                "field": "text.literal",
+                "values": {
+                  "text.literal": "Ticket counter"
+                }
+              }
+            }
+          }
+        }
+      },
+      "after": {
+        "name": "Imported ticket lettering",
+        "kind": "button-caption",
+        "baseline": {
+          "text.scaleX": 0.6,
+          "text.size": 21
+        },
+        "fields": {
+          "text.scaleX": 0.6,
+          "text.size": 21
+        },
+        "insertionPreset": "menu-text-button",
+        "content": {
+          "text.mode": "literal",
+          "text.caption": {
+            "key": "S5326F2",
+            "original": {
+              "language": "american",
+              "field": "text.literal",
+              "value": "Ticket counter"
+            },
+            "translations": {
+              "american": {
+                "field": "text.literal",
+                "values": {
+                  "text.literal": "Ticket counter"
+                }
+              }
+            }
+          },
+          "text.languageModes": {
+            "french": "formatted"
+          }
+        }
+      },
+      "command": "shared-set",
+      "scope": "shared",
+      "revision": 7,
+      "time": "2026-11-26T10:29:01.314+00:00",
+      "field": "text.mode",
+      "language": "french"
+    },
+    {
+      "element": "shared:d74bb4e2906b464cb2b047f082b42f49",
+      "before": {
+        "name": "Imported ticket lettering",
+        "kind": "button-caption",
+        "baseline": {
+          "text.scaleX": 0.6,
+          "text.size": 21
+        },
+        "fields": {
+          "text.scaleX": 0.6,
+          "text.size": 21
+        },
+        "insertionPreset": "menu-text-button",
+        "content": {
+          "text.mode": "literal",
+          "text.caption": {
+            "key": "S5326F2",
+            "original": {
+              "language": "american",
+              "field": "text.literal",
+              "value": "Ticket counter"
+            },
+            "translations": {
+              "american": {
+                "field": "text.literal",
+                "values": {
+                  "text.literal": "Ticket counter"
+                }
+              }
+            }
+          },
+          "text.languageModes": {
+            "french": "formatted"
+          }
+        }
+      },
+      "after": {
+        "name": "Imported ticket lettering",
+        "kind": "button-caption",
+        "baseline": {
+          "text.scaleX": 0.6,
+          "text.size": 21
+        },
+        "fields": {
+          "text.scaleX": 0.6,
+          "text.size": 21
+        },
+        "insertionPreset": "menu-text-button",
+        "content": {
+          "text.mode": "literal",
+          "text.caption": {
+            "key": "S5326F2",
+            "original": {
+              "language": "american",
+              "field": "text.literal",
+              "value": "Ticket counter"
+            },
+            "translations": {
+              "american": {
+                "field": "text.literal",
+                "values": {
+                  "text.literal": "Ticket counter"
+                }
+              },
+              "french": {
+                "field": "text.formatted",
+                "values": {
+                  "text.formatted": "~g~Billetterie~s~"
+                }
+              }
+            }
+          },
+          "text.languageModes": {
+            "french": "formatted"
+          }
+        }
+      },
+      "command": "shared-set",
+      "scope": "shared",
+      "revision": 8,
+      "time": "2026-11-26T10:29:01.407+00:00",
+      "field": "text.formatted",
+      "language": "french"
+    },
+    {
+      "element": "game",
+      "before": {
+        "game.language": "french"
+      },
+      "after": {},
+      "command": "language",
+      "scope": "project",
+      "revision": 9,
+      "time": "2026-11-26T10:29:01.480+00:00"
+    }
+  ],
+  "cursor": 9,
+  "sharedDesigns": {
+    "shared:d74bb4e2906b464cb2b047f082b42f49": {
+      "name": "Imported ticket lettering",
+      "kind": "button-caption",
+      "baseline": {
+        "text.scaleX": 0.6,
+        "text.size": 21
+      },
+      "fields": {
+        "text.scaleX": 0.6,
+        "text.size": 21
+      },
+      "insertionPreset": "menu-text-button",
+      "content": {
+        "text.mode": "literal",
+        "text.caption": {
+          "key": "S5326F2",
+          "original": {
+            "language": "american",
+            "field": "text.literal",
+            "value": "Ticket counter"
+          },
+          "translations": {
+            "american": {
+              "field": "text.literal",
+              "values": {
+                "text.literal": "Ticket counter"
+              }
+            },
+            "french": {
+              "field": "text.formatted",
+              "values": {
+                "text.formatted": "~g~Billetterie~s~"
+              }
+            }
+          }
+        },
+        "text.languageModes": {
+          "french": "formatted"
+        }
+      }
+    }
+  },
+  "runtimeRevision": 9,
+  "project": {}
+}

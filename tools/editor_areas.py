@@ -271,6 +271,9 @@ EDITOR_AREAS = {
     "shared-caption-content": ("tests/e2e/shared-caption-content.mjs", (
         "field/text.mode", "field/text.key", "field/text.literal", "field/text.formatted", "field/text.fallback",
         "field/core.shared", "case/GXT-03", "case/PROP-UX-04", "case/SHARED-02")),
+    "linked-caption-modes": ("tests/e2e/shared-caption-content.mjs", (
+        "field/text.mode", "field/text.literal", "field/text.formatted", "field/game.language", "field/text.face",
+        "field/text.color", "field/core.shared", "case/GXT-03", "case/PROP-UX-04", "case/SHARED-02")),
     "shared-caption-size": ("tests/e2e/shared-caption-size.mjs", (
         "field/layout.sizing", "field/layout.width", "field/layout.height", "field/input.hitBounds",
         "field/core.shared", "case/PROP-UX-04", "case/PROP-UX-05", "case/SHARED-02")),

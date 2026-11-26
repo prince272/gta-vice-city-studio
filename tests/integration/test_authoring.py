@@ -329,7 +329,6 @@ class AuthoringTransactions(unittest.TestCase):
                 edit("shared-set",design=design,field=field,value=value)
                 linked=edit("insert",preset=preset,parent=MAIN,language="american",sharedDesign=design)["history"][-1]["element"]
                 if preset=="text":
-                    edit("shared-set",design=design,field="text.mode",value="literal")
                     edit("shared-set",design=design,field="text.literal",value="Reusable wording")
                     edit("language",value="FrEnCh")
                     edit("shared-set",design=design,field="text.literal",value="Mot indépendant",language="FrEnCh")
@@ -990,7 +989,7 @@ class AuthoringTransactions(unittest.TestCase):
         self.enterContext(patch("authoring.verified_english",return_value=("fixture",stock)))
         design = edit("shared-create",element=owner,value="Hit label")["history"][-1]["element"]
         edit("shared-apply",element=owner,design=design)
-        edit("shared-set",design=design,field="text.mode",value="literal")
+        edit("set",element=owner,field="text.mode",value="literal")
         state=edit("shared-set",design=design,field="text.literal",value="Before")
         key=state["localizedCaptions"][owner]["key"]
         dictionary=folder/"assets"/"TEXT"/"american.gxt"
@@ -1057,7 +1056,7 @@ class AuthoringTransactions(unittest.TestCase):
         self.enterContext(patch("authoring.verified_english",return_value=("fixture",{"FEP_STG":"Start Game"})))
         design=edit("shared-create",element=HEADING,value="Heading and Text")["history"][-1]["element"]
         edit("shared-apply",element=HEADING,design=design)
-        edit("shared-set",design=design,field="text.mode",value="literal")
+        edit("set",element=HEADING,field="text.mode",value="literal")
         s=edit("shared-set",design=design,field="text.literal",value="Hello")
         key=s["localizedCaptions"][HEADING]["key"]
         self.assertEqual(s["localizedCaptions"][HEADING]["translations"]["american"]["values"]["text.literal"],"Hello")
@@ -1083,11 +1082,11 @@ class AuthoringTransactions(unittest.TestCase):
         self.assertEqual(wording(s),"Again")
         edit("language",value="FrEnCh")
         edit("shared-set",design=design,field="text.literal",value="Encore",language="FrEnCh")
-        s=edit("reset",element=owner,field="text.mode",resetTarget="baseline",language="FrEnCh")
-        s=edit("shared-set",design=design,field="text.mode",value="formatted",language="FrEnCh")
-        self.assertEqual(s["captionOverrides"][owner]["text.languageModes"]["french"],"literal")
-        s=edit("reset",element=owner,field="text.mode",resetTarget="shared",language="FrEnCh")
-        self.assertEqual(s["captionOverrides"][owner]["text.languageModes"]["french"],"formatted")
+        s=edit("set",element=owner,field="text.mode",value="formatted",language="FrEnCh")
+        self.assertEqual(s["captionModeBaselines"][owner], "literal")
+        s=edit("reset",element=owner,field="text.mode",language="FrEnCh")
+        self.assertNotIn(owner,s["captionModeBaselines"])
+        self.assertNotIn("text.mode",s["sharedInherited"].get(owner,{}))
         self.assertEqual(wording(s),"Again")
         self.assertNotEqual(s["localizedCaptions"][owner]["key"],key)
         open_record(folder,"localized-content-scopes")
@@ -1110,7 +1109,8 @@ class AuthoringTransactions(unittest.TestCase):
             return edit("shared-set",design=design,field=field,value=value,language=lang)
         def published(name):
             return main_strings((folder/"assets"/"TEXT"/name).read_bytes(), western=False)[1]
-        shared("text.mode","literal","american")
+        for owner in (first, second):
+            edit("set",element=owner,field="text.mode",value="literal",language="american")
         saved=shared("text.literal","Start ~ here","american")
         keys={owner:saved["localizedCaptions"][owner]["key"] for owner in (first,second)}
         self.assertEqual(len(set(keys.values())),2)
@@ -1120,7 +1120,8 @@ class AuthoringTransactions(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"available Language"):
             shared("text.literal","Stale editor","american")
         self.assertEqual(journal.read_bytes(),before)
-        shared("text.mode","formatted","FrEnCh")
+        for owner in (first, second):
+            edit("set",element=owner,field="text.mode",value="formatted",language="FrEnCh")
         before=journal.read_bytes()
         with self.assertRaises(ValueError):
             shared("text.formatted","~invalid~","FrEnCh")
@@ -3764,7 +3765,8 @@ class AuthoringTransactions(unittest.TestCase):
                     initial[row].pop(field)
             journal = folder / "installation.json"
             journal.write_text(json.dumps(dict(schema=1, base=identity, revision=0, overrides={}, originals=initial)))
-            revision = 0
+            # Open the legacy installation before comparing an invalid edit with its connected journal.
+            revision = open_record(folder, identity)["revision"]
 
             def edit(command, **kwargs):
                 nonlocal revision
