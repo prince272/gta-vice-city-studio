@@ -337,8 +337,8 @@ try{
   }
   const stockTransition=await transitionFrames()
   await openHeading()
-  const selectedHeading=page.locator('.design-selection[data-owner="'+headingId+'"]')
-  const headingWidth=()=>selectedHeading.evaluate(node=>parseFloat(node.style.width))
+  const selectedHeading=()=>page.locator('.design-selection[data-owner="'+headingId+'"]')
+  const headingWidth=()=>selectedHeading().evaluate(node=>parseFloat(node.style.width))
   const originalWidth=await until(async()=>await headingWidth() || false,"Loaded heading bounds")
   const stockHeading=await fingerprint()
   const mode=row("text.mode").getByRole("combobox")
@@ -351,7 +351,7 @@ try{
   const published=await until(async()=>{const entry=(await state()).overrides[headingId]?.["text.caption"]
     return entry?.translations.american?.values["text.literal"]===words && entry},"Destination heading published")
   const changedHeading=await differentRaster(stockHeading,"Changed heading draw")
-  const headingBox=await selectedHeading.boundingBox()
+  const headingBox=await selectedHeading().boundingBox()
   assert.ok(headingBox)
   const hit={x:headingBox.x+(wide-originalWidth)/2,y:headingBox.y+headingBox.height/2}
   await tree(newGame+"/entry/0").press("Enter")

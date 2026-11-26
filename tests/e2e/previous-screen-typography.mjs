@@ -182,6 +182,8 @@ try{
   await page.getByRole("menuitem",{name:"Manage Shared Designs",exact:true}).click()
   await page.getByRole("textbox",{name:"New Design Name",exact:true}).fill("Quit Message Wording")
   const created=await save(()=>button(page,"Create Shared Design").click()),definition=created.history[created.cursor-1].element
+  await until(async()=>await page.getByRole("combobox",{name:"Manage Shared Designs",exact:true}).inputValue()==="Quit Message Wording",
+    "The manager selected the newly created design")
   await button(page,"Return to Properties").click()
   await properties().getByLabel("Search Properties").fill("Shared Design")
   await properties().getByRole("combobox",{name:"Shared Design",exact:true}).fill("Quit Message Wording")
@@ -205,6 +207,28 @@ try{
   await editor.close();page=await editor.launch(path.join(dir,"previous-type-profile"));await lease.connect(page)
   assert.deepEqual(await lease.journal(),reopenBytes)
   assert.deepEqual(await promptFrame("Game Loaded","FEQ_SRE"),linkedFrame)
+  const branches=[["Before a Game","FEQ_SRW","Startup"],["Game Loaded","FEQ_SRE","Loaded"]]
+  const pending=await lease.journal()
+  for(const [sample,key,prefix] of branches){
+    await editPrompt(sample,key)
+    const input=property("text.literal").getByRole("textbox")
+    await input.fill(prefix+"é".repeat(2049))
+    assert.equal(await input.getAttribute("aria-invalid"),"true")
+  }
+  await properties().getByLabel("Search Properties").click()
+  await editor.close()
+  page=await editor.launch(path.join(dir,"previous-type-profile"))
+  await lease.connect(page)
+  for(const [sample,key,prefix] of branches){
+    await editPrompt(sample,key)
+    const input=property("text.literal").getByRole("textbox")
+    assert.equal(await input.inputValue(),prefix+"é".repeat(2049))
+    assert.equal(await input.getAttribute("aria-invalid"),"true")
+    await input.press("Escape")
+    await until(async()=>await input.inputValue()===authoredWords,"Recovered the saved branch wording")
+  }
+  assert.deepEqual(await lease.journal(),pending)
+  evidence.checks.push({id:"conditional-quit-draft-recovery",resources:[startupResource,loadedResource]})
   await editPrompt("Game Loaded","FEQ_SRE")
   await properties().getByLabel("Search Properties").fill("")
   const wholeReset=await save(()=>button(properties(),"Reset to Original").click())

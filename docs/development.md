@@ -44,6 +44,8 @@ GXT discovery supplies the case-folded language ID and the exact filename. The p
 
 Main Menu source rows and inserted Menu Text Buttons start without a Button Image. Assigning an image in any state enables the applicable image layout and sampling controls. The content box reserves enough room for each assigned state image. When typography differs by state, an artwork change also checks the hit insets and corner radii against that state's measured caption.
 
+Unfinished Document Name and Instance Name edits belong to the selected source owner. A conditional Quit Game caption also keeps its draft under the branch's source key and active language. The Electron workspace restores these drafts after reconnect. Escape clears the displayed draft and returns to the saved revision. The installation journal changes only when a valid edit commits.
+
 The common numeric input keeps an incomplete or malformed draft available for correction. Escape restores the settled or mixed value. Valid decimal input, including a paste at the caret, is rounded to at most two decimal places for preview and storage. Source measurements retain their precision.
 
 ## Faster debugging from a failed check

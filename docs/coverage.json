@@ -5639,7 +5639,8 @@
         "src/core/menu-document.ts",
         "src/studio/renderer/features/interface-tool/elements/elements.tsx",
         "src/studio/renderer/documents.tsx",
-        "src/services/authoring.py"
+        "src/services/authoring.py",
+        "src/studio/main/index.cjs"
       ],
       "tests": [
         "tests/e2e/element-search.mjs",
@@ -7229,10 +7230,12 @@
       "implementation": [
         "src/core/number-format.ts",
         "src/studio/renderer/components/ui/color-picker.tsx",
-        "src/studio/renderer/property-colour.tsx"
+        "src/studio/renderer/property-colour.tsx",
+        "src/studio/main/index.cjs"
       ],
       "tests": [
-        "tests/e2e/main-menu-appearance.mjs"
+        "tests/e2e/main-menu-appearance.mjs",
+        "tests/e2e/previous-screen-typography.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -9647,7 +9650,8 @@
       "prerequisite": "See ordered delivery phase and source references",
       "implementation": [
         "src/studio/renderer/features/interface-tool/elements/elements.tsx",
-        "src/studio/renderer/documents.tsx"
+        "src/studio/renderer/documents.tsx",
+        "src/studio/main/index.cjs"
       ],
       "tests": [
         "tests/e2e/source-names.mjs"
@@ -11961,7 +11965,8 @@
         "src/studio/renderer/design-canvas.tsx",
         "src/core/standard-menu-preview.ts",
         "src/designer/standard-menu-text.ts",
-        "src/studio/renderer/history.tsx"
+        "src/studio/renderer/history.tsx",
+        "src/studio/main/index.cjs"
       ],
       "tests": [
         "tests/e2e/shared-caption-content.mjs",
@@ -12078,7 +12083,8 @@
         "src/designer/menu-text.ts",
         "src/studio/renderer/design-canvas.tsx",
         "src/core/standard-menu-preview.ts",
-        "src/designer/standard-menu-text.ts"
+        "src/designer/standard-menu-text.ts",
+        "src/studio/main/index.cjs"
       ],
       "tests": [
         "tests/e2e/shared-caption-content.mjs",
@@ -12429,7 +12435,8 @@
         "src/core/menu-document.ts",
         "src/studio/renderer/element-properties.tsx",
         "src/studio/renderer/studio.tsx",
-        "resources/catalogue/inspector-presentation.json"
+        "resources/catalogue/inspector-presentation.json",
+        "src/studio/main/index.cjs"
       ],
       "tests": [
         "tests/e2e/shared-caption-typography.mjs"
@@ -30870,7 +30877,8 @@
         "src/services/caption_mode_migration.py",
         "src/studio/renderer/design-canvas.tsx",
         "src/core/standard-menu-preview.ts",
-        "src/studio/renderer/history.tsx"
+        "src/studio/renderer/history.tsx",
+        "src/studio/main/index.cjs"
       ],
       "tests": [
         "tests/integration/test_gxt.py",

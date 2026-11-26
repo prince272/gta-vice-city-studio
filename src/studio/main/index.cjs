@@ -15,6 +15,7 @@ const propertyCatalogue = require("../../../resources/catalogue/main-menu-fields
 const elementPresets = require("../../../resources/catalogue/element-presets.json")
 const mainMenuParts = require("../../../resources/catalogue/main-menu-parts.json")
 const hudBank = require("../../../resources/catalogue/hud-bank-captions.json")
+const standardText = require("../../../resources/catalogue/standard-menu-text.json")
 const { dictionary: frontendDictionary, owners: frontendImageOwners } = require("../../../resources/catalogue/frontend-image-resources.json")
 const menuAppearance = require("../../../resources/catalogue/main-menu-appearance.json")
 const fontFaceFields = new Set(["text.face", ...menuAppearance.states.map(({id})=>`state.${id}.text.face`)])
@@ -250,6 +251,7 @@ function restoreDocuments(saved, screens, authored) {
   for(const screen of screens){
     const id=saved?.selection?.[screen.id]
     if(id===screen.id || (instances[id]?.screen??instances[id]?.parent)===screen.id || screen.entries.some(entry=>entry.id===id) ||
+       (id===screen.id+"/heading" && standardText.owners[id]==="heading") ||
        (screen.id==="MENUPAGE_START_MENU" && mainMenuParts.some(part=>id===screen.id+"/"+part.path)) ||
        (screen.id===hudBank.screen.id && Object.hasOwn(hudBank.owners,id))) selection[screen.id]=id
   }
@@ -301,7 +303,10 @@ function restoreDocuments(saved, screens, authored) {
     const value=(colour?authored.appearanceOriginals:authored.originals)?.[owner]?.[base]
     return colour?Array.isArray(value) && value.length===4:typeof value==="number"
   }
-  for(const owner of ["MENUPAGE_START_MENU",...menuOwners]){
+  const sourceTextOwners=Object.keys(standardText.owners).filter(owner=>ids.has(owner.split("/")[0]))
+  const nameOwners=new Set([...ids,...screens.flatMap(screen=>screen.entries.map(entry=>entry.id)),...menuOwners,
+    ...sourceTextOwners,...Object.keys(hudBank.owners)])
+  for(const owner of nameOwners){
     const name=saved?.numericDrafts?.[owner]?.["core.name"]
     if(typeof name==="string")(numericDrafts[owner]??={})["core.name"]=name
   }
@@ -420,20 +425,33 @@ function restoreDocuments(saved, screens, authored) {
     for(const element of captionOwners){
       restoreNumberDrafts(element,[...imageLimits,...captionMetrics,...effectNumbers])
       if(headingOwners.has(element))restoreNumberDrafts(element,passNumbers)
-      for(const field of ["text.literal","text.formatted","text.fallback"]){
-        const text=saved?.numericDrafts?.[element]?.[field]
-        if(typeof text==="string" && text.length<=8192) (numericDrafts[element]??={})[field]=text
-      }
-      for(const [field,text] of Object.entries(saved?.numericDrafts?.[element]??{})){
-        if(/^text\.(literal|formatted)@.{1,502}$/u.test(field) && typeof text==="string" && text.length<=8192)
-          (numericDrafts[element]??={})[field]=text
-      }
       const appearanceFields=[menuAppearance.baseField,...effectColours]
       if(headingOwners.has(element))appearanceFields.push("header.passColor")
       if(buttonOwners.has(element)){
         appearanceFields.push(...stateColours,...menuAppearance.states.map(state=>`state.${state.id}.${menuAppearance.baseField}`))
       }
       restoreColourDrafts(element,appearanceFields)
+    }
+  }
+  // Per-language wording drafts belong to the inspected row. A conditional
+  // prompt also qualifies the field with its actual source resource.
+  function restoreCaptionDrafts(owner, prefix=""){
+    for(const [key,text] of Object.entries(saved?.numericDrafts?.[owner]??{})){
+      if(!key.startsWith(prefix) || typeof text!=="string" || text.length>8192)continue
+      const field=key.slice(prefix.length)
+      if(["text.literal","text.formatted","text.fallback","text.key"].includes(field) || /^text\.(literal|formatted)@.{1,502}$/u.test(field))
+        (numericDrafts[owner]??={})[key]=text
+    }
+  }
+  for(const element of sourceTextOwners){
+    const numbers=Object.entries(authored.originals?.[element]??{}).filter(([,value])=>typeof value==="number")
+    restoreNumberDrafts(element,numbers.map(([field])=>field))
+  }
+  for(const element of new Set([...captionOwners,...sourceTextOwners]))restoreCaptionDrafts(element)
+  for(const [owner,states] of Object.entries(standardText.conditionalCaptionKeys)){
+    for(const resource of Object.values(states)){
+      const id=owner+"/caption/"+resource
+      if(authored.captionOriginals?.[id])restoreCaptionDrafts(owner,id+"/")
     }
   }
   const previewSize=Object.hasOwn(previewSizes,saved?.previewSize)?saved.previewSize:"standard"
