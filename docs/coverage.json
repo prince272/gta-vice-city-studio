@@ -5540,24 +5540,29 @@
         "src/studio/renderer/features/interface-tool/elements/elements.tsx",
         "src/studio/renderer/studio.tsx",
         "src/studio/renderer/assets-browser.tsx",
-        "src/studio/renderer/components/ui/input-group.tsx"
+        "src/studio/renderer/components/ui/input-group.tsx",
+        "src/studio/renderer/styles/studio.css",
+        "src/studio/renderer/components/ui/tabs.tsx"
       ],
       "tests": [
         "tests/e2e/element-search.mjs",
         "tests/e2e/assets-search.mjs",
-        "tests/e2e/reusable-insertion.mjs"
+        "tests/e2e/reusable-insertion.mjs",
+        "tests/e2e/studio-tabs.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Verify the header on the stopped candidate and check the selected indicator in each supported theme.",
+      "next": "Verify the mapped Windows journeys on the stable stopped candidate.",
       "editorAcceptance": {
-        "mapping": "Partial",
+        "mapping": "Complete",
         "requiredAreas": [
           "element-search",
           "assets-search",
-          "reusable-insertion"
+          "reusable-insertion",
+          "studio-tabs"
         ],
-        "scope": "Measure the single Elements/Assets header, default Elements tab, named far-right plus outside TabsList, leading search icon and stationary full-width search over tree scroll. Verify tab-local search and settled Assets scroll after switching in compact Studio. Exercise insertion from the same anchored picker."
+        "scope": "Measure the single Elements/Assets header, default Elements tab, named far-right plus outside TabsList, leading search icon and stationary full-width search over tree scroll. Verify tab-local search and settled Assets scroll after switching in compact Studio. Exercise insertion from the same anchored picker. Measure the generated line on the selected browser and inspector triggers, both rounded shoulders and the four strips' lower joins in Light and Dark.",
+        "assertions": "10daf6f2a46627ac5fcb81d5a8d56d5ea522ccbd028348d5dae66eb128a0a5ed"
       }
     },
     "A/case/ELTREE-02": {
@@ -5753,15 +5758,16 @@
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Run both stopped Windows journeys on one candidate, then compare the original caption in the embedded game during Gate A.",
+      "next": "Verify the four workflow headings and both editable layouts on the stable stopped candidate. Compare original wording through embedded reVC at Gate A.",
       "implementationStatus": "Partially implemented",
       "editorAcceptance": {
-        "mapping": "Partial",
+        "mapping": "Complete",
         "requiredAreas": [
           "element-search",
           "source-names"
         ],
-        "scope": "Compare the four workflow headings and source layout IDs, expand each without opening a document, inspect Start Game as a Menu Text element, and open two distinct Save Game layouts with their own children. Verify mixed-case aliases survive reconnect, the intended owners are the only changed editor records, and original dictionary bytes and stopped Design are preserved."
+        "scope": "Compare the four workflow headings and source layout IDs, expand each without opening a document, inspect Start Game as a Menu Text element, and open two distinct Save Game layouts with their own children. Verify mixed-case aliases survive reconnect, the intended owners are the only changed editor records, and original dictionary bytes and stopped Design are preserved.",
+        "assertions": "10daf6f2a46627ac5fcb81d5a8d56d5ea522ccbd028348d5dae66eb128a0a5ed"
       },
       "runtimeAcceptance": {
         "outcome": "Unverified"
@@ -6779,13 +6785,26 @@
       "section": "Phase 12 — Verify Gate A First, Then Gate B and Whole-Product Completion",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/styles/studio.css",
+        "src/studio/renderer/components/ui/tabs.tsx",
+        "src/studio/renderer/documents.tsx"
+      ],
+      "tests": [
+        "tests/e2e/studio-tabs.mjs",
+        "tests/e2e/element-search.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Verify the mapped Windows journeys on the stable stopped candidate.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Complete",
+        "requiredAreas": [
+          "studio-tabs"
+        ],
+        "scope": "Measure the generated line on the selected browser and inspector triggers, both rounded shoulders and the four strips' lower joins in Light and Dark.",
+        "assertions": "10daf6f2a46627ac5fcb81d5a8d56d5ea522ccbd028348d5dae66eb128a0a5ed"
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"

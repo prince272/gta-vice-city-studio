@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import {measureElementRow} from "./element-row-geometry.mjs"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {editorFailure,privateAuthoringLease,stoppedEditor} from "./stopped-editor.mjs"
+import {editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 
 // Follow source-owned layouts and select the precise instance consumed by the
 // subsequent persisted edit, first-frame, hit-testing and reset checks.
@@ -197,21 +197,23 @@ async function checkVirtualHierarchy(page) {
         content:viewport.scrollHeight, height:viewport.clientHeight, visible:visible.map(item => item.dataset.instanceId)}
     })
   }
+  const header=page.getByRole("tablist",{name:"Interface Browser",exact:true})
+  const controls=()=>Promise.all([header.boundingBox(),query.boundingBox(),view.boundingBox()])
   await query.fill("Screen")
   const first = row("MENUPAGE_STATS"), last = row("HUD/vehicle-name"), previous = row("HUD/zone-name")
   await first.waitFor()
   const initial = await measure()
+  const fixedControls=await controls()
   assert.ok(initial.total > 150 && initial.mounted < initial.total / 2, JSON.stringify(initial))
   assert.ok(initial.content > initial.height * 3)
   assert.equal(await view.count(), 1)
-  const header = await query.boundingBox()
   await view.hover()
   await page.mouse.wheel(0, Math.round(initial.content / 2))
   await page.waitForFunction(() => document.querySelector('.elements-browser [data-slot="scroll-area-viewport"]').scrollTop > 500)
   const middle = await measure()
+  assert.deepEqual(await controls(),fixedControls)
   assert.ok(middle.visible.length && middle.visible.every(id => !initial.visible.includes(id)))
   assert.ok(middle.mounted < middle.total / 2)
-  assert.deepEqual(await query.boundingBox(), header)
   await row(middle.visible[0]).press("End")
   await last.and(page.locator(":focus")).waitFor()
   assert.ok((await measure()).visible.includes("HUD/vehicle-name"))
@@ -240,7 +242,7 @@ async function checkVirtualHierarchy(page) {
   await draft.waitFor({state:"detached"})
   assert.deepEqual(await tabs.allTextContents(), open)
   await browser.getByRole("button", {name:"Clear element search"}).click()
-  return {action:"Scroll the filtered hierarchy and navigate beyond mounted rows", initial, middle, lastPosition,
+  return {action:"Scroll the filtered hierarchy and navigate beyond mounted rows", initial, middle, lastPosition, fixedControls,
     retainedRename:{owner:"MENUPAGE_STATS", offset:scrolledDraft.offset}}
 }
 
@@ -326,11 +328,33 @@ async function checkStockRowGeometry(page) {
   }
 }
 
+export async function checkPaneIndicators(list){
+  const tabs=list.getByRole("tab")
+  const markers=await until(async()=>{
+    const rows=await tabs.evaluateAll(nodes=>nodes.map(tab=>{
+      const line=getComputedStyle(tab,"::after"),rect=tab.getBoundingClientRect()
+      return {name:tab.textContent,active:tab.getAttribute("aria-selected")==="true",
+        opacity:Number(line.opacity),height:parseFloat(line.height),width:parseFloat(line.width),
+        tabWidth:rect.width,bottom:parseFloat(line.bottom),clip:line.clipPath,ink:line.backgroundColor,
+        label:getComputedStyle(tab).color}
+    }))
+    return rows.length>=2 && rows.every(row=>row.opacity===Number(row.active)) && rows
+  },"The selected tab alone shows its line indicator")
+  for(const marker of markers){
+    assert.equal(marker.height,2)
+    assert.ok(marker.width>marker.height && marker.width<=marker.tabWidth && marker.bottom>=0,JSON.stringify(marker))
+    assert.equal(marker.clip,"none")
+    if(marker.active)assert.equal(marker.ink,marker.label)
+  }
+  return markers
+}
+
 export async function checkElementsHeader(page) {
   const tabs=page.getByRole("tablist",{name:"Interface Browser",exact:true})
   const add=page.getByRole("button",{name:"Add Element",exact:true})
   const query=page.getByRole("textbox",{name:"Search Elements"})
   const box=async locator=>{const rect=await locator.boundingBox();assert.ok(rect);return rect}
+  const elementsMarker=await checkPaneIndicators(tabs)
   const tabOrder=await tabs.getByRole("tab").allTextContents()
   assert.deepEqual(tabOrder,["Elements","Assets"])
   assert.equal(await tabs.getByRole("tab",{selected:true}).innerText(),"Elements")
@@ -368,9 +392,10 @@ export async function checkElementsHeader(page) {
   await add.and(page.locator(":focus")).waitFor({timeout:3000})
   await tabs.getByRole("tab",{name:"Assets",exact:true}).click()
   assert.equal(await add.count(),0)
+  const assetsMarker=await checkPaneIndicators(tabs)
   await tabs.getByRole("tab",{name:"Elements",exact:true}).click()
   assert.equal(await add.count(),1)
-  return {action:"Elements header, full-width search and anchored insertion",geometry,tabOrder,leadingSearchIcon}
+  return {action:"Elements header, full-width search and anchored insertion",geometry,tabOrder,leadingSearchIcon,elementsMarker,assetsMarker}
 }
 
 if(import.meta.main){

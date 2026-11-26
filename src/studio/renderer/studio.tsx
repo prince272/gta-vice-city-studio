@@ -219,8 +219,11 @@ function Pane({ label, names, content, selection, headerAction }: {
   const [tab,setTab]=useState(names[0])
   const active=selection?.value??tab
   const tabList=<TabsList aria-label={label} variant="line" className="studio-tab-strip studio-tab-list pane-tab-strip">
-      {names.map(s => <TabsTrigger key={s} value={s} className="studio-tab" title={s}
-        disabled={selection?.disabled===s}><span className="truncate">{s}</span></TabsTrigger>)}
+      {names.map(s => <span key={s} className="studio-tab pane-tab" data-active={active===s}>
+        <TabsTrigger value={s} title={s} disabled={selection?.disabled===s}>
+          <span className="truncate">{s}</span>
+        </TabsTrigger>
+      </span>)}
     </TabsList>
   return <Tabs value={active} onValueChange={value=>{
     if(typeof value==="string")(selection?.change??setTab)(value)

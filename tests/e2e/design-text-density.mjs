@@ -2,9 +2,10 @@ import assert from "node:assert/strict"
 import {createHash} from "node:crypto"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {chooseZoom, connect, designRaster, editorFailure, journal, stoppedEditor, until} from "./stopped-editor.mjs"
+import {chooseZoom, designRaster, editorFailure, privateAuthoringLease, stoppedEditor, until} from "./stopped-editor.mjs"
 
 const output=process.argv[2], directory=path.dirname(output)
+const lease=privateAuthoringLease(output,"main-menu-placement")
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
 const editor=stoppedEditor(evidence)
 const main="MENUPAGE_START_MENU", options="MENUPAGE_OPTIONS"
@@ -92,9 +93,9 @@ async function sample(id,label,percent){
 }
 
 try{
-  const before=await journal()
   page=await editor.launch(path.join(directory,"design-density-profile"))
-  await connect(page,true)
+  await lease.connect(page)
+  const before=await lease.journal()
   for(const screen of [main,options]){
     await tree(screen).click()
     if(await tree(screen).getAttribute("aria-expanded")==="false")await tree(screen).locator(".disclosure").click()
@@ -129,7 +130,7 @@ try{
       }
     }
   }
-  assert.deepEqual(await journal(),before)
+  assert.deepEqual(await lease.journal(),before)
   assert.deepEqual((await editorFailure(page)).rendererErrors,[])
   evidence.outcome="Passed"
 }catch(error){
@@ -139,5 +140,8 @@ try{
   console.error(error)
 }finally{
   try{await editor.close()}
-  finally{await fs.writeFile(output,JSON.stringify(evidence,null,2))}
+  catch(error){evidence.outcome="Failed";evidence.closeError=String(error);process.exitCode=1}
+  try{await lease.close()}
+  catch(error){evidence.outcome="Failed";evidence.leaseError=String(error);process.exitCode=1}
+  await fs.writeFile(output,JSON.stringify(evidence,null,2))
 }

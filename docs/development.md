@@ -2,7 +2,11 @@
 
 Start a new Windows checkout with the [setup commands](../README.md#run-the-development-build). The [fresh-setup verification record](setup-verification.md) includes two checkout tests and the failures they exposed. To resume development, read the [current handoff](continuation.md), inspect `git status --short --branch`, and look up the batch's original IDs in [Prompt.md](../Prompt.md). The handoff records which host actually observed each result. The [history index](history/README.md) explains how to find earlier decisions.
 
+A read-only Studio journey can still migrate an older installation journal during Connect. The tab, source-readout and Design text-density runners use independent stock QA fixtures for both first connect and relaunch. They verify the fixture and parent journals independently.
+
 Use the stopped `linked-image-precision` area for existing full-precision Main Menu geometry. Its independent fixture links the Background Image to a saved Image definition. The settled Y control shows 14.25 px for a stored 14.25467. The journey follows a horizontal drag, nudge and right-edge resize through the saved journal, preview, Undo/Redo, reopen, a subsequent shared Y edit and Reset to Shared. `background-position` covers original coordinates and rotated or reflected parents. The authoring suite also exercises single and grouped edits on the source logo, inserted Image and Menu Backdrop.
+
+The browser and inspector keep the generated Base TabsTrigger line on the interactive tab. Its surrounding surface draws the required rounded corners and lower shoulders. `studio-tabs` measures the four strips in Light and Dark, including active and inactive pane indicators. `element-search` checks that the indicator follows Elements and Assets and that both the header and search stay stationary as virtual rows scroll.
 
 The stopped `element-search` journey checks keyboard focus after revealing a filtered Main Menu selection. Down and Up follow the selected row’s visible neighbors while its inspector and open documents stay in place. The `document-transition` journey inspects a Screen explicitly, reopens Studio with that Screen still inspected, then switches tabs and checks that the prior element returns.
 

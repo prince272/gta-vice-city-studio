@@ -75,7 +75,7 @@ EDITOR_AREAS = {
     "caption-upgrade": ("tests/e2e/caption-upgrade.mjs", ("case/GXT-03",)),
     "game-language": ("tests/e2e/game-language.mjs", ("case/GXT-01", "case/GXT-02", "case/GXT-03", "field/game.language", "field/text.mode")),
     "studio-feedback": ("tests/e2e/studio-feedback.mjs", ("case/CONN-02", "case/CONN-09", "case/CAPTION-05")),
-    "studio-tabs": ("tests/e2e/studio-tabs.mjs", ("case/TAB-01", "case/TAB-04", "case/TAB-06")),
+    "studio-tabs": ("tests/e2e/studio-tabs.mjs", ("case/TAB-01", "case/TAB-04", "case/TAB-06", "case/ELTREE-01")),
     "main-menu-padding": ("tests/e2e/main-menu-padding.mjs",
                           ("field/layout.paddingLeft", "field/layout.paddingTop", "field/layout.paddingRight",
                            "field/layout.paddingBottom", "field/layout.sizing", "field/input.hitBounds",

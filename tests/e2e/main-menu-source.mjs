@@ -2,10 +2,11 @@ import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import fs from "node:fs/promises"
 import path from "node:path"
-import { root, journal, button, stoppedEditor, connect } from "./stopped-editor.mjs"
+import { root, button, stoppedEditor, privateAuthoringLease } from "./stopped-editor.mjs"
 import { inspectMainMenuOwners } from "./main-menu-owners.mjs"
 
 const observations = process.argv[2]
+const lease=privateAuthoringLease(observations,"main-menu-placement")
 const evidence = { outcome:"Failed", gameplaySessionsStarted:null, checks:[] }
 const {launch,close} = stoppedEditor(evidence)
 const owner = (page, suffix) => page.locator('[data-instance-id="MENUPAGE_START_MENU/'+suffix+'"]')
@@ -21,11 +22,11 @@ async function show(page, group, field, expected) {
 
 try {
   assert.equal(process.platform,"win32")
-  const before=await journal()
   const hash=bytes=>createHash("sha256").update(bytes).digest("hex")
   const profile=path.join(path.dirname(observations),"profile")
   let page=await launch(profile)
-  await connect(page,true)
+  await lease.connect(page)
+  const before=await lease.journal()
   const owners=await inspectMainMenuOwners(page)
   evidence.checks.push({id:"main-menu-owners",owners})
   const sources=[
@@ -51,11 +52,11 @@ try {
 
   await close()
   page=await launch(profile)
-  await connect(page,false)
+  await lease.connect(page)
   assert.equal(await owner(page,"cursor/sprite").getAttribute("aria-selected"),"true")
   await show(page,"Sprite","source.rasterSize","32 × 32")
   await close()
-  assert.deepEqual(await journal(),before)
+  assert.deepEqual(await lease.journal(),before)
   evidence.journalSha256=hash(before)
   evidence.installation=JSON.parse(before).base
   evidence.studio=JSON.parse(await fs.readFile(path.join(root,"docs/local-state/studio-build.json"),"utf8"))
@@ -67,5 +68,8 @@ try {
   console.error(error)
 } finally {
   try { await close() }
-  finally { await fs.writeFile(observations, JSON.stringify(evidence,null,2)) }
+  catch(error){evidence.outcome="Failed";evidence.closeError=String(error);process.exitCode=1}
+  try { await lease.close() }
+  catch(error){evidence.outcome="Failed";evidence.leaseError=String(error);process.exitCode=1}
+  await fs.writeFile(observations, JSON.stringify(evidence,null,2))
 }

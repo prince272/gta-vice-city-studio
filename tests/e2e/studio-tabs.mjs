@@ -1,9 +1,11 @@
 import assert from "node:assert/strict"
+import {checkPaneIndicators} from "./element-search.mjs"
 import fs from "node:fs/promises"
 import path from "node:path"
-import { button, connect, editorFailure, journal, stoppedEditor, until } from "./stopped-editor.mjs"
+import { button, editorFailure, privateAuthoringLease, stoppedEditor, until } from "./stopped-editor.mjs"
 
 const output = process.argv[2]
+const lease=privateAuthoringLease(output,"main-menu-placement")
 const evidence = { outcome:"Failed", gameplaySessionsStarted:null, checks:[] }
 const { launch, close } = stoppedEditor(evidence)
 const tabList = (page, name) => page.getByRole("tablist", {name, exact:true})
@@ -58,6 +60,7 @@ async function layout(page, capture) {
     for (const shoulder of shape.shoulders) {
       assert.deepEqual(shoulder, {curved:true,width:5,height:5,atBottom:true,background:shape.selected}, name)
     }
+    if(name==="Interface Browser" || name==="Inspector")shape.indicators=await checkPaneIndicators(list)
     strips[name] = shape
   }
   evidence.checks.push({capture, ...await page.evaluate(()=>({width:innerWidth,scale:devicePixelRatio})), strips})
@@ -179,10 +182,10 @@ async function checkDesignWorkspaceScrollbar(page) {
 
 try {
   assert.equal(process.platform, "win32")
-  const before = await journal()
   const profile = path.join(path.dirname(output), "profile")
   const page = currentPage = await launch(profile)
-  await connect(page, true)
+  await lease.connect(page)
+  const before=await lease.journal()
   for (const theme of ["Light","Dark"]) {
     await button(page, "Theme").click()
     await page.getByRole("menuitemradio", {name:theme, exact:true}).click()
@@ -233,7 +236,7 @@ try {
   await fs.writeFile(path.join(narrowProfile,"studio-preferences.json"),
     JSON.stringify({width:780,height:580,theme:"light"}))
   const narrow = currentPage = await launch(narrowProfile)
-  await connect(narrow, true)
+  await lease.connect(narrow)
   assert.ok(await narrow.evaluate(()=>innerWidth<=800), "Expected the minimum-width Windows window")
   await layout(narrow, "narrow")
   evidence.checks.push({designWorkspaceScrollbar:await checkDesignWorkspaceScrollbar(narrow)})
@@ -241,7 +244,7 @@ try {
   evidence.checks.push({horizontalScrollbar:await checkHorizontalScrollbar(narrow)})
   await close()
 
-  assert.ok((await journal()).equals(before), "The isolated QA journal changed during the Studio tabs check")
+  assert.ok((await lease.journal()).equals(before), "The isolated QA journal changed during the Studio tabs check")
   evidence.journalUnchanged = true
   evidence.outcome = "Passed"
 } catch (error) {
@@ -254,5 +257,8 @@ try {
   console.error(error)
 } finally {
   try { await close() }
-  finally { await fs.writeFile(output, JSON.stringify(evidence,null,2)) }
+  catch(error){evidence.outcome="Failed";evidence.closeError=String(error);process.exitCode=1}
+  try { await lease.close() }
+  catch(error){evidence.outcome="Failed";evidence.leaseError=String(error);process.exitCode=1}
+  await fs.writeFile(output, JSON.stringify(evidence,null,2))
 }
