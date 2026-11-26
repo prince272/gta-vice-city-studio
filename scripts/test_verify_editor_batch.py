@@ -2,6 +2,7 @@
 import tempfile
 import json
 import io
+import shutil
 import sys
 import unittest
 from contextlib import ExitStack, nullcontext, redirect_stdout
@@ -11,9 +12,36 @@ from unittest.mock import patch
 import verify_editor_batch as workflow
 import candidate
 import editor_evidence
+import main_menu_inventory
 
 
 class DependencyTests(unittest.TestCase):
+    def test_empty_evidence_inventory_and_status_work_before_and_after_renderer_build(self):
+        with tempfile.TemporaryDirectory() as location, ExitStack() as stack:
+            root = Path(location)
+            state = root / "docs/local-state"
+            state.mkdir(parents=True)
+            for name in ("Prompt.md", "docs/coverage.json"):
+                shutil.copyfile(workflow.studio.ROOT / name, root / name)
+            for module in (workflow.studio, main_menu_inventory):
+                stack.enter_context(patch.object(module, "ROOT", root))
+                stack.enter_context(patch.object(module, "STATE", state))
+                stack.enter_context(patch.object(module, "editor_dependencies",
+                                                 side_effect=AssertionError("No receipt requires a host")))
+            stack.enter_context(patch.object(workflow.studio, "verification_identity", return_value="candidate"))
+            for built in (False, True):
+                if built:
+                    (state / "studio-build.json").write_text('{"renderer":{}}', encoding="utf8")
+                with self.subTest(built=built), patch.object(main_menu_inventory, "current", return_value=built):
+                    inventory = main_menu_inventory.inventory()
+                    self.assertGreater(inventory["counts"]["bindings"], 0)
+                    self.assertEqual(inventory["counts"]["observedWithValidEvidence"], 0)
+                    self.assertFalse(inventory["numericEvidence"]["currentStudioBuild"])
+                output = io.StringIO()
+                with patch.object(workflow.studio, "current", return_value=built), redirect_stdout(output):
+                    workflow.studio.editor_status("A/section/start-menu")
+                self.assertEqual(json.loads(output.getvalue())["editorVerification"], "Unverified")
+
     def test_status_does_not_count_feedback_as_formal_candidate_acceptance(self):
         with tempfile.TemporaryDirectory() as location:
             root = Path(location)

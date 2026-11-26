@@ -16751,11 +16751,42 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "resources/catalogue/wasm-menus.json",
+        "src/core/menu-document.ts",
+        "src/services/authoring.py",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/design-canvas.tsx",
+        "tools/patches/studio-diagnostics.patch"
+      ],
+      "tests": [
+        "tests/e2e/main-menu-screen-journey.mjs",
+        "tests/e2e/main-menu-placement.mjs",
+        "tests/e2e/main-menu-interaction.mjs",
+        "tests/e2e/main-menu-logo-appearance.mjs",
+        "tests/e2e/main-menu-backdrop-motion.mjs",
+        "tests/e2e/main-menu-cursor.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Run the six stopped Design journeys on the stable editor candidate. After the complete editor milestone, exercise the same authored revision at actual game entry and through each source action.",
+      "editorAcceptance": {
+        "mapping": "Complete",
+        "assertions": "8bf524ca2b0b5d8a5759c9cf763bfcf83b527192a473c4569b85a2db6330e816",
+        "requiredAreas": [
+          "main-menu-screen-journey",
+          "main-menu-placement",
+          "main-menu-interaction",
+          "main-menu-logo-appearance",
+          "main-menu-backdrop-motion",
+          "main-menu-cursor"
+        ],
+        "reason": "The stopped checks inspect the source title, previous screen, three centred row captions, explicit and automatic coordinates, three Change Menu destinations in Design, shared logo artwork, randomized backdrop, and the conditional cursor."
+      },
+      "runtimeAcceptance": {
+        "outcome": "Unverified",
+        "reason": "Embedded reVC must enter the initial screen with no loaded game and demonstrate its rendering, input and navigation with the accepted authored revision."
+      }
     },
     "A/section/keyboard-controls": {
       "gate": "A",
@@ -29741,13 +29772,14 @@
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Keep the stopped Electron discovery and watch assertions on the accepted candidate. Exercise runtime lookup under GXT-04.",
+      "next": "Run the complete stopped game-language journey on the stable editor candidate. Exercise embedded lookup under GXT-04.",
       "editorAcceptance": {
         "requiredAreas": [
           "game-language"
         ],
         "mapping": "Complete",
-        "assertions": "d0539f9448a7c31ce41a5795ddda44c0d06838236d644d50ef01bf95126f2464"
+        "assertions": "8bf524ca2b0b5d8a5759c9cf763bfcf83b527192a473c4569b85a2db6330e816",
+        "reason": "The game-language journey checks Connect and reconnect, the English display name, exact mixed-case filenames, named diagnostics and exclusion for both truncated and exclusively held copies, discovery and selection after validation, replacement, rename and removal."
       },
       "runtimeAcceptance": {
         "outcome": "Not Applicable",
@@ -29797,6 +29829,8 @@
       "prerequisite": "See ordered delivery phase and source references",
       "implementation": [
         "tools/gxt.py",
+        "tools/upgrade_saved_project.py",
+        "tools/storage.py",
         "src/services/authoring.py",
         "src/services/connect.py",
         "src/core/menu-caption.ts",
@@ -29806,13 +29840,20 @@
       ],
       "tests": [
         "tests/integration/test_gxt.py",
-        "tests/e2e/caption-translations.mjs"
+        "tests/e2e/caption-translations.mjs",
+        "tests/e2e/caption-upgrade.mjs",
+        "tests/e2e/shared-caption-content.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
       "next": "Expand insertion, duplication and caption authoring from Main Menu Text to every eligible owner and applicable editor. Preserve independent keys, exact dictionary files, one-event publication, and read-only provider boundaries.",
       "editorAcceptance": {
-        "reason": "Stopped Windows Studio verified English and French wording in one key, French-first formatted fallback in untranslated languages, legacy migration, exact watched filenames, explicit empty translation, scoped Reset, replay, reopen and failed-publication recovery. Main Menu Text insertion and duplication allocated independent keys with atomic creation snapshots and copied translations. Broader owner coverage remains open.",
+        "reason": "The stopped journeys exercise English and French values under exact filenames, independent and duplicated captions, missing-translation and original-language fallback, shared content, history, Reset and reopen. The upgrade journey starts from a schema-1 journal with an occupied key, checks the documented command and exact recovery bytes, and reopens the translated result. Wider screen and owner coverage remains open.",
+        "requiredAreas": [
+          "caption-translations",
+          "caption-upgrade",
+          "shared-caption-content"
+        ],
         "mapping": "Partial"
       },
       "runtimeAcceptance": {

@@ -365,6 +365,14 @@ FodyWeavers.xsd
 
 # Local game installation
 /game-data/*
+/docs/local-state/
+.vice-city-studio/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
 /out/
 /vendors/emsdk/
 /engine/revc/

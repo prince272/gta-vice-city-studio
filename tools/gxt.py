@@ -163,6 +163,8 @@ def discover(root, *, occupied=None):
                                   size=len(data), sha256=hashlib.sha256(data).hexdigest(),
                                   tables=tables, strings=strings))
         except (OSError, ValueError) as error:
-            message = "Cannot read dictionary" if isinstance(error, OSError) else str(error)
-            diagnostics.append(dict(filename=path.name, message=message))
+            if isinstance(error, OSError):
+                diagnostics.append(dict(filename=path.name, message="Cannot read dictionary", retryRead=True))
+            else:
+                diagnostics.append(dict(filename=path.name, message=str(error)))
     return dict(languages=languages, diagnostics=diagnostics)

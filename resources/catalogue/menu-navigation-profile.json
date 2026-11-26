@@ -1,7 +1,4 @@
 {
-  "table": "87d2f3d163bf6ad1f1a03859ef89bf63727997e703dde3c6e7f21a741f4b226e",
-  "dispatcher": "d4c50585584dbcbd77cb2a6b85d0abab86cec77bbc719bfd898199721c359965",
-  "compileCommands": "95ca68d2fa5b21dac82fa1d5655eca72e826f279bac1baa0270ec3b84e378b3d",
   "features": {
     "XBOX_MESSAGE_SCREEN": false,
     "MISSION_REPLAY": true,

@@ -127,6 +127,28 @@ try{
   delete evidence.layout
   await button(bar,"Fit").click()
   await until(async()=>(await matrix()).zoom<1,"Fit presents the complete graph")
+  const routes=await graph.locator(".react-flow__edge[data-id]").evaluateAll(elements=>elements.map(el=>{
+    const [owner,,target]=el.dataset.id.split("|")
+    return [owner.split("/")[0],target]
+  }))
+  const directions=[]
+  for(const source of [main,options]){
+    const neighbors=new Set(routes.filter(([from,to])=>from===source || to===source).map(([from,to])=>from===source?to:from))
+    const here=layout.nodes.find(n=>n.id===source)
+    for(const [key,dx,dy] of [["ArrowLeft",-1,0],["ArrowRight",1,0],["ArrowUp",0,-1],["ArrowDown",0,1]]){
+      const eligible=layout.nodes.filter(n=>neighbors.has(n.id) &&
+        (n.left+n.right-here.left-here.right)*dx+(n.top+n.bottom-here.top-here.bottom)*dy>0.01).map(n=>n.id)
+      await node(source).press(key)
+      const focused=await page.evaluate(()=>document.activeElement?.getAttribute("data-id"))
+      const observation={source,key,eligible,focused}
+      directions.push(observation)
+      assert.ok(eligible.length?eligible.includes(focused):focused===source,JSON.stringify(observation))
+    }
+  }
+  assert.equal(await graph.getByRole("region",{name:"Navigation details"}).count(),0)
+  assert.deepEqual(await nodePositions(),positions)
+  assert.deepEqual(await lease.journal(),initial)
+  evidence.checks.push({action:"Arrow keys focus a connected screen in the indicated direction",directions})
   await node(options).focus();await node(options).press("Space")
   await until(async()=>Number(await arrow.evaluate(el=>getComputedStyle(el).strokeWidth.replace("px","")))>2,"Options selection emphasizes the real incoming path")
   await graph.getByRole("region",{name:"Navigation details"}).getByText("Options",{exact:true}).waitFor()

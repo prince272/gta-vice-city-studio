@@ -1,19 +1,18 @@
 """Inspect Clang's effective initializer for the same translation unit used by reVC."""
 import ctypes
 import json
-import os
 import re
 from pathlib import Path
 import subprocess
 import sys
 from ctypes import wintypes
 
+from build import SDK, compiler_environment
 from storage import ROOT, STATE, save
 from installation import digest
 from gxt import main_strings
 
 BUILD = ROOT / "out/game-builds/wasm-release"
-SDK = ROOT / "vendors/emsdk"
 
 
 def arguments(command):
@@ -29,19 +28,20 @@ def arguments(command):
         ctypes.windll.kernel32.LocalFree(ctypes.cast(result, ctypes.c_void_p))
 
 
-def ast(symbol):
+def clang(unit, options):
     commands = json.loads((BUILD / "compile_commands.json").read_text())
-    entry = next(e for e in commands if Path(e["file"]).name == "MenuScreensCustom.cpp")
+    entry = next(e for e in commands if Path(e["file"]).name == unit)
     args = arguments(entry["command"])
     # em++.bat delegates to em++.py. Invoke Python directly to preserve quoted paths.
     flags = args[1:args.index("-o")]
-    call = [sys.executable, SDK / "upstream/emscripten/em++.py", *flags,
-            "-fsyntax-only", "-Xclang", "-ast-dump=json", "-Xclang",
-            "-ast-dump-filter=" + symbol, entry["file"]]
-    env = dict(os.environ, EM_CONFIG=str(SDK / ".emscripten"))
-    result = subprocess.run(call, cwd=entry["directory"], env=env, check=True, stdout=subprocess.PIPE)
+    call = [sys.executable, SDK / "upstream/emscripten/em++.py", *flags, *options, entry["file"]]
+    return subprocess.check_output(call, cwd=entry["directory"], env=compiler_environment()).decode("utf-8")
+
+
+def ast(symbol):
+    text = clang("MenuScreensCustom.cpp", ["-fsyntax-only", "-Xclang", "-ast-dump=json", "-Xclang",
+                                          "-ast-dump-filter=" + symbol]).strip()
     decoder = json.JSONDecoder()
-    text = result.stdout.decode().strip()
     while text:
         node, end = decoder.raw_decode(text)
         yield node
@@ -83,18 +83,10 @@ def english_extensions(engine):
 
 def navigation_profile():
     """Read the active Frontend.cpp definitions through its actual compilation command."""
-    commands = json.loads((BUILD / "compile_commands.json").read_bytes())
-    unit = next(entry for entry in commands if Path(entry["file"]).name == "Frontend.cpp")
-    args = arguments(unit["command"])
-    flags = args[1:args.index("-o")]
-    call = [sys.executable, SDK / "upstream/emscripten/em++.py", *flags, "-E", "-dM", unit["file"]]
-    defines = subprocess.run(call, cwd=unit["directory"], check=True, capture_output=True, text=True,
-                             env=dict(os.environ, EM_CONFIG=str(SDK / ".emscripten"))).stdout
+    defines = clang("Frontend.cpp", ["-E", "-dM"])
     defined = {line.split()[1] for line in defines.splitlines() if line.startswith("#define ")}
     features = ("XBOX_MESSAGE_SCREEN", "MISSION_REPLAY", "CUSTOM_FRONTEND_OPTIONS", "STUDIO_ENGLISH_ONLY")
-    return dict(table=digest(ROOT / "engine/revc/src/core/MenuScreensCustom.cpp"),
-                dispatcher=digest(Path(unit["file"])), compileCommands=digest(BUILD / "compile_commands.json"),
-                features={name:name in defined for name in features})
+    return dict(features={name:name in defined for name in features})
 
 
 def visual_commands(screens):
@@ -120,7 +112,7 @@ def visual_commands(screens):
     return commands
 
 
-def standard_menu_text(screens):
+def standard_menu_text(screens, frontend):
     """Font consumers in the standard centered menus and source-label presenter."""
     centered = {"MENUPAGE_OPTIONS", "MENUPAGE_NEW_GAME", "MENUPAGE_PAUSE_MENU"}
     centered_actions = {"MENUACTION_CHANGEMENU", "MENUACTION_GOBACK", "MENUACTION_RESUME",
@@ -144,7 +136,48 @@ def standard_menu_text(screens):
         owners[screen["id"] + "/heading"] = "heading"
         for row in entries:
             owners[row["id"]] = "prompt" if row["action"] == "MENUACTION_LABEL" else "row"
-    return {"owners": owners}
+    # File-operation screens have titles and no static entries in aScreens.
+    # Their status text is chosen by the active C++ draw/dispatch branches.
+    def function_body(name):
+        _, marker, tail = frontend.partition("CMenuManager::" + name + "(")
+        body, end, _ = tail.partition("\n}")
+        if not marker or not end:
+            raise ValueError(f"Cannot locate CMenuManager::{name} in the preprocessed dispatcher")
+        return body
+
+    messages = dict(re.findall(
+        r'if\s*\(m_nCurrScreen == (MENUPAGE_\w+)\)\s*\{\s*SmallMessageScreen\("(\w+)"\);',
+        function_body("DrawStandardMenus")))
+    for screen, body in re.findall(r"case (MENUPAGE_\w+):(.*?)(?=\bcase\b|\bdefault\s*:|\Z)",
+                                   function_body("ProcessFileActions"), re.S):
+        loaded = re.search(r'if\s*\(!m_bGameNotLoaded\)\s*MessageScreen\("(\w+)", true\);', body)
+        if loaded:
+            messages[screen] = loaded[1]
+    for screen in screens:
+        if screen["id"] in messages:
+            if not screen["titleKey"] or screen["entries"]:
+                raise ValueError("Review the file-operation screen " + screen["id"])
+            owners[screen["id"] + "/heading"] = "heading"
+            owners[screen["id"] + "/small-message/text"] = "message"
+
+    channels = r"(\d+),\s*(\d+),\s*(\d+),\s*"
+    label = re.search(r"const CRGBA LABEL_COLOR\(" + channels + r"(\d+)\);", frontend)
+    panel = re.search(r"CSprite2d::DrawRect\([^;]+,\s*CRGBA\(" + channels + r"FadeIn\((\d+)\)\)\);",
+                      function_body("SmallMessageScreen"))
+    if not label or not panel:
+        raise ValueError("Review standard menu text and SmallMessageScreen panel colours in Frontend.cpp")
+    return dict(owners=owners, normalColour=list(map(int, label.groups())),
+                statusPanelColour=list(map(int, panel.groups())), fileMessages=messages)
+
+
+def catalogue_provenance(flags):
+    core = ROOT / "engine/revc/src/core"
+    catalogue = ROOT / "resources/catalogue"
+    return dict(table=digest(core / "MenuScreensCustom.cpp"), dispatcher=digest(core / "Frontend.cpp"),
+                flags=flags, output=digest(catalogue / "wasm-menus.json"),
+                navigationProfile=digest(catalogue / "menu-navigation-profile.json"),
+                menuCommands=digest(catalogue / "menu-commands.json"),
+                standardMenuText=digest(catalogue / "standard-menu-text.json"))
 
 
 def project():
@@ -203,14 +236,16 @@ def project():
                             sourceLine=source_line(init), previous=previous_value,
                             previousValue=screens.get(previous_value,previous_value), entries=entries))
     output = ROOT / "resources/catalogue/wasm-menus.json"
+    navigation = navigation_profile()
+    text = standard_menu_text(layouts, clang("Frontend.cpp", ["-E", "-P"]))
+    commands = visual_commands(layouts)
     save(output, dict(schema=1, upstream="acde392e0ba582156fcf516dbaeb73b73adebb3e",
          profile="Emscripten / GL3 / SDL2 / OpenAL / English", screens=layouts,
          englishExtensions=english_extensions(ROOT / "engine/revc")))
-    save(STATE / "catalogue-build.json", dict(table=digest(ROOT / "engine/revc/src/core/MenuScreensCustom.cpp"),
-         flags=digest(BUILD / "compile_commands.json"), output=digest(output)))
-    save(output.with_name("menu-navigation-profile.json"), navigation_profile())
-    save(output.with_name("standard-menu-text.json"), standard_menu_text(layouts))
-    save(output.with_name("menu-commands.json"), visual_commands(layouts))
+    save(output.with_name("menu-navigation-profile.json"), navigation)
+    save(output.with_name("standard-menu-text.json"), text)
+    save(output.with_name("menu-commands.json"), commands)
+    save(STATE / "catalogue-build.json", catalogue_provenance(digest(BUILD / "compile_commands.json")))
     print(f"{len(layouts)} active layouts; {sum(len(s['entries']) for s in layouts)} static rows")
 
 

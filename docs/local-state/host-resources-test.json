@@ -1,8 +1,0 @@
-{
-  "exitCode": 0,
-  "output": "\u2714 session-scoped loopback host serves only manifest files with correct isolation and byte ranges (140.0631ms)\n\u2139 tests 1\n\u2139 suites 0\n\u2139 pass 1\n\u2139 fail 0\n\u2139 cancelled 0\n\u2139 skipped 0\n\u2139 todo 0\n\u2139 duration_ms 280.257",
-  "test": "9861e9bbbe00451328859d6aed3611bca6632a0eaa70d207ea3a5ced7b21df36",
-  "inputs": {
-    "src/studio/runtime-host/server.cjs": "0ac9aae798bea6f404244b225e4ed7e90279d78c7196095aedf415f7634fcd58"
-  }
-}

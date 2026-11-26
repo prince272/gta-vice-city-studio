@@ -28,6 +28,44 @@ async function capture(name){
   await fs.writeFile(path.join(dir,name+".png"),bytes)
   return createHash("sha256").update(bytes).digest("hex")
 }
+async function stockRows(){
+  const source=JSON.parse(await fs.readFile(new URL("../../resources/catalogue/wasm-menus.json",import.meta.url),"utf8"))
+  const menu=source.screens.find(screen=>screen.id===main)
+  assert.equal(menu.titleKey,"FEM_MM")
+  assert.equal(menu.previous,"MENUPAGE_DISABLED")
+  const declarations=menu.entries.map(({captionKey,action,target,x,y,align})=>[captionKey,action,target,x,y,align])
+  assert.deepEqual(declarations,[
+    ["FEP_STG","MENUACTION_CHANGEMENU","MENUPAGE_NEW_GAME",320,170,"MENUALIGN_CENTER"],
+    ["FEP_OPT","MENUACTION_CHANGEMENU","MENUPAGE_OPTIONS",0,0,"MENUALIGN_CENTER"],
+    ["FEP_QUI","MENUACTION_CHANGEMENU","MENUPAGE_EXIT",0,0,"MENUALIGN_CENTER"],
+  ])
+  const bounds=await canvas().evaluate(surface=>{
+    const {width,height}=surface
+    const context=new OffscreenCanvas(width,height).getContext("2d",{willReadFrequently:true})
+    context.drawImage(surface,0,0)
+    return [170,199,228].map(y=>{
+      const x0=Math.floor(width*0.25), top=Math.floor((y-1)*height/448)
+      const w=Math.ceil(width*0.5), h=Math.floor((y+27)*height/448)-top
+      const {data}=context.getImageData(x0,top,w,h)
+      let left=Infinity,right=-Infinity,count=0
+      for(let i=0;i<data.length;i+=4){
+        if(data[i]!==255 || data[i+1]!==150 || data[i+2]!==225 || data[i+3]!==255)continue
+        const x=x0+(i/4)%w
+        left=Math.min(left,x);right=Math.max(right,x);count++
+      }
+      return count?{y,count,left,right,centre:(left+right+1)/2*640/width}:{y,count}
+    })
+  })
+  evidence.checks.push({id:"stock-centred-captions",declarations,bounds})
+  const labels=["Start Game","Options","Quit Game"]
+  for(const [index,box] of bounds.entries()){
+    assert.ok(box.count>0 && Math.abs(box.centre-320)<=3,
+      labels[index]+" visible foreground must be centred within three source pixels: "+JSON.stringify(box))
+    await inspect(menu.entries[index].id,"Content")
+    await until(async()=>await panel().locator('[data-property-id="source.resolvedCaption"] dd').innerText()===labels[index],
+      "Source wording for "+menu.entries[index].id)
+  }
+}
 async function edit(label,perform,delta=1){
   evidence.step=label
   const before=await lease.store();await perform()
@@ -58,6 +96,7 @@ try{
   const baseline=await lease.store(),untouched=await lease.journal()
   assert.equal(await capture("01-stock-main-menu"),stock)
   const owners=await inspectMainMenuOwners(page);assert.equal(owners.length,17)
+  await stockRows()
   assert.deepEqual(await lease.journal(),untouched)
   evidence.checks.push({action:"Verified stock pixels and all 17 source identities",owners})
   evidence.step="Probe the original Options caption"

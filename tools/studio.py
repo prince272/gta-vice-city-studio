@@ -419,9 +419,9 @@ def editor_status(requirement=None):
     candidate = verification_identity()
     spec = digest(ROOT / "Prompt.md")
     latest = latest_editor_checks(True)
-    dependencies = editor_dependencies() if current(True) else {}
-    valid = accepted_editor_checks(latest, None, spec, dependencies)
     formal_checks = latest_editor_report().get("focusedChecks", {})
+    dependencies = editor_dependencies() if (latest or formal_checks) and current(True) else {}
+    valid = accepted_editor_checks(latest, None, spec, dependencies)
     exact = accepted_editor_checks(formal_checks, candidate, spec, dependencies)
     progress = requirement_progress(rows, coverage, latest, valid, exact)
     if requirement:
@@ -501,6 +501,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
     diagnostics = {
+        "caption-resource-redo": ("main-menu-text", "--caption-resource-redo"),
+        "disabled-caption-size": ("main-menu-state-typography", "--disabled-caption-size"),
+        "caption-colour-peers": ("main-menu-appearance", "--caption-colour-peers"),
         "placement-publication": ("main-menu-placement", "--publication-diagnostic"),
         "selection-nudge": ("main-menu-containers", "--selection-nudge"),
         "selection-actions": ("main-menu-containers", "--selection-actions"),

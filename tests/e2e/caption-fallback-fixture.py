@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "src/services"))
 from authoring import apply, BACKDROP_MOTION, CAPTION_KEYS, HEADING, HEADING_SHADOW_COLOUR, MAIN, source_originals, verify_record
 from gxt import authored_main
 from installation import digest, direct_dictionary, resource_fingerprint, verified_english
-from storage import linked, save
+from storage import linked, save, windows_io_path
 
 QA = ROOT / "out/qa-installation"
 MISSING_KEY = "ZQATEST"
@@ -43,7 +43,7 @@ def release_alias(path, original):
     kernel.SetFileInformationByHandle.argtypes = (
         wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD,
     )
-    handle = kernel.CreateFileW(str(path), 0x10000, 7, None, 3, 0, None)
+    handle = kernel.CreateFileW(str(windows_io_path(path)), 0x10000, 7, None, 3, 0, None)
     if handle == wintypes.HANDLE(-1).value:
         raise ctypes.WinError(ctypes.get_last_error())
     try:
@@ -134,6 +134,7 @@ def lease(parent, scenario):
                     aliases.callback(release_alias, target, source)
             overrides, history = {"unavailable-caption": seed_caption, "game-language": seed_language,
                                   "caption-translations": seed_language,
+                                  "caption-upgrade": lambda: ({}, []),
                                   "main-menu-text": lambda: ({}, []),
                                   "main-menu-image-geometry": lambda: ({}, []),
                                   "main-menu-appearance": lambda: ({}, []),
@@ -183,6 +184,15 @@ def lease(parent, scenario):
             state = dict(schema=1, base=base, revision=len(history), runtimeRevision=len(history),
                          originals=source_originals(), overrides=overrides, cursor=len(history), history=history)
             verify_record(state, base)
+            if scenario == "caption-upgrade":
+                # This is the shape saved before per-language captions. Keep the
+                # first generated Heading key occupied in an installed dictionary.
+                legacy = {"text.mode": "literal", "text.literal": "Saved Studio title",
+                          "text.formatted": "~g~Dormant title~s~"}
+                state.update(revision=1, runtimeRevision=1, cursor=1, overrides={HEADING: legacy},
+                             history=[dict(command="set", revision=1, element=HEADING, before={}, after=legacy)])
+                with (root / "TEXT/Occupied.GxT").open("xb") as dictionary:
+                    dictionary.write(authored_main({"S985BA9": "Installed key"}))
             if scenario in {"main-menu-heading-resource-typography", "main-menu-resource-typography"}:
                 if RESOURCE_CAPTIONS.keys() & english.keys():
                     raise ValueError("Synthetic typography keys must be distinct from the original English keys.")
@@ -235,6 +245,9 @@ def lease(parent, scenario):
                 for original in state["originals"].values():
                     original.pop("text.size", None)
             save(root / ".vice-city-studio/installation.json", state)
+            if scenario == "caption-upgrade":
+                with (parent / "legacy-journal.json").open("xb") as evidence:
+                    evidence.write((root / ".vice-city-studio/installation.json").read_bytes())
             if scenario == "main-menu-hierarchy":
                 revision = state["revision"]
                 for slot, colour in enumerate(([255, 40, 30, 255], [20, 200, 255, 255])):
@@ -299,7 +312,7 @@ def lease(parent, scenario):
             sys.stdin.read()
         finally:
             aliases.close()
-            shutil.rmtree(root)
+            shutil.rmtree(windows_io_path(root))
 
 
 if __name__ == "__main__":

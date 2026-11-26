@@ -10,6 +10,7 @@ from candidate import current, verification_identity
 from editor_areas import EDITOR_AREAS
 from engine_evidence import can_reuse, records, run_context, source_identity
 from installation import digest, inventory
+from menu_catalogue import catalogue_provenance
 from protected_inputs import player_state
 from requirement_stages import targets
 from service_checks import unregistered_tests
@@ -227,9 +228,8 @@ def verify_ready(gate, fresh, rows, previous, editor_candidate, identity, valida
                     catalogue=checks.get("english-catalogue",{})
                     translated=checks.get("translated-candidate",{})
                     compiled_table=STATE/"catalogue-build.json"
-                    catalogue_matches=(compiled_table.is_file() and json.loads(compiled_table.read_text())==dict(
-                        table=digest(ROOT/"engine/revc/src/core/MenuScreensCustom.cpp"),
-                        flags=built["compileCommands"],output=digest(ROOT/"resources/catalogue/wasm-menus.json")))
+                    catalogue_matches=(compiled_table.is_file() and
+                                       json.loads(compiled_table.read_text())==catalogue_provenance(built["compileCommands"]))
                     english_ok=(catalogue_matches and catalogue.get("screenSlots")==43 and catalogue.get("layouts")==41 and
                                 catalogue.get("rows")==152 and catalogue.get("runtimeAdditions")==0 and
                                 catalogue.get("menuCaption",{}).get("text")=="Options" and

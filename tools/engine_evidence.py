@@ -13,30 +13,55 @@ from storage import ROOT, STATE
 
 
 def git(directory, *args):
-    return subprocess.check_output(["git", "--no-optional-locks", "-C", directory, "-c", "core.autocrlf=false", *args])
+    return subprocess.check_output(["git", "--no-optional-locks", "-C", directory, *args])
 
 
-def live_patch(engine, patch):
+def live_patch(engine, patch, *, canonical_text=False):
     # Older build checkouts have intent-to-add entries. Fresh builds leave patch additions untracked.
+    # The retained diff uses seven hexadecimal digits regardless of the local object database size.
+    args = ("diff", "--binary", "--abbrev=7", "--no-ext-diff", "--no-textconv")
+    config = ("-c", "core.autocrlf=input" if canonical_text else "core.autocrlf=false", "-c", "core.safecrlf=false")
     unknown = {os.fsdecode(name) for name in git(engine, "ls-files", "-z", "--others", "--exclude-standard").split(b"\0")
                if name and name != b"vendor/rmlui/"}
     if not unknown:
-        return git(engine, "diff", "--binary", "HEAD", "--")
+        return git(engine, *config, *args, "HEAD", "--")
     declared = {os.fsdecode(row.split(b"\t", 2)[2]) for row in git(engine, "apply", "--numstat", "-z", patch).split(b"\0") if row}
     if unknown - declared:
         raise ValueError("The live engine contains source outside the retained patch")
-    tracked = {os.fsdecode(name) for name in git(engine, "diff", "--name-only", "-z", "HEAD", "--").split(b"\0") if name}
+    tracked = {os.fsdecode(name) for name in git(engine, *config, "diff", "--name-only", "-z", "HEAD", "--").split(b"\0") if name}
+    if tracked - declared:
+        raise ValueError("The live engine contains source outside the retained patch")
     parts = []
     for name in sorted(tracked | unknown):
         if name in tracked:
-            parts.append(git(engine, "diff", "--binary", "HEAD", "--", name))
+            parts.append(git(engine, *config, *args, "HEAD", "--", name))
         else:
-            diff = subprocess.run(["git", "--no-optional-locks", "-c", "core.autocrlf=false", "diff", "--binary",
+            diff = subprocess.run(["git", "--no-optional-locks", *config, *args,
                                    "--no-index", "--", "/dev/null", name], cwd=engine, stdout=subprocess.PIPE)
             if diff.returncode != 1:
                 raise ValueError(f"Cannot fingerprint the added engine source {name}")
             parts.append(diff.stdout)
     return b"".join(parts)
+
+
+def patch_identity(engine, patch, *, legacy=False):
+    retained = digest(patch)
+    canonical = hashlib.sha256(live_patch(engine, patch, canonical_text=not legacy)).hexdigest()
+    if canonical != retained:
+        raise ValueError("The live reVC checkout differs from the retained patch")
+    if legacy:
+        return {"patch": retained}
+    # Bind the physical build inputs independently of Git's clean filters and stat cache.
+    # Nested repositories have their own pinned identity and cleanliness checks.
+    tracked = git(engine, "ls-files", "--stage", "-z").split(b"\0")
+    names = {entry.split(b"\t", 1)[1] for entry in tracked if entry and not entry.startswith(b"160000 ")}
+    added = git(engine, "ls-files", "--others", "--exclude-standard", "-z").split(b"\0")
+    names.update(name for name in added if name and name != b"vendor/rmlui/")
+    physical = hashlib.sha256()
+    for name in sorted(names):
+        physical.update(name + b"\0")
+        physical.update(bytes.fromhex(digest(engine / os.fsdecode(name))))
+    return {"patch": retained, "workingSources": physical.hexdigest()}
 
 
 def source_identity(built):
@@ -55,11 +80,11 @@ def source_identity(built):
         checkout = engine / name
         if git(checkout, "rev-parse", "HEAD").decode().strip()!=expected or git(checkout,"status","--porcelain"):
             raise ValueError("Unmatched nested source: " + name)
-    live = hashlib.sha256(live_patch(engine, patch)).hexdigest()
-    if (git(engine, "rev-parse", "HEAD").decode().strip()!=built["upstream"] or live!=built["patch"]
-            or live!=digest(patch) or digest(flags)!=built["compileCommands"]):
+    live = patch_identity(engine, patch, legacy="workingSources" not in built)
+    if (git(engine, "rev-parse", "HEAD").decode().strip()!=built["upstream"] or live["patch"]!=built["patch"]
+            or live.get("workingSources")!=built.get("workingSources") or digest(flags)!=built["compileCommands"]):
         raise ValueError("The live reVC checkout, retained patch or build flags differ from the compiled candidate")
-    return dict(patch=live, compileCommands=built["compileCommands"], upstream=built["upstream"], nested=dependencies)
+    return dict(**live, compileCommands=built["compileCommands"], upstream=built["upstream"], nested=dependencies)
 
 
 def run_context(candidate, source):

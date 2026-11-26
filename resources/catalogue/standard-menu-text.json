@@ -82,5 +82,10 @@
     50,
     50,
     210
-  ]
+  ],
+  "fileMessages": {
+    "MENUPAGE_DELETING_IN_PROGRESS": "FEDL_WR",
+    "MENUPAGE_SAVING_IN_PROGRESS": "FESZ_WR",
+    "MENUPAGE_LOADING_IN_PROGRESS": "FELD_WR"
+  }
 }

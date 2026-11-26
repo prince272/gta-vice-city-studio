@@ -15,6 +15,18 @@ STATE = ROOT / "docs/local-state"
 GIB = 1024**3
 
 
+def windows_io_path(path):
+    """Address an absolute local or UNC file through the Windows long-path API."""
+    if os.name != "nt":
+        return path
+    name = os.path.abspath(path)
+    if name.startswith("\\\\?\\"):
+        return Path(name)
+    if name.startswith("\\\\"):
+        return Path("\\\\?\\UNC\\" + name[2:])
+    return Path("\\\\?\\" + name)
+
+
 def allocated_bytes(path, size):
     if os.name != "nt":
         return path.stat().st_blocks * 512
@@ -145,6 +157,7 @@ def preflight():
         "engine/revc": "protected upstream source and adaptations",
         "vendors": "protected dependencies and toolchain",
         "out/game-builds": "incremental reVC build, retained for next compile",
+        "out/ports": "Emscripten port sources for the pinned compiler",
         "out/asset-bases": "verified independently materialized runtime inputs, reused across sessions",
         "out/qa-installation": "isolated authoring fixture, read-only resource aliases into the independent base",
         "node_modules": "local Studio build and runtime dependencies",

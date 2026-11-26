@@ -124,7 +124,8 @@ def health_report():
     checks.append(dependency_check(ROOT))
     for identity, paths, base, action in (
         ("files.retail", GAME_FILES, ROOT / "game-data", "Review the game-data installation before running inventory."),
-        ("files.qa", GAME_FILES, ROOT / "out/qa-installation", "Review the independent base and QA installation."),
+        ("files.qa", (*GAME_FILES, ".vice-city-studio/installation.json"), ROOT / "out/qa-installation",
+         "Run python tools/qa_installation.py after verifying the retail inventory."),
         ("files.build", BUILD_FILES, ROOT, "Review the build and inventory steps in README.md."),
     ):
         checks.append(presence_check(base, identity, paths, action))

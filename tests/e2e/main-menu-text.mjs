@@ -5,9 +5,11 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import {createInterface} from "node:readline"
 import {fileURLToPath} from "node:url"
+import {captureFrame, retainFrame} from "./design-frame.mjs"
 import {button, connect, designRaster, editorFailure, journal as parentJournal, stoppedEditor, trackedEdits, until} from "./stopped-editor.mjs"
 
 const output=process.argv[2], profile=path.join(path.dirname(output),"text-profile")
+const resourceDiagnostic=process.argv.includes("--caption-resource-redo")
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
 const lease=spawn("python",[fileURLToPath(new URL("./caption-fallback-fixture.py",import.meta.url)),
   path.dirname(output),"main-menu-text"],{windowsHide:true})
@@ -67,6 +69,43 @@ async function raster(expected) {
 }
 async function differentRaster(before) {
   return until(async()=>{const current=await designRaster(page);return current!==before && current},"changed caption raster")
+}
+async function resourceRoundTrip(picker,stock,stockRaster) {
+  const canvas=page.locator("canvas.design-surface")
+  const chosen=await edit("Choose ACCURA",async()=>{
+    await picker().fill("ACCURA")
+    await page.getByRole("option",{name:/ACCURA.*Accuracy/}).click()
+  })
+  await readout("Accuracy")
+  const expected=await until(async()=>{
+    const frame=await captureFrame(canvas)
+    return frame.sha256!==stockRaster && frame
+  },"changed caption raster")
+  await undo("Game Text Resource")
+  await readout(stock)
+  await raster(stockRaster)
+  const redone=await redo("Game Text Resource")
+  await readout("Accuracy")
+  let observed
+  async function record() {
+    for(const [label,revision,frame] of [["expected",chosen.revision,expected],["observed",redone.revision,observed]]) {
+      const file=owner.replaceAll("/","-")+"-resource-redo-"+label+".png"
+      await retainFrame(output,evidence,file,frame,{owner,label,journalRevision:revision,caption:"Accuracy"})
+    }
+  }
+  try {
+    await until(async()=>{
+      observed=await captureFrame(canvas)
+      return observed.sha256===expected.sha256 && observed.metadata.designRevision===String(redone.revision)
+    },"restored caption raster at revision "+redone.revision)
+    assert.equal(expected.metadata.designRevision,String(chosen.revision),"chosen caption reference paint revision")
+  } catch(error) {
+    try {observed??=await captureFrame(canvas);await record()}
+    catch(captureError) {evidence.frameCaptureFailure=String(captureError)}
+    throw error
+  }
+  if(resourceDiagnostic)await record()
+  return expected.sha256
 }
 async function choose(label,visible) {
   await edit("Text Mode "+label,async()=>{
@@ -287,7 +326,7 @@ try {
   baseline=await edits.start()
   assert.deepEqual(baseline.overrides,{})
   await open(true)
-  for (const [id,stock] of owners) {
+  for (const [id,stock] of resourceDiagnostic?[owners[1]]:owners) {
     owner=id
     await tree(owner).click()
     await inspect()
@@ -303,18 +342,14 @@ try {
     await page.getByText("No matching game text",{exact:true}).waitFor()
     await picker().press("Escape")
     assert.deepEqual(await journal(),untouched)
-    await edit("Choose ACCURA",async()=>{
-      await picker().fill("ACCURA")
-      await page.getByRole("option",{name:/ACCURA.*Accuracy/}).click()
-    })
-    await readout("Accuracy")
-    const resourceRaster=await differentRaster(stockRaster)
-    await undo("Game Text Resource")
-    await readout(stock)
-    await raster(stockRaster)
-    await redo("Game Text Resource")
-    await readout("Accuracy")
-    await raster(resourceRaster)
+    const resourceRaster=await resourceRoundTrip(picker,stock,stockRaster)
+    if(resourceDiagnostic) {
+      await reset("Game Text Resource")
+      await readout(stock)
+      await raster(stockRaster)
+      assert.deepEqual((await store()).overrides,baseline.overrides)
+      break
+    }
 
     const fallback="A literal ~ fallback"
     const fallbackInput=()=>field("text.fallback").locator("textarea")
@@ -429,7 +464,7 @@ try {
       assertions:["source","dependent-fields","resource-search","resolved-caption","live-preview","invalid-draft",
         "cancel","single-transaction","scoped-resets","undo-redo","reopen","unchanged-peers"]})
   }
-  await checkUnavailableResource()
+  if(!resourceDiagnostic)await checkUnavailableResource()
   evidence.finalRevision=(await store()).revision
   assert.deepEqual(await parentJournal(),originalQA)
   evidence.outcome="Passed"

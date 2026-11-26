@@ -1,9 +1,11 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
+import {decodeFrame, retainFrame} from "./design-frame.mjs"
 import {button, editorFailure, stoppedEditor, trackedEdits, until, privateAuthoringLease} from "./stopped-editor.mjs"
 
 const output = process.argv[2]
+const colourDiagnostic=process.argv.includes("--caption-colour-peers")
 const profile = path.join(path.dirname(output), "appearance-profile")
 const evidence = {outcome:"Failed", gameplaySessionsStarted:null, checks:[]}
 const editor = stoppedEditor(evidence)
@@ -76,14 +78,14 @@ async function sampleState(state) {
   if (open === "true") await page.keyboard.press("Escape")
 }
 
-async function sampleInk(solid = rgb) {
-  return page.locator("canvas.design-surface").evaluate((canvas,[red,green,blue])=>{
+async function sampleInk(solid = rgb, withFrame=false) {
+  const snapshot=await page.locator("canvas.design-surface").evaluate((canvas,{solid:[red,green,blue],withFrame})=>{
     const scratch = document.createElement("canvas")
     scratch.width = canvas.width
     scratch.height = canvas.height
     const ctx = scratch.getContext("2d",{willReadFrequently:true})
     ctx.drawImage(canvas,0,0)
-    return [[2,75,0,640], ...[170,199,228].map(y=>[y-1,y+27,230,410])].map(([top,bottom,left,right])=>{
+    const samples=[[2,75,0,640], ...[170,199,228].map(y=>[y-1,y+27,230,410])].map(([top,bottom,left,right])=>{
       const scale = canvas.height/448
       const {data} = ctx.getImageData(Math.floor(left*canvas.width/640),Math.floor(top*scale),
         Math.floor((right-left)*canvas.width/640),Math.floor((bottom-top)*scale))
@@ -96,16 +98,39 @@ async function sampleInk(solid = rgb) {
       }
       return {hash,saturated}
     })
-  },solid)
+    if(!withFrame)return samples
+    return {png:scratch.toDataURL("image/png"),width:canvas.width,height:canvas.height,
+      metadata:{...canvas.dataset},samples}
+  },{solid,withFrame})
+  return withFrame?decodeFrame(snapshot):snapshot
 }
 
-async function assertInk(slot, base, changed, opaque=false) {
-  const drawn = await until(async()=>{
-    const snapshot=await sampleInk()
-    return (snapshot[slot].hash!==base[slot].hash)===changed && (!opaque || snapshot[slot].saturated>0) && snapshot
-  },`Design ink on owner ${slot}`)
-  assert.deepEqual(drawn.filter((_,i)=>i!==slot),base.filter((_,i)=>i!==slot))
-  return drawn
+async function assertInk(slot, base, changed, opaque=false, comparison) {
+  let observed
+  async function record() {
+    for(const [label,frame] of [["expected",comparison.stockFrame],["observed",observed]]) {
+      const file=owner.replaceAll("/","-")+"-"+comparison.state+"-colour-redo-"+label+".png"
+      await retainFrame(output,evidence,file,frame,{owner,state:comparison.state,label,
+        journalRevision:label==="observed"?comparison.revision:comparison.stockRevision,slot})
+    }
+  }
+  try {
+    const drawn = await until(async()=>{
+      const measured=await sampleInk(rgb,!!comparison)
+      if(comparison)observed=measured
+      const samples=comparison?measured.samples:measured
+      return (samples[slot].hash!==base[slot].hash)===changed && (!opaque || samples[slot].saturated>0) && samples
+    },`Design ink on owner ${slot}`)
+    assert.deepEqual(drawn.filter((_,i)=>i!==slot),base.filter((_,i)=>i!==slot))
+    if(comparison && colourDiagnostic)await record()
+    return drawn
+  } catch(error) {
+    if(comparison && observed) {
+      try {await record()}
+      catch(captureError) {evidence.frameCaptureFailure=String(captureError)}
+    }
+    throw error
+  }
 }
 
 async function enter(label, value, bytes) {
@@ -422,10 +447,12 @@ async function checkHeldPickerControls(slot, stock) {
 
 async function checkColourLifecycle(slot, id) {
   await select(id)
-  const stock=await sampleInk()
+  const stockFrame=await sampleInk(rgb,true)
+  const stock=stockFrame.samples, stockRevision=edits.revision
   const palette=[[8,236,90,255],[255,65,0,255],[36,190,255,255],[245,212,45,255],[210,130,250,255]]
   const cases=[{state:"Normal",label:"Text Colour",field:textColour,bytes:authored}]
   if(slot>0) for(const [index,state] of states.entries()) {
+    if(colourDiagnostic && state!=="Selected")continue
     cases.push({state,label:state+" Text Colour",field:stateField(state),bytes:palette[index]})
   }
   async function show(sample) {
@@ -473,7 +500,7 @@ async function checkColourLifecycle(slot, id) {
     await expected()
     const redone=await act("Redo Reset "+label,()=>button(page,"Redo").click())
     assert.deepEqual(redone.overrides[id]??{},overrides)
-    await assertInk(slot,stock,false)
+    await assertInk(slot,stock,false,false,{stockFrame,stockRevision,state,revision:redone.revision})
     evidence.checks.push({id:"colour-reset-undo-redo-reopen",owner:id,state,field,bytes,hash})
   }
   await reopen()
@@ -484,10 +511,7 @@ async function checkColourLifecycle(slot, id) {
   }
 }
 
-try {
-  await open(true)
-  initial = await edits.start()
-  assert.deepEqual(initial.overrides,{})
+async function fullJourney() {
   for(const [slot,id] of owners.entries()) {
     await select(id)
     const base = await sampleInk()
@@ -583,6 +607,14 @@ try {
   await assertInk(1,stock,false)
   evidence.checks.push({id:"selected-colour-reset-reopen",owner})
   for(const [slot,id] of owners.entries()) await checkColourLifecycle(slot,id)
+}
+
+try {
+  await open(true)
+  initial = await edits.start()
+  assert.deepEqual(initial.overrides,{})
+  if(colourDiagnostic)await checkColourLifecycle(2,owners[2])
+  else await fullJourney()
   const final=await store()
   assert.deepEqual(final.overrides,initial.overrides)
   assert.deepEqual(final.editor??{},initial.editor??{})

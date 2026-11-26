@@ -110,6 +110,7 @@ function watchGameText(owner) {
   let signature = snapshotKey(owner.gameText)
   let watcher, timer, closed = false
   let changes = 0
+  let readRetryDelay = 500
 
   function schedule(delay=200) {
     if (closed) return
@@ -126,6 +127,7 @@ function watchGameText(owner) {
         watcher = watch(folder, (_event, filename) => {
           if (!filename || /\.gxt$/i.test(filename)) {
             changes++
+            readRetryDelay = 500
             schedule()
           }
         })
@@ -146,6 +148,14 @@ function watchGameText(owner) {
     try {
       const gameText = await owner.gameTextRefresh
       if (closed || connection !== owner || win.isDestroyed() || startedAt !== changes) return
+      // Windows may emit its last change while a copying process still holds
+      // the file exclusively. Releasing the handle need not emit another event.
+      if (gameText.diagnostics.some(diagnostic=>diagnostic.retryRead)) {
+        schedule(readRetryDelay)
+        readRetryDelay = Math.min(30000, readRetryDelay * 2)
+      } else {
+        readRetryDelay = 500
+      }
       const next = snapshotKey(gameText)
       if (next === signature) return
       signature = next

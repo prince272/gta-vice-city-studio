@@ -6,9 +6,11 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import {createInterface} from "node:readline"
 import {fileURLToPath} from "node:url"
+import {captureFrame, retainFrame} from "./design-frame.mjs"
 import {button, connect, designRaster, editorFailure, journal, stoppedEditor, until} from "./stopped-editor.mjs"
 
 const output=process.argv[2], directory=path.dirname(output)
+const sizeDiagnostic=process.argv.includes("--disabled-caption-size")
 const profile=path.join(directory,"state-font-profile")
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
 const editor=stoppedEditor(evidence)
@@ -124,22 +126,6 @@ function rasterMatching(predicate,label){
 }
 const exactRaster=hash=>rasterMatching(result=>result===hash,`exact Design raster ${hash}`)
 
-async function captureFrame(){
-  const frame=await canvas().evaluate(node=>({
-    png:node.toDataURL("image/png"),width:node.width,height:node.height,metadata:{...node.dataset},
-  }))
-  const bytes=Buffer.from(frame.png.slice(frame.png.indexOf(",")+1),"base64")
-  return {bytes,width:frame.width,height:frame.height,metadata:frame.metadata,sha256:createHash("sha256").update(bytes).digest("hex")}
-}
-
-async function retainFrame(row,state,label,frame){
-  const file=row.replaceAll("/","-")+"-"+state+"-size-reset-"+label+".png"
-  const {bytes,...observation}=frame
-  await fs.writeFile(path.join(directory,file),bytes)
-  const frames=evidence.paintFrames??=[]
-  frames.push({owner:row,state,label,file,...observation})
-}
-
 async function peerRaster(){
   return canvas().evaluate(async canvas=>{
     const top=Math.floor(166*canvas.height/448),bottom=Math.floor(195*canvas.height/448)
@@ -148,14 +134,58 @@ async function peerRaster(){
   })
 }
 
-try {
-  assert.equal(process.platform,"win32")
-  const parent=await journal()
-  const [line]=await Promise.race([once(ready,"line"),completed.then(code=>{
-    throw Error(`QA lease exited (${code}) ${fixtureErrors}`)
-  })])
-  installation=JSON.parse(line).path
-  await open()
+const primaryFace="Bowlby One Regular"
+async function bowlbyFaceId(){
+  const bytes=await fs.readFile("resources/fonts/bowlby-one/BowlbyOne-Regular.ttf")
+  return "font:"+createHash("sha256").update(bytes).digest("hex")+":0"
+}
+
+async function checkRowSizeReset(row,state,stock,selectedFace,originalOverrides){
+  await inspect(state)
+  await preview(state)
+  const faceAssignment=await chooseFace(state,"Bowlby One",primaryFace)
+  assert.deepEqual(faceAssignment.overrides[row],{[stateField(state,"text.face")]:selectedFace})
+  const faceFrame=await until(async()=>{
+    const frame=await captureFrame(canvas())
+    return frame.sha256!==stock && frame
+  },`${row} ${state} exact face`)
+  await size(state).fill("29.5")
+  const sizePixels=await rasterMatching(hash=>hash!==faceFrame.sha256,`${row} ${state} size draft`)
+  const sizeAssignment=await transaction(`${row} ${state} size`,()=>size(state).press("Enter"))
+  assert.deepEqual(sizeAssignment.overrides[row],{...faceAssignment.overrides[row],[stateField(state,"text.size")]:29.5})
+  await exactRaster(sizePixels)
+  let resetFrame
+  async function record(){
+    for(const [label,revision,frame] of [["expected",faceAssignment.revision,faceFrame],["observed",sizeAssignment.revision+1,resetFrame]]){
+      const file=row.replaceAll("/","-")+"-"+state+"-size-reset-"+label+".png"
+      await retainFrame(output,evidence,file,frame,{owner:row,state,label,journalRevision:revision,face:selectedFace})
+    }
+  }
+  try{
+    const reset=await transaction(`${row} reset ${state} size`,()=>button(panel(),`Reset ${state} Font Size to Original`).click())
+    assert.deepEqual(reset.overrides,faceAssignment.overrides)
+    await until(async()=>{
+      resetFrame=await captureFrame(canvas())
+      return resetFrame.sha256===faceFrame.sha256
+    },`${row} ${state} restored face-only raster ${faceFrame.sha256}`)
+  }catch(error){
+    evidence.expectedSizeResetRevision=sizeAssignment.revision+1
+    try{resetFrame??=await captureFrame(canvas());await record()}
+    catch(captureError){evidence.frameCaptureFailure=String(captureError)}
+    throw error
+  }
+  if(sizeDiagnostic)await record()
+  const restored=await transaction(`${row} reset ${state} face`,()=>button(panel(),`Reset ${state} Font Family to Original`).click())
+  assert.deepEqual(restored.overrides,originalOverrides)
+  await exactRaster(stock)
+  for(const field of ["text.face","text.size"]){
+    const verified=["control","effective value","Design","single commit","scoped Reset","sibling preserved"]
+    if(field==="text.size")verified.push("preview")
+    evidence.checks.push({id:"property-observations",owner:row,field,state:state.toLowerCase(),scope:"instance",verified})
+  }
+}
+
+async function fullJourney(){
   await search().fill("Hit Area")
   await panel().getByRole("combobox",{name:"Hit Area",exact:true}).click()
   const original=await transaction("Set row Hit Area to Insets",()=>option("Insets").click())
@@ -169,12 +199,9 @@ try {
   assert.equal(await size("Selected").inputValue(),"21")
   await checkBaselineFamily("Selected","Pricedown Semi Bold","Inherited")
 
-  const primaryFace="Bowlby One Regular"
   const familyEdit=await chooseFace("Selected","Bowlby One",primaryFace)
   const selectedFace=familyEdit.overrides[target][stateField("Selected","text.face")]
-  const bytes=await fs.readFile("resources/fonts/bowlby-one/BowlbyOne-Regular.ttf")
-  const faceHash=createHash("sha256").update(bytes).digest("hex")
-  assert.equal(selectedFace,`font:${faceHash}:0`)
+  assert.equal(selectedFace,await bowlbyFaceId())
   assert.deepEqual(familyEdit.overrides[target],{...original.overrides[target],[stateField("Selected","text.face")]:selectedFace})
   const faceRaster=await rasterMatching(hash=>hash!==stock,"exact Studio face changes selected row raster")
   await until(async()=>JSON.stringify(await bounds())!==JSON.stringify(stockBounds),"selected face measured bounds")
@@ -287,45 +314,7 @@ try {
     owner=row
     await tree(row).click()
     await exactRaster(stock)
-    for(const state of states){
-      await inspect(state)
-      await preview(state)
-      const faceAssignment=await chooseFace(state,"Bowlby One",primaryFace)
-      assert.deepEqual(faceAssignment.overrides[row],{[stateField(state,"text.face")]:selectedFace})
-      const faceFrame=await until(async()=>{
-        const frame=await captureFrame()
-        return frame.sha256!==stock && frame
-      },`${row} ${state} exact face`)
-      const facePixels=faceFrame.sha256
-      await size(state).fill("29.5")
-      const sizePixels=await rasterMatching(hash=>hash!==facePixels,`${row} ${state} size draft`)
-      const sizeAssignment=await transaction(`${row} ${state} size`,()=>size(state).press("Enter"))
-      assert.deepEqual(sizeAssignment.overrides[row],{...faceAssignment.overrides[row],[stateField(state,"text.size")]:29.5})
-      await exactRaster(sizePixels)
-      let resetFrame
-      try{
-        await transaction(`${row} reset ${state} size`,()=>button(panel(),`Reset ${state} Font Size to Original`).click())
-        await until(async()=>{
-          resetFrame=await captureFrame()
-          return resetFrame.sha256===facePixels
-        },`${row} ${state} restored face-only raster ${facePixels}`)
-      }catch(error){
-        evidence.expectedSizeResetRevision=sizeAssignment.revision+1
-        try{
-          await retainFrame(row,state,"expected",faceFrame)
-          await retainFrame(row,state,"observed",resetFrame??await captureFrame())
-        }catch(captureError){evidence.frameCaptureFailure=String(captureError)}
-        throw error
-      }
-      const restored=await transaction(`${row} reset ${state} face`,()=>button(panel(),`Reset ${state} Font Family to Original`).click())
-      assert.deepEqual(restored.overrides,final.overrides)
-      await exactRaster(stock)
-      for(const field of ["text.face","text.size"]){
-        const verified=["control","effective value","Design","single commit","scoped Reset","sibling preserved"]
-        if(field==="text.size")verified.push("preview")
-        evidence.checks.push({id:"property-observations",owner:row,field,state:state.toLowerCase(),scope:"instance",verified})
-      }
-    }
+    for(const state of states)await checkRowSizeReset(row,state,stock,selectedFace,final.overrides)
   }
 
   await tree(menu+"/heading").click()
@@ -380,7 +369,23 @@ try {
   assert.deepEqual(await saved(),restoredCopy)
   evidence.checks.push({label:"Duplicated button retains keyed caption and captured state Creation Defaults",first,copy,
     face:creation[faceField],size:creation[sizeField],copyStock,overrideRaster})
+}
 
+try {
+  assert.equal(process.platform,"win32")
+  const parent=await journal()
+  const [line]=await Promise.race([once(ready,"line"),completed.then(code=>{
+    throw Error(`QA lease exited (${code}) ${fixtureErrors}`)
+  })])
+  installation=JSON.parse(line).path
+  await open()
+  if(sizeDiagnostic){
+    owner=menu+"/entry/2"
+    await tree(owner).click()
+    const original=await saved()
+    const stock=await designRaster(page)
+    await checkRowSizeReset(owner,"Disabled",stock,await bowlbyFaceId(),original.overrides)
+  }else await fullJourney()
   assert.deepEqual(await journal(),parent)
   assert.deepEqual((await editorFailure(page)).rendererErrors,[])
   evidence.outcome="Passed"

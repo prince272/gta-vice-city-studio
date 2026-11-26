@@ -1,18 +1,42 @@
 # Vice City Studio
 
-This Windows development build opens an Electron editor and embeds the adapted reVC WebAssembly game when you choose **Play Game**. The current delivery status, test results and open acceptance requirements are recorded in [the continuation record](docs/continuation.md).
+Vice City Studio is a Windows Electron editor for a connected classic PC installation of Grand Theft Auto: Vice City. Design runs the isolated presenter. **Play Game** starts the embedded reVC WebAssembly game. For the current batch, open requirements and verified results, read [the handoff](docs/continuation.md). For code ownership, data flow and which files travel with Git, see [the developer guide](docs/development.md).
 
 ## Run the development build
 
-Use a Windows desktop session with Git, Python 3.12 or later, Node.js 22.12 or later, npm, CMake and Ninja. The build also searches Visual Studio's bundled CMake and Ninja. From the repository root, run the following commands in PowerShell.
+If you are updating a checkout that still tracks `docs/local-state`, back up that directory and the runs it references before pulling. The [migration instructions](docs/development.md#moving-to-another-machine) explain how to retain the old receipts.
+
+Use an interactive Windows 10 version 2004 or newer or Windows 11 session with Git, Python 3.12+, Node.js 22.12+, npm, CMake and Ninja. The build can also locate CMake and Ninja installed with Visual Studio. Use an NTFS working directory with at least 24 GiB free for the build preflight. The first setup needs internet access for locked npm packages, Electron, pinned upstream checkouts and the Emscripten SDK. The Python tools use the standard library.
 
 ```powershell
+git clone https://github.com/prince272/gta-vice-city-studio.git
+Set-Location gta-vice-city-studio
+```
+
+Copy your own classic Windows installation into `game-data` as described under [Game files](#game-files). From the repository root, run each command in PowerShell and check its exit code before continuing.
+
+```powershell
+python tools/storage.py
+python tools/studio.py inventory
 npm.cmd ci
 node node_modules/electron/install.js
-python tools/studio.py inventory
 python tools/studio.py build
 python tools/menu_catalogue.py
 npm.cmd run build
+python tools/qa_installation.py
+python tools/studio.py doctor
+python tools/studio.py check
+python tools/main_menu_inventory.py
+python tools/studio.py status A/section/start-menu
+```
+
+The engine step pins the compiler and source revisions and applies the repository patch. It extracts Emscripten ports under `out/ports` by default. For a deeply nested checkout on Windows with legacy path limits, set `$env:EM_PORTS` to a short absolute path dedicated to this build. The catalogue step reads the effective C++ menu table from the build. With Studio closed, QA preparation creates a verified independent resource base and an authoring journal under `out/qa-installation`. On repeat runs it checks the resource bytes and preserves an existing journal.
+
+The final commands check the environment, run service tests, generate the Main Menu inventory and report the requirement's verification state. The [current handoff](docs/continuation.md) identifies the next stopped-editor run.
+
+To open ordinary Studio for authoring, run
+
+```powershell
 npm.cmd start
 ```
 

@@ -92,6 +92,34 @@ async function stockHashes(text) {
   return result
 }
 
+async function checkUnreadableCopy(text, filename, french) {
+  const helper = fileURLToPath(new URL("./hold-dictionary.py", import.meta.url))
+  const writer = spawn("python", [helper,text], {windowsHide:true})
+  const finished = once(writer, "close").then(([code])=>code)
+  const lines = createInterface({input:writer.stdout})
+  let stderr = ""
+  writer.stderr.setEncoding("utf8").on("data", data=>{stderr+=data})
+  const message = filename+" · Cannot read dictionary"
+  const notice = panel().getByText(message, {exact:true})
+  try {
+    const [length] = await Promise.race([once(lines, "line"), finished.then(code=>{
+      throw Error("The dictionary writer closed before locking the copy ("+code+"): "+stderr)
+    })])
+    assert.equal(Number(length), french.length)
+    await notice.waitFor({timeout:10000})
+    await language().click()
+    assert.equal(await page.getByRole("option",{name:"StudioFrench",exact:true}).count(),0)
+    await page.keyboard.press("Escape")
+  } finally {
+    writer.stdin.end()
+    assert.equal(await finished,0,stderr)
+  }
+  await notice.waitFor({state:"hidden",timeout:45000})
+  assert.deepEqual(await fs.readFile(path.join(text,filename)),french)
+  evidence.checks.push({id:"unreadable-dictionary",filename,message,size:french.length,
+    sha256:createHash("sha256").update(french).digest("hex")})
+}
+
 try {
   assert.equal(process.platform,"win32")
   const originalQA=await journal()
@@ -123,7 +151,8 @@ try {
   assert.equal(await page.getByRole("option",{name:"StudioFrench",exact:true}).count(),0)
   await page.keyboard.press("Escape")
   const french=await fs.readFile(path.join(text,"french.gxt"))
-  await fs.writeFile(copiedPath,french)
+  await fs.unlink(copiedPath)
+  await checkUnreadableCopy(text,copied,french)
   await panel().getByText(copied+" · Missing TABL chunk",{exact:true}).waitFor({state:"hidden",timeout:10000})
   await choose("StudioFrench",copied)
   await caption("Commencer partie")

@@ -79,6 +79,7 @@ def runtime_packages():
 # caption-fallback-fixture lease. verify_editor checks the path at every
 # Connect Game, including reconnects. Unreviewed journeys use both journals.
 LEASED_AREAS = frozenset({
+    "caption-upgrade", "game-language",
     "inspector-appearance-measures", "inspector-visual-pickers", "inspector-stroke", "main-menu-owned-parts", "inspector-selection-colours", "shared-frame-design",
     "shared-caption-typography", "shared-caption-metrics", "shared-caption-layout", "shared-caption-font-hit", "shared-caption-effects",
     "shared-heading-passes", "shared-caption-font-variants", "shared-image-design", "shared-image-cursor-parts", "shared-cursor-shadow-offsets", "main-menu-image-geometry", "cursor-flip-recovery", "image-visibility-recovery", "main-menu-image-layout",
@@ -145,10 +146,11 @@ def area_test_files(areas):
     # Standalone product journeys and the shared JS helpers are traversed
     # by reference. New/unreviewed support files stay in the common inputs.
     known_scripts = ("embedded-engine.mjs", "window-caption.mjs", "window-layout.mjs",
-                     "geometry-field-journeys.mjs", "resource-typography-fixture.mjs",
+                     "geometry-field-journeys.mjs", "resource-typography-fixture.mjs", "authored-dictionary.mjs",
                      "main-menu-owners.mjs", "main-menu-rows.mjs", "main-menu-names.mjs",
                      "main-menu-locks.mjs", "document-close.mjs", "element-search.mjs",
-                     "clipboard-lease.py", "native_caption.py", "warm_inputs.py", "folder_picker.py")
+                     "clipboard-lease.py", "native_caption.py", "warm_inputs.py", "folder_picker.py",
+                     "hold-dictionary.py")
     entries.update(p for name in known_scripts if (p := ROOT / "tests/e2e" / name).is_file())
     helpers = set(files_in(ROOT / "tests/e2e")) - entries
     helper_extensions = JS_EXTENSIONS | {".py", ".ps1"}

@@ -6,7 +6,7 @@ import {navigationGraph,resolveDesignNavigationTarget} from "../../src/core/navi
 import {fileMessageKey,hasStandardMenuPreview,standardMenuTextRole} from "../../src/core/standard-menu-preview.ts"
 const catalogue=new URL("../../resources/catalogue/",import.meta.url)
 const menu=JSON.parse(fs.readFileSync(new URL("wasm-menus.json",catalogue)))
-const profile=JSON.parse(fs.readFileSync(new URL("menu-navigation-profile.json",catalogue)))
+const digest=bytes=>createHash("sha256").update(bytes).digest("hex")
 const {screens}=menu
 test("Every standard menu text owner has the role used by the stopped renderer",()=>{
   const expected={}
@@ -15,8 +15,11 @@ test("Every standard menu text owner has the role used by the stopped renderer",
     if(fileMessageKey(screen.id))expected[screen.id+"/small-message/text"]="message"
     for(const entry of screen.entries)expected[entry.id]=entry.action==="MENUACTION_LABEL"?"prompt":"row"
   }
-  const registered=JSON.parse(fs.readFileSync(new URL("standard-menu-text.json",catalogue))).owners
-  assert.deepEqual(registered,expected)
+  const projection=JSON.parse(fs.readFileSync(new URL("standard-menu-text.json",catalogue)))
+  assert.deepEqual(projection.owners,expected)
+  assert.deepEqual(projection.fileMessages,{MENUPAGE_LOADING_IN_PROGRESS:"FELD_WR",MENUPAGE_DELETING_IN_PROGRESS:"FEDL_WR",MENUPAGE_SAVING_IN_PROGRESS:"FESZ_WR"})
+  assert.deepEqual(projection.normalColour,[255,150,225,255])
+  assert.deepEqual(projection.statusPanelColour,[50,50,50,210])
   assert.equal(Object.keys(expected).length,70)
   for(const [id,role] of Object.entries(expected))assert.equal(standardMenuTextRole(id),role)
   assert.equal(standardMenuTextRole("MENUPAGE_DISABLED/heading"),undefined)
@@ -43,8 +46,14 @@ test("Compiled menu routes, conditional Back, and authored target identity",()=>
     assert.equal(graph.nodes.find(screen=>screen.id===id).rootDistance,1)
   }
   const cpp=fs.readFileSync("engine/revc/src/core/Frontend.cpp")
-  assert.equal(createHash("sha256").update(cpp).digest("hex"),profile.dispatcher)
-  assert.equal(createHash("sha256").update(fs.readFileSync("engine/revc/src/core/MenuScreensCustom.cpp")).digest("hex"),profile.table)
+  const provenance=JSON.parse(fs.readFileSync("docs/local-state/catalogue-build.json"))
+  assert.equal(digest(cpp),provenance.dispatcher)
+  assert.equal(digest(fs.readFileSync("engine/revc/src/core/MenuScreensCustom.cpp")),provenance.table)
+  assert.equal(digest(fs.readFileSync("out/game-builds/wasm-release/compile_commands.json")),provenance.flags)
+  for(const [key,file] of Object.entries({output:"wasm-menus.json",navigationProfile:"menu-navigation-profile.json",
+    menuCommands:"menu-commands.json",standardMenuText:"standard-menu-text.json"})){
+    assert.equal(digest(fs.readFileSync(new URL(file,catalogue))),provenance[key],file)
+  }
   const source=cpp.toString("utf8").split(/\r?\n/)
   for(const e of graph.edges){
    const line=source[e.dispatchLine-1]

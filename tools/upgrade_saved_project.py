@@ -9,7 +9,7 @@ import sys
 
 from gxt import discover
 from installation import ENGLISH_GXT, TRANSLATED_GXT, direct_dictionary, resource_fingerprint
-from storage import ROOT, save
+from storage import ROOT, save, windows_io_path
 
 sys.path.insert(0, str(ROOT / "src/services"))
 from authoring import (
@@ -88,7 +88,7 @@ def upgrade_records(folder, manifest, dictionaries, occupied, *, apply=False):
 
     if apply:
         for path, (data, _) in changes.items():
-            archive = folder / f"before-upgrade-{path.stem}-{hashlib.sha256(data).hexdigest()}.json"
+            archive = windows_io_path(folder / f"before-upgrade-{path.stem}-{hashlib.sha256(data).hexdigest()}.json")
             if not os.path.lexists(archive):
                 write_authoring_bytes(archive, data)
             plain(archive)

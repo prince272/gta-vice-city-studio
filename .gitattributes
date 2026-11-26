@@ -2,6 +2,9 @@
 # Set default behavior to automatically normalize line endings.
 ###############################################################################
 * text=auto
+# Formal receipts bind the Windows specification bytes on every checkout.
+Prompt.md text eol=crlf
+tools/patches/*.patch text eol=lf
 
 ###############################################################################
 # Set default behavior for command prompt diff.

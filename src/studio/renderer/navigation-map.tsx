@@ -109,10 +109,19 @@ export function NavigationMap({graph,view,commands,onZoom,open,close}:{
     if(!direction || !geometry || !flow)return
     event.preventDefault();event.stopPropagation()
     if(!node){const v=flow.getViewport();void flow.setViewport({...v,x:v.x-48*direction[0],y:v.y-48*direction[1]});return}
-    const current=geometry.boxes.get(node.dataset.id!)
+    const currentId=node.dataset.id!
+    const current=geometry.boxes.get(currentId)
     if(!current)return
-    const neighbors=[...geometry.boxes].flatMap(([id,b])=>{
-      const x=b.x-current.x,y=b.y-current.y,along=x*direction[0]+y*direction[1]
+    const connected=new Set<string>()
+    for(const route of graph.edges){
+      if(route.source===currentId)connected.add(route.target)
+      if(route.target===currentId)connected.add(route.source)
+    }
+    const neighbors=[...connected].flatMap(id=>{
+      const b=geometry.boxes.get(id)
+      if(!b)return []
+      const x=b.x+b.width/2-current.x-current.width/2,y=b.y+b.height/2-current.y-current.height/2
+      const along=x*direction[0]+y*direction[1]
       return along>0?[{id,distance:along+2*Math.abs(x*direction[1]-y*direction[0])}]:[]
     }).sort((a,b)=>a.distance-b.distance)
     if(neighbors.length)region.current?.querySelector<HTMLElement>('.react-flow__node[data-id="'+CSS.escape(neighbors[0].id)+'"]')?.focus()

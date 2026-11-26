@@ -6,6 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from engine_evidence import patch_identity
 from installation import digest
 from storage import ROOT, STATE, preflight, save
 
@@ -19,7 +20,7 @@ SDK_PIN = "c0bb220cb6e6f4e0fabb6f6db9efd53390ef5e56"
 def checkout(path, url, pin):
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["git", "clone", "--no-checkout", "--filter=blob:none", url, path], check=True)
+        subprocess.run(["git", "clone", "--config", "core.autocrlf=false", "--no-checkout", "--filter=blob:none", url, path], check=True)
         subprocess.run(["git", "-C", path, "checkout", "--detach", pin], check=True)
     head = subprocess.check_output(["git", "-C", path, "rev-parse", "HEAD"], text=True).strip()
     if head != pin:
@@ -32,6 +33,15 @@ def program(name):
         return Path(found)
     vs = Path(os.environ["ProgramFiles"]) / "Microsoft Visual Studio"
     return next(vs.glob(f"*/*/Common7/IDE/CommonExtensions/Microsoft/CMake/**/{name}.exe"))
+
+
+def compiler_environment():
+    env = os.environ.copy()
+    env.pop("GTA_VC_RE_DIR", None)
+    # HarfBuzz's source archive contains deeply nested fixtures on Windows.
+    env.setdefault("EM_PORTS", str(ROOT / "out/ports"))
+    env.update(EM_CONFIG=str(SDK / ".emscripten"), EMSDK=str(SDK))
+    return env
 
 
 def build():
@@ -70,16 +80,15 @@ def build():
     if subprocess.run([*apply, "--reverse", "--check", patch], capture_output=True).returncode:
         subprocess.run([*apply, "--check", patch], check=True)
         subprocess.run([*apply, patch], check=True)
+    source = patch_identity(ENGINE, patch)
     if not (SDK / "upstream/emscripten/emcc.py").exists():
         subprocess.run([sys.executable, SDK / "emsdk.py", "install", "4.0.23"], check=True)
     subprocess.run([sys.executable, SDK / "emsdk.py", "activate", "4.0.23"], check=True)
     cmake = program("cmake")
     ninja = program("ninja")
     em = SDK / "upstream/emscripten"
-    env = os.environ.copy()
-    env.pop("GTA_VC_RE_DIR", None)
-    env.update(EM_CONFIG=str(SDK / ".emscripten"), EMSDK=str(SDK),
-               CMAKE_BUILD_PARALLEL_LEVEL=str(min(8, os.cpu_count() or 2)),
+    env = compiler_environment()
+    env.update(CMAKE_BUILD_PARALLEL_LEVEL=str(min(8, os.cpu_count() or 2)),
                PATH=os.pathsep.join(map(str, [ninja.parent, cmake.parent, em, env["PATH"]])))
     OUT.mkdir(parents=True, exist_ok=True)
     configure = [cmake, "-S", ENGINE, "-B", OUT, "-G", "Ninja",
@@ -97,7 +106,9 @@ def build():
             if result.returncode:
                 raise RuntimeError(f"Engine build exited {result.returncode}. Inspect {log}")
     artifacts = {n: digest(OUT / "src" / n) for n in ("reVC.js", "reVC.wasm")}
-    save(STATE / "engine-build.json", dict(upstream=PIN, sdk=SDK_PIN, patch=digest(patch),
+    if patch_identity(ENGINE, patch) != source:
+        raise ValueError("The live reVC checkout changed during the build")
+    save(STATE / "engine-build.json", dict(upstream=PIN, sdk=SDK_PIN, **source,
          compileCommands=digest(OUT / "compile_commands.json"),
          design=digest(OUT / "src/studio-design.wasm"), designLoader=digest(OUT / "src/studio-design.mjs"),
          rmlui="ba95ffe8bfb6370efb2cdcca927eaad4710c5413", artifacts=artifacts))

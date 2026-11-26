@@ -1,7 +1,0 @@
-{
-  "base": "ab9fdbe9adeefbe5dbd398f3057eee2cf0dff5977f1853c4d1305f9390bb4b2a",
-  "root": "out/qa-installation",
-  "copied": 0,
-  "reused": 1723725559,
-  "policy": "Only the .vice-city-studio store is writable. Retail files are never linked to the fixture."
-}

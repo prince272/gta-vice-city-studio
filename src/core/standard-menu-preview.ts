@@ -7,11 +7,7 @@ export const statusPanelColour=sourceText.statusPanelColour as unknown as Rgba8
 const textOwners:Readonly<Record<string,string>>=sourceText.owners
 export function standardMenuTextRole(id:string){return Object.hasOwn(textOwners,id)?textOwners[id]:undefined}
 
-const fileMessages:Readonly<Record<string,string>>={
-  MENUPAGE_DELETING_IN_PROGRESS:"FEDL_WR",
-  MENUPAGE_SAVING_IN_PROGRESS:"FESZ_WR",
-  MENUPAGE_LOADING_IN_PROGRESS:"FELD_WR",
-}
+const fileMessages:Readonly<Record<string,string>>=sourceText.fileMessages
 export const loadProgress="MENUPAGE_LOADING_IN_PROGRESS"
 export const fileMessageKey=(id:string)=>fileMessages[id]
 export function fileProgressParts(id:string){

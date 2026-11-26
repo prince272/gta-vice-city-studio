@@ -1,6 +1,7 @@
 """Exercise the authored text encoding independently of the editor journal."""
 import hashlib
 import json
+import os
 import struct
 import sys
 import tempfile
@@ -14,11 +15,43 @@ sys.path.insert(0, str(ROOT / "src/services"))
 from authoring import HEADING, LOGO, MAIN, ROW_IDS, TEXT_CAPTION, apply, open_record, source_originals
 from connect import directory_identity, initialize, refresh_dictionaries
 from gxt import authored_main, discover, main_strings
-from storage import save
+from storage import save, windows_io_path
 from upgrade_saved_project import upgrade_records
 
 
 class AuthoredDictionary(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows recovery path lengths")
+    def test_upgrade_under_long_installation_path_retains_exact_recovery_copy(self):
+        # The installation and journal fit MAX_PATH. The retained name with the
+        # original journal's complete digest exceeds it.
+        temp = Path(tempfile.gettempdir()).resolve()
+        with tempfile.TemporaryDirectory(dir=windows_io_path(temp)) as temporary:
+            root = temp / Path(temporary).name
+            root /= "Studio saved project with spaces " + "x" * max(0, 145 - len(str(root)))
+            folder = root / ".vice-city-studio"
+            folder.mkdir(parents=True)
+            owner = HEADING
+            legacy = {"text.mode": "literal", "text.literal": "Previously saved English"}
+            journal = folder / "installation.json"
+            original = dict(schema=1, base="old-installation", revision=1, cursor=1,
+                            overrides={owner: legacy}, history=[
+                                dict(element=owner, before={}, after=legacy, command="set", revision=1)])
+            journal.write_text(json.dumps(original), encoding="utf-8")
+            before = journal.read_bytes()
+            filename = f"before-upgrade-installation-{hashlib.sha256(before).hexdigest()}.json"
+            self.assertGreater(len(str(folder / filename)), 260)
+            manifest = dict(projectIdentity="current", sha256="old-installation", entries=[])
+            dictionaries = {"languages": []}
+            self.assertEqual(upgrade_records(folder, manifest, dictionaries, set()), 1)
+            self.assertEqual(journal.read_bytes(), before)
+            self.assertEqual(upgrade_records(folder, manifest, dictionaries, set(), apply=True), 1)
+            backup = windows_io_path(folder) / filename
+            self.assertEqual(backup.read_bytes(), before)
+            self.assertEqual(upgrade_records(folder, manifest, dictionaries, set(), apply=True), 0)
+            migrated = open_record(folder, "current")
+            self.assertEqual(migrated["overrides"][owner]["text.caption"]["original"]["value"],
+                             legacy["text.literal"])
+
     def test_selected_actions_restore_each_creation_binding(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()

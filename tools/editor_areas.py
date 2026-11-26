@@ -71,6 +71,7 @@ EDITOR_AREAS = {
                              "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
     "caption-translations": ("tests/e2e/caption-translations.mjs",
                              ("case/GXT-03", "case/ELTREE-03", "field/behavior.action", "field/behavior.trigger", "field/behavior.target")),
+    "caption-upgrade": ("tests/e2e/caption-upgrade.mjs", ("case/GXT-03",)),
     "game-language": ("tests/e2e/game-language.mjs", ("case/GXT-01", "case/GXT-02", "field/game.language")),
     "studio-feedback": ("tests/e2e/studio-feedback.mjs", ("case/CONN-02", "case/CONN-09", "case/CAPTION-05")),
     "studio-tabs": ("tests/e2e/studio-tabs.mjs", ("case/TAB-01", "case/TAB-04", "case/TAB-06")),
@@ -87,7 +88,7 @@ EDITOR_AREAS = {
     "design-navigation-targets": ("tests/e2e/design-navigation-targets.mjs", ("case/NAV-07", "case/NAV-14", "case/THMB-10")),
     "navigation-map": ("tests/e2e/navigation-map.mjs", ("case/NAV-01", "case/NAV-02", "case/NAV-04", "case/NAV-05", "case/NAV-09")),
     "assets-search": ("tests/e2e/assets-search.mjs", ("case/ASSET-UX-01", "case/ASSET-01")),
-    "main-menu-screen-journey": ("tests/e2e/main-menu-screen-journey.mjs", ("field/layout.y", "field/text.size", "field/surface.opacity", "case/THMB-03", "case/PROP-UX-06")),
+    "main-menu-screen-journey": ("tests/e2e/main-menu-screen-journey.mjs", ("section/start-menu", "field/layout.y", "field/text.size", "field/surface.opacity", "case/THMB-03", "case/PROP-UX-06")),
     "main-menu-source": ("tests/e2e/main-menu-source.mjs", ("case/PROP-UX-01", "case/PROP-UX-06")),
     "main-menu-heading": ("tests/e2e/main-menu-heading.mjs", (
         "case/KBD-05", "case/THMB-03", "field/text.key",
@@ -309,6 +310,7 @@ EDITOR_AREAS = {
     "authored-visual-conditions": ("tests/e2e/main-menu-visual-conditions.mjs", (
         "field/runtime.condition", "case/ELTREE-03", "case/PROP-UX-04", "case/PROP-UX-08")),
     "main-menu-interaction": ("tests/e2e/main-menu-interaction.mjs", (
+        "section/start-menu",
         "field/editor.visible", "field/runtime.visible", "field/runtime.enabled", "field/runtime.condition",
         "field/focus.eligible", "field/focus.order", "field/focus.initial", "field/focus.up", "field/focus.down",
         "field/focus.left", "field/focus.right", "field/behavior.action", "field/behavior.trigger", "field/behavior.target",
@@ -321,7 +323,7 @@ EDITOR_AREAS = {
         "field/surface.border", "field/surface.borderColor", "field/surface.borderWidth", "field/surface.borderStyle",
         "field/surface.corner", "field/surface.radius", "field/image.tint",
         "case/APPEAR-01", "case/SHARED-02", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08", "case/PROP-UX-10")),
-    "main-menu-logo-appearance": ("tests/e2e/main-menu-logo-appearance.mjs", ("field/surface.opacity", "field/image.filter",
+    "main-menu-logo-appearance": ("tests/e2e/main-menu-logo-appearance.mjs", ("section/start-menu", "field/surface.opacity", "field/image.filter",
                                  "case/APPEAR-01", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
     "main-menu-backdrop-opacity": ("tests/e2e/main-menu-backdrop-opacity.mjs", ("field/surface.opacity",
                                     "case/APPEAR-01", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
@@ -329,7 +331,7 @@ EDITOR_AREAS = {
                                 ("field/sp.backdrop.frameTint", "field/sp.backdrop.textureTint",
                                  "case/APPEAR-01", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
     "main-menu-backdrop-motion": ("tests/e2e/main-menu-backdrop-motion.mjs",
-                                  ("field/motion.style", "field/sp.backdrop.fadeStep", "field/sp.backdrop.fadeInterval",
+                                  ("section/start-menu", "field/motion.style", "field/sp.backdrop.fadeStep", "field/sp.backdrop.fadeInterval",
                                    "field/sp.backdrop.jitter", "field/sp.backdrop.phase", "case/APPEAR-01", "case/THMB-07",
                                    "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
     "main-menu-highlight": ("tests/e2e/main-menu-highlight.mjs", (
@@ -345,6 +347,7 @@ EDITOR_AREAS = {
           for corner in ("topLeft", "topRight", "bottomLeft", "bottomRight") for axis in "UV"),
         "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
     "main-menu-cursor": ("tests/e2e/main-menu-cursor.mjs", (
+        "section/start-menu",
         *(f"field/sp.cursor.{field}" for field in ("width", "height", "hotX", "hotY", "shadowX", "shadowY",
                                                    "tint", "shadow", "visible", "image.texture")),
         "field/image.mask", "field/image.filter", "field/surface.opacity", "field/runtime.visible", "field/runtime.condition",
@@ -389,7 +392,7 @@ EDITOR_AREAS = {
                              ("field/image.tint", "case/APPEAR-01", "case/PROP-UX-04",
                               "case/PROP-UX-05", "case/PROP-UX-08")),
     "main-menu-placement": ("tests/e2e/main-menu-placement.mjs",
-                            ("field/layout.placement", "field/layout.x", "field/layout.y",
+                            ("section/start-menu", "field/layout.placement", "field/layout.x", "field/layout.y",
                              "case/PROP-UX-02", "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
     "main-menu-layout": ("tests/e2e/main-menu-layout.mjs", (
         "field/menu.startX", "field/menu.startY", "field/menu.lineHeight", "field/menu.xMargin", "field/menu.borderPolicy",

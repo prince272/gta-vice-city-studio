@@ -70,6 +70,7 @@ class ProjectHealth(unittest.TestCase):
             self.assertEqual(rows[key]["status"], "FAIL")
             self.assertTrue(rows[key]["nextAction"])
         self.assertIn("gta-vc.exe", rows["files.retail"]["missing"])
+        self.assertIn(".vice-city-studio/installation.json", rows["files.qa"]["missing"])
         self.assertEqual(list(self.root.iterdir()), [])
 
     def test_renderer_source_and_output_drift(self):

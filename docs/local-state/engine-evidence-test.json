@@ -1,9 +1,0 @@
-{
-  "exitCode": 0,
-  "output": "..\n----------------------------------------------------------------------\nRan 2 tests in 5.274s\n\nOK",
-  "test": "788b69dd99b277e2cb8e3c435ca0f399d0e9f8c44690f17deb7390f58549e91e",
-  "inputs": {
-    "tools/engine_evidence.py": "1166c2629355e66c716273ec722496a48a81ea6371a0211535e60ef379cdb560",
-    "tools/candidate.py": "5112f1daf9fb4350ce5f99be4b9124b2db662ab43ae3d42de57c683633b2f3f5"
-  }
-}

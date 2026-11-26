@@ -613,7 +613,7 @@ def inventory():
     owner_proof = ROOT/"out/test-runs/main-menu-owners/observations.json"
     actual_build = load(STATE/"studio-build.json") if current(True) else None
     latest = latest_editor_checks(include_feedback=True)
-    accepted = accepted_editor_checks(latest, None, specification, editor_dependencies()) if actual_build else {}
+    accepted = accepted_editor_checks(latest, None, specification, editor_dependencies()) if actual_build and latest else {}
     artwork_composition = {"button.arrange", "button.gap", "image.tint"}
     composition_area, composition_checks = editor_evidence(accepted, "A/field/button.arrange", "button-artwork-composition")
     artwork_mask_area, artwork_mask_checks = editor_evidence(accepted, "A/field/image.mask", "button-artwork-mask")
@@ -836,7 +836,6 @@ def inventory():
         evidence = tested_fields.setdefault((check["owner"], check["field"]), {})
         for facet in ("verified", "listedOptions", "options"):
             evidence.setdefault(facet, set()).update(check.get(facet, []))
-    engine = load(STATE/"engine-build.json")
     proof = load(owner_proof) if owner_proof.exists() else {}
     checked_owners = checked_source_owners if source_area["current"] else set()
     row_proof = ROOT/"out/test-runs/main-menu-rows/observations.json"
@@ -864,13 +863,15 @@ def inventory():
     lock_current = False
     embedded_current = False
     receipt_path = STATE / "embedded-suite-receipt.json"
-    if actual_build and receipt_path.is_file() and observation_path.is_file():
+    engine_path = STATE / "engine-build.json"
+    installation_path = STATE / "installation.json"
+    if actual_build and all(path.is_file() for path in (receipt_path, observation_path, engine_path, installation_path)):
         receipt = load(receipt_path)
         candidate = verification_identity()
         if receipt.get("context", {}).get("candidate") == candidate and receipt.get("nonce") == observations.get("run"):
             from engine_evidence import can_reuse, run_context, source_identity
-            embedded_current = can_reuse(receipt, run_context(candidate, source_identity(engine)),
-                                         observation_path.parent, load(STATE/"installation.json")["sha256"])
+            embedded_current = can_reuse(receipt, run_context(candidate, source_identity(load(engine_path))),
+                                         observation_path.parent, load(installation_path)["sha256"])
     baseline_fields = load(CATALOGUE / "main-menu-fields.json")
     heading_specs = baseline_fields[SCREEN+"/heading"]
     caption_number_fields = HEADING_TYPOGRAPHY_OPTIONS.keys() | HEADING_TYPOGRAPHY_NUMBERS | HEADING_TYPOGRAPHY_SWITCHES
@@ -1714,7 +1715,7 @@ def inventory():
             observedWithValidEvidence=sum(b["validatedDevelopmentEvidence"] for b in bindings),
             independentlyObservedNumericEdits=sum(bool(b["observedEdit"]) for b in bindings)),
         numericEvidence=dict(run=observations.get("run"),build=observations.get("studio"),engine=observations.get("engine"),
-            path="out/test-runs/embedded-engine/observations.json",currentStudioBuild=observations.get("studio")==actual_build),
+            path="out/test-runs/embedded-engine/observations.json",currentStudioBuild=actual_build is not None and observations.get("studio")==actual_build),
         readoutEvidence=dict(path=str(owner_proof.relative_to(ROOT)),build=proof.get("build"),current=bool(checked_owners)),
         sourceEvidence=source_area, placementEvidence=placement_area, captionAnchorEvidence=caption_anchor_area, captionTransformEvidence=transform_area, screenLayoutEvidence=layout_area,
         sizingEvidence=sizing_area, captionBoundsEvidence=caption_bounds_area, hitAreaEvidence=hit_area,

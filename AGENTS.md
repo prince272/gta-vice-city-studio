@@ -1,5 +1,7 @@
 # Vice City Studio
 
+On a new machine, follow the [Windows setup](README.md#run-the-development-build) and [developer guide](docs/development.md). Maintain setup steps, dependencies, requirement mappings, document links and the current handoff alongside each change. Verify a fresh setup after changing bootstrap or release inputs. Keep machine-generated state and protected inputs local. Retain reproducible commands, decisions and evidence identities in Git.
+
 Resume from [the current handoff](docs/continuation.md). Inspect the working tree, the active batch’s original IDs in Prompt.md and the relevant source, installation, patch, build and observation identities. Use the requirement and area commands in README.md for current evidence. Read historical records only to resolve a specific question. The twelve delivery phases in Prompt.md govern order and acceptance.
 
 For a verifier or environment failure, use the [failure investigation guide](README.md#investigate-a-failure). Start with `python tools/studio.py doctor` and `python tools/studio.py check --list`. Use `scripts/verify_editor_batch.py --changed` to identify affected stopped areas, then the receipt-aware plan for the selected batch. Inspect a failed run with `tools/studio.py triage` before repeating the host journey. Record the evidence for a suspected cause and what the next test would distinguish. Keep failed attempts and their fixes together in the handoff.
