@@ -13,7 +13,7 @@ import uuid
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-from storage import linked
+from storage import linked, windows_io_path
 
 IMAGE_ID = re.compile(r"image/[a-f0-9]{32}")
 HASH = re.compile(r"[a-f0-9]{64}")
@@ -23,17 +23,24 @@ PNG = b"\x89PNG\r\n\x1a\n"
 
 
 def decode(data):
+    if len(data) > MAX_BYTES:
+        raise ValueError("Choose a PNG of 16 MiB or less.")
     if not data.startswith(PNG):
         raise ValueError("Choose an 8-bit RGB or RGBA PNG image.")
     pos = len(PNG)
     compressed = bytearray()
     width = height = channels = 0
+    seen_palette = False
+    seen_pixels = False
+    previous_chunk = None
     ended = False
     while pos + 12 <= len(data):
         length, kind = struct.unpack_from(">I4s", data, pos)
         end = pos + 8 + length
         if end + 4 > len(data) or zlib.crc32(data[pos+4:end]) != struct.unpack_from(">I", data, end)[0]:
             raise ValueError("The PNG is damaged. Choose an intact copy.")
+        if not kind.isalpha():
+            raise ValueError("The PNG contains an invalid chunk type.")
         block = data[pos+8:end]
         if kind == b"IHDR":
             if pos != len(PNG) or length != 13:
@@ -46,13 +53,21 @@ def decode(data):
             channels = 3 if colour == 2 else 4
         elif not channels:
             raise ValueError("Missing PNG header.")
+        elif kind == b"PLTE":
+            if seen_palette or seen_pixels or not 3 <= length <= 768 or length % 3:
+                raise ValueError("The PNG contains an invalid or misplaced palette.")
+            seen_palette = True
         elif kind == b"IDAT":
+            if seen_pixels and previous_chunk != b"IDAT":
+                raise ValueError("The PNG pixel data must be stored in consecutive chunks.")
+            seen_pixels = True
             compressed.extend(block)
         elif kind == b"IEND":
             ended = not length and end + 4 == len(data)
             break
-        elif kind in (b"tRNS", b"acTL") or not kind[0] & 32 and kind != b"PLTE":
+        elif kind in (b"tRNS", b"acTL", b"fcTL", b"fdAT") or not kind[0] & 32:
             raise ValueError("Convert this image to a single RGB or RGBA frame with an explicit alpha channel.")
+        previous_chunk = kind
         pos = end + 4
     stride = width * channels
     expected = (stride + 1) * height
@@ -133,10 +148,8 @@ def publish(folder, data, suffix):
 
 def stage(selected):
     path = Path(selected)
-    with path.open("rb") as file:
+    with windows_io_path(path).open("rb") as file:
         data = file.read(MAX_BYTES + 1)
-    if len(data) > MAX_BYTES:
-        raise ValueError("Choose a PNG of 16 MiB or less.")
     width, height, pixels = decode(data)
     metadata = dict(label=path.name,width=width,height=height,alpha=min(pixels[3::4])<255,
                     size=len(data),repeatable=True,source=hashlib.sha256(data).hexdigest(),
@@ -146,7 +159,7 @@ def stage(selected):
 
 def publish_image(folder, payload):
     source,pixels = payload
-    assets = folder / "assets"
+    assets = windows_io_path(folder / "assets")
     assets.mkdir(exist_ok=True)
     if linked(assets.lstat()) or not assets.is_dir():
         raise ValueError("Unsafe Studio assets directory.")

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import {composeNameAcrossBlur} from "./name-composition.mjs"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
@@ -71,14 +72,22 @@ async function auditNames(owners,baseline,runtime){
     const input=field(id),original=await input.inputValue()
     const alias=id===main?"É"+"🚗".repeat(127):"mÍ "+original+" É"
     const raster=await designRaster(page),before=await lease.journal()
-    for(const invalid of id===main?["   ","🚗".repeat(129),"A\u0007Z"]:["   "]){
+    for(const invalid of id===main?["   "," \ufeff ","🚗".repeat(129),"A\u0007Z"]:["   "]){
       await input.fill(invalid);await input.press("Enter")
       assert.equal(await input.getAttribute("aria-invalid"),"true")
       await input.press("Escape")
       assert.equal(await input.inputValue(),original)
     }
     assert.deepEqual(await lease.journal(),before)
-    const saved=await edit(id,alias,async()=>{await input.fill(alias);await input.press("Enter")},"Rename",1,runtime)
+    const saved=await edit(id,alias,async()=>{
+      if(id===main)await composeNameAcrossBlur(input,alias,()=>lease.journal())
+      else if(id===main+"/entry/1"){
+        await tree(id).press("Shift+F10")
+        await page.getByRole("menuitem",{name:"Rename",exact:true}).press("Enter")
+        const inline=page.getByRole("textbox",{name:"Rename "+original,exact:true})
+        await composeNameAcrossBlur(inline,alias,()=>lease.journal())
+      }else{await input.fill(alias);await input.press("Enter")}
+    },"Rename",1,runtime)
     await until(async()=>await tree(id).getAttribute("aria-label")===alias,"Named tree owner")
     assert.equal(await designRaster(page),raster)
     const undone=await edit(id,null,()=>button(page,"Undo").click(),"Undo",-1,runtime)

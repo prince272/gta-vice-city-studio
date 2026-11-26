@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import {assertFieldValidation} from "./field-validation.mjs"
 import {spawn} from "node:child_process"
 import {createHash} from "node:crypto"
 import {once} from "node:events"
@@ -547,7 +548,7 @@ async function sharedFontHit({first,second,design,search}){
     const before=await record(),ink=await captionSamples(),input=field(label)
     await input.fill(String(baseline))
     await until(async()=>await input.getAttribute("aria-invalid")==="true","Reject "+label+" where only the Focused face collapses the hit area")
-    await page.getByText("Left and Right insets must leave a positive hit width.",{exact:true}).waitFor()
+    await assertFieldValidation(input, "Left and Right insets must leave a positive hit width.")
     await input.press("Enter")
     assert.deepEqual(await record(),before)
     assert.deepEqual(await captionSamples(),ink)

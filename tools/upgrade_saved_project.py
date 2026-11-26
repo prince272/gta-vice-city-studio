@@ -2,7 +2,6 @@
 import argparse
 from copy import deepcopy
 import hashlib
-import json
 import os
 from pathlib import Path
 import sys
@@ -15,7 +14,7 @@ sys.path.insert(0, str(ROOT / "src/services"))
 from authoring import (
     CAPTION_CONTENT, DEFAULT_LANGUAGE, EXPLICIT, PLACEMENT, ROW_IDS, TEXT_CAPTION, TEXT_MODE,
     TRANSLATABLE_FIELDS, X, Y, authored_dictionary_payloads, caption_key, plain,
-    PROJECT_SCHEMA, migrate_caption_record, preserve_destination_caption_resources, source_originals,
+    PROJECT_SCHEMA, migrate_caption_record, preserve_destination_caption_resources, read_authoring_json, source_originals,
     transaction, validate_caption_field, verify_record, write_authoring_bytes,
 )
 from connect import validate
@@ -41,8 +40,9 @@ def upgrade_records(folder, manifest, dictionaries, occupied, *, apply=False):
         if os.path.lexists(path):
             plain(path)
             data = path.read_bytes()
-            state = json.loads(data.decode("utf-8"))
-            if not isinstance(state, dict) or state.get("schema") not in (1, PROJECT_SCHEMA) or state.get("base") not in accepted:
+            state = read_authoring_json(data.decode("utf-8"))
+            if (not isinstance(state, dict) or type(state.get("schema")) is not int or state["schema"] not in (1, PROJECT_SCHEMA)
+                    or not isinstance(state.get("base"), str) or state["base"] not in accepted):
                 raise ValueError(f"{name} belongs to a different installation or Studio schema.")
             recorded[path] = data, state
     if folder / "installation.json" not in recorded:

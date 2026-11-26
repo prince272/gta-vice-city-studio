@@ -111,8 +111,8 @@ export function FontFamilyPicker({identity,label,field=textFace,fieldLabel="Font
       {reset}
     </div>
     {focused && sample && (!mixed || highlight) && <FontSample key={identity+sample.id} identity={identity} face={sample}/>}
-    {error && <FieldError id={id+"-error"}>{error}</FieldError>}
-    {!!glyphCoverage?.length && <FieldDescription id={id+"-coverage"} data-font-coverage>
+    {error && <FieldError className="sr-only" id={id+"-error"}>{error}</FieldError>}
+    {!!glyphCoverage?.length && <FieldDescription className="sr-only" id={id+"-coverage"} data-font-coverage>
       {glyphCoverage.join(" ")}
     </FieldDescription>}
   </Field>

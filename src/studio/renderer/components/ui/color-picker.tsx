@@ -2542,7 +2542,7 @@ const FIELD_NUMBER =
    A number takes a comma decimal; % is a share of the channel's range, as in
    CSS (50% red is 127.5, 50% chroma 0.2), and a hue takes an angle unit and
    wraps, so -30 is 330. Anything else is rejected. */
-function readChannelText(
+export function readChannelText(
   text: string,
   color: ColorPickerColor,
   space: ColorPickerColorSpace,
@@ -2552,13 +2552,13 @@ function readChannelText(
     const digits = text.trim().replace(/^#/, "")
     const parsed = /^(?:[\da-f]{6}|[\da-f]{8})$/i.test(digits) ? parseColor(digits) : null
     if (!parsed) return null
-    return digits.length === 4 || digits.length === 8
+    return digits.length === 8
       ? parsed
       : { ...parsed, alpha: color.alpha }
   }
   const match = FIELD_NUMBER.exec(text.trim().toLowerCase())
   if (!match) return null
-  const value = normalizeAuthoredNumber(Number(match[1].replace(",", ".")))
+  const value = Number(match[1].replace(",", "."))
   const unit = match[2]
   if (!Number.isFinite(value)) return null
   if (channel === "hue") {
@@ -2571,7 +2571,7 @@ function readChannelText(
           : unit === "turn"
             ? value * 360
             : value
-    return withChannel(color, space, channel, wrapHue(degrees))
+    return Number.isFinite(degrees) ? withChannel(color, space, channel, wrapHue(degrees)) : null
   }
   if (unit && unit !== "%") return null
   if (channel === "alpha") return value >= 0 && value <= 100 ? { ...color, alpha: value / 100 } : null
@@ -2603,6 +2603,7 @@ export function ColorPickerChannelInput({
   onDraftChange,
   onDraftPreview,
   className,
+  "aria-describedby": describedBy,
   onBlur,
   onKeyDown,
   onChange,
@@ -2614,17 +2615,20 @@ export function ColorPickerChannelInput({
   const space = channel === "hex" ? "rgb" : resolveSpace(channel, colorSpace)
   const [text, setText] = useState<string | null>(null)
   const current = channelText(context.display, space, channel)
+  const [tooLong, setTooLong] = useState(false)
+  const lengthMessageId = useId()
   const typed = text ?? draft ?? null
   const shown = typed ?? current
   const parse = (input: string) => readChannelText(input, context.display, space, channel)
-  const invalid = typed !== null && !parse(typed)
+  const invalid = tooLong || (typed !== null && !parse(typed))
   const fieldRef = useRef<HTMLInputElement | null>(null)
   const clear = () => {
+    setTooLong(false)
     setText(null)
     if(draft !== undefined) onDraftChange?.(undefined)
     onDraftPreview?.(null)
   }
-  useEscapeRevert(fieldRef, typed !== null, clear)
+  useEscapeRevert(fieldRef, typed !== null || tooLong, clear)
   const { max } = channelRange(space, channel === "hex" ? "red" : channel)
   /* A number field is a spin button: a screen reader hears its range. */
   const spin =
@@ -2642,11 +2646,10 @@ export function ColorPickerChannelInput({
         }
 
   const read = () => {
-    if (typed === null || context.disabled || isPopup && !context.open) return
+    if (typed === null || tooLong || context.disabled || isPopup && !context.open) return
     const next = parse(typed)
     if (!next) {
       onDraftChange?.(typed)
-      onDraftPreview?.(null)
       return
     }
     clear()
@@ -2654,10 +2657,9 @@ export function ColorPickerChannelInput({
   }
 
   return (
-    <InputGroupInput
+    <><InputGroupInput
       value={shown}
       inputMode={channel === "hex" ? "text" : "decimal"}
-      maxLength={channel === "hex" ? 9 : 8}
       disabled={context.disabled}
       readOnly={context.readOnly}
       autoComplete="off"
@@ -2666,6 +2668,7 @@ export function ColorPickerChannelInput({
       spellCheck={false}
       aria-label={context.i18n.labels[channel]}
       aria-invalid={invalid || undefined}
+      aria-describedby={[describedBy, tooLong ? lengthMessageId : invalid ? context.describedBy : undefined].filter(Boolean).join(" ") || undefined}
       {...spin}
       data-channel={channel}
       className={cn(
@@ -2690,6 +2693,13 @@ export function ColorPickerChannelInput({
       onChange={(event) => {
         onChange?.(event)
         const input = event.target.value
+        // Validate the complete paste. Native maxLength truncates before parsing
+        // and could turn a mistyped RGBA value into a different valid colour.
+        if (input.length > 8192) {
+          setTooLong(true)
+          return
+        }
+        setTooLong(false)
         setText(input)
         const next = parse(input)
         onDraftChange?.(next ? undefined : input)
@@ -2731,7 +2741,7 @@ export function ColorPickerChannelInput({
         fieldRef.current = node
         assignRef(ref, node)
       }}
-    />
+    />{tooLong && <span id={lengthMessageId} role="status" className="sr-only">Enter up to 8192 characters.</span>}</>
   )
 }
 

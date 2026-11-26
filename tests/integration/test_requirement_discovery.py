@@ -5,9 +5,13 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import studio
 from inspector_presentation import audit
+from control_contracts import command_contracts
 
 
 class RequirementDiscovery(unittest.TestCase):
+    def test_native_and_authoring_commands_have_control_contracts(self):
+        command_contracts()
+
     def test_inspector_decisions_match_fields_states_families_and_registered_controls(self):
         rows = studio.discover((studio.ROOT / "Prompt.md").read_text(encoding="utf-8-sig").splitlines())
         report = audit(rows)

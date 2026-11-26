@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import {assertFieldValidation} from "./field-validation.mjs"
 import {spawn} from "node:child_process"
 import {createHash} from "node:crypto"
 import {once} from "node:events"
@@ -346,7 +347,7 @@ try {
       const field=cropControl(property),saved=await record()
       await field.fill(String(number))
       await until(async()=>await field.getAttribute("aria-invalid")==="true",property.label+" invalid draft")
-      await panel().getByText(message).first().waitFor({state:"visible"})
+      await assertFieldValidation(field, message)
       await field.press("Enter")
       await waitPaint(raster.hash,"invalid "+property.label+" preserved committed raster")
       await field.press("Escape")

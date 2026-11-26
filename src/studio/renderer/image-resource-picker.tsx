@@ -89,7 +89,7 @@ export function ImageResourcePicker<Value extends string|null=ResourceValue>({id
         }}
         onOpenChange={open=>{setOpen(open);if(!open)preview()}}
         onValueChange={item=>{if(item && item.value!==undefined && !item.error && (mixed || item.value!==value)) commit(item.value)}}>
-        <ComboboxInput id={id} className={"min-w-0 flex-1 "+(!open && (option?.raster || option?.thumbnail)?"picker-has-thumbnail":"")} disabled={disabled}
+        <ComboboxInput id={id} aria-label={label} className={"min-w-0 flex-1 "+(!open && (option?.raster || option?.thumbnail)?"picker-has-thumbnail":"")} disabled={disabled}
           title={mixed?"Mixed":selectedLabel??value??undefined}
           placeholder={mixed?"Mixed":inheritedMask?"Instance Mask":unavailable && !open?"Unavailable":"Search resources"} aria-invalid={!!error}
           aria-description={origin} aria-describedby={error?id+"-error":undefined}>
@@ -113,6 +113,6 @@ export function ImageResourcePicker<Value extends string|null=ResourceValue>({id
       </Combobox>
       {reset}
     </div>
-    {error && <FieldError id={id+"-error"}>{error}</FieldError>}
+    {error && <FieldError className="sr-only" id={id+"-error"}>{error}</FieldError>}
   </Field>
 }

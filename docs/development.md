@@ -102,6 +102,8 @@ The last version that tracked the old local indexes was `93bdce5`. **Before upda
 
 ## Maintaining changes
 
+For a new or modified control, run `python tools/control_inventory.py` and identify the affected entries in the [control reference](input-validation.md). Define the owner-specific domain and default, draft and commit gestures, failure feedback, storage type and recovery behavior. Follow each alternative setter into the service, including selection, clipboard, Shared Design and history. Keep scalar checks at the property boundary and validate related owners together before publication. Add a failing isolated case for a confirmed defect, exercise the relevant UI on a private installation, then regenerate the inventory on the final inputs. The inspector-presentation suite checks documented native and journal command coverage. Record which owners, fields, scopes and hosts were tested, with any remaining assertions, before release.
+
 For each changed behavior, keep the implementation and its original requirement and host assertion together. Update the setup instructions in the same change when a prerequisite, pin, configuration, data format or build step changes. Document the source of new inputs and how a clean checkout obtains them. Record user-owned or restricted inputs with a description and a verification method.
 
 Run the affected service checks and private fixtures, then the receipt-aware desktop batch when its inputs stabilize. Record the observed result, candidate, elapsed time and next command in the handoff. Preserve a superseded checkpoint in history when it explains a decision or failure. Review any tracked PDF against its Markdown source when either changes.
@@ -156,7 +158,7 @@ python tests/integration/test_authoring.py -v -k mixed_button_image_container_fi
 python scripts/verify_editor_batch.py --plan --areas main-menu-selection-button-style main-menu-button --feedback
 ```
 
-Manage Shared Designs and Shared Design Properties accept up to 128 Unicode scalar values for a name. An invalid draft stays visible with an explanation. Escape cancels the draft. The `shared-definition-names` journey creates, renames and duplicates an unused Main Menu caption definition, then checks the journal, Design image, Undo, Redo and reconnect.
+Manage Shared Designs and Shared Design Properties accept up to 128 Unicode scalar values for a name. An invalid draft stays in the control. Mark it invalid and associate an accessible explanation without adding a visible message below it. Escape cancels the draft. The `shared-definition-names` journey creates, renames and duplicates an unused Main Menu caption definition, then checks the journal, Design image, Undo, Redo and reconnect.
 
 Find Uses lists owners from the connected installation, including elements on closed documents. When two names match, Studio shows their paths. Matching paths also show the stable element ID. The `shared-definition-uses` journey links headings with the same authored name on Main Menu and Pause Menu. It opens the filtered use, returns to the original scope, and checks the font size and raster through detach, Undo, Redo and reconnect.
 

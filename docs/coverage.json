@@ -1,5 +1,5 @@
 {
-  "specification": "d5064bf577d4b4b564ecdfd7fd7665ac86844ca12110af6417d92fe6c7f3f384",
+  "specification": "2dafd1f0d63f51c98c0be34facfa10e808804faa5a9431229daa50fe40e1dc74",
   "source": "Prompt.md (one-based lines; full rows/sections define applicability and expected result)",
   "targets": {
     "A": "Windows Electron Studio, isolated Design and embedded adapted reVC",
@@ -7375,7 +7375,8 @@
           "linked-image-precision",
           "main-menu-selection-navigation",
           "main-menu-selection-button-style",
-          "main-menu-selection-caption-content"
+          "main-menu-selection-caption-content",
+          "stock-control-inventory"
         ],
         "scope": "Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. L01/8 visual picker and section checks on stopped Main Menu. Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs. Tonal groups, compact labels and selected font name in Studio lettering on the stopped Main Menu. Main Menu text colour channels, including the opacity and hue slider announcements for the committed RGBA bytes. Verify Main Menu Button artwork edits, scoped Reset and history through the stock, inserted and linked Menu Text owners. A rejected shared image removal must retain the linked row geometry and saved revision. Escape closes the Target Screen picker first. A second Escape cancels the unfinished Change Menu assignment, returns focus to Action and preserves the prior binding, Design pixels, focus order and journal. Exercise unassigned, command and mixed visual owners in visual-actions. A Main Menu Background Image linked to a historical Image definition retains exact untouched coordinates and dimensions through drag, nudge, resize, Undo/Redo, reopen, a shared edit and contextual Reset. Service cases also cover the source logo, an authored Image and the Menu Backdrop. Check mixed focus ranks and directional targets on a selected group and recover its saved state."
       },
@@ -9859,7 +9860,8 @@
         "mapping": "Partial",
         "requiredAreas": [
           "main-menu-source",
-          "main-menu-screen-journey"
+          "main-menu-screen-journey",
+          "stock-control-inventory"
         ],
         "scope": "Inspect all 17 stock Main Menu owners in the stopped editor. Compare the registered technical type, stable instance and owning screen IDs, source reference, descriptor, interaction role and applicable parent with the source fixture."
       }
@@ -31773,6 +31775,44 @@
       "next": "Verify runtime switching from the independently hosted export's validated language inventory.",
       "runtimeAcceptance": {
         "outcome": "Unmapped"
+      }
+    },
+    "A/section/input-validation-and-control-evidence-across-the-twelve-phases": {
+      "gate": "A",
+      "name": "Input validation and control evidence across the twelve phases",
+      "source": [
+        6814
+      ],
+      "section": "Input validation and control evidence across the twelve phases",
+      "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
+      "prerequisite": "See ordered delivery phase and source references",
+      "implementation": [
+        "src/core/number-format.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/main/workspace.cjs",
+        "src/services/authoring.py",
+        "src/services/imported_images.py"
+      ],
+      "tests": [],
+      "evidence": [],
+      "result": "Not Run",
+      "next": "Map each applicable assertion to its consumer and executable test.",
+      "targets": [
+        "editor",
+        "design",
+        "embeddedGame",
+        "parity"
+      ],
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "stock-control-inventory",
+          "number-format",
+          "main-menu-appearance",
+          "main-menu-selection-caption-content",
+          "shared-caption-content"
+        ],
+        "scope": "Stock owner visibility, numeric and colour domains, single and shared caption draft and journal recovery. Remaining owner, state, scope and host journeys need observations."
       }
     }
   },

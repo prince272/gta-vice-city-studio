@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import {assertFieldValidation} from "./field-validation.mjs"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {button, designRaster, stoppedEditor, trackedEdits, until, privateAuthoringLease} from "./stopped-editor.mjs"
@@ -269,7 +270,7 @@ async function guardSmallerState() {
   const saved=await journal(),pixels=await designRaster(page)
   await input("Left").fill("0")
   assert.equal(await input("Left").getAttribute("aria-invalid"),"true")
-  await panel().getByText("Left and Right insets must leave a positive hit width.",{exact:true}).first().waitFor()
+  await assertFieldValidation(input("Left"), "Left and Right insets must leave a positive hit width.")
   await input("Left").press("Escape")
   assert.deepEqual(await journal(),saved)
   assert.equal(await designRaster(page),pixels)

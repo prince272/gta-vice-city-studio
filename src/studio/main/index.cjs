@@ -11,12 +11,10 @@ const { createInterface } = require("node:readline")
 const { formatStudioNumber } = require("../../core/number-format.ts")
 const { openHost } = require("../runtime-host/server.cjs")
 const fonts = require("./font-library.cjs")
-const propertyCatalogue = require("../../../resources/catalogue/main-menu-fields.json")
-const elementPresets = require("../../../resources/catalogue/element-presets.json")
-const mainMenuParts = require("../../../resources/catalogue/main-menu-parts.json")
-const hudBank = require("../../../resources/catalogue/hud-bank-captions.json")
-const standardText = require("../../../resources/catalogue/standard-menu-text.json")
-const { dictionary: frontendDictionary, owners: frontendImageOwners } = require("../../../resources/catalogue/frontend-image-resources.json")
+const {restoreDocuments,validCamera,cameraValues,restoreCameras} = require("./workspace.cjs")
+const {serializeServiceInput} = require("./service-input.cjs")
+const {preferencesFile} = require("./preferences-file.cjs")
+const {dictionary: frontendDictionary} = require("../../../resources/catalogue/frontend-image-resources.json")
 const menuAppearance = require("../../../resources/catalogue/main-menu-appearance.json")
 const fontFaceFields = new Set(["text.face", ...menuAppearance.states.map(({id})=>`state.${id}.text.face`)])
 const previewSizes = require("../../../resources/catalogue/preview-sizes.json")
@@ -65,24 +63,23 @@ let generation = 0
 let prefs = { theme: "system", width: 1380, height: 860, recent: "", layouts:{}, documentViews:{}, workspaces:{} }
 const paneIds={across:["browser","documents","inspector"],down:["work","dock"]}
 function validLayout(group,value) {
+  if(typeof group!=="string")return false
   const ids=paneIds[group]
   return Array.isArray(ids) && value && Object.keys(value).length===ids.length &&
     ids.every(id=>Number.isFinite(value[id])&&value[id]>=0&&value[id]<=100) &&
     Math.abs(ids.reduce((sum,id)=>sum+value[id],0)-100)<0.05
 }
 let preferencesWrite = Promise.resolve()
-const prefsPath = () => path.join(app.getPath("userData"), "studio-preferences.json")
+let preferencesStore
 function persist() {
   const value = JSON.stringify(prefs)
-  preferencesWrite = preferencesWrite.then(async () => {
-    const tmp = prefsPath() + ".new"
-    await fs.writeFile(tmp, value)
-    await fs.rename(tmp, prefsPath())
-  }).catch(err => log.error({ err }, "Could not save window preferences"))
+  preferencesWrite = preferencesWrite.then(()=>preferencesStore.write(value))
+    .catch(err => log.error({ err }, "Could not save window preferences"))
 }
 
 function python(script, args, input, signal, onCheck) {
   return new Promise((resolve, reject) => {
+    const body=input==null?undefined:serializeServiceInput(input)
     const proc = spawn("python", [path.join(workspace, script), ...args], {
       cwd: workspace, windowsHide: true, signal, env: { ...process.env, PYTHONIOENCODING: "utf-8" },
     })
@@ -111,7 +108,7 @@ function python(script, args, input, signal, onCheck) {
       resolve(result)
     })
     proc.stdin.on("error", reject)
-    proc.stdin.end(input ? JSON.stringify(input) : undefined)
+    proc.stdin.end(body)
   })
 }
 
@@ -261,235 +258,18 @@ expose("layout",(group,value)=>{
   prefs.layouts[group]=value
   persist()
 })
-function validCamera(view) {
-  return view && (view.smartGuides===undefined || typeof view.smartGuides==="boolean") && (view.zoom===null || Number.isFinite(view.zoom)&&view.zoom>=0.125&&view.zoom<=8) &&
-    ["panX","panY"].every(key=>Number.isFinite(view[key])&&Math.abs(view[key])<=100000)
-}
 expose("camera",(session,id,view)=>{
   if (!connection || session!==connection.session || !connection.manifest.screens.some(screen=>screen.id===id) ||
       !validCamera(view)) throw new Error("Invalid document view")
   const cameras=prefs.documentViews[connection.folderId]??={}
-  cameras[id]={zoom:view.zoom,panX:view.panX,panY:view.panY,...(view.smartGuides!==undefined && {smartGuides:view.smartGuides})}
+  cameras[id]=cameraValues(view)
   persist()
 })
-function restoreDocuments(saved, screens, authored) {
-  const {instances,sharedDesigns}=authored
-  const ids=new Set(screens.map(screen=>screen.id))
-  const tabs=Array.isArray(saved?.tabs) ? [...new Set(saved.tabs.filter(id=>ids.has(id)))] : ["MENUPAGE_START_MENU"]
-  const active=tabs.includes(saved?.active) ? saved.active : tabs[0] || ""
-  const inspectingScreen=!!active && saved?.inspectingScreen===true
-  const selection={}
-  for(const screen of screens){
-    const id=saved?.selection?.[screen.id]
-    if(id===screen.id || (instances[id]?.screen??instances[id]?.parent)===screen.id || screen.entries.some(entry=>entry.id===id) ||
-       (id===screen.id+"/heading" && standardText.owners[id]==="heading") ||
-       (screen.id==="MENUPAGE_START_MENU" && mainMenuParts.some(part=>id===screen.id+"/"+part.path)) ||
-       (screen.id===hudBank.screen.id && Object.hasOwn(hudBank.owners,id))) selection[screen.id]=id
-  }
-  const containerOwners=new Set(Object.keys(instances).filter(id=>instances[id].preset==="container"))
-  const branches=new Set([...ids,...containerOwners])
-  if(ids.has("MENUPAGE_START_MENU")){
-    for(const part of mainMenuParts) if(part.parent) branches.add("MENUPAGE_START_MENU/"+part.parent)
-  }
-  for(const screen of screens){
-    const [group,layout]=screen.name.split(" / ")
-    if(layout) branches.add("workflow/"+group)
-  }
-  const elementsExpanded=Array.isArray(saved?.elementsExpanded) ?
-    [...new Set(saved.elementsExpanded.filter(id=>branches.has(id)))] : ["MENUPAGE_START_MENU"]
-  const numericDrafts={}
-  const authoredCatalogue=Object.fromEntries(Object.entries(instances).map(([element,item])=>[element,
-    Object.fromEntries(Object.entries(propertyCatalogue["MENUPAGE_START_MENU/entry/0"]).filter(([field])=>
-      Object.hasOwn(elementPresets[item.preset].defaults,field)))]))
-  const hudCatalogue=Object.fromEntries(Object.keys(hudBank.owners).map(id=>[id,{"text.size":hudBank.fontSize}]))
-  const layoutOwners=new Set([...Object.keys(instances),...Object.keys(propertyCatalogue).filter(id=>
-    Object.hasOwn(propertyCatalogue[id],"layout.x"))])
-  const containerDraftFields=new Set(["layout.gap","layout.gridColumns","layout.rowGap","layout.columnGap",
-    "layout.paddingHorizontal","layout.paddingVertical"])
-  const paddingSides=Object.keys(propertyCatalogue["MENUPAGE_START_MENU/entry/0"]).filter(field=>field.startsWith("layout.padding"))
-  const marginFields=Object.keys(menuAppearance.containerLayout.child).filter(field=>field.startsWith("layout.margin"))
-  const menuOwners=new Set([...layoutOwners,...mainMenuParts.map(part=>"MENUPAGE_START_MENU/"+part.path)])
-  const validOwners=(ids,supported)=>Array.isArray(ids) && ids.length>1 && ids.length<=supported.size &&
-    ids.every(id=>supported.has(id)) && new Set(ids).size===ids.length
-  const captionMetrics=["text.size","text.scaleX","text.scaleY","text.charSpace","text.lineHeight","text.lineSpace","text.slant","text.slantRefX","text.slantRefY",
-    "text.wrapLeftPath","text.wrapCenter","text.wrapRightPath"]
-  const captions=screens.find(screen=>screen.id==="MENUPAGE_START_MENU")
-  const captionOwners=new Set(captions?[captions.id+"/heading",...captions.entries.map(entry=>entry.id),
-    ...Object.keys(instances).filter(id=>["TextElement","ButtonElement"].includes(elementPresets[instances[id].preset].type))]:[])
-  const headingOwners=new Set([...captionOwners].filter(id=>id===captions.id+"/heading" || instances[id]?.source===captions.id+"/heading"))
-  const buttonOwners=new Set([...captionOwners].filter(id=>!headingOwners.has(id) && (!instances[id] || elementPresets[instances[id].preset].type==="ButtonElement")))
-  const effectNumbers=["text.shadowOffset","text.outlineWidth"]
-  const passNumbers=["header.passX","header.passY"]
-  const effectColours=Object.keys(menuAppearance.heading.captionColours)
-  const stateColours=effectColours.flatMap(field=>menuAppearance.states.map(({id})=>`state.${id}.${field}`))
-  function draftColour(field){
-    return field.match(/^(.+)\.draft\.(hex|red|green|blue|alpha)$/)?.[1]
-  }
-  function registeredDraft(owner,key){
-    const colour=draftColour(key),field=colour??key
-    const scoped=field.match(/^state\.([^.]+)\.(.+)$/)
-    const base=scoped?scoped[2]:field
-    if(scoped && (!buttonOwners.has(owner) || !menuAppearance.states.some(state=>state.id===scoped[1]) ||
-        !menuAppearance.button.stateFields.includes(base) && base!=="text.size"))return false
-    const value=(colour?authored.appearanceOriginals:authored.originals)?.[owner]?.[base]
-    return colour?Array.isArray(value) && value.length===4:typeof value==="number"
-  }
-  const sourceTextOwners=Object.keys(standardText.owners).filter(owner=>ids.has(owner.split("/")[0]))
-  const nameOwners=new Set([...ids,...screens.flatMap(screen=>screen.entries.map(entry=>entry.id)),...menuOwners,
-    ...sourceTextOwners,...Object.keys(hudBank.owners)])
-  for(const owner of nameOwners){
-    const name=saved?.numericDrafts?.[owner]?.["core.name"]
-    if(typeof name==="string")(numericDrafts[owner]??={})["core.name"]=name
-  }
-  for(const [owner,fields] of Object.entries(saved?.numericDrafts??{})){
-    if(!menuOwners.has(owner) || !fields || typeof fields!=="object")continue
-    for(const [key,text] of Object.entries(fields)){
-      const match=key.match(/^([^@]+)@(\[.*\])$/)
-      if(typeof text!=="string" || text.length>(draftColour(key.split("@")[0])?9:128))continue
-      if(!match){
-        if(registeredDraft(owner,key))(numericDrafts[owner]??={})[key]=text
-        continue
-      }
-      const [,field,selectionKey]=match
-      const colour=draftColour(field)
-      const supported=passNumbers.includes(field) || colour==="header.passColor"?headingOwners:
-        stateColours.includes(colour)?buttonOwners:effectColours.includes(colour) || effectNumbers.includes(field)?captionOwners:
-        containerDraftFields.has(field)?containerOwners:marginFields.includes(field)?layoutOwners:captionMetrics.includes(field)?captionOwners:
-        /^(?:layout\.(?:x|y|width|height|(?:min|max)(?:Width|Height)|padding(?:Left|Top|Right|Bottom))|input\.inset(?:Left|Top|Right|Bottom)|transform\.rotation)$/.test(field)?menuOwners:null
-      let ids
-      try{ids=JSON.parse(selectionKey)}catch{continue}
-      const palette=field.match(/^selectionColour\.(normal|selected|hovered|focused|pressed|disabled)\.([0-9a-f]{8})\.draft\.(hex|red|green|blue|alpha)$/)
-      if(palette){
-        if(Array.isArray(ids) && ids.length && ids.length<=menuOwners.size && ids[0]===owner &&
-            ids.every(id=>menuOwners.has(id)) && new Set(ids).size===ids.length && JSON.stringify(ids.sort())===selectionKey &&
-            ids.some(id=>Object.values(authored.selectionPaints?.[id]?.[palette[1]]??{}).some(colour=>
-              colour.map(channel=>channel.toString(16).padStart(2,"0")).join("")===palette[2])))
-          (numericDrafts[owner]??={})[key]=text
-        continue
-      }
-      if(validOwners(ids,supported??menuOwners) && (supported || ids.every(id=>registeredDraft(id,field))) && ids[0]===owner && JSON.stringify(ids.sort())===selectionKey)
-        (numericDrafts[owner]??={})[key]=text
-    }
-  }
-  const batch=saved?.selectionBatch
-  const selectionBatch=!inspectingScreen && validOwners(batch?.ids,menuOwners) && batch.ids.includes(batch.primary) &&
-    selection[active]===batch.primary?{primary:batch.primary,ids:batch.ids}:undefined
-  function restoreNumberDrafts(element,fields){
-    for(const field of fields){
-      const text=saved?.numericDrafts?.[element]?.[field]
-      if(typeof text==="string" && text.length<=128) (numericDrafts[element]??={})[field]=text
-    }
-  }
-  for(const [element,specs] of Object.entries({...propertyCatalogue,...authoredCatalogue,...hudCatalogue}))
-    restoreNumberDrafts(element,Object.keys(specs))
-  for(const element of layoutOwners)restoreNumberDrafts(element,marginFields)
-  for(const element of containerOwners)restoreNumberDrafts(element,containerDraftFields)
-  for(const [design,definition] of Object.entries(sharedDesigns)){
-    for(const [sample,colours] of Object.entries(authored.sharedPaints?.[design]??{})){
-      const fields=Object.values(colours).map(value=>"selectionColour."+sample+"."+value.map(v=>v.toString(16).padStart(2,"0")).join(""))
-      restoreColourDrafts(design,fields)
-    }
-    const examples=Object.keys(authored.sharedLinks??{}).filter(id=>authored.sharedLinks[id]===design)
-    if(definition.source)examples.push(definition.source)
-    for(const [key,text] of Object.entries(saved?.numericDrafts?.[design]??{})){
-      const colour=draftColour(key),field=colour??key
-      const value=definition.fields[field]??definition.baseline[field]
-      const registered=colour?Array.isArray(value) && value.length===4:typeof value==="number"
-      if(typeof text==="string" && text.length<=(colour?9:128) && (registered || examples.some(id=>registeredDraft(id,key))))
-        (numericDrafts[design]??={})[key]=text
-    }
-    if(definition.kind==="container")restoreNumberDrafts(design,[...containerDraftFields,...paddingSides])
-    if(definition.kind==="caption" || definition.kind==="button-caption"){
-      restoreNumberDrafts(design,[...captionMetrics,...effectNumbers])
-      restoreColourDrafts(design,effectColours)
-      if(definition.kind==="button-caption")restoreColourDrafts(design,stateColours)
-      if(definition.kind==="caption"){
-        restoreNumberDrafts(design,passNumbers)
-        restoreColourDrafts(design,["header.passColor"])
-      }
-      if(definition.kind==="button-caption")restoreNumberDrafts(design,menuAppearance.states.map(({id})=>`state.${id}.text.size`))
-    }
-  }
-  function restoreColourDrafts(element,fields){
-    for(const field of fields){
-      for(const channel of ["hex","red","green","blue","alpha"]){
-        const key=`${field}.draft.${channel}`
-        const text=saved?.numericDrafts?.[element]?.[key]
-        if(typeof text==="string" && text.length<=9) (numericDrafts[element]??={})[key]=text
-      }
-    }
-  }
-  const transformFields=Object.keys(menuAppearance.imageGeometry.transform)
-  const spriteUvFields=menuAppearance.frames.corners.flatMap(({id})=>["U","V"].map(axis=>`uv.${id}${axis}`))
-  const rectangleNumbers=[...Object.keys(menuAppearance.imageGeometry.rectangleAppearance),"surface.borderWidth",...spriteUvFields]
-  const imageLimits=Object.keys(menuAppearance.imageGeometry.sizeLimits)
-  const cursor=menuAppearance.cursor
-  for(const [element,resource] of Object.entries(frontendImageOwners)){
-    restoreNumberDrafts(element,transformFields)
-    if(resource.field){
-      restoreNumberDrafts(element,rectangleNumbers)
-      restoreColourDrafts(element,[menuAppearance.imageTint.field,"surface.color","surface.borderColor"])
-    }
-  }
-  const logo="MENUPAGE_START_MENU/image/vc_logo"
-  restoreNumberDrafts(logo,imageLimits)
-  restoreNumberDrafts(cursor.owner,imageLimits)
-  for(const [element,item] of Object.entries(instances)){
-    if(!["image","container"].includes(item.preset))continue
-    restoreNumberDrafts(element,[...Object.keys(propertyCatalogue[logo]),...transformFields,...rectangleNumbers,...imageLimits])
-    restoreColourDrafts(element,[menuAppearance.imageTint.field,"surface.color","surface.borderColor"])
-  }
-  restoreNumberDrafts(cursor.owner,Object.keys(cursor.numbers))
-  restoreNumberDrafts(cursor.sprite,Object.keys(cursor.spriteNumbers))
-  restoreNumberDrafts(cursor.shadow,Object.keys(cursor.shadowNumbers))
-  restoreColourDrafts(menuAppearance.backdrop.owner,Object.keys(menuAppearance.backdrop.colours))
-  const frameNumericFields=[...transformFields,...Object.keys(menuAppearance.frames.numbers),
-    ...menuAppearance.frames.corners.flatMap(({id})=>[
-      ...["X","Y"].map(axis=>`polygon.${id}${axis}`),...["U","V"].map(axis=>`uv.${id}${axis}`),
-    ])]
-  for(const side of Object.keys(menuAppearance.frames.sample)){
-    const element=menuAppearance.backdrop.owner+"/frame/"+side
-    restoreColourDrafts(element,Object.keys(menuAppearance.frames.colours))
-    restoreNumberDrafts(element,frameNumericFields)
-  }
-  if(captions){
-    for(const element of captionOwners){
-      restoreNumberDrafts(element,[...imageLimits,...captionMetrics,...effectNumbers])
-      if(headingOwners.has(element))restoreNumberDrafts(element,passNumbers)
-      const appearanceFields=[menuAppearance.baseField,...effectColours]
-      if(headingOwners.has(element))appearanceFields.push("header.passColor")
-      if(buttonOwners.has(element)){
-        appearanceFields.push(...stateColours,...menuAppearance.states.map(state=>`state.${state.id}.${menuAppearance.baseField}`))
-      }
-      restoreColourDrafts(element,appearanceFields)
-    }
-  }
-  // Per-language wording drafts belong to the inspected row. A conditional
-  // prompt also qualifies the field with its actual source resource.
-  function restoreCaptionDrafts(owner, prefix=""){
-    for(const [key,text] of Object.entries(saved?.numericDrafts?.[owner]??{})){
-      if(!key.startsWith(prefix) || typeof text!=="string" || text.length>8192)continue
-      const field=key.slice(prefix.length)
-      if(["text.literal","text.formatted","text.fallback","text.key"].includes(field) || /^text\.(literal|formatted)@.{1,502}$/u.test(field))
-        (numericDrafts[owner]??={})[key]=text
-    }
-  }
-  for(const element of sourceTextOwners){
-    const numbers=Object.entries(authored.originals?.[element]??{}).filter(([,value])=>typeof value==="number")
-    restoreNumberDrafts(element,numbers.map(([field])=>field))
-  }
-  for(const element of new Set([...captionOwners,...sourceTextOwners]))restoreCaptionDrafts(element)
-  for(const [owner,states] of Object.entries(standardText.conditionalCaptionKeys)){
-    for(const resource of Object.values(states)){
-      const id=owner+"/caption/"+resource
-      if(authored.captionOriginals?.[id])restoreCaptionDrafts(owner,id+"/")
-    }
-  }
-  const previewSize=Object.hasOwn(previewSizes,saved?.previewSize)?saved.previewSize:"standard"
-  return {tabs,active,selection,...(inspectingScreen && {inspectingScreen:true}),selectionBatch,elementsExpanded,numericDrafts,previewSize}
-}
 expose("documentWorkspace",(session,state)=>{
   if(!connection || session!==connection.session) throw new Error("The document workspace changed")
+  if(!state || !Array.isArray(state.tabs) || typeof state.active!=="string" ||
+      !state.selection || typeof state.selection!=="object" || Array.isArray(state.selection))
+    throw new Error("Invalid document workspace. Reopen the current document.")
   prefs.workspaces[connection.folderId]=restoreDocuments(state,connection.manifest.screens,connection.manifest.authored)
   persist()
 })
@@ -559,6 +339,7 @@ expose("connect", async (selected,id) => {
       {directory:manifest.directory,projectIdentity:manifest.projectIdentity})
     manifest.authored.imageIssues = await inspectImageFiles(root,manifest.authored.imageAssets)
     manifest.revision = manifest.authored.runtimeRevision
+    const documents=restoreDocuments(prefs.workspaces[folderId],manifest.screens,manifest.authored)
     if (win.isDestroyed() || win.webContents.isDestroyed()) return null
     stop()
     connection?.closeWatchers()
@@ -568,12 +349,13 @@ expose("connect", async (selected,id) => {
     const owner=connection
     connection.closeWatchers = ()=>{closeGameText();closeImages();owner.splashDirectoryWatcher?.()}
     prefs.recent = root
+    prefs.workspaces[folderId] = documents
     persist()
     log.info({connectionId:connection.session,assets:manifest.sha256,files:manifest.files},"Connected installation")
     return { name: path.basename(root), files: manifest.files, identity: connection.session,
       screens: manifest.screens, englishText:manifest.englishText, gameText:manifest.gameText,
       authored: manifest.authored,views:prefs.documentViews[folderId]??{},
-      documents:restoreDocuments(prefs.workspaces[folderId],manifest.screens,manifest.authored) }
+      documents }
   } catch(error) {
     if (pending.controller.signal.aborted) return null
     throw error
@@ -885,8 +667,9 @@ expose("stop", stop)
 expose("exit", () => win.close())
 
 app.whenReady().then(async () => {
+  preferencesStore=preferencesFile(path.join(app.getPath("userData"),"studio-preferences.json"))
   try {
-    const saved=JSON.parse(await fs.readFile(prefsPath(), "utf8"))
+    const saved=await preferencesStore.read()
     if (["system","dark","light"].includes(saved.theme)) prefs.theme=saved.theme
     if (typeof saved.recent==="string") prefs.recent=saved.recent
     for (const name of Object.keys(paneIds))
@@ -896,7 +679,7 @@ app.whenReady().then(async () => {
     }
     for(const [folder,views] of Object.entries(saved.documentViews??{})){
       if(!/^[0-9a-f]{64}$/.test(folder)||!views||typeof views!=="object") continue
-      const checked=Object.fromEntries(Object.entries(views).filter(([id,view])=>/^MENUPAGE_[A-Z0-9_]+$/.test(id)&&validCamera(view)))
+      const checked=restoreCameras(views)
       if(Object.keys(checked).length) prefs.documentViews[folder]=checked
     }
     if (Number.isInteger(saved.width) && Number.isInteger(saved.height) && saved.width>=780 && saved.height>=480) {

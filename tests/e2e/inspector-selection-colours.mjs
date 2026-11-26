@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import {assertFieldValidation} from "./field-validation.mjs"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
@@ -79,7 +80,7 @@ try{
   if(!await hex().isVisible())await button(panel(),"Replace Colour").click()
   await hex().fill("QQ")
   await hex().press("Enter")
-  assert.ok(await page.getByText("Enter 6 or 8 hex digits",{exact:false}).isVisible())
+  await assertFieldValidation(hex(), /Enter 6 or 8 hex digits/)
   await editor.close()
   await launch()
   await open("#000000")

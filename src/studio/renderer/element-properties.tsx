@@ -49,7 +49,8 @@ import { frontendImages, frontendMasks, imageMaskError, imageOwner, imageRepeata
 import { PropertyColour } from "./property-colour"
 import { appearanceSamples, backdropColours, backdropColourFields, colourChannels, colourHex, fieldState, headingShadowColour, headingCaptionColours,sourceHeadingShadowColour, imageTint, isAppearanceField, resolveSampleField, sampleLayers, sampleTextColour, stateField, stateTextColour, textColour, type AppearanceField,type ButtonColourField,
   textBackgroundColour,textOutlineColour,textShadowColour,type AppearanceSample, type AppearanceValues, type Rgba8 } from "../../core/menu-appearance"
-import { formatStudioNumber, normalizeAuthoredNumber, parseStudioNumberDraft } from "../../core/number-format"
+import { formatStudioNumber, geometryDraftLimit, normalizeAuthoredNumber, parsePropertyNumberDraft, supportsLayoutExpression } from "../../core/number-format"
+import {useCompositionBlur} from "./lib/composition-blur"
 import {buttonAppearance,buttonNumbers,buttonOptions,isButtonArtworkField,isSharedButtonField,ButtonArrangement,ButtonTransition,ButtonTreatment,
   buttonSampler,buttonReferences,buttonArtworkReference,isButtonMaskField,buttonCoordinatesOutsideClamp,isButtonImageLayoutField,type ButtonNumberField,type ButtonResourceField,type ButtonStateNumber} from "../../core/menu-button"
 import {captionEffectNumbers as effectNumbers,captionEffectSwitches,captionEffectColours as effectColours,headingPassOffsets,isCaptionEffect,isCaptionEffectNumber} from "../../core/caption-effects"
@@ -243,7 +244,7 @@ function NumericSwitch({field,label,value,mixedNext=true,emptyLabel="Mixed",disa
       }}/></>:<Switch {...props} checked={value} onCheckedChange={checked=>commit(Number(checked))}/>}
       {reset}
     </div>
-    {problem && <FieldDescription id={issueId}>{problem}</FieldDescription>}
+    {problem && <span id={issueId} className="sr-only">{problem}</span>}
   </Field>
 }
 
@@ -285,7 +286,7 @@ export function SharedDesignPicker({items,value,select,disabled,label="Shared De
       itemToStringLabel={item=>item.name} itemToStringValue={item=>item.id}
       isItemEqualToValue={(item,current)=>item.id===current.id}
       onValueChange={item=>select(item?.id??"")}>
-      <ComboboxInput id={id} placeholder="Search Shared Designs" disabled={disabled}/>
+      <ComboboxInput id={id} aria-label={label} placeholder="Search Shared Designs" disabled={disabled}/>
       <ComboboxContent data-property-options=""><ComboboxEmpty>No matching Shared Designs</ComboboxEmpty>
         <ComboboxList>{item=><ComboboxItem key={item.id} value={item}>{item.name}</ComboboxItem>}</ComboboxList>
       </ComboboxContent>
@@ -400,7 +401,9 @@ export function SharedDesignProperties({paint,design,definition,sourceStyles,cap
   preview:(field:string,value:number|string|Rgba8|null|undefined)=>void;uses:ReactNode;leave?:()=>void;
 }){
   const nameId=useId()
-  const [name,setName]=useState<string>()
+  const name=layoutDrafts["core.name"]
+  const setName=(text:string|undefined)=>rememberLayout("core.name",text)
+  const nameComposition=useCompositionBlur()
   const invalidName=name!==undefined && !validInstanceName(name)
   const [showUses,setShowUses]=useState(false)
   const [openBounds,setOpenBounds]=useState({min:false,max:false})
@@ -1132,17 +1135,18 @@ export function SharedDesignProperties({paint,design,definition,sourceStyles,cap
           <FieldLabel htmlFor={nameId}>Name</FieldLabel>
           <Input id={nameId} value={name??definition.name} disabled={disabled} aria-invalid={invalidName}
             aria-describedby={invalidName?nameId+"-error":undefined}
+            onCompositionStart={nameComposition.onCompositionStart} onCompositionEnd={nameComposition.onCompositionEnd}
             onChange={event=>setName(event.target.value)} onKeyDown={event=>{
-              if(event.nativeEvent.isComposing)return
+              if(event.nativeEvent.isComposing || nameComposition.active.current===event.currentTarget)return
               if(event.key==="Enter"){event.preventDefault();if(!invalidName)event.currentTarget.blur()}
               if(event.key==="Escape"){event.preventDefault();event.stopPropagation();setName(undefined)}
             }}
-            onBlur={async()=>{
+            onBlur={event=>nameComposition.blur(event,async text=>{
               if(name===undefined)return
-              if(name===definition.name || validInstanceName(name) && await edit({command:"shared-rename",design,value:name}))
+              if(text===definition.name || validInstanceName(text) && await edit({command:"shared-rename",design,value:text}))
                 setName(undefined)
-            }}/>
-          {invalidName && <FieldError id={nameId+"-error"}>{nameValidationMessage}</FieldError>}
+            })}/>
+          {invalidName && <FieldError className="sr-only" id={nameId+"-error"}>{nameValidationMessage}</FieldError>}
         </Field>}
         {captionDefinition && <InspectorSection label="Position" search={search}>{captionPositionControls()}{anchorControls()}
           {([imageRotation,imageFlipX,imageFlipY] as const).map(field=>{
@@ -1362,90 +1366,124 @@ function PropertyNumberField({label,rowLabel=label,marker,caption,value,spec,ste
   spec:NumberSpec;step?:number;commit:(value:number)=>void;partial?:string;remember:(text:string|undefined)=>void;
   preview:(next:number|null)=>void;disabled:boolean}) {
   const id=useId()
-  const input=useRef<HTMLInputElement>(null)
-  const discarding=useRef(false)
   const edited=useRef(false)
-  const [reset,setReset]=useState(0)
-  useLayoutEffect(()=>{discarding.current=false;if(reset) input.current?.focus()},[reset])
+  const composing=useRef(false)
+  const blurredDuringComposition=useRef(false)
+  const [text,setText]=useState<string|null>(null)
+  const [attempted,setAttempted]=useState(false)
+  const [lengthError,setLengthError]=useState("")
   const unitScale=presentation?.scale??1
   const unit=presentation?presentation.suffix:marker||caption?"px":null
   const displayed=value===null?null:value*unitScale
   const min=spec.min*unitScale,max=spec.max*unitScale
   const canonical=(next:number)=>normalizeAuthoredNumber(next/unitScale)
+  const expressions=supportsLayoutExpression(field)
+  const draftLimit=expressions?geometryDraftLimit:128
   const [draft,setDraft]=useState<number|null>(displayed)
-  const [typing,setTyping]=useState(false)
   useEffect(()=>setDraft(displayed),[displayed])
   const inRange=(next:number|null):next is number=>next!==null && Number.isFinite(next) && next>=min && next<=max
   function candidateError(next:number|null){
-    if(!inRange(next))return `Enter a number from ${formatStudioNumber(min)} to ${formatStudioNumber(max)}.`
+    if(!inRange(next) || canonical(next)<spec.min || canonical(next)>spec.max)
+      return `Enter a number from ${formatStudioNumber(min)} to ${formatStudioNumber(max)}.`
     if(spec.integer && !Number.isInteger(next/unitScale))return "Enter a whole number."
     return validate?.(canonical(next))??null
   }
-  const partialValue=partial===undefined?null:parseStudioNumberDraft(partial)
-  const error=partial===undefined?null:partialValue===null?"Enter a complete number.":candidateError(partialValue)
-  const control=<NumberField key={reset} id={id} value={draft} format={inputNumberFormat} locale="en-US"
-    disabled={disabled} allowOutOfRange onValueChange={(next,details)=>{
-    setDraft(next)
-    if(details.reason!=="input-blur") edited.current=true
-    if(details.reason==="input-change" || details.reason==="input-paste"){
-      setTyping(true)
-      const text=details.reason==="input-paste"?String(next):input.current?.value??""
-      if(next===null || candidateError(next)){remember(text);preview(null)}
-      else {remember(undefined);preview(canonical(next))}
-    }else if(next!==null && candidateError(next)){
-      remember(String(next));preview(null)
+  function read(raw:string){
+    const parsed=parsePropertyNumberDraft(raw,field)
+    return {value:parsed.value,error:parsed.error??candidateError(parsed.value)}
+  }
+  function update(raw:string){
+    if(raw.length>draftLimit){
+      setLengthError(`Enter up to ${draftLimit} characters. Your previous entry is still here.`)
+      preview(null)
+      return
     }
+    setLengthError("")
+    edited.current=true
+    setAttempted(false)
+    if(composing.current){setText(raw);return}
+    const {value:next,error}=read(raw)
+    setText(error?null:raw)
+    remember(error?raw:undefined)
+    if(next!==null && !error)setDraft(next)
+    preview(next===null || error?null:canonical(next))
+  }
+  function accept(next:number){
+    edited.current=false
+    remember(undefined)
+    preview(null)
+    setText(null)
+    setAttempted(false)
+    const authored=canonical(next)
+    setDraft(mixed?null:authored*unitScale)
+    if(authored!==value || commitUnchanged)commit(authored)
+  }
+  function finish(raw:string){
+    if(disabled || lengthError || raw.length>draftLimit || partial===undefined && (!edited.current || text===null && !composing.current))return
+    if(composing.current){
+      blurredDuringComposition.current=true
+      remember(raw)
+      return
+    }
+    const {value:next,error}=read(raw)
+    if(next===null || error){remember(raw);preview(null);setAttempted(true);return}
+    accept(next)
+  }
+  const expressionHelp=expressions?"Calculate a value with =, for example =(80 + 20) / 2.":undefined
+  const raw=text??partial
+  const error=lengthError || (partial===undefined || composing.current?null:read(partial).error)
+  const incomplete=raw!==undefined && (/^[+-]?(?:\d*\.)?$/.test(raw.trim()) ||
+    expressions && raw.trimStart().startsWith("=") && /[=+*/(-]\s*$/.test(raw))
+  const showError=error && (!!lengthError || attempted || !edited.current || !incomplete)
+  const control=<NumberField id={id} value={draft} format={inputNumberFormat} locale="en-US"
+    disabled={disabled} allowOutOfRange onValueChange={(next,details)=>{
+    if(details.reason.startsWith("input-"))return
+    if(next===null || candidateError(next)){details.cancel();return}
+    setDraft(next)
   }} min={min} max={max}
     step={step} smallStep={!spec.integer && (marker||caption||unit==="px")?0.1:undefined} size="sm" onValueCommitted={(next,details)=>{
-      if(discarding.current || !edited.current)return
-      edited.current=false
-      setTyping(false)
-      preview(null)
-      if(next===null || candidateError(next) || (partial!==undefined && (details.reason==="input-blur" || details.reason==="input-clear")))return
-      remember(undefined)
-      const authored=canonical(next)
-      setDraft(mixed?null:authored*unitScale)
-      if(authored!==value || commitUnchanged)commit(authored)
+      if(!details.reason.startsWith("input-") && next!==null && !candidateError(next))accept(next)
     }}>
     <NumberFieldGroup className="flex items-center" aria-invalid={!!error}>
       {marker && <FieldLabel className="pl-2 text-xs text-muted-foreground" htmlFor={id}>{marker}</FieldLabel>}
-      <NumberFieldInput ref={input} id={id} aria-label={label}
+      <NumberFieldInput id={id} aria-label={label}
         aria-labelledby={marker||caption?undefined:propertyLabelIds(id,label,shortPropertyLabel(rowLabel))}
         placeholder={mixed?"Mixed":value===null?placeholder:undefined}
-        aria-description={[presentation?.description??(marker||caption?"Design pixels":undefined),origin,help].filter(Boolean).join(" · ") || undefined}
-        aria-describedby={error?id+"-error":undefined}
-        {...(partial!==undefined?{value:partial,"aria-invalid":true}:!typing?{value:draft===null?"":formatStudioNumber(draft)}:{})}
-        onBlur={()=>{setTyping(false);preview(null)}}
+        aria-description={[presentation?.description??(marker||caption?"Design pixels":undefined),origin,help,expressionHelp].filter(Boolean).join(" · ") || undefined}
+        title={expressionHelp} aria-describedby={showError?id+"-error":undefined}
+        aria-invalid={!!error} value={raw??(draft===null?"":formatStudioNumber(draft))}
+        onCompositionStart={()=>{composing.current=true;preview(null)}}
+        onCompositionEnd={event=>{
+          composing.current=false
+          update(event.currentTarget.value)
+          if(blurredDuringComposition.current){blurredDuringComposition.current=false;finish(event.currentTarget.value)}
+        }}
+        onBlur={event=>finish(event.currentTarget.value)}
         onPaste={event=>{
           // Paste into the actually displayed text at the native caret. Base
           // UI's default splice works against its internal, unrounded string.
           event.preventBaseUIHandler()
         }}
         onKeyDown={event=>{
-          if(event.nativeEvent.isComposing)return
+          if(composing.current || event.nativeEvent.isComposing){event.preventBaseUIHandler();return}
           if(event.key==="Escape"){
-            if(!edited.current && partial===undefined && !typing && event.currentTarget.closest(".property-compound-body,.property-font-editor,.edge-editor"))return
+            if(!edited.current && !lengthError && partial===undefined && event.currentTarget.closest(".property-compound-body,.property-font-editor,.edge-editor"))return
             event.preventDefault();event.stopPropagation()
-            discarding.current=true;edited.current=false
-            remember(undefined);preview(null);setDraft(displayed);setTyping(false);setReset(version=>version+1)
+            edited.current=false;setLengthError("")
+            remember(undefined);preview(null);setDraft(displayed);setText(null);setAttempted(false)
           }else if(event.key==="Enter"){
-            event.preventDefault()
-            if(!error){event.currentTarget.blur();input.current?.focus()}
-          }
+            event.preventDefault();finish(event.currentTarget.value)
+          }else if(event.key.length===1)event.preventBaseUIHandler()
+          else if(error && (event.key==="ArrowUp" || event.key==="ArrowDown"))event.preventDefault()
         }}
         onChange={event=>{
-          const text=event.currentTarget.value
-          edited.current=true
-          setTyping(true)
-          if(parseStudioNumberDraft(text)===null){
-            event.preventBaseUIHandler()
-            remember(text);preview(null)
-          }else remember(undefined)
+          event.preventBaseUIHandler()
+          update(event.currentTarget.value)
         }}/>
       {unit && <span className="property-unit" aria-hidden="true">{unit}</span>}
     </NumberFieldGroup>
   </NumberField>
-  const feedback=error && <FieldError id={id+"-error"}>{error}</FieldError>
+  const feedback=showError && <FieldError className="sr-only" id={id+"-error"}>{error}</FieldError>
   return marker||caption?<Field className="min-w-0" data-property-id={field} data-invalid={!!error} {...propertyPresentation(resetControl,origin)}>
     {caption && <FieldLabel htmlFor={id}>{caption}</FieldLabel>}
     <div className="property-value-action">{control}{resetControl}</div>{feedback}
@@ -1723,7 +1761,7 @@ function CaptionResource({value,resources,unavailable,disabled,commit,reset,mixe
       </Combobox>
       {reset}
     </div>
-    {issue && <FieldError id={errorId}>{issue}</FieldError>}
+    {issue && <FieldError className="sr-only" id={errorId}>{issue}</FieldError>}
   </Field>
 }
 
@@ -1773,7 +1811,7 @@ function CaptionText({field,label,value,stored,partial,disabled,validate,preview
     <div className="property-value-action">
       <Textarea id={id} className="min-h-8 w-full min-w-0 flex-1 resize-y text-sm" rows={formatted?3:1}
         placeholder={mixed?"Mixed":field==="text.fallback"?"Optional":undefined} disabled={disabled} readOnly={saving} value={text} maxLength={8192}
-        aria-invalid={!!error} aria-describedby={error?id+"-error":canRetry?id+"-retry":formatted?id+"-help":undefined}
+        aria-invalid={!!error} aria-describedby={[error && id+"-error",canRetry && id+"-retry",formatted && id+"-help"].filter(Boolean).join(" ")||undefined}
         onChange={event=>{const next=event.currentTarget.value;setDraft(next);if(!composition.current)update(next)}}
         onCompositionStart={()=>{composition.current=true}}
         onCompositionEnd={event=>{composition.current=false;update(event.currentTarget.value)}}
@@ -1785,9 +1823,9 @@ function CaptionText({field,label,value,stored,partial,disabled,validate,preview
         }}/>
       {reset}
     </div>
-    {canRetry && <FieldDescription role="status" id={id+"-retry"}>Couldn’t save this caption. Press Ctrl+Enter to retry or Esc to discard.</FieldDescription>}
-    {error?<FieldError id={id+"-error"}>{error}</FieldError>:
-      formatted && <FieldDescription id={id+"-help"}>{formattedCaptionHelp}</FieldDescription>}
+    {canRetry && <span className="sr-only" role="status" id={id+"-retry"}>Couldn’t save this caption. Press Ctrl+Enter to retry or Esc to discard.</span>}
+    {error && <FieldError className="sr-only" id={id+"-error"}>{error}</FieldError>}
+    {formatted && <FieldDescription id={id+"-help"}>{formattedCaptionHelp}</FieldDescription>}
   </Field>
 }
 
@@ -3361,26 +3399,29 @@ function InstanceName({owner,alias,disabled,edit,draft,remember}:{owner:BrowserR
   edit:(command:EditCommand)=>Promise<boolean>;draft?:string;remember:(text?:string)=>void}){
   const id=useId()
   const value=draft??owner.label
+  const nameComposition=useCompositionBlur()
   const invalid=!validInstanceName(value)
-  function commit(){
-    if(draft===undefined || invalid)return
+  function commit(text:string){
+    if(disabled || draft===undefined || !validInstanceName(text))return
     remember(undefined)
-    if(draft!==owner.label)void edit({command:"rename",element:owner.id,value:draft}).then(saved=>{if(!saved)remember(draft)})
+    if(text!==owner.label)void edit({command:"rename",element:owner.id,value:text}).then(saved=>{if(!saved)remember(text)})
   }
   return <Field className="property-row" data-invalid={invalid} data-property-id="core.name" data-modified={alias!==undefined}>
     <FieldLabel htmlFor={id}>{nameLabel(owner)}</FieldLabel>
     <div className="flex items-center gap-1">
       <Input id={id} disabled={disabled} value={value} aria-invalid={invalid}
-        aria-describedby={invalid?id+"-error":undefined} onChange={e=>remember(e.target.value)} onBlur={commit}
+        aria-describedby={invalid?id+"-error":undefined} onChange={e=>remember(e.target.value)}
+        onCompositionStart={nameComposition.onCompositionStart} onCompositionEnd={nameComposition.onCompositionEnd}
+        onBlur={event=>nameComposition.blur(event,commit)}
         onKeyDown={e=>{
-          if(e.nativeEvent.isComposing)return
+          if(e.nativeEvent.isComposing || nameComposition.active.current===e.currentTarget)return
           if(e.key==="Escape"){e.preventDefault();e.stopPropagation();remember(undefined)}
-          if(e.key==="Enter"){e.preventDefault();commit()}
+          if(e.key==="Enter"){e.preventDefault();commit(e.currentTarget.value)}
         }}/>
       {alias!==undefined && <Button size="icon-xs" variant="ghost"
         aria-label={owner.instance?"Reset Name to Creation Defaults":"Restore Original Name"} disabled={disabled}
         onMouseDown={e=>e.preventDefault()} onClick={()=>{remember(undefined);edit({command:"rename",element:owner.id,value:null})}}><RotateCcw/></Button>}
-    </div>{invalid && <FieldError id={id+"-error"}>{nameValidationMessage}</FieldError>}
+    </div>{invalid && <FieldError className="sr-only" id={id+"-error"}>{nameValidationMessage}</FieldError>}
   </Field>
 }
 

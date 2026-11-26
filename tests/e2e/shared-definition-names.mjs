@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {composeNameAcrossBlur} from "./name-composition.mjs"
+import {assertFieldValidation} from "./field-validation.mjs"
 
 const output=process.argv[2],dir=path.dirname(output),main="MENUPAGE_START_MENU",heading=main+"/heading"
 const evidence={outcome:"Failed",checks:[],gameplaySessionsStarted:null},editor=stoppedEditor(evidence)
@@ -45,17 +47,14 @@ async function write(command,action,delta=1){
   return next
 }
 async function errorOn(input){
-  assert.equal(await input.getAttribute("aria-invalid"),"true")
-  const description=await input.getAttribute("aria-describedby")
-  assert.ok(description)
-  assert.match(await page.locator('[id="'+description+'"]').innerText(),/1 to 128 characters/)
+  await assertFieldValidation(input,/1 to 128 characters/)
 }
 try{
   await open()
   const stock=await designRaster(page),initial=await lease.journal()
   await manage()
   const create=button(page,"Create Shared Design")
-  for(const invalid of ["  ",original+"Z","A\u0007B"]){
+  for(const invalid of ["  "," \ufeff ",original+"Z","A\u0007B"]){
     await enter(creation(),invalid);await errorOn(creation())
     assert.ok(await create.isDisabled())
     await creation().press("Enter");assert.deepEqual(await lease.journal(),initial)
@@ -73,8 +72,7 @@ try{
     assert.deepEqual(await lease.journal(),bytes)
     await name().press("Escape");assert.equal(await name().inputValue(),original)
   }
-  await enter(name(),renamed)
-  const saved=await write("shared-rename",()=>name().press("Enter"))
+  const saved=await write("shared-rename",()=>composeNameAcrossBlur(name(),renamed,()=>lease.journal()))
   assert.deepEqual(saved.sharedDesigns[id],{...base,name:renamed})
   const undone=await write("shared-rename",()=>button(page,"Undo").click(),-1)
   assert.deepEqual(undone.sharedDesigns[id],base)

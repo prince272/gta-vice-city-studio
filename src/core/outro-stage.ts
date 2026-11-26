@@ -1,6 +1,6 @@
 import type {ImageId} from "./image-resources"
 import type {SplashAsset} from "./splash-assets"
-import paint from "../../resources/catalogue/outro-paint.json"
+import paint from "../../resources/catalogue/outro-paint.json" with {type:"json"}
 import type {Rgba8,OutroPaintField} from "./menu-appearance"
 
 export function outroPaintProperty(owner:string){

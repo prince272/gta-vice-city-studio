@@ -150,6 +150,7 @@ EDITOR_AREAS = {
     "main-menu-preview-state": ("tests/e2e/main-menu-preview-state.mjs", ("case/MENU-UX-07", "case/MENU-UX-10")),
     "element-accessibility": ("tests/e2e/element-accessibility.mjs", ("case/ELTREE-03", "case/ELTREE-05", "case/THMB-12")),
     "screen-discovery": ("tests/e2e/screen-discovery.mjs", ("case/THMB-01", "case/THMB-02", "case/ELTREE-07", "field/core.name")),
+    "stock-control-inventory": ("tests/e2e/screen-discovery.mjs", ("case/PROP-UX-04", "field/core.id")),
     "tree-selection": ("tests/e2e/tree-selection.mjs", ("case/THMB-03", "case/THMB-12", "case/ELTREE-06", "field/core.name")),
     "element-tree-insertion": ("tests/e2e/element-tree-insertion.mjs", ("case/ELTREE-03", "case/ELTREE-04", "case/ELTREE-05", "case/ELTREE-06", "case/THMB-01", "case/THMB-11", "case/THMB-12")),
     "element-search": ("tests/e2e/element-search.mjs", (

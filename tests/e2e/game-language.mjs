@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import {assertFieldValidation} from "./field-validation.mjs"
 import {execFileSync, spawn} from "node:child_process"
 import {once} from "node:events"
 import {createHash} from "node:crypto"
@@ -395,7 +396,7 @@ try {
   assert.equal(await designRaster(page),assignedRaster)
   await fs.unlink(path.join(text,extraLanguage))
   await searchResource()
-  await panel().getByText("The game text resource is unavailable for this caption.",{exact:true}).waitFor({timeout:10000})
+  await assertFieldValidation(resource(), "The game text resource is unavailable for this caption.")
   assert.equal(await resource().inputValue(),uniqueKey)
   assert.deepEqual(await readRecord(),assigned)
   await fs.writeFile(path.join(text,extraLanguage),fixtureDictionary,{flag:"wx"})

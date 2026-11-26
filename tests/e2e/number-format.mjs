@@ -7,6 +7,7 @@ import path from "node:path"
 import {createInterface} from "node:readline"
 import {fileURLToPath} from "node:url"
 import {formatStudioNumber} from "../../src/core/number-format.ts"
+import {assertFieldValidation} from "./field-validation.mjs"
 import {button,chooseZoom,connect,designRaster,editorFailure,expectedNumber,journal as parentJournal,stoppedEditor,trackedEdits,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2], run=path.dirname(output), profile=path.join(run,"numeric-format-profile")
@@ -79,11 +80,20 @@ async function quietFocus(name) {
   assert.deepEqual(await journal(),unchanged)
   assert.equal(await designRaster(page),pixels)
 }
-async function rejectMalformed(input,text,insert,settled) {
+async function rejectMalformed(input,text,insert,settled,reason="Enter a complete number.") {
   const before=await journal(),pixels=await designRaster(page)
+  const rowHeight=()=>input.evaluate(node=>node.closest("[data-property-id]").getBoundingClientRect().height)
+  const settledHeight=await rowHeight()
   await input.focus();await input.press("Control+a");await insert()
   assert.equal(await input.inputValue(),text)
-  assert.equal(await input.getAttribute("aria-invalid"),"true")
+  await assertFieldValidation(input,reason)
+  assert.equal(await rowHeight(),settledHeight,"A rejected draft must preserve the property row height")
+  if(text==="=20 / 0"){
+    const screenshot="invalid-numeric-inspector.png"
+    const bytes=await panel().screenshot({path:path.join(run,screenshot),animations:"disabled"})
+    evidence.checks.push({field:"layout.x",draft:text,accessibleReason:reason,rowHeight:settledHeight,
+      screenshot,sha256:createHash("sha256").update(bytes).digest("hex")})
+  }
   await until(async()=>await designRaster(page)===pixels,"Discard transient numeric preview")
   await input.press("Enter");await input.press("Tab")
   assert.equal(await input.inputValue(),text)
@@ -103,7 +113,42 @@ async function paste(input,text){
 async function numericDraftRecovery() {
   await select(logo)
   const x=field("X")
+  const unchanged=await journal()
+  await x.fill("=".padEnd(8193,"1"))
+  assert.equal(await x.inputValue(),"27","A rejected paste must preserve the previous entry")
+  assert.equal(await x.getAttribute("aria-invalid"),"true")
+  await x.press("Enter");await x.press("Tab")
+  assert.deepEqual(await journal(),unchanged)
+  await x.press("Escape")
   await rejectMalformed(x,"1-2",()=>x.pressSequentially("1-2"),"27")
+  await rejectMalformed(x,"=20 / 0",()=>paste(x,"=20 / 0"),"27","Use a divisor other than zero.")
+  await rejectMalformed(x,"=16384 + 1",()=>paste(x,"=16384 + 1"),"27",/Enter a number from .* to .+\./)
+  const before=await journal()
+  await x.focus();await x.press("Control+a");await x.pressSequentially("=(20 + 5) / 2")
+  await exactDesign("data-logo-x",12.5)
+  assert.deepEqual(await journal(),before)
+  await x.press("Escape");await logoValue(27,"27")
+  await enter("X","=(20 + 5) / 2")
+  await logoValue(12.5,"12.5")
+  await undo();await logoValue(27,"27")
+
+  const composing=await journal()
+  const inputSession=await page.context().newCDPSession(page)
+  try {
+    await x.focus();await x.press("Control+a")
+    await inputSession.send("Input.imeSetComposition",{text:"１８",selectionStart:2,selectionEnd:2})
+    await until(async()=>await x.inputValue()==="１８","Display the active composition")
+    await exactDesign("data-logo-x",27)
+    assert.deepEqual(await journal(),composing)
+    await inputSession.send("Input.insertText",{text:"１８"})
+    await exactDesign("data-logo-x",18)
+    assert.deepEqual(await journal(),composing)
+    await act("Commit completed numeric composition",()=>x.press("Tab"))
+    await logoValue(18,"18")
+    await undo();await logoValue(27,"27")
+  } finally {
+    await inputSession.detach()
+  }
   await enter("X","3,000.125")
   await logoValue(3000.13,"3000.13")
   await reset("Location X")
@@ -118,6 +163,7 @@ async function numericDraftRecovery() {
   if(await disclosure.getAttribute("aria-expanded")!=="true")await disclosure.click()
   const mixed=field("Padding Left")
   assert.equal(await mixed.getAttribute("placeholder"),"Mixed")
+  await rejectMalformed(mixed,"=12 / 2",()=>paste(mixed,"=12 / 2"),"")
   await rejectMalformed(mixed,"1.2.3",()=>page.keyboard.insertText("1.2.3"),"")
   await rejectMalformed(mixed,"1-2",()=>paste(mixed,"1-2"),"")
   assert.equal(await mixed.getAttribute("placeholder"),"Mixed")

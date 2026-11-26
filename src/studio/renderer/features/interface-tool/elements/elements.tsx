@@ -2,6 +2,7 @@ import type {ElementsExpansion} from "../../../documents"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react"
 import { dragAndDropFeature, keyboardDragAndDropFeature, isOrderedDragTarget, type DragTarget, type ItemInstance, hotkeysCoreFeature, renamingFeature, selectionFeature, searchFeature, syncDataLoaderFeature } from "@headless-tree/core"
 import { useVirtualRows } from "@/lib/virtual-rows"
+import {useCompositionBlur} from "@/lib/composition-blur"
 import { AssistiveTreeDescription, useTree } from "@headless-tree/react"
 import { AppWindow, ChevronDown, ChevronRight, Copy, Trash2, ClipboardPaste, CopyPlus, Eye, EyeOff, Folder, Image, Plus, Search, Type, X, LocateFixed, MousePointer2, Layers, Pentagon, Focus, MousePointerClick, LockKeyhole, LockKeyholeOpen, Link2, List, Square } from "lucide-react"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
@@ -14,7 +15,7 @@ import { createPortal } from "react-dom"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { FieldError, FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { eligibleHierarchyParent,hierarchyMoveRoots,authoredInstance, resolveDesignNavigationTarget, documentRows, editorVisibility, elementPresets, eligiblePresets, lockingOwner, rowDescriptor, validInstanceName,
+import { eligibleHierarchyParent,hierarchyMoveRoots,authoredInstance, resolveDesignNavigationTarget, documentRows, editorVisibility, elementPresets, eligiblePresets, lockingOwner, rowDescriptor, validInstanceName, nameValidationMessage,
   PlacementMode,type EditCommand,type SharedDesign,type MenuHierarchy,type AuthoredInstances, type BrowserRow, type ElementPresetId, type MenuDocument, type EditorProperties, type NavigationBindings } from "../../../../../core/menu-document"
 
 type RevealRow=(id:string,focus:boolean)=>void
@@ -64,6 +65,7 @@ function Rows({ screens,batch,setBatch,rows,owners,hierarchy,revision,moveHierar
   },[matchingBranches,rows])
   const searchExpanded=useMemo(()=>projectedExpansion(searchDisclosures),[projectedExpansion,searchDisclosures])
   const [feedback,setFeedback]=useState("")
+  const renameComposition=useCompositionBlur()
   const picked=batch?.primary===selected?batch.ids:[selected]
   const selectable=(id:string)=>{
     const row=owners.get(id)
@@ -245,6 +247,7 @@ function Rows({ screens,batch,setBatch,rows,owners,hierarchy,revision,moveHierar
       const canDelete=commands?.canDelete(selectedRoots)
       const hasMenu=canDelete || assigned || item.canRename() || canDuplicate || canManage || canCopy || canPaste
       const visible=editor?.[row.id]?.[editorVisibility]!==0
+      const invalidRename=item.isRenaming() && !validInstanceName(tree.getRenamingValue())
       const treeRow=<TreeItem key={item.getId()} item={item} render={hasMenu?<ContextMenuTrigger render={<div/>}/>:<div/>}
         draggable={!!moveHierarchy && canMove(row.id)} data-instance-id={row.id} data-owner-screen={row.screen?.id}
         onFocus={event=>{
@@ -282,18 +285,18 @@ function Rows({ screens,batch,setBatch,rows,owners,hierarchy,revision,moveHierar
             {item.isExpanded() ? <ChevronDown/> : <ChevronRight/>}
           </button> : <span className="disclosure"/>}
           <span className="element-glyph" aria-hidden="true"><Icon/></span>{item.isRenaming()?<Input {...item.getRenameInputProps()} aria-label={"Rename "+row.label}
-            aria-invalid={!validInstanceName(tree.getRenamingValue())} className="h-6 min-w-0"
+            aria-invalid={invalidRename} aria-description={invalidRename?nameValidationMessage:undefined} className="h-6 min-w-0"
+            onCompositionStart={renameComposition.onCompositionStart} onCompositionEnd={renameComposition.onCompositionEnd}
             onChange={e=>{
               tree.applySubStateUpdate("renamingValue",e.target.value)
               rename?.remember(row.id,e.target.value)
-            }} onBlur={()=>{
+            }} onBlur={event=>renameComposition.blur(event,value=>{
               if(tree.getRenamingItem()?.getId()!==row.id)return
-              const value=tree.getRenamingValue()
               tree.applySubStateUpdate("renamingItem",null)
               if(validInstanceName(value))void commitName(item,value)
-            }} onClick={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()} onKeyDown={e=>{
+            })} onClick={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()} onKeyDown={e=>{
               e.stopPropagation()
-              if(e.nativeEvent.isComposing)return
+              if(e.nativeEvent.isComposing || renameComposition.active.current===e.currentTarget)return
               if(e.key==="Escape"){e.preventDefault();rename?.remember(row.id);tree.abortRenaming()}
               if(e.key==="Enter"){e.preventDefault();if(validInstanceName(tree.getRenamingValue()))tree.completeRenaming()}
             }}/>:<span className="element-name truncate">{row.label}</span>}

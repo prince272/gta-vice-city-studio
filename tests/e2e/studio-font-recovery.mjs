@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import {assertFieldValidation} from "./field-validation.mjs"
 import {createHash} from "node:crypto"
 import fs from "node:fs/promises"
 import path from "node:path"
@@ -110,7 +111,7 @@ async function stateSample(owner,missing){
   const stateField=await selectedState()
   const label=stateField.getByRole("combobox",{name:"Selected Font Family",exact:true})
   await until(async()=>await label.inputValue()===(missing?"Unavailable font":defaults[2].label),"selected state face")
-  if(missing)await stateField.getByText("The assigned face is unavailable. Restore the Studio font file and reconnect, or choose another face.",{exact:true}).waitFor()
+  if(missing)await assertFieldValidation(label, "The assigned face is unavailable. Restore the Studio font file and reconnect, or choose another face.")
   const state={sample:missing?null:await sample(stateField,defaults[2].id),bounds:await bounds(owner),raster:await designRaster(page)}
   await preview("Normal")
   return state
@@ -281,7 +282,7 @@ try{
   assert.deepEqual(await page.evaluate(session=>window.studio.fontFaces(session),editor.connectionId()),[])
   await tab("Elements").click()
   await select(options)
-  await field().getByText("The assigned face is unavailable. Restore the Studio font file and reconnect, or choose another face.",{exact:true}).waitFor()
+  await assertFieldValidation(picker(), "The assigned face is unavailable. Restore the Studio font file and reconnect, or choose another face.")
   assert.equal(Number(await canvas().getAttribute("data-glyphs")),0)
   assert.deepEqual(await lease.journal(),saved)
   evidence.checks.push({step:evidence.step,face:JSON.parse(saved).overrides[options]["text.face"]})

@@ -62,7 +62,7 @@ export function PropertyColour({field,label,value,mixed,origin,disabled,reset,pr
     <PropertyLabel id={id} term={label}/>
     <div className="property-value-action">
       <ColorPicker id={id} value={mixed && !shown?null:display} alpha format="hex" disabled={disabled} i18n={labels}
-        aria-label={label} aria-description={origin} invalid={invalid} open={open && !disabled}
+        aria-label={label} aria-description={origin} aria-describedby={invalid?id+"-error":undefined} invalid={invalid} open={open && !disabled}
         onOpenChange={next=>{setOpen(next); if(!next)clearPreview()}}
         onValueChange={update} onValueCommit={accept}>
         <ColorPickerTrigger className="min-w-0 flex-1 justify-start gap-1.5" aria-label={label} aria-labelledby={propertyLabelIds(id,label)}>
@@ -78,11 +78,11 @@ export function PropertyColour({field,label,value,mixed,origin,disabled,reset,pr
             <ColorPickerFields formats={[...formats]} drafts={channelDrafts}
               onDraftChange={(channel,value)=>setDraft(`${field}.draft.${channel}`,value)}
               onDraftPreview={next=>preview(parsePickerColour(next))}/>
-            {invalid && <FieldError id={id+"-error"}>Enter 6 or 8 hex digits, 0–255 for RGB, or 0–100% for opacity.</FieldError>}
           </ColorPickerPanel>
         </ColorPickerContent>
       </ColorPicker>
       {reset}
     </div>
+    {invalid && <FieldError className="sr-only" id={id+"-error"}>Enter 6 or 8 hex digits, 0–255 for RGB, or 0–100% for opacity.</FieldError>}
   </Field>
 }

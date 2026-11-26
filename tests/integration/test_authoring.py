@@ -1,6 +1,7 @@
 """Exercise disk revision conflicts and interrupted authoring records in a disposable fixture."""
 import hashlib
 import json
+import math
 import os
 import sys
 import tempfile
@@ -38,6 +39,151 @@ class AuthoringTransactions(unittest.TestCase):
             return result
 
         return folder, edit
+
+    def test_every_registered_numeric_owner_and_preset_domain(self):
+        from authoring import FIELDS, PRESETS, numeric_fields, validate_number
+
+        instance = MAIN + "/instance/" + "0" * 32
+        owners = [(owner, None) for owner in FIELDS] + [(instance, preset) for preset in PRESETS]
+        for owner, preset in owners:
+            for field, spec in numeric_fields(owner, preset).items():
+                with self.subTest(owner=preset or owner, field=field):
+                    valid = [spec["original"]] if "original" in spec else []
+                    invalid = [None, "", "-", "0", True, False, math.nan, math.inf, -math.inf]
+                    if "choices" in spec:
+                        choices = spec["choices"]
+                        valid.extend(choices)
+                        invalid.extend((min(choices) - 1, max(choices) + 1, float(choices[0])))
+                        invalid.extend(set(range(min(choices), max(choices) + 1)) - set(choices))
+                    else:
+                        low, high = spec["min"], spec["max"]
+                        valid.extend((low, high))
+                        invalid.extend((math.nextafter(low, -math.inf), math.nextafter(high, math.inf)))
+                        if low <= 0 <= high:
+                            valid.append(0)
+                        if "uniform" in spec:
+                            valid.append(spec["uniform"])
+                            invalid.append(float(spec["uniform"]))
+                        fraction = min(low + 0.5, (low + high) / 2)
+                        (invalid if spec.get("integer") else valid).append(fraction)
+                    for value in valid:
+                        validate_number(owner, field, value, preset)
+                    for value in invalid:
+                        with self.assertRaises(ValueError, msg=f"accepted {value!r}"):
+                            validate_number(owner, field, value, preset)
+
+    def test_every_registered_rgba_owner_state_and_shared_domain(self):
+        import authoring as model
+        from control_inventory import colour_domains
+
+        domains = colour_domains()
+        state = dict(base="colours", revision=0, overrides={}, originals=source_originals())
+        owners = {key: (key, {}, values) for key, values in state["originals"].items()}
+        language = {"languages": [dict(id="american", normalizedId="american", strings={})]}
+        operations = [("preset/" + preset, dict(command="insert", parent=MAIN, preset=preset)) for preset in model.PRESETS]
+        operations.extend(("copy/" + key, dict(command="duplicate", element=key))
+                          for key in (model.HEADING, model.LOGO, *ROW_IDS))
+        for label, operation in operations:
+            owner, values = model.create_instance(operation, state, language, set())
+            owners[label] = owner, values, model.creation_defaults(values[model.INSTANCE])
+
+        sample = [0, 1, 254, 255]
+        invalid = [None, "#ff00ff", {}, [], [0, 0, 0], [0, 0, 0, 0, 0]]
+        for channel in range(4):
+            for wrong in (-1, 256, 0.5, True, "1", None, math.inf, -math.inf, math.nan):
+                candidate = sample.copy()
+                candidate[channel] = wrong
+                invalid.append(candidate)
+        for key, (owner, values, baseline) in owners.items():
+            instance = values.get(model.INSTANCE, {})
+            preset = instance.get("preset")
+            eligible = model.APPEARANCE_FIELDS.intersection(baseline)
+            if model.menu_button(preset, owner):
+                eligible.update(model.STATE_COLOURS)
+            self.assertEqual(eligible, set(domains.get(key, {})), key)
+            for field in eligible:
+                with self.subTest(owner=key, field=field):
+                    rule = domains[key][field]
+                    # Copies of the Heading carry the source's separate pass colour.
+                    target = model.HEADING if instance.get("source") == model.HEADING and field == model.HEADING_SHADOW_COLOUR else owner
+                    for colour in (rule["original"], sample, [255, 0, 255, 0]):
+                        model.validate_appearance_field(target, field, colour, preset)
+                    for colour in invalid:
+                        with self.assertRaises(ValueError, msg=f"accepted {colour!r}"):
+                            model.validate_appearance_field(target, field, colour, preset)
+                    if "layers" in rule:
+                        base, active = rule["base"], field.split(".")[1]
+                        self.assertEqual(model.button_sample_value({}, baseline, base, active), rule["original"])
+                        layers = {}
+                        for index, layer in enumerate(rule["layers"]):
+                            rgba = [index, 255, 0, 128]
+                            layers[f"state.{layer}.{base}"] = rgba
+                            self.assertEqual(model.button_sample_value(layers, baseline, base, active), rgba)
+                    if "sharedKind" in rule:
+                        kind, shared = rule["sharedKind"], rule["sharedField"]
+                        self.assertEqual(model.shared_value(kind, shared, sample, authored=True), sample)
+                        for colour in invalid:
+                            with self.assertRaises(ValueError, msg=f"accepted shared {colour!r}"):
+                                model.shared_value(kind, shared, colour, authored=True)
+                        definitions = {"design": {"kind": kind, "fields": {shared: sample}}}
+                        linked = {**values, model.SHARED_LINK: "design"}
+                        self.assertEqual(model.inherited_fields(definitions, linked, owner).get(field), sample)
+                        self.assertNotIn(field, model.inherited_fields(definitions, {**linked, field: sample}, owner))
+                        self.assertNotIn(field, model.inherited_fields(definitions, {**linked, model.SHARED_BASELINE: [field]}, owner))
+
+    def test_malformed_commands_preserve_journal_and_explicit_null_remains_available(self):
+        from authoring import FOCUS_DIRECTIONS
+        direction = sorted(FOCUS_DIRECTIONS)[0]
+        first, second, _ = ROW_IDS
+        cases = [
+            dict(command="set", element=first, field=direction),
+            dict(command="reset", element=first, field=direction, resetTarget="unknown"),
+            dict(command="reset", element=first, field=direction, revision=True),
+            dict(command="reset", elements=[first], field=direction, expectedRevision=1.0),
+            dict(command="reset", element=first, elements=[second], field=direction, expectedRevision=1),
+        ]
+        for bad in cases:
+            with self.subTest(request=bad):
+                folder, edit = self.journal_fixture("commands")
+                saved = edit("set", element=first, field=direction, value=second)
+                self.assertEqual(saved["interactionOverrides"][first][direction], second)
+                primary = folder / "installation.json"
+                backup = folder / "installation.previous.json"
+                original = primary.read_bytes(), backup.read_bytes()
+                with self.assertRaises(ValueError):
+                    apply(folder.parent, {"identity": "commands", "revision": 1, **bad})
+                self.assertEqual((primary.read_bytes(), backup.read_bytes()), original)
+                cleared = edit("set", element=first, field=direction, value=None)
+                self.assertEqual(cleared["revision"], 2)
+                self.assertEqual(edit("undo")["interactionOverrides"][first][direction], second)
+                self.assertEqual(edit("redo")["revision"], 4)
+                self.assertEqual(open_record(folder, "commands")["cursor"], 2)
+
+    def test_ambiguous_journal_input_is_preserved_for_recovery(self):
+        folder, edit = self.journal_fixture("journal-input")
+        edit("rename", element=ROW_IDS[0], value="Game options")
+        primary = folder / "installation.json"
+        original = primary.read_text(encoding="utf-8")
+        backup = (folder / "installation.previous.json").read_bytes()
+        invalid = [
+            original.replace('"schema": 2', '"schema": 1, "schema": 2', 1),
+            original.replace('"schema": 2', '"schema": 2.0', 1),
+            original.replace('"command": "rename"', '"command": "rename", "owners": []', 1),
+            original.replace('"command": "rename"', '"command": "rename", "owners": "row"', 1),
+            original.replace('"command": "rename"', '"command": "rename", "field": []', 1),
+            original.replace('"time": "', '"unused": 1e999, "time": "', 1),
+        ]
+        for data in invalid:
+            with self.subTest(invalid=data[:40]):
+                self.assertNotEqual(data, original)
+                encoded = data.encode("utf-8")
+                primary.write_bytes(encoded)
+                with self.assertRaises(ValueError):
+                    open_record(folder, "journal-input")
+                self.assertEqual(primary.read_bytes(), encoded)
+                self.assertEqual((folder / "installation.previous.json").read_bytes(), backup)
+        primary.write_text(original, encoding="utf-8")
+        self.assertEqual(open_record(folder, "journal-input")["revision"], 1)
 
     def test_outro_artwork_uses_validated_stage_or_imported_pixels(self):
         import struct
@@ -358,8 +504,9 @@ class AuthoringTransactions(unittest.TestCase):
         for owner in ("MENUPAGE_LANGUAGE_SETTINGS", "MENUPAGE_DISABLED", first+"/entry/99"):
             with self.assertRaises(ValueError):
                 edit("rename", element=owner, value="Unsupported")
-        with self.assertRaises(ValueError):
-            edit("rename", element=first, value="  ")
+        for blank in ("  ", "\ufeff", " \ufeff \ufeff "):
+            with self.assertRaises(ValueError):
+                edit("rename", element=first, value=blank)
         self.assertEqual(open_record(folder, identity), saved)
         import copy
         tampered = copy.deepcopy(saved)
@@ -374,6 +521,29 @@ class AuthoringTransactions(unittest.TestCase):
         restored = open_record(folder, identity)
         self.assertEqual(restored["editor"], original.get("editor", {}))
         self.assertEqual(restored["overrides"], original["overrides"])
+
+    def test_bom_names_preserve_meaningful_text_and_existing_journals(self):
+        from authoring import LOGO
+        identity = "8" * 64
+        folder, edit = self.journal_fixture(identity)
+        spelling = "\ufeff Vice City \ufeff"
+        saved = edit("rename", element=LOGO, value=spelling)
+        self.assertEqual(saved["editor"][LOGO]["core.name"], spelling)
+        design = edit("shared-create", element=LOGO, value=spelling)["history"][-1]["element"]
+        journal = folder / "installation.json"
+        before = journal.read_bytes()
+        for command in ("shared-create", "shared-rename", "shared-duplicate"):
+            address = {"element": LOGO} if command == "shared-create" else {"design": design}
+            with self.assertRaises(ValueError):
+                edit(command, **address, value=" \ufeff ")
+            self.assertEqual(journal.read_bytes(), before)
+        # Earlier direct clients could save this spelling. Opening preserves the original bytes.
+        serialized = json.dumps(json.loads(before), ensure_ascii=False)
+        journal.write_text(serialized.replace(json.dumps(spelling, ensure_ascii=False),
+                           json.dumps("\ufeff", ensure_ascii=False)), encoding="utf8")
+        legacy = journal.read_bytes()
+        self.assertEqual(open_record(folder, identity)["editor"][LOGO]["core.name"], "\ufeff")
+        self.assertEqual(journal.read_bytes(), legacy)
 
     def test_reusable_independent_insert_captures_creation_defaults_in_one_revision(self):
         folder,edit=self.journal_fixture("independent-reusable")

@@ -94,7 +94,7 @@ LEASED_AREAS = frozenset({
     "main-menu-selection-navigation", "main-menu-selection-button-style", "main-menu-selection-caption-content",
     "main-menu-parent-options", "main-menu-visual-order-options", "main-menu-selection-parent", "main-menu-selection-order",
     "linked-caption-modes", "studio-tabs", "main-menu-source", "design-text-density",
-    "caption-upgrade", "game-language", "element-accessibility", "previous-screen-language", "screen-discovery", "tree-selection",
+    "caption-upgrade", "game-language", "element-accessibility", "previous-screen-language", "screen-discovery", "stock-control-inventory", "tree-selection",
     "inspector-appearance-measures", "inspector-visual-pickers", "inspector-stroke", "main-menu-owned-parts", "inspector-selection-colours", "shared-frame-design",
     "shared-caption-typography", "shared-caption-metrics", "shared-caption-layout", "shared-caption-font-hit", "shared-caption-effects",
     "shared-heading-passes", "shared-caption-font-variants", "shared-image-design", "shared-image-cursor-parts", "shared-cursor-shadow-offsets", "main-menu-image-geometry", "cursor-flip-recovery", "image-visibility-recovery", "main-menu-image-layout",
@@ -152,6 +152,8 @@ BANK_SAMPLER = "tools/bank_font_fixture.py"
 # Data-only registrations bind each area's own assertions below. The remaining
 # readers operate on finished observations, and never run inside a journey.
 OFFLINE_FILES = {"tools/editor_areas.py", "tools/product_gate.py", "tools/main_menu_inventory.py",
+                 "tools/control_contracts.py", "tools/control_indirect.py", "tools/control_inventory.py",
+                 "tools/control_journeys.py", "tools/control_sites.cjs", "tools/control_sources.py",
                  "tools/editor_triage.py", "scripts/profile_editor_run.py", "scripts/test_verify_editor_batch.py"}
 
 
@@ -161,6 +163,7 @@ def area_test_files(areas):
     # Standalone product journeys and the shared JS helpers are traversed
     # by reference. New/unreviewed support files stay in the common inputs.
     known_scripts = ("embedded-engine.mjs", "window-caption.mjs", "window-layout.mjs",
+                     "stock-control-inventory.mjs", "name-composition.mjs", "field-validation.mjs",
                      "geometry-field-journeys.mjs", "resource-typography-fixture.mjs", "authored-dictionary.mjs",
                      "main-menu-owners.mjs", "main-menu-rows.mjs", "main-menu-names.mjs",
                      "main-menu-locks.mjs", "document-close.mjs", "element-search.mjs", "element-row-geometry.mjs",

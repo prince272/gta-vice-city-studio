@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import {assertFieldValidation} from "./field-validation.mjs"
 import {spawn} from "node:child_process"
 import {once} from "node:events"
 import fs from "node:fs/promises"
@@ -135,7 +136,7 @@ async function checkInvalidLiteral(fieldId,caption,unchanged) {
     await input.fill(invalid)
     await input.press("Control+Enter")
     assert.equal(await input.getAttribute("aria-invalid"),"true")
-    await field(fieldId).getByText(message,{exact:true}).waitFor()
+    await assertFieldValidation(input, message)
     assert.equal(await input.inputValue(),invalid)
     await readout(caption)
     await raster(unchanged)
@@ -271,13 +272,10 @@ async function checkUnavailableResource() {
       const previous=JSON.parse(before)
       const expected={...previous.overrides,[id]:{"text.fallback":fallback}}
       const picker=field("text.key").getByRole("combobox")
-      const problem=panel().getByText("The game text resource is unavailable for this caption.",{exact:true})
-      await problem.waitFor()
+      const diagnostic="The game text resource is unavailable for this caption."
+      await assertFieldValidation(picker, diagnostic)
       assert.equal(await picker.inputValue(),key)
       assert.equal(await picker.getAttribute("aria-invalid"),"true")
-      const diagnosticId=await problem.getAttribute("id")
-      assert.ok(diagnosticId)
-      assert.ok((await picker.getAttribute("aria-describedby"))?.split(/\s+/).includes(diagnosticId))
       await readout(fallback)
       const unavailableRaster=await designRaster(page)
       assert.deepEqual(await snapshot(),before)
@@ -285,7 +283,7 @@ async function checkUnavailableResource() {
       await button(panel(),"Reset Game Text Resource to Original").click()
       await readout(stock)
       const originalRaster=await differentRaster(unavailableRaster)
-      await problem.waitFor({state:"hidden"})
+      await panel().getByText(diagnostic,{exact:true}).waitFor({state:"detached"})
       const restored=JSON.parse(await snapshot())
       assert.equal(restored.revision,previous.revision+1)
       assert.deepEqual(restored.overrides,expected)

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import {assertFieldValidation} from "./field-validation.mjs"
 import {spawn} from "node:child_process"
 import {createHash} from "node:crypto"
 import {once} from "node:events"
@@ -130,31 +131,32 @@ try {
   const conflictingBytes=Buffer.from("Existing unowned file")
   await fs.writeFile(conflict,conflictingBytes,{flag:"wx"})
   const beforeFailure=await saved()
-  const retryNotice=()=>panel().getByText("Couldn’t save this caption. Press Ctrl+Enter to retry or Esc to discard.",{exact:true})
+  const retryMessage="Couldn’t save this caption. Press Ctrl+Enter to retry or Esc to discard."
+  const retryNotice=()=>panel().getByText(retryMessage,{exact:true})
   await input().fill(french)
   await designCaption(french)
   await input().press("Control+Enter")
-  await retryNotice().waitFor()
+  await assertFieldValidation(input(), retryMessage, {invalid:false})
   await designCaption(english)
   assert.equal(await input().inputValue(),french)
   assert.deepEqual(await fs.readFile(conflict),conflictingBytes)
   assert.deepEqual(await read("american.gxt"),americanFile)
   assert.deepEqual(await saved(),beforeFailure)
   await input().press("Escape")
-  await retryNotice().waitFor({state:"hidden"})
+  await retryNotice().waitFor({state:"detached"})
   assert.equal(await input().inputValue(),"")
   await input().fill(french)
   await input().press("Control+Enter")
-  await retryNotice().waitFor()
+  await assertFieldValidation(input(), retryMessage, {invalid:false})
   await editor.close()
   await open(false)
-  await retryNotice().waitFor()
+  await assertFieldValidation(input(), retryMessage, {invalid:false})
   await designCaption(english)
   assert.equal(await input().inputValue(),french)
   assert.deepEqual(await saved(),beforeFailure)
   await fs.unlink(conflict)
   const frenchEdit=await command(()=>input().press("Control+Enter"))
-  await retryNotice().waitFor({state:"hidden"})
+  await retryNotice().waitFor({state:"detached"})
   await designCaption(french)
   evidence.checks.push({step:"Preserve and retry a valid caption draft after failed publication and reopen",
     revisionBefore:beforeFailure.revision,revisionAfter:frenchEdit.revision,unchangedUnownedFile:digest(conflictingBytes)})

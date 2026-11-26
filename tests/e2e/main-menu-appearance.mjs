@@ -144,10 +144,19 @@ async function enter(label, value, bytes) {
 }
 
 async function checkEscapedDraft(slot, stock) {
+  evidence.step="Preserve and cancel the uncommitted Text Colour preview for "+owner
   const before=await journal()
   await trigger("Text Colour").click()
   await hex().fill("08EC5A")
   const preview=await assertInk(slot,stock,true,true)
+  await hex().press("Control+a")
+  await page.keyboard.insertText("#11223344x")
+  assert.equal(await hex().inputValue(),"#11223344x")
+  assert.deepEqual(await sampleInk(),preview)
+  await hex().press("Enter")
+  assert.equal(await hex().getAttribute("aria-invalid"),"true")
+  assert.deepEqual(await sampleInk(),preview)
+  assert.deepEqual(await journal(),before)
   await hex().fill("#")
   assert.equal(await hex().getAttribute("aria-invalid"),"true")
   assert.deepEqual(await sampleInk(),preview)
@@ -234,6 +243,16 @@ async function checkChannels(slot, stock) {
   await trigger(label).click()
   await chooseColourFormat("RGB")
   const bytes=[255,150,225,255]
+  for(const [name,text] of [["Red","255.001"],["Green","-0.001"],["Opacity","100.001%"]]) {
+    const input=channel(name)
+    await input.fill(text)
+    await input.press("Enter")
+    assert.equal(await input.getAttribute("aria-invalid"),"true")
+    assert.equal(await input.inputValue(),text)
+    assert.deepEqual(await journal(),baseline)
+    await input.press("Escape")
+  }
+  evidence.checks.push({id:"out-of-range-colour-drafts",owner,field:textColour})
   for(const [index,name,value] of [[0,"Red",8],[1,"Green",236],[2,"Blue",90],[3,"Opacity",75.3]]) {
     const before=await journal()
     const previous=await sampleInk()

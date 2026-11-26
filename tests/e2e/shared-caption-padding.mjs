@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import {assertFieldValidation} from "./field-validation.mjs"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
@@ -192,7 +193,7 @@ async function guardRoundedState(owner){
   const bytes=await lease.journal(),pixels=await designRaster(page)
   await value("Vertical").fill("0")
   assert.equal(await value("Vertical").getAttribute("aria-invalid"),"true")
-  await page.getByText("Corner Radius must fit within half the shorter side.",{exact:true}).first().waitFor()
+  await assertFieldValidation(value("Vertical"), "Corner Radius must fit within half the shorter side.")
   await value("Vertical").press("Escape")
   assert.deepEqual(await lease.journal(),bytes)
   assert.equal(await designRaster(page),pixels)

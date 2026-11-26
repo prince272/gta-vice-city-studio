@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import {assertFieldValidation} from "./field-validation.mjs"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
@@ -138,7 +139,7 @@ async function buttonStrokes(){
   await button(row(colour),"Focused Border Colour").click()
   await invalidHex().fill("G7")
   await invalidHex().press("Enter")
-  assert.ok(await page.getByText("Enter 6 or 8 hex digits",{exact:false}).isVisible())
+  await assertFieldValidation(invalidHex(), /Enter 6 or 8 hex digits/)
   await editor.close()
   await launch()
   await select(start)

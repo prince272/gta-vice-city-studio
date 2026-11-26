@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import {assertFieldValidation} from "./field-validation.mjs"
 import {spawn} from "node:child_process"
 import {createHash} from "node:crypto"
 import {once} from "node:events"
@@ -217,7 +218,7 @@ try {
     const preview=await changedPaint(stock,"valid uncommitted tint")
     await hex().fill("#G")
     assert.equal(await hex().getAttribute("aria-invalid"),"true")
-    await picker().getByText(/Enter 6 or 8 hex digits/).waitFor()
+    await assertFieldValidation(hex(), /Enter 6 or 8 hex digits/)
     await waitPaint(preview,"invalid draft retained the last valid preview")
     assert.deepEqual(await record(),unchanged)
     await hex().press("Escape")

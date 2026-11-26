@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import {assertFieldValidation} from "./field-validation.mjs"
 import {spawn} from "node:child_process"
 import {createHash} from "node:crypto"
 import {once} from "node:events"
@@ -239,7 +240,7 @@ try {
     evidence.step=owner+" invalid draft"
     await input().fill("101")
     assert.equal(await input().getAttribute("aria-invalid"),"true")
-    await row().getByText("Enter a number from 0 to 100.",{exact:true}).waitFor()
+    await assertFieldValidation(input(), "Enter a number from 0 to 100.")
     await input().press("Enter")
     await paint(hash=>hash===full.hash,"invalid draft leaves the full backdrop")
     assert.deepEqual(await record(),before)

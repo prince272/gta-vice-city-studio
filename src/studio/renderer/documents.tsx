@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type SetStateAction } from "react"
 import { documentRows, resolveDesignNavigationTarget, type AuthoredInstances, type BrowserRow, type DocumentWorkspace, type MenuDocument, type EditorProperties, type NavigationBindings, type MenuHierarchy } from "../../core/menu-document"
+import { draftSelection } from "../../core/workspace-drafts"
 import { AppWindow, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuGroup, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu"
@@ -73,8 +74,8 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
     if(unfinished){
       if(unfinished!==sharedScope){
         const key=Object.keys(numericDrafts[unfinished])[0]
-        const batch=key.match(/^[^@]+@(\[.*\])$/)?.[1]
-        setSelectionBatch(batch?{primary:unfinished,ids:JSON.parse(batch)}:undefined)
+        const batch=draftSelection(key)
+        setSelectionBatch(batch?{primary:unfinished,ids:batch.ids}:undefined)
         inspect(active,unfinished)
       }
       setBlocked("Finish or cancel the invalid property value before opening "+targetName+".")

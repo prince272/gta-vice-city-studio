@@ -12,6 +12,8 @@ Continue implementation, tests, receipts and handoff updates autonomously. Recor
 
 ## Implementation batches across all twelve phases
 
+Before changing an input, trace its owner, states, scopes, draft, setter and saved representation using the [control reference](docs/input-validation.md). Record domain and dependency decisions at the authoritative layer. Run the affected service tests, test alternate entry points and reconcile the regenerated control inventory with the actual stopped UI. Record the controls, states, negative cases and hosts reached in the handoff. Keep unresolved instances open through the existing feedback and acceptance loop.
+
 Group dependency-ready requirements that share controls, setters, rendering, persistence and recovery. Carry them across eligible screens, elements, owned parts, states and edit scopes within the current delivery phase. Name the affected areas, original IDs, finish line, exceptions and acceptance checks in the current handoff. Continue independent implementation while a localized defect is under investigation.
 
 ## Feedback and acceptance loop

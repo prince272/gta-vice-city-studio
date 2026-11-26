@@ -4,6 +4,7 @@ const fs = require("node:fs/promises")
 const { randomBytes } = require("node:crypto")
 const { pipeline } = require("node:stream/promises")
 const fields=require("../../../resources/catalogue/main-menu-fields.json")
+const {runtimeEntries,gameRevision} = require("./guest/wire.ts")
 
 const headers = {
   "Cross-Origin-Opener-Policy": "same-origin",
@@ -28,9 +29,8 @@ function extent(value, size) {
 async function openHost({ base, manifest, workspace }) {
   const token = randomBytes(32).toString("hex")
   const files = new Map()
-  const entries = manifest.entries.filter(e => /^(anim|audio|data|models|skins|text|txd)\//i.test(e.path)
-    && !/\.(exe|dll|asi|ini|nfo)$/i.test(e.path))
-  for (const entry of entries) files.set("game/" + entry.path, [base, entry.path, "application/octet-stream"])
+  const entries = runtimeEntries(manifest.entries,true)
+  for (const entry of entries) files.set("game/" + entry.path, [base, entry.path, "application/octet-stream",entry.size])
   const build = path.join(workspace, "out/game-builds/wasm-release/src")
   for (const [name, type] of [["reVC.js", "text/javascript"], ["reVC.wasm", "application/wasm"]])
     files.set(name, [build, name, type])
@@ -51,7 +51,9 @@ async function openHost({ base, manifest, workspace }) {
         res.writeHead(403).end()
         return
       }
-      const key = decodeURIComponent(req.url.slice(token.length + 2))
+      let key
+      try {key=decodeURIComponent(req.url.slice(token.length+2))}
+      catch {res.writeHead(400).end();return}
       if (key === "revision") {
         const data = manifest.authored
         const effective=(id,key)=>data.overrides[id]?.[key]??fields[id][key].original
@@ -60,10 +62,11 @@ async function openHost({ base, manifest, workspace }) {
           const id="MENUPAGE_START_MENU/entry/"+slot
           return {x:effective(id,"layout.x"),y:effective(id,"layout.y"),scale:effective(id,"text.scaleX")}
         })
-        res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
+        const revision=gameRevision({
           revision:data.runtimeRevision??data.revision,preview:manifest.preview,logoX:effective(logo,"layout.x"),logoY:effective(logo,"layout.y"),
           mainRows,
-        }))
+        })
+        res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(revision))
         return
       }
       if (key === "ViceAssets") {
@@ -74,7 +77,7 @@ async function openHost({ base, manifest, workspace }) {
       }
       const entry = files.get(key)
       if (!entry) { res.writeHead(404).end(); return }
-      const [root, name, type] = entry
+      const [root, name, type, expectedSize] = entry
       const file = path.resolve(root, name)
       if (await fs.realpath(file) !== file || !(await fs.lstat(file)).isFile()) {
         res.writeHead(403).end()
@@ -82,6 +85,7 @@ async function openHost({ base, manifest, workspace }) {
       }
       handle = await fs.open(file, "r")
       const { size } = await handle.stat()
+      if(expectedSize!==undefined && size!==expectedSize){res.writeHead(409).end();return}
       const range = extent(req.headers.range, size)
       if (!range) { res.writeHead(416, { "Content-Range": "bytes */" + size }).end(); return }
       const { start, end, status } = range

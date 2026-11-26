@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import {assertFieldValidation} from "./field-validation.mjs"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {button,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
@@ -152,7 +153,7 @@ async function reject(label,value,message,unchanged){
   await control.fill(String(value))
   await control.press("Enter")
   assert.equal(await control.getAttribute("aria-invalid"),"true")
-  await panel().getByText(message).waitFor()
+  await assertFieldValidation(control, message)
   await unchanged()
   await control.press("Escape")
   await until(async()=>await control.getAttribute("aria-invalid")!=="true","cleared invalid draft")

@@ -406,6 +406,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   }
   const [sharedChoice,setSharedChoice]=useState<{owner:string;design:string}>()
   const [newSharedName,setNewSharedName]=useState("")
+  const composingNewName=useRef<HTMLInputElement|null>(null)
   const [sharedDraft,setSharedDraft]=useState<{design:string;field:string;value:number|string|Rgba8|null;language?:string}>()
   const [fitZoom,setFitZoom]=useState(0.5)
   const [appearanceSample,setAppearanceSample]=useState<{identity:string;selection:string;sample:AppearanceSample}|null>(null)
@@ -2284,24 +2285,26 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       </div>}
       {(sharedKind || chosenDefinition) && <form className="flex flex-col gap-2" onSubmit={event=>{
         event.preventDefault()
-        if(sharedKind && validInstanceName(newSharedName))void edit({command:"shared-create",element:docs.selected,value:newSharedName,...(selectedCaptionOwner!==docs.selected && {captionOwner:selectedCaptionOwner})})
+        if(sharedKind && !sharedScopeDisabled && !locked(docs.selected) && !composingNewName.current?.isConnected && validInstanceName(newSharedName))
+          void edit({command:"shared-create",element:docs.selected,value:newSharedName,...(selectedCaptionOwner!==docs.selected && {captionOwner:selectedCaptionOwner})})
       }}>
         <Field className="property-row" data-invalid={invalidNewSharedName}>
           <FieldLabel htmlFor="new-shared-design">New Design Name</FieldLabel>
           <Input id="new-shared-design" value={newSharedName} disabled={sharedScopeDisabled} aria-invalid={invalidNewSharedName}
             aria-describedby={invalidNewSharedName?"new-shared-name-error":undefined}
+            onCompositionStart={event=>{composingNewName.current=event.currentTarget}} onCompositionEnd={()=>{composingNewName.current=null}}
             onChange={event=>setNewSharedName(event.target.value)}
             onKeyDown={event=>{if(event.key==="Escape" && !event.nativeEvent.isComposing){
               event.preventDefault();event.stopPropagation();setNewSharedName("")
             }}}/>
-          {invalidNewSharedName && <FieldError id="new-shared-name-error">{nameValidationMessage}</FieldError>}
+          {invalidNewSharedName && <FieldError className="sr-only" id="new-shared-name-error">{nameValidationMessage}</FieldError>}
         </Field>
         <div className="flex flex-wrap gap-1">
           {sharedKind && <Button size="sm" variant="outline" type="submit"
             disabled={sharedScopeDisabled||locked(docs.selected)||!validInstanceName(newSharedName)}>Create Shared Design</Button>}
           {chosenDefinition && <Button size="sm" variant="outline" type="button"
             disabled={sharedScopeDisabled||!validInstanceName(newSharedName)}
-            onClick={()=>void edit({command:"shared-duplicate",design:choice,value:newSharedName})}>Duplicate Shared Design</Button>}
+            onClick={()=>{if(!composingNewName.current?.isConnected)void edit({command:"shared-duplicate",design:choice,value:newSharedName})}}>Duplicate Shared Design</Button>}
         </div>
       </form>}
       <Button size="sm" variant="ghost" onClick={()=>{

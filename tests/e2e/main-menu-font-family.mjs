@@ -7,6 +7,7 @@ import path from "node:path"
 import {createInterface} from "node:readline"
 import {fileURLToPath} from "node:url"
 import {button, connect, designRaster, editorFailure, journal, stoppedEditor, until} from "./stopped-editor.mjs"
+import {assertFieldValidation} from "./field-validation.mjs"
 
 const output=process.argv[2], directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -139,6 +140,21 @@ try {
   const size=properties().getByLabel("Font Size",{exact:true})
   assert.equal(await size.inputValue(),"21")
   const stock=await designRaster(page), stockBounds=await dimensions(), initial=await saved()
+  const toggle=faceRow().getByRole("button",{name:"Toggle Font Family options",exact:true})
+  const list=page.getByRole("listbox")
+  await toggle.click()
+  await list.waitFor()
+  assert.equal(await input().getAttribute("aria-expanded"),"true")
+  await input().press("Escape")
+  await list.waitFor({state:"hidden"})
+  await input().press("ArrowDown")
+  await list.waitFor()
+  assert.equal(await input().getAttribute("aria-expanded"),"true")
+  await input().press("Escape")
+  await list.waitFor({state:"hidden"})
+  assert.equal(await input().inputValue(),defaultFamily)
+  assert.deepEqual(await saved(),initial)
+  evidence.checks.push({label:"Open Font Family options by named button and Arrow Down, cancel both without saving"})
   await search("Pricedown")
   await option("Pricedown Black").waitFor()
   assert.equal(await page.getByRole("option",{name:/^Pricedown /}).count(),10)
@@ -198,13 +214,21 @@ try {
   await page.getByRole("region",{name:"Selected font"}).getByText("License notice",{exact:true}).waitFor()
   assert.equal(await button(assets(),"Import Font").count(),0)
   assert.equal(await assets().locator('input[type="file"]').count(),0)
-  const oldImport=await page.evaluate(async ({identity,revision})=>{
-    try {
-      await window.studio.edit({identity,revision,command:"import-font",authorized:true,bytes:new Uint8Array(16)})
-      return ""
-    } catch(error) { return String(error) }
+  const journalFile=path.join(installation,".vice-city-studio/installation.json")
+  const beforeImport=await fs.readFile(journalFile)
+  const rejectedImports=await page.evaluate(async ({identity,revision})=>{
+    const errors=[]
+    for(const bytes of [new Uint8Array(16),Array(16).fill(0)]){
+      try {
+        await window.studio.edit({identity,revision,command:"import-font",authorized:true,bytes})
+        errors.push("")
+      } catch(error) { errors.push(String(error)) }
+    }
+    return errors
   },{identity:editor.connectionId(),revision:(await saved()).revision})
-  assert.match(oldImport,/Unknown authoring command/)
+  assert.match(rejectedImports[0],/Studio requests require valid JSON/)
+  assert.match(rejectedImports[1],/Unknown authoring command/)
+  assert.deepEqual(await fs.readFile(journalFile),beforeImport)
   await assert.rejects(fs.access(managed),{code:"ENOENT"})
   await page.getByRole("tab",{name:"Elements",exact:true}).click()
 
@@ -218,6 +242,7 @@ try {
   await transaction("Select literal caption",()=>option("Literal Text").click())
   await caption("Ȃ")
   const missingGlyphMessage="The selected face has no glyphs for Ȃ (U+0202)."
+  await assertFieldValidation(input(),missingGlyphMessage,{invalid:false})
   await until(async()=>await coverage().textContent()===missingGlyphMessage,"missing glyph in Pricedown Semi Bold")
   await until(async()=>await targetGlyphs()===0,"unsupported glyph draws no ink in Pricedown Semi Bold")
   const missingRaster=await designRaster(page)
@@ -270,7 +295,7 @@ try {
 
   await open(false)
   const unavailable="The assigned face is unavailable. Restore the Studio font file and reconnect, or choose another face."
-  await properties().getByText(unavailable,{exact:true}).waitFor()
+  await assertFieldValidation(input(),unavailable)
   await page.getByRole("tab",{name:"Diagnostics",exact:true}).click()
   await diagnostics().getByText(unavailable,{exact:true}).waitFor()
   assert.equal(await input().inputValue(),"Unavailable font")

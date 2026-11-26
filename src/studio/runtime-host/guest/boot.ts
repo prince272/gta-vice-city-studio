@@ -2,6 +2,7 @@ import { ArchiveStreamer } from "../../../../vendors/wasm-com-br/packages/runtim
 import { mountPersistent } from "../../../../vendors/wasm-com-br/packages/runtime/src/saves"
 import type { EmscriptenModule } from "../../../../vendors/wasm-com-br/packages/runtime/src/types"
 import { formatStudioNumber } from "../../../core/number-format"
+import { gameRevision, runtimeEntries } from "./wire"
 
 const canvas = document.querySelector<HTMLCanvasElement>("#canvas")!
 const sizeToRaster=()=>canvas.style.setProperty("--raster-ratio",String(canvas.width/Math.max(1,canvas.height)))
@@ -36,7 +37,10 @@ Object.defineProperty(globalThis,"studioPause", {value:()=>{
 async function mount(module: EmscriptenModule) {
   const response = await fetch(new URL("ViceAssets", directory))
   if (!response.ok) throw new Error("Game manifest unavailable")
-  const { entries, streamThreshold } = await response.json()
+  const listing = await response.json()
+  const entries = runtimeEntries(listing?.entries)
+  const streamThreshold = listing.streamThreshold
+  if(!Number.isSafeInteger(streamThreshold) || streamThreshold<1)throw Error("Invalid game streaming threshold.")
   await streamer.ready
   module.FS.mkdirTree(gameRoot)
   let index = 0
@@ -50,7 +54,9 @@ async function mount(module: EmscriptenModule) {
     } else {
       const file = await fetch(url)
       if (!file.ok) throw new Error("Could not load " + entry.path)
-      module.FS.writeFile(gameRoot + "/" + entry.path, new Uint8Array(await file.arrayBuffer()))
+      const bytes=new Uint8Array(await file.arrayBuffer())
+      if(bytes.length!==entry.size)throw Error("Game file length changed: " + entry.path)
+      module.FS.writeFile(gameRoot + "/" + entry.path, bytes)
     }
     if ((++index % 25) === 0) progress(`Loading game files (${formatStudioNumber(index)}/${formatStudioNumber(entries.length)})`)
   }
@@ -64,7 +70,7 @@ async function boot() {
   const readRevision = async () => {
     const response = await fetch(new URL("revision", directory))
     if (!response.ok) throw new Error("The saved revision could not be loaded")
-    return await response.json()
+    return gameRevision(await response.json())
   }
   const published = await readRevision()
   let preview=published.preview

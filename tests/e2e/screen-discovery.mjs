@@ -2,9 +2,11 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {editorFailure,privateAuthoringLease,stoppedEditor} from "./stopped-editor.mjs"
+import {inspectStockControls} from "./stock-control-inventory.mjs"
 
 const output=process.argv[2],evidence={outcome:"Failed",gameplaySessionsStarted:null,screens:[]}
 const lease=privateAuthoringLease(output,"main-menu-placement"),editor=stoppedEditor(evidence)
+const survey=path.basename(output)==="stock-control-inventory.json"
 const catalogue=async name=>JSON.parse(await fs.readFile(new URL("../../resources/catalogue/"+name+".json",import.meta.url)))
 let page
 
@@ -88,13 +90,23 @@ async function run(){
       }
     }
     evidence.screens.push({id:owner,name:screen.name,sourceLine:screen.sourceLine,rows:rendered})
+    if(survey){
+      for(const item of rendered){
+        evidence.step="Inspect "+item.id
+        await row(item.id).press("Enter")
+        item.inspector=await inspectStockControls(page,item.id)
+      }
+    }
     for(const parent of parents.reverse())await row(parent).locator(".disclosure").click()
     if(records.size)await root.locator(".disclosure").click()
   }
   for(const root of expanded)await root.locator(".disclosure").click()
   for(const group of openedGroups.reverse())await group.locator(".disclosure").click()
   assert.deepEqual(await lease.journal(),saved)
-  assert.equal(await selected(),initial)
+  if(survey){
+    evidence.ownersInspected=evidence.screens.reduce((sum,s)=>sum+s.rows.length,0)
+    evidence.revision=(await lease.store()).revision
+  }else assert.equal(await selected(),initial)
 }
 try{await run();delete evidence.step;evidence.outcome="Passed"}catch(error){
   evidence.failure=String(error.stack??error)

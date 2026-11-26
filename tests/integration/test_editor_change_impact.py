@@ -63,7 +63,10 @@ class EditorChangeImpact(unittest.TestCase):
                 ("src/studio/renderer/element-properties.tsx", list(self.areas)),
                 ("tools/editor_imports.cjs", list(self.areas)),
                 ("src/studio/runtime-host/guest/boot.ts", []),
-                ("tools/product_gate.py", [])):
+                ("tools/product_gate.py", []),
+                ("tools/control_inventory.py", []),
+                ("tools/control_sites.cjs", []),
+                ("tools/control_indirect.py", [])):
             with self.subTest(path=path):
                 before = self.identity()
                 self.write(path, "// changed")

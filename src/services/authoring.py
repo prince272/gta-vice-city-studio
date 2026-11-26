@@ -1157,6 +1157,8 @@ def shared_edit(request, state, root, dictionaries):
     definitions = state.get("sharedDesigns", {})
     command = request["command"]
     field = request.get("field")
+    if command in {"shared-create", "shared-duplicate", "shared-rename"}:
+        validate_name_input(request.get("value"))
     if command in {"shared-create", "shared-apply", "shared-detach"}:
         owner = request["element"]
         local = state["overrides"].get(owner, {})
@@ -1938,6 +1940,13 @@ def valid_name(value):
             and not any(unicodedata.category(char) in {"Cc", "Cs"} for char in value))
 
 
+def validate_name_input(value):
+    # ECMAScript trim treats the byte order mark as whitespace. Older direct
+    # clients could save BOM-only names; valid_name still reads that history.
+    if not valid_name(value) or not value.replace("\ufeff", "").strip():
+        raise ValueError("Enter a name with 1 to 128 characters and no control characters.")
+
+
 def placement_choices(element):
     if element == HEADING:
         return (AUTOMATIC, EXPLICIT)
@@ -2659,7 +2668,7 @@ def validate_subtree_resources(root, records, dictionary):
         for name, suffix, length in (("source", ".png", asset["size"]),
                                      ("raster", ".rgba", asset["width"] * asset["height"] * 4)):
             digest = asset[name]
-            path = root/".vice-city-studio"/"assets"/(digest + suffix)
+            path = windows_io_path(root / ".vice-city-studio" / "assets" / (digest + suffix))
             if (not path.is_file() or path.resolve() != path or path.stat().st_nlink != 1 or path.stat().st_size != length
                     or hashlib.sha256(path.read_bytes()).hexdigest() != digest):
                 raise ValueError("Repair the missing or changed image with Replace Image before restoring these elements.")
@@ -3804,6 +3813,22 @@ def plain(path):
         raise ValueError("Unsafe Studio metadata path")
 
 
+def read_authoring_json(text):
+    def unique_members(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("Studio data contains a duplicate property.")
+        return result
+
+    def finite_number(token):
+        value = float(token)
+        if not math.isfinite(value):
+            raise ValueError("Studio data contains a non-finite number.")
+        return value
+
+    return json.loads(text, object_pairs_hook=unique_members, parse_float=finite_number, parse_constant=finite_number)
+
+
 def authored_captions(state):
     for owner, local in state["overrides"].items():
         caption = resolved_caption_content(state,owner,local).get(TEXT_CAPTION)
@@ -3875,11 +3900,15 @@ def caption_publication(folder, state, inventory, occupied):
     known = {}
     if os.path.lexists(marker):
         plain(marker)
-        publication = json.loads(marker.read_text(encoding="utf-8"))
+        publication = read_authoring_json(marker.read_text(encoding="utf-8"))
+        if (not isinstance(publication, dict) or publication.keys() != {"before", "after"} or
+                not all(isinstance(edge, dict) for edge in publication.values())):
+            raise ValueError("Invalid Studio text publication record.")
         for edge in ("before", "after"):
             for name, digest in publication[edge].items():
                 if (not isinstance(name, str) or not is_dictionary_name(name)
-                        or not valid_language(name[:-4]) or not re.fullmatch(r"[0-9a-f]{64}", digest)):
+                        or not valid_language(name[:-4]) or not isinstance(digest, str)
+                        or not re.fullmatch(r"[0-9a-f]{64}", digest)):
                     raise ValueError("Invalid Studio text publication record.")
                 known.setdefault(name.casefold(), set()).add(digest)
     current = {}
@@ -4169,7 +4198,8 @@ def verify_changed_fields(before, after, allowed, field, element=None, language=
 
 
 def verify_catalogued_record(state, identity):
-    if not isinstance(state,dict) or state.get("schema")!=PROJECT_SCHEMA or state.get("base")!=identity:
+    if (not isinstance(state, dict) or type(state.get("schema")) is not int or
+            state["schema"] != PROJECT_SCHEMA or state.get("base") != identity):
         raise ValueError("Installed resources or Studio schema changed. Existing edits are preserved.")
     history=state.get("history",[])
     cursor=state.get("cursor",0)
@@ -4576,6 +4606,16 @@ def verify_catalogued_record(state, identity):
             raise ValueError("Incomplete authoring journal entry")
         element,before,after=event["element"],event["before"],event["after"]
         scope=event.get("scope","runtime")
+        if (not isinstance(element, str) or not isinstance(scope, str) or scope not in SCOPE_STORES or
+                not isinstance(before, dict) or not isinstance(after, dict) or
+                not isinstance(event.get("command", "set"), str) or event.get("field") is not None and
+                not isinstance(event["field"], str) or event.get("time") is not None and
+                not isinstance(event["time"], str) or event.get("revision") is not None and
+                (type(event["revision"]) is not int or not 0 < event["revision"] <= state["revision"])):
+            raise ValueError("Invalid authoring history metadata.")
+        grouped = scope == "hierarchy" or any(key in event for key in ("placements", "editorChanges", "bindingChanges"))
+        if "owners" in event and not grouped:
+            raise ValueError("Unexpected selection in single-owner authoring history.")
         if event.get("field") == TEXT_MODE and "resetTarget" in event and (
                 event.get("command") != "reset" or event["resetTarget"] != "baseline"):
             raise ValueError("A caption Text Mode can only reset to its own baseline.")
@@ -4592,7 +4632,7 @@ def verify_catalogued_record(state, identity):
                 raise ValueError("Invalid colour replacement history.")
             own_fields = set(colour_fields[element])
             verify_changed_fields(before, after, own_fields | {SHARED_BASELINE}, own_fields)
-        if scope == "hierarchy" or any(key in event for key in ("placements","editorChanges","bindingChanges")):
+        if grouped:
             owners = event.get("owners")
             if (not isinstance(owners, list) or not owners or any(not isinstance(key, str) or
                     not (key in (BACKDROP_OWNER, HEADING, LOGO, *ROW_IDS) or authored_instance(key)
@@ -4885,7 +4925,9 @@ def open_record(folder,identity):
     def prepare(target):
         plain(target)
         raw=target.read_bytes()
-        state=json.loads(raw.decode("utf-8"))
+        state=read_authoring_json(raw.decode("utf-8"))
+        if not isinstance(state, dict) or type(state.get("schema")) is not int:
+            raise ValueError("Invalid Studio project schema. Existing edits are preserved.")
         migrated,counts=migrate_container_record(state)
         conversions = ["container-cutover"] if any(counts.values()) else []
         if isinstance(migrated, dict) and migrated.get("schema") == 1:
@@ -5742,7 +5784,32 @@ def editor_flag_changes(request, state, field):
     return changes
 
 
+def validate_edit_request(request):
+    if (not isinstance(request, dict) or not isinstance(request.get("identity"), str) or not request["identity"]
+            or not isinstance(request.get("command"), str) or not request["command"]):
+        raise ValueError("Choose an editing command for the connected installation.")
+    if any(type(request.get(key)) is not int or not 0 <= request[key] <= 2147483647
+           for key in ("revision", "expectedRevision") if key == "revision" or key in request):
+        raise ValueError("Choose a valid document revision.")
+    if any(request.get(key) is not None and not isinstance(request[key], str)
+           for key in ("element", "field", "parent", "design", "asset", "captionOwner", "sharedDesign", "preset")):
+        raise ValueError("Choose a valid element, property or resource.")
+    if "elements" in request and ("element" in request or not isinstance(request["elements"], list)
+                                  or not all(isinstance(key, str) for key in request["elements"])):
+        raise ValueError("Choose one element or one selection.")
+    if "resetTarget" in request and request["resetTarget"] not in ("baseline", "shared"):
+        raise ValueError("Choose a supported reset scope.")
+    command = request["command"]
+    if command in ("set", "shared-set", "shared-reset") and not request.get("field"):
+        raise ValueError("Choose a property to edit.")
+    per_owner_faces = (command == "set" and "elements" in request and "faceValues" in request
+                       and request.get("field") in {FONT_FACE, *STATE_FONT_FACES})
+    if command in ("set", "shared-set", "rename", "language") and "value" not in request and not per_owner_faces:
+        raise ValueError("Supply an explicit value for this edit.")
+
+
 def apply(root, request):
+    validate_edit_request(request)
     folder = root / ".vice-city-studio"
     path = folder / "installation.json"
     with transaction(folder):
@@ -5912,8 +5979,8 @@ def apply(root, request):
             scope="editor"
             before=state.get("editor",{}).get(element,{})
             values=dict(before)
-            if value is not None and not valid_name(value):
-                raise ValueError("Enter a name with 1 to 128 characters and no control characters.")
+            if value is not None:
+                validate_name_input(value)
             field="core.name"
             if value is None:
                 values.pop(field,None)
@@ -6058,14 +6125,14 @@ def apply(root, request):
         with publication:
             if image_payload:
                 publish_image(folder,image_payload)
-            save(backup, json.loads(path.read_text(encoding="utf-8")))
+            save(backup, read_authoring_json(path.read_text(encoding="utf-8")))
             save(path, state)
         return state_for_ui(state)
 
 
 if __name__ == "__main__":
     try:
-        print(json.dumps(apply(Path(sys.argv[1]), json.load(sys.stdin))))
+        print(json.dumps(apply(Path(sys.argv[1]), read_authoring_json(sys.stdin.read()))))
     except NumericAuthoringError as error:
         print(json.dumps({"numericDiagnostic": error.parts}))
         sys.exit(str(error))
