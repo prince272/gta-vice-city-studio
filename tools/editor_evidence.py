@@ -22,7 +22,7 @@ from storage import ROOT, STATE
 # A computed import can start with a quote (e.g. './' + name). Only a
 # complete literal argument can be narrowed by its spelling in the source.
 COMPUTED_IMPORT = re.compile(r"""\b(?:import|require)\s*\((?!\s*(?:"[^"\\\n]*"|'[^'\\\n]*')\s*[,)])""")
-JS_EXTENSIONS = {".js", ".cjs", ".mjs", ".ts", ".cts", ".mts"}
+JS_EXTENSIONS = {".js", ".cjs", ".mjs", ".jsx", ".ts", ".cts", ".mts", ".tsx"}
 
 
 def fingerprint(value):
@@ -33,45 +33,54 @@ def files_in(root):
     return (p for p in root.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
 
 
-def runtime_packages():
-    # Vite build-time packages are represented by the verified emitted bytes.
-    # Include installed production packages and the native automation runtime.
-    modules = ROOT / "node_modules"
-    packages = {modules / name for name in ("electron", "playwright", "playwright-core")}
-    pending = [modules / "pino"]
+def runtime_package_closure(modules):
+    packages = set()
+    pending = [modules / name for name in ("electron", "playwright", "playwright-core", "pino", "@babel/parser")]
     while pending:
         package = pending.pop()
         if package in packages:
             continue
         packages.add(package)
         meta = json.loads((package / "package.json").read_bytes())
-        for name in set(meta.get("dependencies", {})) | set(meta.get("optionalDependencies", {})):
+        optional = set(meta.get("optionalDependencies", {}))
+        peers = meta.get("peerDependencies", {})
+        optional.update(name for name in peers if meta.get("peerDependenciesMeta", {}).get(name, {}).get("optional"))
+        for name in set(meta.get("dependencies", {})) | set(peers) | optional:
             locations = [folder / "node_modules" / name for folder in (package, *package.parents)
                          if folder == ROOT or ROOT in folder.parents]
             found = next((p for p in locations if (p / "package.json").is_file()), None)
             if found:
                 pending.append(found)
-            elif name not in meta.get("optionalDependencies", {}):
+            elif name not in optional:
                 raise ValueError("Missing installed runtime dependency " + name)
-    # A new bare package import in a host or test expands the input set.
-    # Bare side-effect imports start statements. Action strings such as
-    # "asset:import" must not expand the scope to every installed package.
-    pattern = re.compile(r"""(?:\bfrom\s+|\b(?:import|require)\s*\(\s*|(?:^|[;}]|\*/)\s*import\s*)["']([^"'\r\n]+)["']""",
-                         re.MULTILINE)
-    for folder in ("src/studio/main", "src/studio/preload", "src/studio/runtime-host", "tests/e2e"):
-        for p in files_in(ROOT / folder):
-            if p.suffix not in JS_EXTENSIONS or p.is_relative_to(ROOT / "src/studio/runtime-host/guest"):
-                continue
-            source = p.read_text(encoding="utf-8")
-            if COMPUTED_IMPORT.search(source):
-                return files_in(modules)
-            for name in pattern.findall(source):
-                if name.startswith((".", "node:")):
-                    continue
-                parts = name.split("/")
-                package = modules.joinpath(*parts[:2 if name.startswith("@") else 1])
-                if package not in packages:
-                    return files_in(modules)  # Unreviewed dev dependency and its closure.
+    return packages
+
+
+def runtime_packages():
+    # Vite build-time packages are represented by the verified emitted bytes.
+    modules = ROOT / "node_modules"
+    try:
+        packages = runtime_package_closure(modules)
+    except (OSError, ValueError):
+        return files_in(modules)
+    # Scan executable syntax. Assertion messages and comments can contain
+    # import examples or a quoted "from" followed by string concatenation.
+    scripts = [str(p) for folder in ("src/studio/main", "src/studio/preload", "src/studio/runtime-host", "tests/e2e")
+               for p in files_in(ROOT / folder) if p.suffix.lower() in JS_EXTENSIONS
+               and not p.is_relative_to(ROOT / "src/studio/runtime-host/guest")]
+    try:
+        scan = subprocess.run(["node", Path(__file__).with_name("editor_imports.cjs")],
+                              input=json.dumps(scripts).encode(), cwd=ROOT, capture_output=True, check=True, timeout=30)
+        names = json.loads(scan.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return files_in(modules)
+    if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+        return files_in(modules)
+    for name in names:
+        parts = name.split("/")
+        package = modules.joinpath(*parts[:2 if name.startswith("@") else 1])
+        if package not in packages:
+            return files_in(modules)  # Unreviewed package and its closure.
     return {p for folder in packages for p in files_in(folder)}
 
 

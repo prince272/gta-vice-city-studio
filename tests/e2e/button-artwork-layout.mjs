@@ -189,8 +189,7 @@ async function constraints(owner){
   await search("State")
   await choose("State","Normal")
 }
-async function scopes(first,image){
-  const second=await add("Button")
+async function scopes(first,second,image){
   await select(second)
   await assign(second,image)
   await tree(first).click({modifiers:["Control"]})
@@ -198,7 +197,7 @@ async function scopes(first,image){
   assert.equal(await width.getAttribute("placeholder"),"Mixed")
   const multi=await editValue(first+" and "+second,"Crop Width",8)
   for(const owner of [first,second])assert.equal(multi.overrides[owner]["image.cropWidth"],8)
-  observe([first,second],"selection","Crop Width",["mixed","setter","single-commit"])
+  for(const owner of [first,second])observe(owner,"selection","Crop Width",["mixed","setter","single-commit"])
   const name="Button layout",design=await create(first,name)
   await link(second,name)
   await select(second)
@@ -236,18 +235,19 @@ async function stock(){
 }
 try{
   await open()
-  const owner=await add("Button")
-  await select(owner)
-  await assign(owner,"Background")
-  assert.equal((await (await control("Image Fit")).innerText()).trim(),"Stretch")
-  const pattern=await importPattern()
-  await select(owner)
-  await assign(owner,pattern)
-  await crop(owner)
-  await fitting(owner)
-  await constraints(owner)
-  await scopes(owner,pattern)
   await stock()
+  const authored=await add("Button")
+  const pattern=await importPattern()
+  for(const owner of [authored,rows[0]]){
+    await select(owner)
+    await assign(owner,"Background")
+    assert.equal((await (await control("Image Fit")).innerText()).trim(),"Stretch")
+    await assign(owner,pattern)
+    await crop(owner)
+    await fitting(owner)
+    await constraints(owner)
+  }
+  await scopes(authored,rows[1],pattern)
   evidence.outcome="Passed"
   delete evidence.step
 

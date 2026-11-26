@@ -2,15 +2,16 @@ import {ContextMenu,ContextMenuContent,ContextMenuGroup,ContextMenuTrigger} from
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { frontendTextures } from "../../designer/texture-dictionary"
 import { stockImages, frontendImages, frontendMasks, imageMaskError, resolveImage, type ImageId, type ImageSelection } from "../../core/image-resources"
+import {paintStandardMenuText,sourcePromptLayout,type StandardTypography} from "../../designer/standard-menu-text"
 import {defaultRole,headingPosition,inspectMenuGlyphs,measureMenuText,registerDesignFace,textSurface,type DesignFace,type MenuTextPaint,type MenuTextRole,type TextDetail,type TextLayout,type TextPresenter} from "../../designer/menu-text"
-import {TextAlign,TextWrap,alignmentFraction,captionTypography} from "../../core/caption-typography"
+import {TextAlign,TextWrap,alignmentFraction} from "../../core/caption-typography"
 import {defaultFontLabels,matchesRoleFace,menuEntryTextRole,type FontFaceId,type FontRole} from "../../core/font-resources"
 import {hudBankFit,hudBankSlant} from "../../core/hud-bank-captions"
 import {rectangleOutline,drawMenuImage,imageRectMatrix,imageTransformMatrix,resizeImageBox,transformImageQuad,type PaintContext,type ResizeAxis} from "../../designer/menu-image"
 import {fittedRadius,largestRadius} from "../../core/rectangle-radius"
 import {aspectLock,imageSizeBounds,imageTransformFor,PlacementMode,rowContentBox,stockImageLayout,logoViewProjection,LayoutAnchor,layoutAnchorX,layoutAnchorY,imageOverflow,ImageOverflow,type ImageSurface,type FieldValues,type TransformCommand,type SelectionTransform,type ImageLayout,type ImageTransform,type LayoutBox,type BoxEdges,type ImageSizeBounds} from "../../core/menu-document"
 import {arrangeButtonContent,buttonAppearance,buttonTransitionPhase,ButtonTransition,type ButtonArrangement,type ButtonEasing} from "../../core/menu-button"
-import {statusPanelColour,fileMessageKey,loadProgress,hasStandardMenuPreview,hasSourcePrompt,promptKey,standardMenuLineHeight,standardMenuRows,type PromptState} from "../../core/standard-menu-preview"
+import {statusPanelColour,fileMessageKey,loadProgress,hasStandardMenuPreview,hasSourcePrompt,promptKey,optionsAudioHelper,standardMenuLineHeight,standardMenuRows,type PromptState} from "../../core/standard-menu-preview"
 import {formatStudioNumber,normalizeAuthoredNumber} from "../../core/number-format"
 import {observeDesignViewport,paintDesignForeground,prepareDesignDetail} from "./design-zoom"
 import { defaultMenuFontSize, resolveCaption, type CaptionLines } from "../../core/menu-caption"
@@ -597,32 +598,10 @@ function paintMenuBackdrop(ctx:PaintContext,presenter:FramePresenter,background:
   ctx.restore()
 }
 
-// DrawStandardMenus sets the source label at (100,97) and the right wrap edge
-// at 640 minus MENULABEL_X_MARGIN. Wrapped lines use the installed Standard face.
-const sourcePromptLayout:TextLayout={...captionTypography(undefined),align:TextAlign.Left,wrapping:TextWrap.Wrap,
-  bound:560,anchorX:100,paddingX:0,menuCoordinates:true,characterSpacing:0,proportional:true,
-  lineHeight:0,lineSpacing:0,slant:0}
-
 const fileMessageLayout:TextLayout={...sourcePromptLayout,align:TextAlign.Center,bound:430,anchorX:320}
 function statusPanelBox({width,height}:Extent){
   const x=width*95/640,y=height*115/448
   return {x,y,width:width-2*x,height:height-height*165/448-y}
-}
-
-type StandardTypography=Record<string,{colour?:string;size:number;face?:DesignFace;pending:boolean}>
-
-function paintStandardMenuText(ctx:CanvasRenderingContext2D,detail:TextDetail|undefined,drawText:ReturnType<typeof textSurface>,
-  viewport:Extent,screen:MenuDocument,rows:ReturnType<typeof standardMenuRows>,typography:StandardTypography,
-  caption:(key:string)=>CaptionLines,labelKey?:string,audioUnavailable=false,fade?:number) {
-  const {width,height}=viewport,heading=headingPosition(viewport),scaleX=height/480,scaleY=height/448
-  const title=typography[screen.id+"/heading"]
-  drawText(ctx,caption(screen.titleKey),heading.x,heading.y,1,title?.colour??"#ff96e1","heading",title?.size,detail,title?.face,undefined,{fade})
-  for(const row of rows){
-    const style=typography[row.id],prompt=row.action==="MENUACTION_LABEL" && !!labelKey
-    const colour=audioUnavailable && row.action==="MENUACTION_LOADRADIO"?"#c35aa5":style?.colour??"#ff96e1"
-    drawText(ctx,caption(prompt?labelKey:row.captionKey),width/2+(row.x-320)*scaleX,row.y*scaleY,0.6,colour,
-      menuEntryTextRole(row),style?.size,detail,style?.face,undefined,prompt?{fade,typography:sourcePromptLayout}:{fade})
-  }
 }
 
 export async function paintOutroUnderlay(ctx:CanvasRenderingContext2D,identity:string,logoBox:LayoutBox,logoAlpha:number){
@@ -658,19 +637,19 @@ export function StandardMenuDesignCanvas({identity,screen,dictionary,english,pre
   const panelBox=statusPanelBox(preview)
   const headingId=screen.id+"/heading",headingStyle=typography[headingId],promptStyle=typography[rows[0]?.id]
   const heading=headingPosition(preview)
-  const headerText=resolveCaption({"text.key":screen.titleKey},dictionary,english).lines
+  const headerText=headingStyle?.lines??resolveCaption({"text.key":screen.titleKey},dictionary,english).lines
   const headingBounds=measure?.(headerText,"heading",headingStyle?.size,headingStyle?.face)
   const labelKey=hasSourcePrompt(screen)?promptKey(screen,promptState):undefined
   const label=labelKey?resolveCaption({"text.key":labelKey},dictionary,english):undefined
   const promptBounds=label && measure?.(label.lines,"prompt",promptStyle?.size,promptStyle?.face,0.6,undefined,sourcePromptLayout)
   const selection=rows.find(row=>row.id===selected)
   const isPrompt=selection?.action==="MENUACTION_LABEL"
-  const showAudioHelper=audioUnavailable && selection?.action==="MENUACTION_LOADRADIO"
-  const audioHelper=useMemo(()=>showAudioHelper?resolveCaption({"text.key":"FEA_NAH"},dictionary,english):undefined,
-    [showAudioHelper,dictionary,english])
+  const helperKey=optionsAudioHelper(screen,selection?.slot,audioUnavailable)
+  const audioHelper=useMemo(()=>helperKey?resolveCaption({"text.key":helperKey},dictionary,english):undefined,
+    [helperKey,dictionary,english])
   const scaleX=preview.height/480, scaleY=preview.height/448
   const selectedExtent=isPrompt?promptBounds:selection && measure?.(
-    resolveCaption({"text.key":selection.captionKey},dictionary,english).lines,menuEntryTextRole(selection),
+    typography[selection.id]?.lines??resolveCaption({"text.key":selection.captionKey},dictionary,english).lines,menuEntryTextRole(selection),
     typography[selection.id]?.size,typography[selection.id]?.face,0.6)
   const typeSignature=JSON.stringify(typography)
   const latestType=useRef(typography);latestType.current=typography
@@ -693,8 +672,7 @@ export function StandardMenuDesignCanvas({identity,screen,dictionary,english,pre
       }else paintMenuBackdrop(ctx,presenter,background)
       const detail=prepareDesignDetail(canvas,detailSurface.current,zoom)
       detail?.context.drawImage(canvas,0,0)
-      const heading=headingPosition(canvas)
-      if(!blackMessage)paintStandardMenuText(ctx,detail,drawText,canvas,screen,rows,type,caption,labelKey,audioUnavailable)
+      if(!blackMessage)paintStandardMenuText(ctx,detail,drawText,canvas,screen,rows,type,caption,{promptState,audioUnavailable,slot:selection?.slot})
       if(messageKey){
         const box=statusPanelBox(canvas),style=type[messageTextOwner]
         paintDesignForeground(ctx,detail,target=>{
@@ -704,7 +682,6 @@ export function StandardMenuDesignCanvas({identity,screen,dictionary,english,pre
         drawText(ctx,caption(messageKey),width/2,messageY,0.42,style?.colour??"#ff96e1","status",style?.size,detail,style?.face,undefined,{typography:fileMessageLayout})
         canvas.dataset.messageKey=messageKey
       }else delete canvas.dataset.messageKey
-      if(audioHelper) drawText(ctx,audioHelper.lines,heading.x,height-18*scaleY,0.3,"#fff","helper",undefined,detail)
       const at=presenter._studioLogo(width,height,27,8)/4
       const [left,top,edge,bottom]=presenter.HEAPF32.subarray(at,at+4)
       if(!blackMessage)paintDesignForeground(ctx,detail,target=>target.drawImage(logo,left,top,edge-left,bottom-top))
@@ -718,7 +695,7 @@ export function StandardMenuDesignCanvas({identity,screen,dictionary,english,pre
     repaint()
     const stop=surface.current && observeDesignViewport(surface.current,repaint)
     return ()=>{active=false;stop?.()}
-  },[identity,rows,screen.id,screen.titleKey,headingId,typeSignature,labelKey,messageKey,messageTextOwner,messageY,blackMessage,statusFill,audioUnavailable,audioHelper,dictionary,english,preview,scaleX,scaleY,zoom,panX,panY])
+  },[identity,rows,screen.id,screen.titleKey,headingId,typeSignature,promptState,labelKey,messageKey,messageTextOwner,messageY,blackMessage,statusFill,audioUnavailable,selection?.slot,dictionary,english,preview,scaleX,scaleY,zoom,panX,panY])
 
   return error?<p role="alert">{error}</p>:<>
     {label?.unavailable && <p role="status" className="absolute top-2 left-2 z-10 rounded bg-popover px-2 py-1 text-xs text-popover-foreground">
@@ -863,6 +840,8 @@ type HeadingDraw={
   measureAt:(anchorX:number)=>{extent?:CaptionExtent;box?:Extent & {sizing:SizingMode}};
 }
 export type DesignTextRow=MenuTextRow & {
+  verticalScale:number
+  sourceSlot?:number
   opacity:number
   presentation?:{box:Extent & {sizing:SizingMode};top:number;paint:MenuTextPaint & {typography:TextLayout}}
   button?:{
@@ -915,7 +894,7 @@ function drawInCaptionBox(targets:CanvasRenderingContext2D[],box:{left:number;to
 }
 
 export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,selectMany,moveSelection,identity,revision,hierarchy,containerFields,containerOriginals,visualOrder,x:sourceX,y:sourceY,logoOpacity,logoAnchorX,logoAnchorY,images,imageLayouts,backdrop,highlight,measureHighlight,inspectHighlight,
-  authoredImages,cursor,samplePointer,headings,previousScreen,previousTypography,dictionary,english,resolveRows,extent,paddingFor,hitSettings,lineHeight,select,navigate,view,zoom,preview,selected,nudge,changeView,move,resizeImage,previewImageResize,previewTransform,previewMotion,commitTransform,logoAspectLocked,logoMinimumSize,logoSizeBounds,locked,
+  authoredImages,cursor,samplePointer,headings,previousScreen,previousTypography,previousPromptState,previousAudioUnavailable,sourceFocusRow,dictionary,english,resolveRows,extent,paddingFor,hitSettings,lineHeight,select,navigate,view,zoom,preview,selected,nudge,changeView,move,resizeImage,previewImageResize,previewTransform,previewMotion,commitTransform,logoAspectLocked,logoMinimumSize,logoSizeBounds,locked,
   interactionPreview,eligibleFocus:declaredFocus,preferredFocus,neighbors,canActivate,focusLabel}:{arranging?:ArrangedScene;identity:string;revision:number;hierarchy:import("../../core/menu-document").MenuHierarchy;containerFields:import("../../core/menu-document").FieldValues;containerOriginals:import("../../core/menu-document").FieldValues;visualOrder:readonly string[];x:number;y:number;logoOpacity:number;
   backdrop:BackdropAppearance;
   highlight?:HighlightAppearance;
@@ -927,7 +906,7 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
   imageLayouts:{logo:ImageLayout;background:ImageLayout};
   authoredImages:DesignImageDraw[];
   headings:ReadonlyMap<MovableElement,HeadingDraw>;
-  previousScreen?:MenuDocument;previousTypography:StandardTypography;
+  previousScreen?:MenuDocument;previousTypography:StandardTypography;previousPromptState?:PromptState;previousAudioUnavailable:boolean;sourceFocusRow:string;
   dictionary:Readonly<Record<string,string>>;
   english:Readonly<Record<string,string>>;
   resolveRows:(positions?:ReadonlyMap<MovableElement,Point>,focused?:string,hovered?:string,pressed?:string)=>DesignTextRow[];
@@ -1680,7 +1659,8 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
       if (!active || !surface.current || !detailSurface.current) return
       const background=raster(images.background), logo=raster(images.logo)
       const canvas=surface.current
-      const ctx=canvas.getContext("2d")
+      // The detail canvas samples this surface on each paint. Preserve its rendering path across reads.
+      const ctx=canvas.getContext("2d",{willReadFrequently:false})
       if (!ctx) throw Error("The Design canvas could not initialize")
       const {width,height}=canvas
       const shapes:Record<string,SourceOutline>={}
@@ -1794,8 +1774,9 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
 
         if(previousScreen && fade<255){
           const caption=(key:string)=>resolveCaption({"text.key":key},dictionary,english).lines
+          const slot=drawnRows.find(row=>row.id===(interactionPreview?focused:sourceFocusRow))?.sourceSlot
           paintStandardMenuText(ctx,detail,drawText,canvas,previousScreen,standardMenuRows(previousScreen.entries),
-            previousTypography,caption,hasSourcePrompt(previousScreen)?promptKey(previousScreen):undefined,false,255-fade)
+            previousTypography,caption,{promptState:previousPromptState,audioUnavailable:previousAudioUnavailable,slot,fade:255-fade})
         }
       })
       for(const key of ["glyphs","optionsY","optionsX","optionsScale"] as const)delete canvas.dataset[key]
@@ -1916,7 +1897,7 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
           drawInCaptionBox(targets,clip?backgroundBox:undefined,()=>{
             glyphs=drawText(base,row.caption,anchorX,(box?.top??row.y)*scaleY,row.scale,foreground!,
               "row",row.size,rowDetail,row.face,undefined,
-              {...presentation?.paint,fade:layered?255:Math.round(fade*row.opacity),
+              {...presentation?.paint,verticalScale:row.verticalScale,fade:layered?255:Math.round(fade*row.opacity),
                 background:background && {...background,colour:backgroundColour!,box:backgroundBox},
                 glyphShadow:glyphShadow && {...glyphShadow,colour:shadowColour!},
                 outline:outline && {...outline,colour:outlineColour!}})
@@ -2040,7 +2021,7 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
     repaint()
     const stop=surface.current && observeDesignViewport(surface.current,repaint)
     return ()=>{active=false;cancelAnimationFrame(animationFrame);stop?.()}
-  },[identity,revision,inspectSource,sourceKey,arranging,visualOrder,hierarchy,containerFields,containerOriginals,x,y,logoOrigin.x,logoOrigin.y,logoAnchorX,logoAnchorY,logoOpacity,images,imageLayouts,authoredImages,backdrop,backdropGroup,spillSurface,highlight,measureHighlight,inspectHighlight,cursor,headings,previousScreen,previousTypeSignature,dictionary,english,rows,drag,keyPreview,pendingKeys,preview,zoom,panX,panY,logoSize?.width,logoSize?.height,interactionPreview,focused,eligibleFocus])
+  },[identity,revision,inspectSource,sourceKey,arranging,visualOrder,hierarchy,containerFields,containerOriginals,x,y,logoOrigin.x,logoOrigin.y,logoAnchorX,logoAnchorY,logoOpacity,images,imageLayouts,authoredImages,backdrop,backdropGroup,spillSurface,highlight,measureHighlight,inspectHighlight,cursor,headings,previousScreen,previousPromptState,previousAudioUnavailable,sourceFocusRow,previousTypeSignature,dictionary,english,rows,drag,keyPreview,pendingKeys,preview,zoom,panX,panY,logoSize?.width,logoSize?.height,interactionPreview,focused,eligibleFocus])
   return error ? <p role="alert">{error}</p> :
     <><ContextMenu disabled={interactionPreview || !!drag || !!marquee} onOpenChange={open=>{if(!open)setContextTarget(undefined)}}>
       <ContextMenuTrigger render={<canvas ref={surface} width={preview.width} height={preview.height} tabIndex={0} aria-label="Main Menu Design canvas"

@@ -20,6 +20,229 @@ from upgrade_saved_project import upgrade_records
 
 
 class AuthoredDictionary(unittest.TestCase):
+    def test_main_menu_destinations_keep_source_captions_independent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            studio = root / ".vice-city-studio"
+            source = root / "TEXT"
+            studio.mkdir()
+            source.mkdir()
+            stock = {"FEP_STG": "Start Game", "FEO_CON": "Controller Setup", "FEM_YES": "Yes"}
+            for locale in ("american", "french"):
+                (source / (locale + ".gxt")).write_bytes(authored_main(stock))
+            self.enterContext(patch("authoring.verified_english", return_value=(None, stock)))
+            revision = 0
+
+            def edit(command, **values):
+                nonlocal revision
+                state = apply(root, dict(command=command, identity="source-captions", revision=revision, **values))
+                revision = state["revision"]
+                return state
+
+            heading = "MENUPAGE_NEW_GAME/heading"
+            option = "MENUPAGE_OPTIONS/entry/0"
+            choice = "MENUPAGE_EXIT/entry/2"
+            original = open_record(studio, "source-captions")
+            self.assertEqual(original["originals"][heading]["text.key"], original["originals"][ROW_IDS[0]]["text.key"])
+            self.assertNotIn("text.mode", original["originals"]["MENUPAGE_EXIT/entry/0"])
+            for owner in (heading, option, choice):
+                edit("set", element=owner, field="text.mode", value="literal")
+                saved = edit("set", element=owner, field="text.literal", value=owner.split("/")[0])
+            keys = {owner: saved["localizedCaptions"][owner]["key"] for owner in (heading, option, choice)}
+            self.assertEqual(len(set(keys.values())), 3)
+            self.assertNotIn(ROW_IDS[0], saved["localizedCaptions"])
+            self.assertEqual(saved["captionOriginals"][option]["text.key"], "FEO_CON")
+            english = (studio / "assets/TEXT/american.gxt").read_bytes()
+            edit("language", value="french")
+            edit("set", element=option, field="text.mode", value="formatted")
+            saved = edit("set", element=option, field="text.formatted", value="~r~Commandes~s~")
+            self.assertEqual(saved["localizedCaptions"][option]["key"], keys[option])
+            self.assertEqual(main_strings((studio / "assets/TEXT/french.gxt").read_bytes(), western=False)[1],
+                             {keys[option]: "~r~Commandes~s~"})
+            self.assertEqual((studio / "assets/TEXT/american.gxt").read_bytes(), english)
+            restored = edit("reset", element=option, field="text.mode")
+            self.assertEqual(restored["captionOverrides"][option]["text.languageModes"]["french"], "gxt")
+            self.assertEqual(restored["captionOverrides"][option]["text.mode"], "literal")
+            edit("undo")
+            edit("redo")
+            self.assertEqual(open_record(studio, "source-captions")["overrides"][option]["text.caption"]["key"], keys[option])
+            design = edit("shared-create", element=option, value="Shared destination wording")["history"][-1]["element"]
+            edit("shared-apply", element=choice, design=design)
+            edit("set", element=choice, field="text.mode", value="literal")
+            edit("shared-set", design=design, field="text.literal", value="Confirmation")
+            edit("set", element=choice, field="text.literal", value="Confirmer")
+            shared = edit("reset", element=choice, field="text.literal", resetTarget="shared")
+            self.assertEqual(shared["localizedCaptions"][choice]["translations"]["french"]["values"]["text.literal"], "Confirmation")
+            self.assertEqual(shared["captionOverrides"][choice]["text.languageModes"]["french"], "literal")
+            journal = (studio / "installation.json").read_bytes()
+            with self.assertRaises(ValueError):
+                edit("behavior", element=choice, target="MENUPAGE_OPTIONS")
+            self.assertEqual((studio / "installation.json").read_bytes(), journal)
+
+    def test_first_wording_after_linking_destination_styles_reserves_keys_in_one_transaction(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            studio = root / ".vice-city-studio"
+            studio.mkdir()
+            (root / "TEXT").mkdir()
+            words = {"FEP_STG": "Start Game", "FEO_CON": "Controller Setup"}
+            (root / "TEXT/american.gxt").write_bytes(authored_main(words))
+            self.enterContext(patch("authoring.verified_english", return_value=(None, words)))
+            revision = 0
+
+            def edit(command, **values):
+                nonlocal revision
+                state = apply(root, dict(command=command, identity="later-wording", revision=revision, **values))
+                revision = state["revision"]
+                return state
+
+            owners = ["MENUPAGE_OPTIONS/entry/0", "MENUPAGE_NEW_GAME/heading"]
+            design = edit("shared-create", element=owners[0], value="Shared source style")["history"][-1]["element"]
+            for owner in owners:
+                edit("shared-apply", element=owner, design=design)
+            saved = edit("shared-set", design=design, field="text.literal", value="Shared caption")
+            keys = [saved["localizedCaptions"][owner]["key"] for owner in owners]
+            self.assertEqual(len(set(keys)), 2)
+            record = open_record(studio, "later-wording")
+            self.assertEqual(set(record["history"][-1]["placements"]), set(owners))
+            asset = studio / "assets/TEXT/american.gxt"
+            published = asset.read_bytes()
+            self.assertEqual(main_strings(published, western=False)[1], dict.fromkeys(keys, "Shared caption"))
+            edit("undo")
+            self.assertFalse(asset.exists())
+            edit("redo")
+            self.assertEqual(asset.read_bytes(), published)
+            self.assertEqual(open_record(studio, "later-wording")["overrides"], record["overrides"])
+
+    def test_previous_source_style_link_preserves_resource_baselines_across_history(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            studio = root / ".vice-city-studio"
+            studio.mkdir()
+            text = root / "TEXT"
+            text.mkdir()
+            stock = {"FEP_STG": "Start Game", "ACCURA": "Accuracy"}
+            (text / "american.gxt").write_bytes(authored_main(stock))
+            self.enterContext(patch("authoring.verified_english", return_value=(None, stock)))
+            owner = "MENUPAGE_NEW_GAME/heading"
+            revision = 0
+
+            def edit(command, **values):
+                nonlocal revision
+                state = apply(root, dict(command=command, identity="source-style", revision=revision, **values))
+                revision = state["revision"]
+                return state
+
+            design = edit("shared-create", element=HEADING, value="Source style")["history"][-1]["element"]
+            edit("shared-set", design=design, field="text.key", value="ACCURA")
+            edit("shared-set", design=design, field="text.fallback", value="Shared fallback")
+            edit("shared-apply", element=owner, design=design)
+            edit("set", element=owner, field="text.size", value=36)
+            path = studio / "installation.json"
+            # Before these source captions were editable, a valid style link
+            # affected their typography but never changed their stock GXT key.
+            primary = json.loads(path.read_bytes())
+            for fields in primary["originals"].values():
+                if fields.get("text.mode") == "gxt" and "text.proportional" not in fields:
+                    for field in ("text.mode", "text.key", "text.literal", "text.formatted", "text.fallback"):
+                        fields.pop(field, None)
+            old_bytes = json.dumps(primary, ensure_ascii=False).encode()
+            path.write_bytes(old_bytes)
+            explicit = root / "explicit-upgrade"
+            explicit.mkdir()
+            (explicit / "installation.json").write_bytes(old_bytes)
+            manifest = dict(entries=[], projectIdentity="source-style", sha256="source-style")
+            inventory = discover(root)
+            self.assertEqual(upgrade_records(explicit, manifest, inventory, set()), 1)
+            self.assertEqual((explicit / "installation.json").read_bytes(), old_bytes)
+            self.assertEqual(upgrade_records(explicit, manifest, inventory, set(), apply=True), 1)
+            self.assertEqual(upgrade_records(explicit, manifest, inventory, set(), apply=True), 0)
+            self.assertEqual(next(explicit.glob("before-upgrade-*.json")).read_bytes(), old_bytes)
+            reopened = open_record(studio, "source-style")
+            self.assertEqual(open_record(explicit, "source-style"), reopened)
+            self.assertEqual(reopened["revision"], revision)
+            self.assertEqual(reopened["overrides"][owner]["core.sharedBaseline"], ["text.fallback", "text.key"])
+            copies = list(studio.glob("installation.json.pre-destination-caption-resources-*.json"))
+            self.assertEqual([copy.read_bytes() for copy in copies], [old_bytes])
+            after = path.read_bytes()
+            open_record(studio, "source-style")
+            self.assertEqual(path.read_bytes(), after)
+            for command in ("undo", "undo", "redo", "redo"):
+                state = edit(command)
+                self.assertNotIn("text.key", state["captionOverrides"].get(owner, {}))
+                self.assertNotIn("text.fallback", state["captionOverrides"].get(owner, {}))
+                self.assertEqual(state["captionOriginals"][owner]["text.key"], "FEP_STG")
+            linked = edit("reset", element=owner, field="text.key", resetTarget="shared")
+            self.assertEqual(linked["captionOverrides"][owner]["text.key"], "ACCURA")
+            self.assertNotIn("text.fallback", linked["captionOverrides"][owner])
+            old_again = edit("undo")
+            self.assertNotIn("text.key", old_again["captionOverrides"].get(owner, {}))
+
+    def test_reset_wording_for_measurement_uses_creation_shared_and_fallback_text(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root/".vice-city-studio").mkdir()
+            (root/"TEXT").mkdir()
+            stock = {"FEP_STG":"Start Game"}
+            for locale in ("american","french"):
+                (root/"TEXT"/(locale+".gxt")).write_bytes(authored_main(stock))
+            self.enterContext(patch("authoring.verified_english",return_value=(None,stock)))
+            revision = 0
+            def edit(command,**fields):
+                nonlocal revision
+                result = apply(root,dict(command=command,identity="reset-wording",revision=revision,**fields))
+                revision = result["revision"]
+                return result
+
+            row = ROW_IDS[0]
+            edit("set",element=row,field="text.mode",value="formatted")
+            edit("set",element=row,field="text.formatted",value="~g~English wording~s~")
+            edit("language",value="french")
+            edit("set",element=row,field="text.mode",value="literal")
+            changed=edit("set",element=row,field="text.literal",value="Première version")
+            self.assertEqual(changed["captionWordingResets"][row]["baseline"],
+                             {"field":"text.formatted","value":"~g~English wording~s~","source":"english"})
+            key = changed["localizedCaptions"][row]["key"]
+            local_modes = changed["captionOverrides"][row]["text.languageModes"]
+            restored = edit("reset", element=row, field="text.literal", resetTarget="baseline")
+            self.assertEqual(restored["captionOverrides"][row]["text.languageModes"], local_modes)
+            self.assertEqual(restored["localizedCaptions"][row]["key"], key)
+            self.assertNotIn("french", restored["localizedCaptions"][row]["translations"])
+            stored = open_record(root/".vice-city-studio", "reset-wording")
+            self.assertEqual(caption_signature(stored, {}, row, stored["overrides"][row], stored["originals"][row]),
+                             ("text.formatted", "~g~English wording~s~"))
+            edit("undo")
+            copy=edit("duplicate",element=row)["history"][-1]["element"]
+            design=edit("shared-create",element=row,value="Reusable caption")["history"][-1]["element"]
+            edit("shared-apply",element=copy,design=design)
+            edit("shared-set",design=design,field="text.literal",value="Version partagée")
+            changed=edit("set",element=copy,field="text.literal",value="Version locale")
+            self.assertEqual(changed["captionWordingResets"][copy],{
+                "baseline":{"value":"Première version"},
+                "shared":{"value":"Version partagée"}})
+            for target,expected in (("baseline","Première version"),("shared","Version partagée")):
+                restored=edit("reset",element=copy,field="text.literal",resetTarget=target)
+                words=restored["localizedCaptions"][copy]["translations"]["french"]["values"]
+                self.assertEqual(words["text.literal"],expected)
+                self.assertEqual(restored["captionOverrides"][copy].get("text.languageModes"),
+                                 changed["captionOverrides"][copy].get("text.languageModes"))
+                edit("undo")
+
+            button=edit("insert",parent=MAIN,preset="button")["history"][-1]["element"]
+            edit("set",element=button,field="layout.sizing",value=1)
+            edit("set",element=button,field="text.mode",value="gxt")
+            reusable=edit("shared-create",element=button,value="Fallback caption")["history"][-1]["element"]
+            edit("shared-apply",element=button,design=reusable)
+            edit("shared-set",design=reusable,field="text.fallback",value="A")
+            edit("set",element=button,field="text.fallback",value="Much wider local wording")
+            wide=dict(width=180,height=16,originalWidth=160,originalHeight=24)
+            edit("set",element=button,field="layout.sizing",value=0,measurement=wide)
+            edit("set",element=button,field="input.hitBounds",value=2,measurement=wide)
+            edit("set",element=button,field="input.insetLeft",value=90,measurement=wide)
+            with self.assertRaisesRegex(ValueError,"positive hit width"):
+                edit("reset",element=button,field="text.fallback",resetTarget="shared",
+                     measurement={**wide,"width":12})
+
     def test_local_mode_and_shared_wording_keep_per_language_keys_and_publication(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
@@ -599,6 +822,47 @@ class AuthoredDictionary(unittest.TestCase):
                 self.assertNotEqual(peer_key, key)
                 self.assertEqual(dictionary("FrEnCh.GxT"), {peer_key: "~r~Café~s~"})
             self.assertEqual((source / "FrEnCh.GxT").read_bytes(), french)
+
+    def test_language_choice_revalidates_dictionary_and_preserves_casefolded_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, studio = root / "TEXT", root / ".vice-city-studio"
+            source.mkdir()
+            studio.mkdir()
+            stock = authored_main({"FEM_MM": "Main Menu"})
+            (source / "american.gxt").write_bytes(stock)
+            original, renamed = source / "Straße.GXT", source / "STRASSE.GxT"
+            original.write_bytes(stock)
+            revision = 0
+
+            def edit(command, **details):
+                nonlocal revision
+                result = apply(root, dict(command=command, identity="fixture", revision=revision, **details))
+                revision = result["revision"]
+                return result
+
+            selected = edit("language", value="Straße")
+            self.assertEqual((selected["language"], selected["languageId"]), ("Straße", "strasse"))
+            original.rename(renamed)
+            entry = next(item for item in discover(root)["languages"] if item["filename"] == renamed.name)
+            self.assertEqual(selected["languageId"], entry["normalizedId"])
+            reset = edit("language", value=None)
+            self.assertEqual(reset["languageId"], "american")
+            journal = studio / "installation.json"
+            before = journal.read_bytes()
+            renamed.write_bytes(b"TABL")
+            self.assertEqual(discover(root)["diagnostics"][0]["normalizedId"], "strasse")
+            with self.assertRaisesRegex(ValueError, "unavailable"):
+                edit("language", value="STRASSE")
+            self.assertEqual(journal.read_bytes(), before)
+            renamed.unlink()
+            with self.assertRaisesRegex(ValueError, "unavailable"):
+                edit("language", value="STRASSE")
+            self.assertEqual(journal.read_bytes(), before)
+            restored = edit("undo")
+            self.assertEqual((restored["language"], restored["languageId"]), ("Straße", "strasse"))
+            self.assertEqual(edit("redo")["languageId"], "american")
+
 
 
 class SavedCaptionMigration(unittest.TestCase):

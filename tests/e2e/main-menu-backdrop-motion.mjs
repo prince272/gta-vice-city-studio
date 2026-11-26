@@ -319,6 +319,60 @@ try{
   await reset("surface.opacity",logo)
   await equalRaster(stock,"all scoped Resets restored target")
 
+  evidence.step="Check the authored New Game heading in its own screen and as Main Menu's previous screen"
+  const newGame="MENUPAGE_NEW_GAME", headingId=newGame+"/heading"
+  async function openHeading() {
+    await tree(newGame).press("Enter")
+    if(await tree(newGame).getAttribute("aria-expanded")==="false")await tree(newGame).locator(".disclosure").click()
+    await tree(headingId).press("Enter")
+    await page.locator('canvas[data-standard-screen="'+newGame+'"][data-drawn="true"]').waitFor()
+    await search().fill("Content")
+  }
+  async function transitionFrames() {
+    await tree("MENUPAGE_START_MENU").press("Enter")
+    await select(owner)
+    await canvas().waitFor()
+    await previous("Start Game")
+    return {previous:await fixed(0),midpoint:await fixed(128),target:await fixed(255)}
+  }
+  const stockTransition=await transitionFrames()
+  await openHeading()
+  const selectedHeading=page.locator('.design-selection[data-owner="'+headingId+'"]')
+  const headingWidth=()=>selectedHeading.evaluate(node=>parseFloat(node.style.width))
+  const originalWidth=await until(async()=>await headingWidth() || false,"Loaded heading bounds")
+  const stockHeading=await fingerprint()
+  const mode=row("text.mode").getByRole("combobox")
+  await mode.click()
+  await transaction(headingId,"text.mode","literal",()=>page.getByRole("option",{name:"Literal Text",exact:true}).click())
+  const words="A different beginning", wordingInput=row("text.literal").getByRole("textbox")
+  await wordingInput.fill(words)
+  const wide=await until(async()=>{const width=await headingWidth();return width>originalWidth && width},"Heading draft measured")
+  await wordingInput.press("Control+Enter")
+  const published=await until(async()=>{const entry=(await state()).overrides[headingId]?.["text.caption"]
+    return entry?.translations.american?.values["text.literal"]===words && entry},"Destination heading published")
+  const changedHeading=await differentRaster(stockHeading,"Changed heading draw")
+  const headingBox=await selectedHeading.boundingBox()
+  assert.ok(headingBox)
+  const hit={x:headingBox.x+(wide-originalWidth)/2,y:headingBox.y+headingBox.height/2}
+  await tree(newGame+"/entry/0").press("Enter")
+  await page.mouse.click(hit.x,hit.y)
+  await until(async()=>await tree(headingId).getAttribute("aria-selected")==="true","Hit the authored heading beyond its stock extent")
+  const editedTransition=await transitionFrames()
+  assert.notEqual(editedTransition.previous,stockTransition.previous)
+  assert.notEqual(editedTransition.midpoint,stockTransition.midpoint)
+  assert.equal(editedTransition.target,stockTransition.target)
+  await editor.close()
+  await launch()
+  await openHeading()
+  await equalRaster(changedHeading,"Saved caption painted after reconnect")
+  assert.equal(await headingWidth(),wide)
+  await button(row("text.literal"),"Reset Text to Original").click()
+  await until(async()=>!(await state()).overrides[headingId]?.["text.caption"],"Reset original wording")
+  await transaction(headingId,"text.mode",undefined,()=>button(row("text.mode"),"Reset Text Mode to Original").click())
+  await equalRaster(stockHeading,"Exact stock heading restored")
+  assert.equal(await headingWidth(),originalWidth)
+  evidence.checks.push({id:"destination-heading-wording",owner:headingId,stockKey:"FEP_STG",key:published.key,
+    stockHeading,changedHeading,originalWidth,wide,hit,stockTransition,editedTransition})
   assert.deepEqual((await state()).overrides,JSON.parse(pristine).overrides)
   assert.deepEqual(await journal(),parent)
   const journey=["control","effective-value","setter","design","scoped-reset","undo-redo","reopen","sibling-preserved","cancel","single-commit"]

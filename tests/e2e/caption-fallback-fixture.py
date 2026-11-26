@@ -168,6 +168,7 @@ def lease(parent, scenario):
                                   "shared-image-layout": lambda: ({}, []),
                                   "parent-reset": lambda: ({}, []),
                                   "stroke-reset": lambda: ({}, []),
+                                  "main-menu-stock-font-scale": lambda: ({}, []),
                                   "authored-row-typography": lambda: ({}, []),
                                   "main-menu-highlight": seed_language,
                                   "main-menu-cursor": seed_language,

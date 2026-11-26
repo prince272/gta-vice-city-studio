@@ -146,6 +146,65 @@ class AuthoringTransactions(unittest.TestCase):
         self.assertEqual(state_for_ui(open_record(folder,"font-references"))["fontUses"],changed["fontUses"])
         self.assertEqual((folder/"installation.json").read_bytes(),raw)
 
+    def test_stock_row_font_axes_preserve_dictionary_and_recover_on_all_three_rows(self):
+        from authoring import FONT_SCALE_X, FONT_SCALE_Y, state_for_ui
+        folder, edit = self.journal_fixture("stock-font-axes")
+        dictionary = folder.parent / "TEXT" / "american.gxt"
+        stock_bytes = dictionary.read_bytes()
+        original = open_record(folder, "stock-font-axes")
+        self.assertTrue(all(original["originals"][row][FONT_SCALE_Y] == 1 for row in ROW_IDS))
+        changed = edit("set", elements=ROW_IDS, field=FONT_SCALE_Y, value=1.125)
+        for row in ROW_IDS:
+            self.assertEqual(changed["overrides"][row], {FONT_SCALE_Y: 1.13})
+            self.assertEqual(changed["captionOriginals"][row]["text.mode"], "gxt")
+        reset = edit("reset", elements=ROW_IDS, field=FONT_SCALE_Y)
+        self.assertFalse(any(FONT_SCALE_Y in reset["overrides"].get(row, {}) for row in ROW_IDS))
+        self.assertEqual(edit("undo")["overrides"], changed["overrides"])
+        self.assertEqual(edit("redo")["overrides"], reset["overrides"])
+        self.assertEqual(state_for_ui(open_record(folder,"stock-font-axes"))["overrides"], reset["overrides"])
+        self.assertEqual(dictionary.read_bytes(), stock_bytes)
+
+    def test_stock_font_scale_validates_button_artwork_and_smaller_state_insets(self):
+        folder, edit = self.journal_fixture("stock-scaled-insets")
+        row = ROW_IDS[1]
+        field = "text.scaleY"
+        disabled = "state.disabled.text.size"
+
+        def box(size, vertical, height):
+            return dict(width=120, height=height+16, originalWidth=72, originalHeight=12,
+                        scale=0.6, verticalScale=vertical, size=size)
+
+        # A 16 px square above the caption contributes to each measured state.
+        edit("set", element=row, field="button.art", value="FRONTEN1/vc_logo")
+        edit("set", element=row, field="button.arrange", value=2)
+        edit("set", element=row, field=disabled, value=8)
+        states = {row:{"disabled":box(8,1,4)}}
+        edit("set", element=row, field=HIT_AREA, value=INSET_HIT, measurement=box(21,1,12), sampleMeasurements=states)
+        edit("set", element=row, field=INSET_BOTTOM, value=19, measurement=box(21,1,12), sampleMeasurements=states)
+        current = (folder/"installation.json").read_bytes()
+        small = box(8, 0.5, 2)
+        normal = box(21, 0.5, 6)
+        with self.assertRaisesRegex(ValueError, "positive hit height"):
+            edit("set", element=row, field=field, value=0.5, measurement=normal,
+                 sampleMeasurements={row:{"disabled":small}})
+        self.assertEqual((folder/"installation.json").read_bytes(), current)
+        with self.assertRaisesRegex(ValueError, "selected vertical font scale"):
+            edit("set", element=row, field=field, value=0.5, measurement=normal,
+                 sampleMeasurements={row:{"disabled":box(8,1,4)}})
+        self.assertEqual((folder/"installation.json").read_bytes(), current)
+        design = edit("shared-create", element=row, value="Source row scale")["history"][-1]["element"]
+        edit("shared-apply", element=row, design=design)
+        before = (folder/"installation.json").read_bytes()
+        with self.assertRaisesRegex(ValueError, "positive hit height"):
+            edit("shared-set", design=design, field=field, value=0.5,
+                 measurements={row:normal}, sampleMeasurements={row:{"disabled":small}})
+        self.assertEqual((folder/"installation.json").read_bytes(), before)
+        result = edit("shared-set", design=design, field=field, value=1.5,
+                      measurements={row:box(21,1.5,18)}, sampleMeasurements={row:{"disabled":box(8,1.5,6)}})
+        self.assertEqual(result["sharedInherited"][row][field], 1.5)
+        self.assertEqual(edit("undo")["overrides"], result["overrides"])
+        self.assertEqual(edit("redo")["sharedInherited"], result["sharedInherited"])
+
     def test_registered_visual_commands_preserve_types_and_recover_atomically(self):
         from authoring import VISUAL_COMMANDS, LOGO, HEADING, ROW_IDS
         self.assertEqual(set(VISUAL_COMMANDS), {"MENUACTION_SUBTITLES","MENUACTION_LEGENDS"})
@@ -187,7 +246,7 @@ class AuthoringTransactions(unittest.TestCase):
         verify_record(open_record(folder,"visual-commands"),"visual-commands")
 
     def test_standard_menu_typography_and_sparse_shared_links(self):
-        from authoring import STANDARD_MENU_TEXT
+        from authoring import STANDARD_MENU_TEXT, STANDARD_WORDING_KEYS
         identity = "c" * 64
         folder, edit = self.journal_fixture(identity)
         row = "MENUPAGE_OPTIONS/entry/0"
@@ -198,7 +257,12 @@ class AuthoringTransactions(unittest.TestCase):
             self.assertEqual(STANDARD_MENU_TEXT[f"MENUPAGE_{operation}_IN_PROGRESS/small-message/text"], "message")
         self.assertEqual([STANDARD_MENU_TEXT[key] for key in (row, prompt, heading)], ["row", "prompt", "heading"])
         original = open_record(folder, identity)
-        self.assertTrue(all(original["originals"][key] == {"text.size": 21,"text.color":[255,150,225,255]} for key in STANDARD_MENU_TEXT))
+        for owner in STANDARD_MENU_TEXT:
+            baseline = {"text.size": 21, "text.color": [255,150,225,255]}
+            if owner in STANDARD_WORDING_KEYS:
+                baseline.update({"text.mode": "gxt", "text.key": STANDARD_WORDING_KEYS[owner],
+                                 "text.literal": "", "text.formatted": "", "text.fallback": ""})
+            self.assertEqual(original["originals"][owner], baseline)
         font = "font:" + hashlib.sha256(next((ROOT/"resources/fonts").rglob("BowlbyOne-Regular.ttf")).read_bytes()).hexdigest() + ":0"
         for owner in (row, prompt, heading):
             with self.assertRaises(ValueError):
@@ -1878,8 +1942,10 @@ class AuthoringTransactions(unittest.TestCase):
         rejected("dimensions","shared-set",design=design,field="image.mask",value=masks["mouse"])
         stock=edit("shared-apply",element=ROW_IDS[0],design=design,
             measurements={ROW_IDS[0]:dict(width=92,height=24,originalWidth=92,originalHeight=24)})
-        self.assertNotIn("image.mask",stock["sharedInherited"][ROW_IDS[0]])
-        rejected("text-only","set",element=ROW_IDS[0],field="image.mask",value=None)
+        self.assertEqual(stock["sharedInherited"][ROW_IDS[0]]["image.mask"],masks["logo"])
+        without_mask=edit("set",element=ROW_IDS[0],field="image.mask",value=None)
+        self.assertIsNone(without_mask["imageOverrides"][ROW_IDS[0]]["image.mask"])
+        rejected("dimensions","set",element=ROW_IDS[0],field="image.mask",value=masks["mouse"])
         edit("reset",element=second,field="state.pressed.button.art",resetTarget="shared")
         recovered=edit("reset",element=second,field="state.pressed.image.mask",resetTarget="shared")
         self.assertEqual(recovered["sharedInherited"][second]["state.pressed.image.mask"],masks["mouse"])
@@ -1924,10 +1990,12 @@ class AuthoringTransactions(unittest.TestCase):
         edit("shared-set",design=design,field="image.cropX",value=0)
         edit("shared-set",design=design,field="image.cropWidth",value=32)
         rejected("source", "shared-reset",design=design,field="image.cropX")
-        guarded = edit("shared-apply",element=ROW_IDS[0],design=design,
+        source = edit("shared-apply",element=ROW_IDS[0],design=design,
             measurements={ROW_IDS[0]:dict(width=92,height=24,originalWidth=92,originalHeight=24)})
-        self.assertNotIn(IMAGE_FIT,guarded["sharedInherited"][ROW_IDS[0]])
-        rejected("text-only", "set", element=ROW_IDS[0], field="image.cropWidth",value=5)
+        self.assertEqual(source["sharedInherited"][ROW_IDS[0]][IMAGE_FIT],1)
+        cropped = edit("set", element=ROW_IDS[0], field="image.cropWidth",value=5)
+        self.assertEqual(cropped["overrides"][ROW_IDS[0]]["image.cropWidth"],5)
+        rejected("source", "set", element=ROW_IDS[0], field="image.cropWidth",value=33)
 
     def test_button_artwork_uvs_validate_each_corner_and_preserve_legacy_sampling(self):
         from authoring import SPRITE_UV_BIAS, SPRITE_UVS, creation_defaults
@@ -1972,9 +2040,9 @@ class AuthoringTransactions(unittest.TestCase):
         edit("set", element=peer, field=SIZING, value=FIXED)
         linked = edit("shared-apply", element=peer, design=design)
         self.assertEqual(linked["sharedInherited"][peer]["uv.topLeftU"], -3.13)
-        guarded = edit("shared-apply", element=ROW_IDS[0], design=design,
+        source = edit("shared-apply", element=ROW_IDS[0], design=design,
             measurements={ROW_IDS[0]:dict(width=92,height=24,originalWidth=92,originalHeight=24)})
-        self.assertFalse(SPRITE_UVS.keys() & guarded["sharedInherited"][ROW_IDS[0]].keys())
+        self.assertEqual(source["sharedInherited"][ROW_IDS[0]]["uv.topLeftU"], -3.13)
         reset = edit("shared-set", design=design, field="uv.topLeftU", value=0.25)
         self.assertEqual(reset["sharedInherited"][peer]["uv.topLeftU"], 0.25)
         edit("set", element=peer, field="image.address", value=3)
@@ -2028,7 +2096,7 @@ class AuthoringTransactions(unittest.TestCase):
         peer = edit("insert", parent=MAIN, preset="button")["history"][-1]["element"]
         edit("set", element=peer, field=SIZING, value=FIXED)
         linked = edit("shared-apply", element=peer, design=design)
-        self.assertNotIn(address, linked["sharedInherited"].get(ROW_IDS[0], {}))
+        self.assertEqual(linked["sharedInherited"][ROW_IDS[0]][address], 1)
         self.assertEqual(linked["sharedInherited"][peer][address], 1)
         edit("set", element=peer, field=address, value=3)
         edit("set", element=peer, field="state.pressed.button.art", value=mouse)
@@ -2042,9 +2110,11 @@ class AuthoringTransactions(unittest.TestCase):
         saved = journal.read_bytes()
         with self.assertRaisesRegex(ValueError, "Wrap"):
             edit("shared-reset", design=design, field=address)
-        with self.assertRaises(ValueError):
-            edit("set", elements=[first,ROW_IDS[0]], field=filtering, value=1)
         self.assertEqual(journal.read_bytes(), saved)
+        filtered = edit("set", elements=[first, ROW_IDS[0]], field=filtering, value=1)
+        for owner in (first, ROW_IDS[0]):
+            self.assertEqual(filtered["overrides"][owner].get(filtering, 1), 1)
+        self.assertEqual(filtered["history"][-1]["owners"], [first, ROW_IDS[0]])
         edit("reset", element=peer, field="state.pressed.button.art", resetTarget="shared")
         reset = edit("shared-reset", design=design, field=address)
         self.assertEqual(reset["sharedInherited"][peer][address], 1)
@@ -2189,6 +2259,100 @@ class AuthoringTransactions(unittest.TestCase):
         changed = edit("shared-set-fields", **request, sampleMeasurements={peer:samples})
         self.assertEqual(changed["sharedInherited"][peer][PAD_LEFT], 3)
         self.assertEqual(changed["overrides"][peer][INSET_LEFT], 13)
+
+    def test_content_bounds_validate_disabled_caption_before_reducing_padding_or_releasing_fixed(self):
+        from authoring import state_for_ui
+        folder, edit = self.journal_fixture("state-content-bounds")
+        row, peer = ROW_IDS[1], ROW_IDS[0]
+        normal = dict(width=54, height=11, originalWidth=54, originalHeight=11, scale=0.6, size=21)
+        disabled = {**normal, "width":20, "height":4, "size":8}
+        samples = {row:{"disabled":disabled}}
+        single = dict(measurement=normal, sampleMeasurements=samples)
+        selection = dict(measurements={row:normal, peer:normal}, sampleMeasurements=samples)
+        journal = folder/"installation.json"
+        edit("set", element=row, field="state.disabled.text.size", value=8)
+        edit("set", elements=[peer,row], field=PAD_LEFT, value=20, **selection)
+        edit("set", element=row, field=HIT_AREA, value=INSET_HIT, **single)
+        edit("set", element=row, field=INSET_LEFT, value=30, **single)
+        before = journal.read_bytes()
+        with self.assertRaisesRegex(ValueError, "positive hit width"):
+            edit("reset", element=row, field=PAD_LEFT, **single)
+        with self.assertRaisesRegex(ValueError, "positive hit width"):
+            edit("set", elements=[peer,row], field=PAD_LEFT, value=0, **selection)
+        self.assertEqual(journal.read_bytes(), before)
+        edit("set", elements=[peer,row], field=SIZING, value=FIXED, **selection)
+        edit("reset", elements=[peer,row], field=PAD_LEFT, **selection)
+        before = journal.read_bytes()
+        with self.assertRaisesRegex(ValueError, "positive hit width"):
+            edit("set", elements=[peer,row], field=SIZING, value=CONTENT, **selection)
+        with self.assertRaisesRegex(ValueError, "selected Font Size"):
+            edit("reset", element=row, field=SIZING, measurement=normal, sampleMeasurements={row:{"disabled":normal}})
+        self.assertEqual(journal.read_bytes(), before)
+        edit("reset", element=row, field=INSET_LEFT, **single)
+        recovered = edit("reset", elements=[peer,row], field=SIZING, **selection)
+        edit("undo")
+        self.assertEqual(edit("redo")["overrides"], recovered["overrides"])
+        self.assertEqual(state_for_ui(open_record(folder,"state-content-bounds"))["overrides"], recovered["overrides"])
+
+    def test_linked_rounded_state_checks_proposed_padding_and_font_with_source_hits(self):
+        from authoring import APPEARANCE
+        folder, edit = self.journal_fixture("rounded-padding")
+        row = ROW_IDS[1]
+        normal = dict(width=54, height=11, scale=0.6, size=21)
+        disabled = {**normal,"width":20,"height":4,"size":8}
+        samples = {state:disabled if state=="disabled" else normal for state in APPEARANCE["previewLayers"]}
+        measurement = dict(measurement=normal, sampleMeasurements={row:samples})
+        edit("set", element=row, field="state.disabled.text.size", value=8)
+        edit("set", element=row, field=PAD_TOP, value=12, **measurement)
+        edit("set", element=row, field="button.treatment", value=2)
+        edit("set", element=row, field="surface.corner", value=1)
+        edit("set", element=row, field="surface.radius", value=4, **measurement)
+        before = (folder/"installation.json").read_bytes()
+        with self.assertRaisesRegex(ValueError, "Corner Radius"):
+            edit("reset", element=row, field=PAD_TOP, **measurement)
+        self.assertEqual((folder/"installation.json").read_bytes(), before)
+        design = edit("shared-create", element=row, value="Rounded source rows")["history"][-1]["element"]
+        edit("reset", element=row, field="surface.radius", **measurement)
+        edit("reset", element=row, field=PAD_TOP, **measurement)
+        edit("shared-apply", element=row, design=design, measurements={row:normal}, sampleMeasurements={row:samples})
+        before = (folder/"installation.json").read_bytes()
+        def padding(value, boxes):
+            return edit("shared-set-fields", design=design, fields={PAD_TOP:value,PAD_BOTTOM:value},
+                        measurements={row:normal}, sampleMeasurements={row:boxes})
+        with self.assertRaisesRegex(ValueError, "Corner Radius"):
+            padding(0,samples)
+        with self.assertRaisesRegex(ValueError, "selected Font Size"):
+            padding(0,{**samples,"disabled":normal})
+        self.assertEqual((folder/"installation.json").read_bytes(), before)
+        recovered = padding(3,samples)
+        edit("undo")
+        self.assertEqual(edit("redo")["sharedDesigns"], recovered["sharedDesigns"])
+
+    def test_shared_fixed_release_requires_the_rounded_states_own_font_measurement(self):
+        from authoring import APPEARANCE
+        folder, edit = self.journal_fixture("shared-rounded-release")
+        row = ROW_IDS[1]
+        normal = dict(width=54, height=11, originalWidth=54, originalHeight=11, scale=0.6, size=21)
+        disabled = {**normal, "width":20, "height":4, "size":8}
+        samples = {state:disabled if state=="disabled" else normal for state in APPEARANCE["previewLayers"]}
+        measured = dict(measurements={row:normal}, sampleMeasurements={row:samples})
+        edit("set", element=row, field="state.disabled.text.size", value=8)
+        design = edit("shared-create", element=row, value="Rounded rows")["history"][-1]["element"]
+        edit("shared-apply", element=row, design=design, **measured)
+        edit("shared-set", design=design, field=SIZING, value=FIXED, **measured)
+        for key, value in (("button.treatment",2),("surface.corner",1),("surface.radius",4)):
+            edit("set", element=row, field=key, value=value)
+        before = (folder/"installation.json").read_bytes()
+        with self.assertRaisesRegex(ValueError, "selected Font Size"):
+            edit("shared-set", design=design, field=SIZING, value=CONTENT, measurements={row:normal},
+                 sampleMeasurements={row:{**samples,"disabled":normal}})
+        with self.assertRaisesRegex(ValueError, "Corner Radius"):
+            edit("shared-set", design=design, field=SIZING, value=CONTENT, **measured)
+        self.assertEqual((folder/"installation.json").read_bytes(), before)
+        edit("reset", element=row, field="surface.radius")
+        edit("shared-set", design=design, field=SIZING, value=CONTENT)
+        edit("set", element=row, field=PAD_TOP, value=3)
+        edit("reset", element=row, field=PAD_TOP)
 
     def test_caption_anchor_scopes_preserve_placement_and_history(self):
         from authoring import HEADING, HUD_CAPTIONS
@@ -3654,6 +3818,98 @@ class AuthoringTransactions(unittest.TestCase):
             edit("set", elements=owners, field=colour, value=[40, 100, 150, 255])
         self.assertEqual(journal.read_bytes(), before)
 
+    def test_insets_respect_other_button_states_and_leave_mixed_selection_unchanged_on_rejection(self):
+        folder, edit = self.journal_fixture("insets-state-font")
+        first, second = ROW_IDS[:2]
+        normal = dict(width=140, height=21, originalWidth=140, originalHeight=21, scale=0.6, size=21)
+        disabled = {**normal, "width":70, "height":10, "size":10}
+        samples = {second:{"disabled":disabled}}
+        edit("set", element=second, field="state.disabled.text.size", value=10, measurement=disabled)
+        destinations = (dict(element=second, measurement=normal),
+                        dict(elements=[first, second], measurements={first:normal, second:normal}))
+        edit("set", field=HIT_AREA, value=INSET_HIT, sampleMeasurements=samples, **destinations[1])
+        journal = folder / "installation.json"
+        for destination in destinations:
+            for field, value, axis in ((INSET_LEFT, 76, "width"), (INSET_RIGHT, 70, "width"),
+                                       (INSET_TOP, 12, "height"), (INSET_BOTTOM, 10, "height")):
+                previous = journal.read_bytes()
+                with self.assertRaisesRegex(ValueError, f"positive hit {axis}"):
+                    edit("set", field=field, value=value, sampleMeasurements=samples, **destination)
+                self.assertEqual(journal.read_bytes(), previous)
+        edit("set", field=INSET_RIGHT, value=69, sampleMeasurements=samples, **destinations[1])
+        saved = journal.read_bytes()
+        for owner in (first, second):
+            self.assertEqual(json.loads(saved)["overrides"][owner][INSET_RIGHT], 69)
+        edit("undo")
+        edit("redo")
+        for owner in (first, second):
+            self.assertEqual(json.loads(journal.read_bytes())["overrides"][owner][INSET_RIGHT], 69)
+
+        edit("reset", element=second, field=HIT_AREA)
+        smaller = {**disabled, "width":40, "size":6}
+        edit("set", element=second, field="state.disabled.text.size", value=6, measurement=smaller)
+        previous = journal.read_bytes()
+        with self.assertRaisesRegex(ValueError, "positive hit width"):
+            edit("set", element=second, field=HIT_AREA, value=INSET_HIT, measurement=normal,
+                 sampleMeasurements={second:{"disabled":smaller}})
+        self.assertEqual(journal.read_bytes(), previous)
+
+    def test_local_artwork_removal_preserves_smaller_state_hit_region(self):
+        folder, edit = self.journal_fixture("local-artwork-state-hit")
+        first, second = ROW_IDS[:2]
+        normal = dict(width=140, height=21, originalWidth=140, originalHeight=21, scale=0.6, size=21)
+        disabled = {**normal, "width":70, "height":10, "size":10}
+        for owner in (first, second):
+            edit("set", element=owner, field="button.art", value="FRONTEN1/mouse")
+        edit("set", element=second, field="state.disabled.text.size", value=10, measurement=disabled)
+        with_image = {second:{"disabled":{**disabled, "width":86}}}
+        edit("set", element=second, field=HIT_AREA, value=INSET_HIT, measurement=normal, sampleMeasurements=with_image)
+        edit("set", element=second, field=INSET_LEFT, value=76, measurement=normal, sampleMeasurements=with_image)
+        journal = folder / "installation.json"
+        saved = journal.read_bytes()
+        samples = {second:{"disabled":disabled}}
+        for destination in (dict(element=second, measurement=normal),
+                            dict(elements=[first, second], measurements={first:normal, second:normal})):
+            with self.assertRaisesRegex(ValueError, "positive hit width"):
+                edit("reset", field="button.art", sampleMeasurements=samples, **destination)
+            self.assertEqual(journal.read_bytes(), saved)
+        edit("set", element=second, field=INSET_LEFT, value=69, measurement=normal, sampleMeasurements=with_image)
+        result = edit("reset", element=second, field="button.art", measurement=normal, sampleMeasurements=samples)
+        self.assertNotIn("button.art", result["imageOverrides"].get(second, {}))
+
+    def test_shared_artwork_reset_validates_stock_hit_and_corners_before_replacing_paint(self):
+        from authoring import APPEARANCE
+        folder, edit = self.journal_fixture("shared-stock-art-geometry")
+        owner = ROW_IDS[0]
+        design = edit("shared-create", element=owner, value="Optional Button Image")["history"][-1]["element"]
+        edit("shared-apply", element=owner, design=design)
+        large = dict(width=146, height=24, originalWidth=130, originalHeight=12, scale=0.6, size=21)
+        small = {**large, "width":130, "height":12}
+        for image_field in ("button.art", "state.pressed.button.art"):
+            edit("shared-set", design=design, field=image_field, value="FRONTEN1/vc_logo")
+            edit("set", element=owner, field=HIT_AREA, value=INSET_HIT, measurement=large)
+            edit("set", element=owner, field=INSET_LEFT, value=137, measurement=large)
+            journal = folder / "installation.json"
+            saved = journal.read_bytes()
+            samples = {owner:{sample:small for sample in APPEARANCE["previewLayers"]}}
+            with self.assertRaisesRegex(ValueError, "positive hit width"):
+                edit("shared-reset", design=design, field=image_field, sampleMeasurements=samples)
+            self.assertEqual(saved, journal.read_bytes())
+            edit("reset", element=owner, field=INSET_LEFT, measurement=large)
+            edit("reset", element=owner, field=HIT_AREA)
+            edit("set", element=owner, field="button.treatment", value=1)
+            edit("set", element=owner, field="surface.corner", value=1)
+            edit("set", element=owner, field="surface.radius", value=9, measurement=large)
+            saved = journal.read_bytes()
+            with self.assertRaisesRegex(ValueError, "Corner Radius"):
+                edit("shared-reset", design=design, field=image_field, sampleMeasurements=samples)
+            self.assertEqual(saved, journal.read_bytes())
+            edit("reset", element=owner, field="surface.radius", measurement=large)
+            result = edit("shared-reset", design=design, field=image_field, sampleMeasurements=samples)
+            self.assertNotIn(image_field, result["sharedInherited"].get(owner, {}))
+            edit("reset", element=owner, field="surface.corner")
+            edit("reset", element=owner, field="button.treatment")
+
     def test_button_treatment_artwork_and_state_round_trip(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -3668,8 +3924,9 @@ class AuthoringTransactions(unittest.TestCase):
                 revision = state["revision"]
                 return state
 
-            with self.assertRaisesRegex(ValueError, "text-only Button"):
-                edit("set", field="button.art", value="FRONTEN1/mouse")
+            assigned = edit("set", field="button.art", value="FRONTEN1/mouse")
+            self.assertEqual(assigned["imageOverrides"][ROW_IDS[0]]["button.art"], "FRONTEN1/mouse")
+            edit("reset", field="button.art")
             with self.assertRaisesRegex(ValueError, "timed Transition"):
                 edit("set", field="state.time", value=0)
             edit("set", field="button.treatment", value=2)
@@ -3703,13 +3960,15 @@ class AuthoringTransactions(unittest.TestCase):
             edit("shared-set", design=design, field="button.treatment", value=1)
             edit("shared-set", design=design, field="button.art", value=image)
             linked = edit("shared-apply", design=design)
-            self.assertNotIn("button.art", linked["sharedInherited"][ROW_IDS[0]])
+            self.assertEqual(linked["sharedInherited"][ROW_IDS[0]]["button.art"], image)
             self.assertEqual(linked["overrides"][ROW_IDS[0]]["button.treatment"], 2)
             shared = edit("reset", field="button.treatment", resetTarget="shared")
             self.assertEqual(shared["sharedInherited"][ROW_IDS[0]]["button.treatment"], 1)
             original = edit("reset", field="button.treatment", resetTarget="baseline")
             self.assertEqual(original["overrides"][ROW_IDS[0]]["button.treatment"], 0)
-            artwork = edit("shared-apply", button, design=design)
+            samples = {state:{**measurement, "scale":0.6, "size":21} for state in
+                       ("normal", "selected", "hovered", "focused", "pressed", "disabled")}
+            artwork = edit("shared-apply", button, design=design, sampleMeasurements={button:samples})
             self.assertEqual(artwork["sharedInherited"][button]["button.art"], image)
 
     def test_screen_layout_guards_derived_positions_and_preserves_captured_defaults(self):
@@ -4620,8 +4879,10 @@ class AuthoringTransactions(unittest.TestCase):
             edit("shared-apply", element=owner, design=design)
         edit("set", element=row, field=focused, value=36)
         edit("set", element=row, field="state.hovered.text.face", value=font)
-        edit("set", element=row, field=HIT_AREA, value=INSET_HIT, measurement=measured(21))
-        edit("set", element=row, field=INSET_LEFT, value=30, measurement=measured(21))
+        initial_samples = {row:{"hovered":measured(21, face=font), "focused":measured(36),
+                                "pressed":measured(36, face=font)}}
+        edit("set", element=row, field=HIT_AREA, value=INSET_HIT, measurement=measured(21), sampleMeasurements=initial_samples)
+        edit("set", element=row, field=INSET_LEFT, value=30, measurement=measured(21), sampleMeasurements=initial_samples)
         edit("set", element=peer, field=SIZING, value=FIXED, measurement=measured(21))
         edit("set", element=peer, field=HIT_AREA, value=ELEMENT_BOUNDS)
         # peer uses fixed bounds; unused keeps its source hit rule. Only the
@@ -4760,7 +5021,8 @@ class AuthoringTransactions(unittest.TestCase):
         edit("shared-set", design=alternate, field=base, value=faces["Hairline"])
         reject("positive hit width", "shared-apply", element=owner, design=alternate,
                sampleMeasurements=samples(faces["Hairline"], affected))
-        edit("set", element=owner, field=INSET_LEFT, value=45, measurement=measurement())
+        edit("set", element=owner, field=INSET_LEFT, value=45, measurement=measurement(),
+             sampleMeasurements=samples(faces["Black"], ("focused","pressed")))
         state = edit("shared-apply", element=owner, design=alternate,
                      sampleMeasurements=samples(faces["Hairline"], affected))
         self.assertEqual(state["sharedLinks"][owner], alternate)
@@ -5284,8 +5546,12 @@ class AuthoringTransactions(unittest.TestCase):
             # Source row and heading use different horizontal scales.
             ui = selected("set", [first, HEADING], "text.scaleX", value=0.834)
             self.assertEqual([ui["overrides"][key]["text.scaleX"] for key in (first, HEADING)], [0.83, 0.83])
+            ui = selected("set", [HEADING, first], "text.scaleY", value=1.5)
+            self.assertEqual([ui["overrides"][key]["text.scaleY"] for key in (HEADING, first)], [1.5, 1.5])
+            ui = selected("reset", [HEADING, first], "text.scaleY")
+            self.assertTrue(all("text.scaleY" not in ui["overrides"][key] for key in (HEADING, first)))
             before = (folder / "installation.json").read_bytes()
-            for owners, field, value in (([HEADING, first], "text.scaleY", 1.5),
+            for owners, field, value in (([HEADING, LOGO], "text.scaleY", 1.5),
                                          ([first, LOGO], "text.size", 18), ([first, second], "text.scaleX", 0)):
                 with self.assertRaises(ValueError):
                     selected("set", owners, field, value=value)

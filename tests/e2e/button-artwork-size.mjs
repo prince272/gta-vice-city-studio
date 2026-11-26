@@ -106,7 +106,7 @@ async function stockGuards(){
     await select(id)
     const bytes=await lease.journal()
     await search("Button Image")
-    assert.ok(await combo("Button Image").isDisabled())
+    assert.ok(await combo("Button Image").isEnabled())
     await search("Source Size")
     assert.equal(await field(normalField).count(),0)
     assert.deepEqual(await lease.journal(),bytes)
@@ -121,9 +121,13 @@ async function multiple(first,second){
   await assign(second,"Vice City Logo")
   await tree(first).click({modifiers:["Control"]})
   await size(first+" + "+second,"normal","256 × 256","selection")
+  const before=await lease.journal()
   await tree(rows[0]).click({modifiers:["Control"]})
   await search("Source Size")
   assert.equal(await field(normalField).count(),0)
+  assert.deepEqual(await lease.journal(),before)
+  evidence.checks.push({id:"source-artwork-guard",owners:[first,second,rows[0]],field:normalField,
+    verified:["selection-intersection","unassigned-hidden","zero-writes"]})
 }
 async function shared(first,second){
   const name="Button artwork raster",design=await create(first,name)
@@ -149,16 +153,18 @@ async function shared(first,second){
 }
 try{
   await open()
-  const first=await add("Button")
+  await stockGuards()
+  const first=await add("Menu Text Button")
   await select(first)
   await search("Source Size")
   assert.equal(await field(normalField).count(),0)
   await assign(first,"Vice City Logo")
   await size(first,"normal","256 × 256","instance")
   await previewSource(first,"Button Image","256 × 256","Mouse","32 × 32")
-  const second=await add("Button")
+  const second=rows[1]
   await select(second)
   await assign(second,"Mouse")
+  await size(second,"normal","32 × 32","instance")
   await multiple(first,second)
   await select(first)
   for(const state of ["Selected","Hovered","Focused","Pressed","Disabled"]){
@@ -173,7 +179,6 @@ try{
   await size(first,"pressed","256 × 256","instance")
   await setSample("Normal")
   await shared(first,second)
-  await stockGuards()
   evidence.outcome="Passed"
   delete evidence.step
 }catch(error){

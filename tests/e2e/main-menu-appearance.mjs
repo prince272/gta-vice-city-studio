@@ -633,6 +633,12 @@ try {
   evidence.error=String(error.stack??error)
   evidence.failure=await editorFailure(page).catch(error=>({error:String(error)}))
   if(page && !page.isClosed()) {
+    evidence.context={
+      expectedOwner:owner,
+      selected:await page.locator("[data-instance-id][aria-selected=true]").evaluateAll(nodes=>nodes.map(node=>node.dataset.instanceId)),
+      tabs:await page.getByRole("tab",{selected:true}).allTextContents(),
+      stateChooser:await panel().getByRole("combobox",{name:"State",exact:true}).evaluateAll(nodes=>nodes.map(node=>node.getAttribute("aria-expanded"))),
+    }
     try {
       if(await picker().isVisible()) {await page.keyboard.press("Escape");await page.keyboard.press("Escape")}
       await edits.restoreFailedEdits(page)

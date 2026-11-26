@@ -6,8 +6,8 @@ import {SourceAssetUses} from "./source-asset-uses"
 import { dictionaryUses, dictionaryAssets, type GameTextInventory } from "../../core/game-text"
 import type { AssetInspection } from "./assets-browser"
 
-export function DictionaryAssets({inventory,savedLanguage,englishDigest,query,selection,inspect,properties}:AssetInspection & {
-  inventory:GameTextInventory;savedLanguage:string;englishDigest:string;query:string
+export function DictionaryAssets({inventory,savedLanguageId,englishDigest,query,selection,inspect,properties}:AssetInspection & {
+  inventory:GameTextInventory;savedLanguageId:string;englishDigest:string;query:string
 }) {
   const items=dictionaryAssets(inventory)
   const selected=selection?.kind==="dictionary"?items.find(item=>item.path===selection.id):undefined
@@ -26,7 +26,7 @@ export function DictionaryAssets({inventory,savedLanguage,englishDigest,query,se
           ["Tables",formatStudioNumber(selected.dictionary.tables)],["SHA-256",selected.dictionary.sha256],
         ].map(([label,value])=><div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="break-all">{value}</dd></div>)}
       </dl>:<><p className="mt-2 font-medium">Unavailable</p><p>{selected.error}</p></>}
-      <SourceAssetUses key={selected.path} uses={dictionaryUses(selected,inventory,savedLanguage,englishDigest)}/>
+      <SourceAssetUses key={selected.path} uses={dictionaryUses(selected,inventory,savedLanguageId,englishDigest)}/>
     </section>,properties)}
     {matches.length?<ul className="grid gap-1">{matches.map(item=><li key={item.path}>
       <Button type="button" variant={item.path===selected?.path?"default":"ghost"} size="sm" className="w-full justify-start"

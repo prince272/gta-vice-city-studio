@@ -171,6 +171,75 @@ async function edgeJourney(side,value,layout) {
     verified:["control","effective-value","setter","design","single-commit","preview","invalid-recovery","cancel",
       "scoped-reset","undo-redo","reopen","sibling-preserved"],initial,moved})
 }
+async function smallerDisabledState() {
+  const target=main+"/entry/1",peer=main+"/entry/0"
+  const canvas=page.locator("canvas.design-surface")
+  const frame=async()=>JSON.parse(await canvas.getAttribute("data-button-frames"))[target]
+  async function showSample(label) {
+    await button(page,"View Options").click()
+    await page.getByRole("menuitem",{name:"Preview State",exact:true}).press("ArrowRight")
+    await page.getByRole("menuitemradio",{name:label,exact:true}).click()
+    return until(async()=>{
+      const current=await frame()
+      return current.state===label.toLowerCase() && current.bounds.width/(Number(await canvas.getAttribute("height"))/480)
+    },"Measure "+label+" caption bounds")
+  }
+  owner=peer
+  await inspect()
+  await choose("Insets")
+  owner=target
+  await inspect()
+  await choose("Insets")
+  await panel().getByLabel("Search Properties").fill("Appearance States")
+  await panel().getByRole("combobox",{name:"State",exact:true}).click()
+  await page.getByRole("option",{name:"Disabled",exact:true}).click()
+  const font=button(panel(),"Disabled Font")
+  if(await font.getAttribute("aria-expanded")==="false")await font.press("Enter")
+  const size=panel().getByLabel("Disabled Font Size",{exact:true}).and(page.locator(':not([aria-hidden="true"])'))
+  await act("Use smaller Disabled font",async()=>{await size.fill("10");await size.press("Enter")})
+  const small=await showSample("Disabled"),large=await showSample("Normal")
+  const invalid=Math.ceil(small),valid=invalid-1
+  assert.ok(0<valid && valid<small && invalid<large)
+  const unchanged=await journal()
+  for(const selection of ["single","mixed"]){
+    await inspect()
+    if(selection==="mixed")await row(peer).click({modifiers:["Control"]})
+    await panel().getByLabel("Search Properties").fill("Hit")
+    await openInsets()
+    await input("Left").fill(String(invalid))
+    await input("Left").press("Enter")
+    assert.equal(await input("Left").getAttribute("aria-invalid"),"true")
+    assert.deepEqual(await journal(),unchanged)
+    await input("Left").press("Escape")
+  }
+  await inspect()
+  await openInsets()
+  const initial=await region()
+  await act("Save an inset within Disabled and Normal bounds",async()=>{
+    await input("Left").fill(String(valid));await input("Left").press("Enter")
+  })
+  const accepted=await until(async()=>{const box=await region();return box && box.width<initial.width && box},"Valid inset changes Normal bounds")
+  await undo()
+  await expectRegion(initial)
+  await redo()
+  await expectRegion(accepted)
+  const saved=await journal()
+  await editor.close()
+  await launch(false)
+  await inspect()
+  await openInsets()
+  assert.equal((await edges())[0],valid)
+  assert.deepEqual(await journal(),saved)
+  await undo()
+  await undo()
+  await undo()
+  owner=peer
+  await inspect()
+  await undo()
+  assert.deepEqual((await store()).overrides,baseline.overrides)
+  evidence.checks.push({owner:target,peer,field:"input.insetLeft",small,large,valid,invalid,
+    verified:["inactive-state-bounds","mixed-rejection","unchanged-journal","undo-redo","reopen"]})
+}
 async function exercise(id) {
   owner=id
   await inspect()
@@ -248,6 +317,7 @@ try {
     assert.equal(baseline.overrides[id],undefined,"Expected stock QA input for "+id)
     await exercise(id)
   }
+  await smallerDisabledState()
   evidence.outcome="Passed"
   delete evidence.step
 } catch(error) {

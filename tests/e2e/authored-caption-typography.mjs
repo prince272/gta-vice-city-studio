@@ -47,7 +47,7 @@ async function open(first){
   if(await tree(menu).getAttribute("aria-expanded")==="false")await tree(menu).locator(".disclosure").click()
 }
 
-async function transact(label,action,{id,field,value,delta=1}={}){
+async function transact(label,action,{id,owners,field,value,delta=1}={}){
   const before=await saved()
   evidence.step=label
   await action()
@@ -61,16 +61,18 @@ async function transact(label,action,{id,field,value,delta=1}={}){
   assert.deepEqual(next.editor??{},before.editor??{})
   assert.deepEqual(next.project??{},before.project??{})
   if(id)assert.equal(event.element,id)
-  const otherOwners=state=>Object.entries(state.overrides).filter(([key])=>key!==event.element)
+  if(owners)assert.deepEqual([...event.owners].sort(),[...owners].sort())
+  const edited=owners??[event.element]
+  const otherOwners=state=>Object.entries(state.overrides).filter(([key])=>!edited.includes(key))
   assert.deepEqual(otherOwners(next),otherOwners(before))
-  if(field){
-    const expected=structuredClone(before.overrides[event.element]??{})
+  if(field)for(const owner of edited){
+    const expected=structuredClone(before.overrides[owner]??{})
     if(value===undefined)delete expected[field]
     else expected[field]=value
-    assert.deepEqual(next.overrides[event.element]??{},expected)
+    assert.deepEqual(next.overrides[owner]??{},expected)
   }
   await history().locator(`li[data-revision="${event.revision}"][data-applied="${delta>0}"]`).waitFor({state:"attached"})
-  evidence.checks.push({id:"transaction",label,owner:event.element,field,value,revision:next.revision})
+  evidence.checks.push({id:"transaction",label,owner:event.element,owners,field,value,revision:next.revision})
   return event
 }
 
@@ -319,6 +321,142 @@ async function verifyPresets(){
       "glyph shadow","exact font weight","available font style","guarded state font size","aligned hit","fixed width","scoped creation reset","duplicate","reopen"]})
 }
 
+const stockRows=[
+  {key:"FEP_STG",caption:"Start Game"},{key:"FEP_OPT",caption:"Options"},{key:"FEP_QUI",caption:"Quit Game"},
+].map((row,slot)=>({...row,id:menu+"/entry/"+slot}))
+const stockScales=[
+  {field:"text.scaleX",label:"Horizontal Font Scale",dimension:"width",original:0.6,drafts:[0.786,0.856,0.926],
+    values:[0.79,0.86,0.93],mixed:1.05},
+  {field:"text.scaleY",label:"Vertical Font Scale",dimension:"height",original:1,drafts:[1.126,1.186,1.246],
+    values:[1.13,1.19,1.25],mixed:1.35},
+]
+
+async function stockCaptionAndAction({key,caption}){
+  await search("Text Mode")
+  assert.equal(await row("text.mode").getByRole("combobox").innerText(),"Game Text Resource")
+  await search("Game Text Resource")
+  assert.equal(await row("text.key").getByRole("combobox").inputValue(),key)
+  await resolvedResourceCaption(page,caption)
+  await page.getByRole("tab",{name:"Actions",exact:true}).click()
+  const actions=page.getByRole("region",{name:"Selected actions"})
+  const action=actions.locator('[data-property-id="behavior.action"]')
+  assert.equal(await action.getAttribute("data-action-id"),"MENUACTION_CHANGEMENU")
+  assert.equal(await action.locator("dd").innerText(),"Change Menu")
+  assert.equal(await actions.locator('[data-property-id="behavior.trigger"] dd').innerText(),"Activate")
+  assert.equal(await actions.locator('[data-property-id="behavior.target"] dd').innerText(),caption)
+  await page.getByRole("tab",{name:"Properties",exact:true}).click()
+}
+
+async function stockFrames(){
+  return canvas().evaluate(async(node,ids)=>{
+    const frames=JSON.parse(node.dataset.buttonFrames)
+    const ctx=node.getContext("2d")
+    return Promise.all(ids.map(async(id,slot)=>{
+      const {bounds:{width,height},colour}=frames[id]
+      // Keep one source line band while isolating real foreground ink from the neighboring selection highlight.
+      const top=Math.floor((170+slot*29)*node.height/448)
+      const bottom=Math.floor((170+(slot+1)*29)*node.height/448)
+      const pixels=ctx.getImageData(0,top,node.width,bottom-top).data
+      const rgba=colour.slice(1).match(/../g).map(channel=>parseInt(channel,16))
+      const ink=new Uint8Array(pixels.length/4)
+      for(let i=0;i<ink.length;i++)if(rgba.every((value,k)=>pixels[4*i+k]===value))ink[i]=1
+      if(!ink.includes(1))throw Error("No stock caption ink in "+id)
+      const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",ink))
+      return {width,height,sha256:Array.from(digest,byte=>byte.toString(16).padStart(2,"0")).join("")}
+    }))
+  },stockRows.map(item=>item.id))
+}
+
+function checkScaledRow(before,after,dimension){
+  const fixed=dimension==="width"?"height":"width"
+  assert.ok(after[dimension]>before[dimension],dimension+" grew")
+  assert.equal(after[fixed],before[fixed],fixed+" preserved")
+  assert.notEqual(after.sha256,before.sha256,"Source caption ink changed")
+}
+
+async function verifyStockScales(){
+  await tree(stockRows[0].id).click()
+  const original=await saved(),originalPixels=await raster(),observations=[]
+  assert.deepEqual(original.overrides,{})
+  for(const [slot,item] of stockRows.entries()){
+    await tree(item.id).click()
+    await stockCaptionAndAction(item)
+    for(const axis of stockScales){
+      const {field,label,dimension}=axis,value=axis.values[slot]
+      await search(label)
+      assert.equal(original.originals[item.id][field],axis.original)
+      assert.equal(await row(field).getByLabel(label,{exact:true}).inputValue(),String(axis.original))
+      const before=await stockFrames()
+      const paints=await number(item.id,field,label,axis.drafts[slot],value,slot%2?16.01:0)
+      const after=await stockFrames()
+      checkScaledRow(before[slot],after[slot],dimension)
+      for(const peer of stockRows.keys())if(peer!==slot)assert.deepEqual(after[peer],before[peer])
+      await resetLifecycle(item.id,field,label,value,paints.before,paints.preview)
+      observations.push({id:"property-observations",owner:item.id,field,state:"normal",scope:"instance",
+        key:item.key,caption:item.caption,original:axis.original,requested:axis.drafts[slot],stored:value,
+        before:before[slot],after:after[slot],verified:["control","effective-value","setter","single-commit",
+          "sibling-preserved","preview","invalid-recovery","cancel","design","scoped-reset","undo-redo","reopen"]})
+    }
+  }
+  await tree(stockRows[0].id).click()
+  const authoredBytes=await record(),authoredPixels=await raster(),authoredFrames=await stockFrames()
+  await editor.close()
+  await open(false)
+  assert.deepEqual(await record(),authoredBytes)
+  await tree(stockRows[0].id).click()
+  await ready(authoredPixels,"Six stock caption scales reopened")
+  assert.deepEqual(await stockFrames(),authoredFrames)
+  for(const [slot,item] of stockRows.entries()){
+    await tree(item.id).click()
+    await stockCaptionAndAction(item)
+    for(const {field,label,values} of stockScales){
+      await search(label)
+      assert.equal(await row(field).getByLabel(label,{exact:true}).inputValue(),String(values[slot]))
+    }
+  }
+  const owners=stockRows.map(item=>item.id)
+  await tree(owners[0]).click()
+  for(const id of owners.slice(1))await tree(id).click({modifiers:["Control"]})
+  await properties().getByRole("heading",{name:"3 Elements Selected"}).waitFor()
+  for(const {field,label,mixed,dimension} of stockScales){
+    await search(label)
+    const input=row(field).getByLabel(label,{exact:true})
+    assert.equal(await input.getAttribute("placeholder"),"Mixed")
+    assert.equal(await input.inputValue(),"")
+    const before=await stockFrames(),prior=await record(),paint=await raster()
+    await input.fill(String(mixed))
+    const preview=await changed(paint,"Preview all three "+label+" values")
+    const frames=await stockFrames()
+    for(const slot of stockRows.keys())checkScaledRow(before[slot],frames[slot],dimension)
+    assert.deepEqual(await record(),prior)
+    await input.press("Escape")
+    await ready(paint,"Cancel all three "+label+" values")
+    assert.deepEqual(await record(),prior)
+    await input.fill(String(mixed))
+    const event=await transact("Set all three "+label+" values",()=>input.press("Enter"),{owners,field,value:mixed})
+    await ready(preview,"Committed three-row "+label+" preview")
+    assert.equal(await input.inputValue(),String(mixed))
+    await transact("Restore the three distinct "+label+" values",()=>button(page,"Undo").click(),{owners,delta:-1})
+    await ready(paint,"Restore distinct "+label+" pixels")
+    assert.deepEqual((await saved()).overrides,JSON.parse(prior).overrides)
+    evidence.checks.push({id:"stock-caption-scale-selection",field,owners,stored:mixed,revision:event.revision,before,after:frames})
+  }
+  for(const item of stockRows){
+    await tree(item.id).click()
+    for(const {field,label} of stockScales){
+      await search(label)
+      await transact("Restore stock "+item.caption+" "+label,()=>button(row(field),"Reset "+label+" to Original").click(),
+        {id:item.id,field})
+    }
+  }
+  const restored=await saved()
+  assert.deepEqual(restored.overrides,original.overrides)
+  assert.deepEqual(restored.originals,original.originals)
+  await tree(stockRows[0].id).click()
+  await ready(originalPixels,"Original GXT captions, width and height restored")
+  evidence.checks.push(...observations)
+}
+
 async function verifyRows(){
   const authoredRows=[
     {slot:0,key:"ZCEDAR",mode:"literal",wording:"CEDAR STUDIO AFTER DARK",alignment:"Left",align:0,
@@ -427,7 +565,8 @@ try{
     await selectCaptionDictionary(page)
     await verifyRows()
     await verifyPresets()
-  }else if(area==="authored-row-typography")await verifyRows()
+  }else if(area==="main-menu-stock-font-scale")await verifyStockScales()
+  else if(area==="authored-row-typography")await verifyRows()
   else await verifyPresets()
   await editor.close()
   assert.deepEqual(await journal(),parent)

@@ -15,7 +15,8 @@ sys.path.insert(0, str(ROOT / "src/services"))
 from authoring import (
     CAPTION_CONTENT, DEFAULT_LANGUAGE, EXPLICIT, PLACEMENT, ROW_IDS, TEXT_CAPTION, TEXT_MODE,
     TRANSLATABLE_FIELDS, X, Y, authored_dictionary_payloads, caption_key, plain,
-    PROJECT_SCHEMA, migrate_caption_record, source_originals, transaction, validate_caption_field, verify_record, write_authoring_bytes,
+    PROJECT_SCHEMA, migrate_caption_record, preserve_destination_caption_resources, source_originals,
+    transaction, validate_caption_field, verify_record, write_authoring_bytes,
 )
 from connect import validate
 
@@ -82,6 +83,8 @@ def upgrade_records(folder, manifest, dictionaries, occupied, *, apply=False):
             changed = True
         if state["schema"] != PROJECT_SCHEMA:
             state = migrate_caption_record(state)
+            changed = True
+        if preserve_destination_caption_resources(state):
             changed = True
         # Validation fills other source baselines for use in Studio.
         verify_record(deepcopy(state), identity)

@@ -66,6 +66,17 @@ try{
   await editor.close();await open();assert.deepEqual(await lease.journal(),bytes)
   assert.equal(await active(),main);assert.equal(await tree(source).getAttribute("aria-selected"),"true")
   evidence.checks.push({action:evidence.step,owner:source,destination:target,revision:saved.revision})
+  evidence.step="Restore the prior element after explicitly inspecting its Screen"
+  await tree(main).click()
+  assert.equal(await tree(main).getAttribute("aria-selected"),"true")
+  assert.equal(await tree(source).getAttribute("aria-selected"),"false")
+  await editor.close();await open()
+  assert.equal(await tree(main).getAttribute("aria-selected"),"true")
+  await tab(options).click();await tab(main).click()
+  assert.equal(await tree(source).getAttribute("aria-selected"),"true")
+  assert.equal(await y().inputValue(),"241.25")
+  assert.deepEqual(await lease.journal(),bytes)
+  evidence.checks.push({action:evidence.step,explicit:main,restored:source,revision:saved.revision})
   evidence.outcome="Passed";delete evidence.step
 }catch(error){
   evidence.failure=String(error.stack??error)

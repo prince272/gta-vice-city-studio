@@ -331,18 +331,18 @@ try {
     evidence.checks.push({step:"Refresh the already-open Main Menu from Options",filename,
       words,measuredWidth,englishWidth,revision:changed.revision})
   }
-  const extraLanguage="StudioSource.gxt"
+  const originalLanguage="Straße.GXT", extraLanguage="STRASSE.GxT"
   const uniqueKey="ZSTUDIO", uniqueCaption="Studio sample with a longer caption"
   const fixtureDictionary=execFileSync("python",["-c",
     "import sys; sys.path.insert(0, 'tools'); from gxt import authored_main; sys.stdout.buffer.write(authored_main({sys.argv[1]: sys.argv[2]}))",
     uniqueKey,uniqueCaption])
-  await fs.writeFile(path.join(text,extraLanguage),fixtureDictionary,{flag:"wx"})
+  await fs.writeFile(path.join(text,originalLanguage),fixtureDictionary,{flag:"wx"})
   await tree(main+"/entry/0").click()
   await showLanguage("american.gxt")
   await language().click()
-  await page.getByRole("option",{name:"StudioSource",exact:true}).waitFor({timeout:10000})
+  await page.getByRole("option",{name:"Straße",exact:true}).waitFor({timeout:10000})
   await page.keyboard.press("Escape")
-  await choose("StudioSource",extraLanguage)
+  await choose("Straße",originalLanguage)
   await caption("Start Game")
   const beforeKey=await readRecord(), fallbackRaster=await designRaster(page)
   const resource=()=>panel().getByRole("combobox",{name:"Text key Game Text Resource",exact:true})
@@ -364,6 +364,24 @@ try {
     const raster=await designRaster(page)
     return raster!==fallbackRaster && raster
   },"language-specific caption raster")
+  await fs.rename(path.join(text,originalLanguage),path.join(text,extraLanguage))
+  await showLanguage(extraLanguage)
+  assert.equal(await language().innerText(),"STRASSE")
+  await caption(uniqueCaption)
+  assert.equal(await designRaster(page),assignedRaster)
+  const interfaceBrowser=page.getByRole("tablist",{name:"Interface Browser"})
+  await interfaceBrowser.getByRole("tab",{name:"Assets",exact:true}).click()
+  await page.getByRole("textbox",{name:"Search Assets"}).fill("TEXT/"+extraLanguage)
+  await button(page.getByRole("region",{name:"Game text assets"}),extraLanguage).press("Enter")
+  const details=page.getByRole("region",{name:"Selected game text"})
+  await button(details,"Find Uses").press("Enter")
+  const uses=await details.getByRole("list",{name:"Source uses"}).getByRole("listitem").allTextContents()
+  assert.deepEqual(uses,["Game Language · selected","Design game text · active"])
+  await interfaceBrowser.getByRole("tab",{name:"Elements",exact:true}).click()
+  await tree(owner).click()
+  assert.deepEqual(await readRecord(),assigned)
+  evidence.checks.push({step:"Retain the selected dictionary across a Unicode-equivalent basename change",
+    from:originalLanguage,to:extraLanguage,saved:assigned.project.game["game.language"],uses,assignedRaster})
   await editor.close()
   page=await editor.launch(profile)
   await connect(page,false)

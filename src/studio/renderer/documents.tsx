@@ -20,23 +20,29 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
   const [tabs,setTabs] = useState<string[]>([])
   const [active,setActive] = useState("")
   const [selection,setSelection] = useState<Record<string,string>>({})
+  const [inspectingScreen,setInspectingScreen]=useState(false)
   const [elementsExpanded,setElementsExpanded]=useState<string[]>([])
   const [numericDrafts,setNumericDrafts]=useState<DocumentWorkspace["numericDrafts"]>({})
   const [selectionBatch,setSelectionBatch]=useState<DocumentWorkspace["selectionBatch"]>()
   const [previewSize,setPreviewSize]=useState<DocumentWorkspace["previewSize"]>("standard")
   useEffect(()=>{
-    if(identity) window.studio.documentWorkspace(identity,{tabs,active,selection,selectionBatch,elementsExpanded,numericDrafts,previewSize}).catch(e=>report(String(e)))
-  },[identity,tabs,active,selection,selectionBatch,elementsExpanded,numericDrafts,previewSize,report])
+    if(identity) window.studio.documentWorkspace(identity,{tabs,active,selection,inspectingScreen,selectionBatch,elementsExpanded,numericDrafts,previewSize}).catch(e=>report(String(e)))
+  },[identity,tabs,active,selection,inspectingScreen,selectionBatch,elementsExpanded,numericDrafts,previewSize,report])
   const screen = screens.find(s=>s.id === active)
   const owners=useMemo(()=>documentRows(screens,"",editor,instances,hierarchy),[screens,editor,instances,hierarchy])
-  const selected = owners.has(selection[active]) ? selection[active] : active
+  const selected = !inspectingScreen && owners.has(selection[active]) ? selection[active] : active
   const selectedOwner=owners.get(selected)
   const navigation=useRef(0)
   const [blocked,setBlocked]=useState("")
+  function inspect(screen:string,owner:string){
+    setInspectingScreen(owner===screen)
+    if(owner!==screen)setSelection(previous=>({...previous,[screen]:owner}))
+  }
   function showScreen(id:string){
     if (!screens.some(s=>s.id===id)) return false
     setBlocked("")
     setTabs(current=>current.includes(id) ? current : [...current,id])
+    if(id!==active)setInspectingScreen(false)
     setActive(id)
     return true
   }
@@ -48,7 +54,7 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
         const key=Object.keys(numericDrafts[unfinished])[0]
         const batch=key.match(/^[^@]+@(\[.*\])$/)?.[1]
         setSelectionBatch(batch?{primary:unfinished,ids:JSON.parse(batch)}:undefined)
-        setSelection(previous=>({...previous,[active]:unfinished}))
+        inspect(active,unfinished)
       }
       setBlocked("Finish or cancel the invalid property value before opening "+targetName+".")
       requestAnimationFrame(()=>document.querySelector<HTMLElement>('.properties-panel [aria-invalid="true"]:is(input,textarea)')?.focus())
@@ -64,7 +70,7 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
     const request=++navigation.current
     if(id!==active && !(await finishInspection(target.name)))return false
     if(navigation.current!==request || !showScreen(id))return false
-    if(inspection)setSelection(previous=>({...previous,[id]:inspection}))
+    if(inspection)inspect(id,inspection)
     return true
   }
   function selectBatch(batch:DocumentWorkspace["selectionBatch"]){
@@ -81,7 +87,7 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
   }
   function revealInstance(id:string, parent:string,ancestors:string[]=[parent]) {
     if(!showScreen(parent))return
-    setSelection(old=>({...old,[parent]:id}))
+    inspect(parent,id)
     setElementsExpanded(old=>[...new Set([...old,...ancestors])])
   }
   async function navigate(owner:string, instance:string) {
@@ -97,6 +103,7 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
     const main = list.find(s=>s.id==="MENUPAGE_START_MENU")
     if (!main) throw new Error("The compiled catalogue is missing Main Menu")
     setScreens(list); setTabs(workspace.tabs); setActive(workspace.active); setSelection(workspace.selection)
+    setInspectingScreen(workspace.inspectingScreen===true)
     setElementsExpanded(workspace.elementsExpanded)
     setNumericDrafts(workspace.numericDrafts)
     setSelectionBatch(workspace.selectionBatch)
@@ -104,6 +111,7 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
   }
   function disconnect(){
     setSelectionBatch(undefined)
+    setInspectingScreen(false)
     navigation.current++;setBlocked("")
     setScreens([]);setTabs([]);setActive("");setSelection({});setElementsExpanded([]);setNumericDrafts({});setPreviewSize("standard")
   }
@@ -122,7 +130,10 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
   function close(id:string) {
     navigation.current++;setBlocked("")
     const after = tabs.filter(t=>t!==id)
-    if (active === id) setActive(after[Math.min(tabs.indexOf(id),after.length-1)] || "")
+    if (active === id){
+      setActive(after[Math.min(tabs.indexOf(id),after.length-1)] || "")
+      setInspectingScreen(false)
+    }
     setTabs(after)
     requestAnimationFrame(()=>{
       const target=document.querySelector<HTMLElement>('.documents [role="tab"][aria-selected="true"]') ??

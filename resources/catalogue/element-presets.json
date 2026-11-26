@@ -175,7 +175,6 @@
     "capabilities": [
       "registered-navigation", "registered-command"
     ],
-    "artwork": true,
     "defaults": {
       "layout.placement": 1,
       "layout.anchorX": 0,

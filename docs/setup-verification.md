@@ -16,6 +16,10 @@ The integration checkout started at `93bdce5` with retail files and the old trac
 
 After publication, a fresh shallow clone from GitHub at `525bd67` contained 433 tracked files. With no previous builds or verification history, the clone checked 106 Markdown files and 463 repository links with zero problems. It generated the 17-owner Main Menu inventory with 1,969 working bindings and zero credited observations. Its working tree stayed clean. The [hosted documentation check](https://github.com/prince272/gta-vice-city-studio/actions/runs/45787294885) also passed on this commit.
 
+## Stopped-editor parser dependency
+
+The independent checkout at `C:/Users/user/vcqa-su5sy97c` used revision `e58d386` from the retained development repository. Its package lock SHA-256 was `06a6fd95ccb2f2618fd3d93dfa35dd0d8c8c6d1ec31652d744a9fef7c18c4c05`. A clean npm install resolved the explicit parser. The source build took 2,119.663 s. Catalogue generation, Studio build, independent QA preparation and all 11 doctor checks passed. The interrupted service step was rerun on this checkout. All 237 tests passed across 16 suites, and the Main Menu inventory and status commands completed. The inventory listed 2,220 bindings across 17 owners. [Original setup steps](../out/reports/phase6-main-menu-artwork-integration/fresh-setup/steps.json) · [Service results](../out/reports/main-menu-resume-20261126/fresh-services.json) · [Inventory](../out/reports/main-menu-resume-20261126/fresh-inventory.log) · [Main Menu status](../out/reports/main-menu-resume-20261126/fresh-status.log)
+
 ## Failures found by doing the setup
 
 - The original setup omitted creation of the independent QA resource base and parent journal. `python tools/qa_installation.py` now supplies both and preserves an existing journal. Doctor checks for the journal used by desktop leases.

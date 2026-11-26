@@ -83,19 +83,91 @@ export async function findMenuEntry(page) {
   assert.equal(await logo.getAttribute("aria-selected"),"true")
   assert.equal(await group.getAttribute("aria-expanded"),"true")
   assert.ok(Math.abs(await view.evaluate(v=>v.scrollTop)-beforeFilter)<3)
+  const inViewport=()=>logo.evaluate(node=>{
+    const row=node.getBoundingClientRect(),viewport=node.closest('[data-slot="scroll-area-viewport"]').getBoundingClientRect()
+    return row.bottom>viewport.top && row.top<viewport.bottom
+  })
+  await logo.press("Home")
+  await browser.getByRole("treeitem").first().and(page.locator(":focus")).waitFor()
+  if(await inViewport()){
+    await page.keyboard.press("End")
+    await browser.getByRole("treeitem").last().and(page.locator(":focus")).waitFor()
+  }
+  assert.equal(await inViewport(),false,"The selected logo starts outside the scrolled viewport")
   await query.fill("Confirm Overwrite")
   await row("MENUPAGE_SAVE_OVERWRITE_CONFIRM").waitFor()
   await group.waitFor()
   await browser.getByRole("button",{name:"Reveal selected element"}).click()
   await logo.and(page.locator(":focus")).waitFor()
   assert.equal(await query.inputValue(),"")
+  const cursor=row("MENUPAGE_START_MENU/cursor")
+  const revealedTabs=await tabs.getByRole("tab").allTextContents()
+  assert.equal(await inViewport(),true)
+  assert.equal(await logo.getAttribute("tabindex"),"0","Reveal restores the tree's keyboard position")
+  await page.keyboard.press("ArrowDown")
+  await cursor.and(page.locator(":focus")).waitFor()
+  assert.equal(await cursor.getAttribute("tabindex"),"0")
+  assert.equal(await cursor.getAttribute("aria-selected"),"false")
+  assert.equal(await logo.getAttribute("aria-selected"),"true")
+  await page.keyboard.press("ArrowUp")
+  await logo.and(page.locator(":focus")).waitFor()
+  assert.deepEqual(await tabs.getByRole("tab").allTextContents(),revealedTabs)
   await query.fill("Options")
   await option.press("Enter")
   assert.equal(await option.getAttribute("aria-selected"),"true")
   assert.equal(await tabs.getByRole("tab",{selected:true}).getAttribute("aria-label"),"Main Menu")
   await browser.getByRole("button",{name:"Clear element search"}).click()
   return {layouts:layouts.map(([id])=>id),geometry,selected:await option.getAttribute("data-instance-id"),
-    filterRestored:true,revealFocused:true,tabLocalSearch:true}
+    filterRestored:true,revealFocused:true,revealNext:await cursor.getAttribute("data-instance-id"),tabLocalSearch:true}
+}
+
+async function checkWorkflowHeadings(page) {
+  const catalogue=JSON.parse(await fs.readFile(new URL("../../resources/catalogue/wasm-menus.json",import.meta.url),"utf8"))
+  const groups=[
+    ["Save Game","MENUPAGE_SAVE_FAILED_2","Alternate Save Failure"],
+    ["Load Game","MENUPAGE_LOAD_FAILED","Load Failed"],
+    ["Delete Game","MENUPAGE_DELETE_SUCCESSFUL","Delete Successful"],
+    ["Controller Setup","MENUPAGE_CONTROLLER_PC_OLD2","Legacy Empty Layout 2"],
+  ]
+  const browser=page.locator(".elements-browser"),query=browser.getByRole("textbox",{name:"Search Elements"})
+  const tabs=page.getByRole("tablist",{name:"Open documents"})
+  const before=await tabs.getByRole("tab").allTextContents()
+  const active=await tabs.getByRole("tab",{selected:true}).getAttribute("aria-label")
+  const observations=[]
+  for(const [workflow,id,label] of groups){
+    const source=catalogue.screens.find(screen=>screen.id===id)
+    assert.equal(source?.name,workflow+" / "+label)
+    await query.fill(label)
+    const group=browser.getByRole("treeitem",{name:workflow,exact:true})
+    const layout=browser.getByRole("treeitem",{name:label,exact:true})
+    await layout.waitFor()
+    assert.equal(await group.count(),1)
+    assert.equal(await group.getAttribute("data-instance-id"),"workflow/"+workflow)
+    assert.equal(await layout.getAttribute("data-instance-id"),id)
+    assert.equal(await layout.getAttribute("title"),source.name)
+    assert.equal(await layout.getAttribute("aria-description"),"Screen · "+source.name)
+    await group.getByRole("button",{name:"Collapse "+workflow,exact:true}).press("Enter")
+    await layout.waitFor({state:"detached"})
+    await group.getByRole("button",{name:"Expand "+workflow,exact:true}).press("Enter")
+    await layout.waitFor()
+    assert.deepEqual(await tabs.getByRole("tab").allTextContents(),before)
+    assert.equal(await tabs.getByRole("tab",{selected:true}).getAttribute("aria-label"),active)
+    observations.push({workflow,id,title:source.name,titleKey:source.titleKey,sourceLine:source.sourceLine})
+  }
+  const menu=catalogue.screens.find(screen=>screen.id==="MENUPAGE_START_MENU")
+  const start=menu.entries.find(entry=>entry.captionKey==="FEP_STG")
+  assert.equal(start.id,"MENUPAGE_START_MENU/entry/0")
+  await query.fill("Start Game")
+  const instance=browser.locator('[data-instance-id="'+start.id+'"]')
+  assert.equal(await instance.getAttribute("aria-label"),"Start Game")
+  assert.equal(await instance.locator(".element-descriptor").innerText(),"Menu Text")
+  await instance.press("Enter")
+  assert.equal(await instance.getAttribute("aria-selected"),"true")
+  assert.equal(await tabs.getByRole("tab",{selected:true}).getAttribute("aria-label"),"Main Menu")
+  assert.deepEqual(await tabs.getByRole("tab").allTextContents(),before)
+  await browser.getByRole("button",{name:"Clear element search"}).click()
+  return {action:"Four workflow headings expand independently of open documents; inspect the Main Menu Start Game source occurrence",
+    workflows:observations,element:start.id,captionKey:start.captionKey,destination:start.target}
 }
 
 export async function checkTreeKeyboard(page) {
@@ -184,7 +256,7 @@ if(import.meta.main){
     if(await main.getAttribute("aria-expanded")==="false")await main.locator(".disclosure").click()
     const before=await lease.journal()
     const errors=[]
-    for(const check of [checkTreeKeyboard,checkElementsHeader]){
+    for(const check of [checkTreeKeyboard,checkElementsHeader,checkWorkflowHeadings]){
       try{evidence.checks.push(await check(page))}
       catch(error){errors.push(String(error.stack??error))}
     }

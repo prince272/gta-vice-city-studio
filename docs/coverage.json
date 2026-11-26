@@ -1993,9 +1993,18 @@
         "src/designer/container-layout.ts",
         "src/designer/container-scene.ts",
         "src/services/authoring.py",
-        "src/studio/renderer/element-properties.tsx"
+        "src/studio/renderer/element-properties.tsx",
+        "src/core/menu-button.ts",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/studio.tsx",
+        "resources/catalogue/element-presets.json",
+        "tools/main_menu_inventory.py",
+        "src/core/image-resources.ts"
       ],
-      "tests": [],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/button-artwork-size.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
       "next": "Continue remaining controls and owners, and verify the full inspector layouts across the 24 families.",
@@ -2003,8 +2012,10 @@
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
-          "container-flow"
-        ]
+          "container-flow",
+          "button-artwork-size"
+        ],
+        "scope": "Main Menu Button artwork has one image picker, a separate compatible mask and the resolved source dimensions. Exercise the readout in the instance, selection and shared inspectors when artwork is assigned. For a selection, Source Size requires an assigned image on every selected Button. Different resolved dimensions show Mixed, matching dimensions show their size, and an unassigned owner hides the readout."
       },
       "runtimeAcceptance": {
         "outcome": "Unverified"
@@ -5130,7 +5141,11 @@
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "visual-actions"
+        ],
+        "scope": "Escape closes the Target Screen picker first. A second Escape cancels the unfinished Change Menu assignment, returns focus to Action and preserves the prior binding, Design pixels, focus order and journal. Exercise unassigned, command and mixed visual owners in visual-actions."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -5514,13 +5529,22 @@
       "section": "Phase 12 — Verify Gate A First, Then Gate B and Whole-Product Completion",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/studio/renderer/features/interface-tool/elements/elements.tsx",
+        "src/studio/renderer/documents.tsx"
+      ],
+      "tests": [
+        "tests/e2e/source-names.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "source-names"
+        ],
+        "scope": "Verify invalid tree Rename recovery through filter and reconnect, explicit cancellation, and a single commit on the intended owner."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -5565,17 +5589,27 @@
       "section": "Phase 12 — Verify Gate A First, Then Gate B and Whole-Product Completion",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/studio/renderer/features/interface-tool/elements/elements.tsx",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/documents.tsx",
+        "src/studio/main/index.cjs"
+      ],
+      "tests": [
+        "tests/e2e/element-search.mjs",
+        "tests/e2e/document-transition.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the stopped Windows element-search journey and complete the other hierarchy and movement assertions on the same candidate.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "scope": "Filtered Main Menu selection Reveal restores the selected row, roving tab position and scroll. Arrow navigation keeps the inspected element and open documents. Explicit Screen inspection survives reopen. Returning to its tab restores the previously selected element."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "A/case/ELTREE-07": {
       "gate": "A",
@@ -5586,11 +5620,32 @@
       "section": "Phase 12 — Verify Gate A First, Then Gate B and Whole-Product Completion",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "resources/catalogue/wasm-menus.json",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/features/interface-tool/elements/elements.tsx",
+        "src/studio/renderer/documents.tsx",
+        "src/services/authoring.py"
+      ],
+      "tests": [
+        "tests/e2e/element-search.mjs",
+        "tests/e2e/source-names.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Run both stopped Windows journeys on one candidate, then compare the original caption in the embedded game during Gate A.",
+      "implementationStatus": "Partially implemented",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "element-search",
+          "source-names"
+        ],
+        "scope": "Compare the four workflow headings and source layout IDs, expand each without opening a document, inspect Start Game as a Menu Text element, and open two distinct Save Game layouts with their own children. Verify mixed-case aliases survive reconnect, the intended owners are the only changed editor records, and original dictionary bytes and stopped Design are preserved."
+      },
+      "runtimeAcceptance": {
+        "outcome": "Unverified"
+      }
     },
     "A/section/assets-and-shared-designs-compact-ui-and-real-game-acceptance": {
       "gate": "A",
@@ -5742,7 +5797,9 @@
         "resources/catalogue/main-menu-appearance.json",
         "src/core/menu-cursor.ts",
         "src/services/caption_mode_migration.py",
-        "tools/upgrade_saved_project.py"
+        "tools/upgrade_saved_project.py",
+        "src/core/menu-button.ts",
+        "src/studio/renderer/design-canvas.tsx"
       ],
       "tests": [
         "tests/integration/test_authoring.py",
@@ -5750,7 +5807,14 @@
         "tests/integration/test_requirement_discovery.py",
         "tests/integration/test_gxt.py",
         "tests/e2e/shared-caption-content.mjs",
-        "tests/fixtures/linked-caption-schema-1.json"
+        "tests/fixtures/linked-caption-schema-1.json",
+        "tests/e2e/main-menu-button.mjs",
+        "tests/e2e/button-artwork-composition.mjs",
+        "tests/e2e/button-artwork-mask.mjs",
+        "tests/e2e/button-artwork-layout.mjs",
+        "tests/e2e/button-artwork-uv.mjs",
+        "tests/e2e/button-artwork-sampling.mjs",
+        "tests/e2e/button-artwork-size.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -5765,9 +5829,16 @@
           "shared-image-cursor-parts",
           "shared-cursor-shadow-offsets",
           "shared-caption-content",
-          "linked-caption-modes"
+          "linked-caption-modes",
+          "main-menu-button",
+          "button-artwork-composition",
+          "button-artwork-mask",
+          "button-artwork-layout",
+          "button-artwork-uv",
+          "button-artwork-sampling",
+          "button-artwork-size"
         ],
-        "scope": "Main Menu caption Shared Designs, compatible treatment propagation, independent overrides, scoped Reset and history. Cross-screen and runtime parity remain pending. Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. Two linked Main Menu captions keep their own Text Mode per language while sharing wording and style. Check a local mode edit, surviving shared font propagation, Undo/Redo, reopen and Original or Creation Defaults."
+        "scope": "Main Menu caption Shared Designs, compatible treatment propagation, independent overrides, scoped Reset and history. Cross-screen and runtime parity remain pending. Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. Two linked Main Menu captions keep their own Text Mode per language while sharing wording and style. Check a local mode edit, surviving shared font propagation, Undo/Redo, reopen and Original or Creation Defaults. Exercise an optional image on linked stock and inserted Menu Text Buttons. Verify shared propagation, an instance override, Original or Creation and Shared resets, and rejection when image removal makes a linked hit inset invalid. Check the linked French wording Reset against each caption’s own mode, hit width and source or creation values."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -6168,11 +6239,23 @@
       "section": "Phase 12 — Verify Gate A First, Then Gate B and Whole-Product Completion",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/studio/renderer/features/interface-tool/elements/elements.tsx",
+        "src/studio/renderer/documents.tsx"
+      ],
+      "tests": [
+        "tests/e2e/source-names.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Map each applicable assertion to its consumer and executable test.",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "source-names"
+        ],
+        "scope": "Verify invalid tree Rename recovery through filter and reconnect, explicit cancellation, and a single commit on the intended owner."
+      }
     },
     "A/case/NAV-13": {
       "gate": "A",
@@ -6609,11 +6692,14 @@
       "implementation": [
         "src/studio/renderer/documents.tsx",
         "src/studio/renderer/studio.tsx",
-        "src/studio/renderer/element-properties.tsx"
+        "src/studio/renderer/element-properties.tsx",
+        "src/core/menu-document.ts",
+        "src/studio/main/index.cjs"
       ],
       "tests": [
         "node tests/e2e/embedded-engine.mjs",
-        "tests/e2e/document-close.mjs"
+        "tests/e2e/document-close.mjs",
+        "tests/e2e/document-transition.mjs"
       ],
       "evidence": [
         {
@@ -6714,7 +6800,11 @@
         }
       ],
       "result": "Passed",
-      "next": "Recheck pointer and keyboard close, pending edits, empty workspace, reconnect and explicit Play when documents change."
+      "next": "Recheck pointer and keyboard close, pending edits, empty workspace, reconnect and explicit Play when documents change.",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "scope": "Explicit Screen inspection survives reopen. Returning to its tab restores the previously selected element."
+      }
     },
     "A/case/TAB-04": {
       "gate": "A",
@@ -6835,7 +6925,8 @@
         "src/core/inspector-presentation.ts",
         "src/studio/renderer/styles/studio.css",
         "tools/inspector_presentation.py",
-        "src/core/menu-frame.ts"
+        "src/core/menu-frame.ts",
+        "src/core/menu-button.ts"
       ],
       "tests": [
         "tests/integration/test_requirement_discovery.py",
@@ -6845,7 +6936,13 @@
         "tests/e2e/main-menu-image-layout.mjs",
         "tests/e2e/main-menu-heading-typography.mjs",
         "tests/e2e/authored-caption-typography.mjs",
-        "tests/e2e/main-menu-frames.mjs"
+        "tests/e2e/main-menu-frames.mjs",
+        "tests/e2e/button-artwork-composition.mjs",
+        "tests/e2e/button-artwork-mask.mjs",
+        "tests/e2e/button-artwork-layout.mjs",
+        "tests/e2e/button-artwork-uv.mjs",
+        "tests/e2e/button-artwork-sampling.mjs",
+        "tests/e2e/button-artwork-size.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -6863,9 +6960,15 @@
           "shared-caption-effects",
           "main-menu-heading-typography",
           "authored-caption-typography",
-          "main-menu-frames"
+          "main-menu-frames",
+          "button-artwork-composition",
+          "button-artwork-mask",
+          "button-artwork-layout",
+          "button-artwork-uv",
+          "button-artwork-sampling",
+          "button-artwork-size"
         ],
-        "scope": "Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. L01/8 visual picker and section checks on stopped Main Menu. Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs. Tonal groups, compact labels and selected font name in Studio lettering on the stopped Main Menu."
+        "scope": "Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. L01/8 visual picker and section checks on stopped Main Menu. Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs. Tonal groups, compact labels and selected font name in Studio lettering on the stopped Main Menu. Exercise conditional Main Menu Button artwork controls on empty and populated Menu Text owners. Check the active state, compatible image dimensions and available inspector scopes. For a selection, Source Size requires an assigned image on every selected Button. Different resolved dimensions show Mixed, matching dimensions show their size, and an unassigned owner hides the readout."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -6895,7 +6998,8 @@
         "src/core/menu-frame.ts",
         "src/core/number-format.ts",
         "src/studio/renderer/components/ui/color-picker.tsx",
-        "src/studio/renderer/property-colour.tsx"
+        "src/studio/renderer/property-colour.tsx",
+        "src/core/menu-button.ts"
       ],
       "tests": [
         "tests/integration/test_requirement_discovery.py",
@@ -6907,7 +7011,14 @@
         "tests/e2e/authored-caption-typography.mjs",
         "tests/e2e/main-menu-frames.mjs",
         "tests/e2e/main-menu-appearance.mjs",
-        "tests/e2e/shared-caption-content.mjs"
+        "tests/e2e/shared-caption-content.mjs",
+        "tests/e2e/main-menu-button.mjs",
+        "tests/e2e/button-artwork-composition.mjs",
+        "tests/e2e/button-artwork-mask.mjs",
+        "tests/e2e/button-artwork-layout.mjs",
+        "tests/e2e/button-artwork-uv.mjs",
+        "tests/e2e/button-artwork-sampling.mjs",
+        "tests/e2e/button-artwork-size.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -6927,9 +7038,17 @@
           "authored-caption-typography",
           "main-menu-frames",
           "main-menu-appearance",
-          "linked-caption-modes"
+          "linked-caption-modes",
+          "main-menu-button",
+          "button-artwork-composition",
+          "button-artwork-mask",
+          "button-artwork-layout",
+          "button-artwork-uv",
+          "button-artwork-sampling",
+          "button-artwork-size",
+          "visual-actions"
         ],
-        "scope": "Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. L01/8 visual picker and section checks on stopped Main Menu. Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs. Tonal groups, compact labels and selected font name in Studio lettering on the stopped Main Menu. Main Menu text colour channels, including the opacity and hue slider announcements for the committed RGBA bytes."
+        "scope": "Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. L01/8 visual picker and section checks on stopped Main Menu. Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs. Tonal groups, compact labels and selected font name in Studio lettering on the stopped Main Menu. Main Menu text colour channels, including the opacity and hue slider announcements for the committed RGBA bytes. Verify Main Menu Button artwork edits, scoped Reset and history through the stock, inserted and linked Menu Text owners. A rejected shared image removal must retain the linked row geometry and saved revision. Escape closes the Target Screen picker first. A second Escape cancels the unfinished Change Menu assignment, returns focus to Action and preserves the prior binding, Design pixels, focus order and journal. Exercise unassigned, command and mixed visual owners in visual-actions."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -7019,7 +7138,11 @@
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "visual-actions"
+        ],
+        "scope": "Escape closes the Target Screen picker first. A second Escape cancels the unfinished Change Menu assignment, returns focus to Action and preserves the prior binding, Design pixels, focus order and journal. Exercise unassigned, command and mixed visual owners in visual-actions."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -8548,9 +8671,18 @@
         "resources/catalogue/element-presets.json",
         "src/core/menu-button.ts",
         "src/services/authoring.py",
-        "src/studio/renderer/design-canvas.tsx"
+        "src/studio/renderer/design-canvas.tsx",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx",
+        "tools/main_menu_inventory.py"
       ],
-      "tests": [],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-button.mjs",
+        "tests/e2e/button-artwork-sampling.mjs",
+        "tests/e2e/button-artwork-size.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
       "next": "Finish remaining editor scopes and verify the registered adapter, source Actions, input and Design/Play parity.",
@@ -8560,9 +8692,11 @@
         "requiredAreas": [
           "main-menu-button",
           "main-menu-interaction",
-          "caption-size-limits"
+          "caption-size-limits",
+          "button-artwork-sampling",
+          "button-artwork-size"
         ],
-        "scope": "Main Menu stock entries and authored Button presets."
+        "scope": "Main Menu stock entries and authored Button presets. Verify optional artwork on all three stock Menu Text entries and a Menu Text Button from Add Element. Cover the original no-image result, state images, independent captions, one input target and scoped Reset."
       },
       "runtimeAcceptance": {
         "outcome": "Unverified"
@@ -9493,11 +9627,23 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/studio/renderer/features/interface-tool/elements/elements.tsx",
+        "src/studio/renderer/documents.tsx"
+      ],
+      "tests": [
+        "tests/e2e/source-names.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Map each applicable assertion to its consumer and executable test.",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "source-names"
+        ],
+        "scope": "Verify invalid tree Rename recovery through filter and reconnect, explicit cancellation, and a single commit on the intended owner."
+      }
     },
     "B/field/core.name": {
       "gate": "B",
@@ -9631,13 +9777,19 @@
         "src/studio/renderer/element-properties.tsx",
         "src/studio/renderer/studio.tsx",
         "resources/catalogue/main-menu-appearance.json",
-        "src/core/menu-cursor.ts"
+        "src/core/menu-cursor.ts",
+        "src/core/menu-button.ts"
       ],
       "tests": [
         "tests/integration/test_authoring.py",
         "tests/e2e/shared-image-design.mjs",
         "tests/integration/test_requirement_discovery.py",
-        "tests/e2e/shared-caption-content.mjs"
+        "tests/e2e/shared-caption-content.mjs",
+        "tests/e2e/button-artwork-composition.mjs",
+        "tests/e2e/button-artwork-mask.mjs",
+        "tests/e2e/button-artwork-layout.mjs",
+        "tests/e2e/button-artwork-uv.mjs",
+        "tests/e2e/button-artwork-sampling.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -9651,9 +9803,14 @@
           "shared-caption-font-variants",
           "shared-image-cursor-parts",
           "shared-cursor-shadow-offsets",
-          "linked-caption-modes"
+          "linked-caption-modes",
+          "button-artwork-composition",
+          "button-artwork-mask",
+          "button-artwork-layout",
+          "button-artwork-uv",
+          "button-artwork-sampling"
         ],
-        "scope": "Main Menu caption Shared Designs, compatible treatment propagation, independent overrides, scoped Reset and history. Cross-screen and runtime parity remain pending. Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs."
+        "scope": "Main Menu caption Shared Designs, compatible treatment propagation, independent overrides, scoped Reset and history. Cross-screen and runtime parity remain pending. Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. Exercise an optional image on linked stock and inserted Menu Text Buttons. Verify shared propagation, an instance override, Original or Creation and Shared resets, and rejection when image removal makes a linked hit inset invalid."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -10031,14 +10188,20 @@
         "src/core/menu-document.ts",
         "src/services/authoring.py",
         "src/studio/renderer/design-canvas.tsx",
-        "src/studio/renderer/element-properties.tsx"
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx"
       ],
-      "tests": [],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-padding.mjs",
+        "tests/e2e/shared-caption-padding.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Exercise the remaining applicable owners, controls and edit scopes, and verify embedded behavior and Design/Play parity.",
+      "next": "Run stopped Main Menu Padding and linked caption regressions on one Windows candidate. Verify remaining eligible owners, scopes, embedded behavior and Design/Play parity.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "scope": "Main Menu Content sizing and padding with state-specific caption measurements, hit insets and corner radius in applicable instance, selection and shared edits."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -10375,7 +10538,10 @@
         "src/studio/renderer/element-properties.tsx",
         "src/studio/renderer/studio.tsx"
       ],
-      "tests": [],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-hit-area.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
       "next": "Retain only the observed owner, field, state and scope facets from the stopped Windows journeys. Exercise the remaining applicable contexts and verify the accepted revision in embedded reVC.",
@@ -10383,9 +10549,10 @@
         "mapping": "Partial",
         "requiredAreas": [
           "shared-caption-font-hit",
-          "shared-caption-font-variants"
+          "shared-caption-font-variants",
+          "main-menu-hit-area"
         ],
-        "scope": "Validate effective shared font sizes and exact faces against each affected Content hit sample. Fixed dimensions, source hit geometry and local style overrides preserve their own bounds."
+        "scope": "Validate effective shared font sizes and exact faces against each affected Content hit sample. Fixed dimensions, source hit geometry and local style overrides preserve their own bounds. For local and multi-selection hit edits, check the inset against each distinct Button state font, including inactive states."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -10422,7 +10589,11 @@
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "visual-actions"
+        ],
+        "scope": "Escape closes the Target Screen picker first. A second Escape cancels the unfinished Change Menu assignment, returns focus to Action and preserves the prior binding, Design pixels, focus order and journal. Exercise unassigned, command and mixed visual owners in visual-actions."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -10494,7 +10665,11 @@
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "visual-actions"
+        ],
+        "scope": "Escape closes the Target Screen picker first. A second Escape cancels the unfinished Change Menu assignment, returns focus to Action and preserves the prior binding, Design pixels, focus order and journal. Exercise unassigned, command and mixed visual owners in visual-actions."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -10584,17 +10759,27 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/element-properties.tsx"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-padding.mjs",
+        "tests/e2e/shared-caption-padding.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run stopped Main Menu Padding and linked caption regressions on one Windows candidate. Verify remaining eligible owners, scopes, embedded behavior and Design/Play parity.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "scope": "Main Menu Content sizing and padding with state-specific caption measurements, hit insets and corner radius in applicable instance, selection and shared edits."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/layout.paddingLeft": {
       "gate": "B",
@@ -10656,7 +10841,10 @@
         "src/studio/renderer/element-properties.tsx",
         "src/studio/renderer/studio.tsx"
       ],
-      "tests": [],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-hit-area.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
       "next": "Retain only the observed owner, field, state and scope facets from the stopped Windows journeys. Exercise the remaining applicable contexts and verify the accepted revision in embedded reVC.",
@@ -10664,9 +10852,10 @@
         "mapping": "Partial",
         "requiredAreas": [
           "shared-caption-font-hit",
-          "shared-caption-font-variants"
+          "shared-caption-font-variants",
+          "main-menu-hit-area"
         ],
-        "scope": "Validate effective shared font sizes and exact faces against each affected Content hit sample. Fixed dimensions, source hit geometry and local style overrides preserve their own bounds."
+        "scope": "Validate effective shared font sizes and exact faces against each affected Content hit sample. Fixed dimensions, source hit geometry and local style overrides preserve their own bounds. For local and multi-selection hit edits, check the inset against each distinct Button state font, including inactive states."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -10733,17 +10922,27 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/element-properties.tsx"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-padding.mjs",
+        "tests/e2e/shared-caption-padding.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run stopped Main Menu Padding and linked caption regressions on one Windows candidate. Verify remaining eligible owners, scopes, embedded behavior and Design/Play parity.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "scope": "Main Menu Content sizing and padding with state-specific caption measurements, hit insets and corner radius in applicable instance, selection and shared edits."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/layout.paddingRight": {
       "gate": "B",
@@ -10805,7 +11004,10 @@
         "src/studio/renderer/element-properties.tsx",
         "src/studio/renderer/studio.tsx"
       ],
-      "tests": [],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-hit-area.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
       "next": "Retain only the observed owner, field, state and scope facets from the stopped Windows journeys. Exercise the remaining applicable contexts and verify the accepted revision in embedded reVC.",
@@ -10813,9 +11015,10 @@
         "mapping": "Partial",
         "requiredAreas": [
           "shared-caption-font-hit",
-          "shared-caption-font-variants"
+          "shared-caption-font-variants",
+          "main-menu-hit-area"
         ],
-        "scope": "Validate effective shared font sizes and exact faces against each affected Content hit sample. Fixed dimensions, source hit geometry and local style overrides preserve their own bounds."
+        "scope": "Validate effective shared font sizes and exact faces against each affected Content hit sample. Fixed dimensions, source hit geometry and local style overrides preserve their own bounds. For local and multi-selection hit edits, check the inset against each distinct Button state font, including inactive states."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -10882,17 +11085,27 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/element-properties.tsx"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-padding.mjs",
+        "tests/e2e/shared-caption-padding.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run stopped Main Menu Padding and linked caption regressions on one Windows candidate. Verify remaining eligible owners, scopes, embedded behavior and Design/Play parity.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "scope": "Main Menu Content sizing and padding with state-specific caption measurements, hit insets and corner radius in applicable instance, selection and shared edits."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/layout.paddingTop": {
       "gate": "B",
@@ -10954,7 +11167,10 @@
         "src/studio/renderer/element-properties.tsx",
         "src/studio/renderer/studio.tsx"
       ],
-      "tests": [],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-hit-area.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
       "next": "Retain only the observed owner, field, state and scope facets from the stopped Windows journeys. Exercise the remaining applicable contexts and verify the accepted revision in embedded reVC.",
@@ -10962,9 +11178,10 @@
         "mapping": "Partial",
         "requiredAreas": [
           "shared-caption-font-hit",
-          "shared-caption-font-variants"
+          "shared-caption-font-variants",
+          "main-menu-hit-area"
         ],
-        "scope": "Validate effective shared font sizes and exact faces against each affected Content hit sample. Fixed dimensions, source hit geometry and local style overrides preserve their own bounds."
+        "scope": "Validate effective shared font sizes and exact faces against each affected Content hit sample. Fixed dimensions, source hit geometry and local style overrides preserve their own bounds. For local and multi-selection hit edits, check the inset against each distinct Button state font, including inactive states."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -11031,17 +11248,27 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/element-properties.tsx"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-padding.mjs",
+        "tests/e2e/shared-caption-padding.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run stopped Main Menu Padding and linked caption regressions on one Windows candidate. Verify remaining eligible owners, scopes, embedded behavior and Design/Play parity.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "scope": "Main Menu Content sizing and padding with state-specific caption measurements, hit insets and corner radius in applicable instance, selection and shared edits."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/layout.paddingBottom": {
       "gate": "B",
@@ -11103,7 +11330,10 @@
         "src/studio/renderer/element-properties.tsx",
         "src/studio/renderer/studio.tsx"
       ],
-      "tests": [],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-hit-area.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
       "next": "Retain only the observed owner, field, state and scope facets from the stopped Windows journeys. Exercise the remaining applicable contexts and verify the accepted revision in embedded reVC.",
@@ -11111,9 +11341,10 @@
         "mapping": "Partial",
         "requiredAreas": [
           "shared-caption-font-hit",
-          "shared-caption-font-variants"
+          "shared-caption-font-variants",
+          "main-menu-hit-area"
         ],
-        "scope": "Validate effective shared font sizes and exact faces against each affected Content hit sample. Fixed dimensions, source hit geometry and local style overrides preserve their own bounds."
+        "scope": "Validate effective shared font sizes and exact faces against each affected Content hit sample. Fixed dimensions, source hit geometry and local style overrides preserve their own bounds. For local and multi-selection hit edits, check the inset against each distinct Button state font, including inactive states."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -11649,7 +11880,8 @@
         "tests/e2e/shared-caption-content.mjs",
         "tests/e2e/caption-translations.mjs",
         "tests/e2e/game-language.mjs",
-        "tests/fixtures/linked-caption-schema-1.json"
+        "tests/fixtures/linked-caption-schema-1.json",
+        "tests/e2e/main-menu-backdrop-motion.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -11663,9 +11895,10 @@
           "shared-caption-content",
           "caption-translations",
           "game-language",
-          "linked-caption-modes"
+          "linked-caption-modes",
+          "main-menu-backdrop-motion"
         ],
-        "scope": "Main Menu Literal Text, Game Text Resource and Formatted Text on stock captions and inserted Text, Button and Menu Text Button. The text and typography journeys check mode history, reopen, measured bounds and Design output. Shared content uses the local instance selector while its definition edits the wording. Caption translations checks language capture and per-owner wording. Game Language checks that an unavailable saved dictionary disables the mode choice and that selecting an available language restores it. Two linked Main Menu captions keep their own Text Mode per language while sharing wording and style. Check a local mode edit, surviving shared font propagation, Undo/Redo, reopen and Original or Creation Defaults."
+        "scope": "Main Menu Literal Text, Game Text Resource and Formatted Text on stock captions and inserted Text, Button and Menu Text Button. The text and typography journeys check mode history, reopen, measured bounds and Design output. Shared content uses the local instance selector while its definition edits the wording. Caption translations checks language capture and per-owner wording. Game Language checks that an unavailable saved dictionary disables the mode choice and that selecting an available language restores it. Two linked Main Menu captions keep their own Text Mode per language while sharing wording and style. Check a local mode edit, surviving shared font propagation, Undo/Redo, reopen and Original or Creation Defaults. The Main Menu transition journey edits the New Game heading that shares source key FEP_STG with Start Game, then compares the previous, midpoint and target frames, measures its edited width, reopens and resets the heading."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -11700,11 +11933,16 @@
         "src/services/authoring.py",
         "src/core/menu-caption.ts",
         "src/studio/renderer/element-properties.tsx",
-        "src/studio/renderer/studio.tsx"
+        "src/studio/renderer/studio.tsx",
+        "src/core/menu-document.ts",
+        "src/designer/menu-text.ts",
+        "src/studio/renderer/design-canvas.tsx"
       ],
       "tests": [
         "tests/e2e/shared-caption-content.mjs",
-        "tests/integration/test_authoring.py"
+        "tests/integration/test_authoring.py",
+        "tests/integration/test_gxt.py",
+        "tests/e2e/main-menu-backdrop-motion.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -11713,9 +11951,10 @@
         "mapping": "Partial",
         "requiredAreas": [
           "shared-caption-content",
-          "linked-caption-modes"
+          "linked-caption-modes",
+          "main-menu-backdrop-motion"
         ],
-        "scope": "Main Menu shared wording can be edited independently of each linked caption’s Text Mode, including definitions with differently configured users. Other applicable owners and scopes remain open."
+        "scope": "Main Menu shared wording can be edited independently of each linked caption’s Text Mode, including definitions with differently configured users. Other applicable owners and scopes remain open. French Literal Text Reset measures the source, creation or inherited wording with the caption’s local language mode and hit insets. The Main Menu transition journey edits the New Game heading that shares source key FEP_STG with Start Game, then compares the previous, midpoint and target frames, measures its edited width, reopens and resets the heading."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -11750,11 +11989,15 @@
         "src/services/authoring.py",
         "src/core/menu-caption.ts",
         "src/studio/renderer/element-properties.tsx",
-        "src/studio/renderer/studio.tsx"
+        "src/studio/renderer/studio.tsx",
+        "src/core/menu-document.ts",
+        "src/designer/menu-text.ts",
+        "src/studio/renderer/design-canvas.tsx"
       ],
       "tests": [
         "tests/e2e/shared-caption-content.mjs",
-        "tests/integration/test_authoring.py"
+        "tests/integration/test_authoring.py",
+        "tests/integration/test_gxt.py"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -11764,7 +12007,7 @@
         "requiredAreas": [
           "shared-caption-content"
         ],
-        "scope": "Main Menu shared wording can be edited independently of each linked caption’s Text Mode, including definitions with differently configured users. Other applicable owners and scopes remain open."
+        "scope": "Main Menu shared wording can be edited independently of each linked caption’s Text Mode, including definitions with differently configured users. Other applicable owners and scopes remain open. A resource-key Reset uses the chosen Original, Creation Defaults or Shared key when measuring the translated row."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -11799,11 +12042,15 @@
         "src/services/authoring.py",
         "src/core/menu-caption.ts",
         "src/studio/renderer/element-properties.tsx",
-        "src/studio/renderer/studio.tsx"
+        "src/studio/renderer/studio.tsx",
+        "src/core/menu-document.ts",
+        "src/designer/menu-text.ts",
+        "src/studio/renderer/design-canvas.tsx"
       ],
       "tests": [
         "tests/e2e/shared-caption-content.mjs",
-        "tests/integration/test_authoring.py"
+        "tests/integration/test_authoring.py",
+        "tests/integration/test_gxt.py"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -11814,7 +12061,7 @@
           "shared-caption-content",
           "linked-caption-modes"
         ],
-        "scope": "Main Menu shared wording can be edited independently of each linked caption’s Text Mode, including definitions with differently configured users. Other applicable owners and scopes remain open."
+        "scope": "Main Menu shared wording can be edited independently of each linked caption’s Text Mode, including definitions with differently configured users. Other applicable owners and scopes remain open. Formatted Text Reset uses the chosen translation or its declared fallback with the same formatting during measurement and display."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -11849,11 +12096,15 @@
         "src/services/authoring.py",
         "src/core/menu-caption.ts",
         "src/studio/renderer/element-properties.tsx",
-        "src/studio/renderer/studio.tsx"
+        "src/studio/renderer/studio.tsx",
+        "src/core/menu-document.ts",
+        "src/designer/menu-text.ts",
+        "src/studio/renderer/design-canvas.tsx"
       ],
       "tests": [
         "tests/e2e/shared-caption-content.mjs",
-        "tests/integration/test_authoring.py"
+        "tests/integration/test_authoring.py",
+        "tests/integration/test_gxt.py"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -11863,7 +12114,7 @@
         "requiredAreas": [
           "shared-caption-content"
         ],
-        "scope": "Main Menu shared wording can be edited independently of each linked caption’s Text Mode, including definitions with differently configured users. Other applicable owners and scopes remain open."
+        "scope": "Main Menu shared wording can be edited independently of each linked caption’s Text Mode, including definitions with differently configured users. Other applicable owners and scopes remain open. A Button with an unassigned GXT key measures its prospective fallback. Reset rejects a fallback narrower than its hit insets."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -12025,25 +12276,31 @@
         "src/core/inspector-presentation.ts",
         "src/studio/renderer/element-properties.tsx",
         "src/studio/renderer/styles/studio.css",
-        "src/studio/renderer/studio.tsx"
+        "src/studio/renderer/studio.tsx",
+        "src/core/menu-document.ts",
+        "src/services/authoring.py",
+        "src/studio/renderer/design-canvas.tsx",
+        "src/designer/menu-text.ts"
       ],
       "tests": [
         "tests/e2e/shared-caption-typography.mjs",
         "tests/integration/test_requirement_discovery.py",
         "tests/e2e/main-menu-heading.mjs",
-        "tests/integration/test_authoring.py"
+        "tests/integration/test_authoring.py",
+        "tests/e2e/authored-caption-typography.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the stopped Main Menu scale journey on Windows. Verify remaining eligible owners, states, edit scopes and embedded parity.",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
           "inspector-visual-pickers",
           "main-menu-heading",
-          "shared-caption-typography"
+          "shared-caption-typography",
+          "main-menu-stock-font-scale"
         ],
-        "scope": "Tonal groups, compact labels and selected font name in Studio lettering on the stopped Main Menu. Main Menu caption metric pair in applicable instance, selection and Shared Design scopes."
+        "scope": "Tonal groups, compact labels and selected font name in Studio lettering on the stopped Main Menu. Main Menu caption metric pair in applicable instance, selection and Shared Design scopes. Stock Start Game, Options and Quit Game retain their GXT key and face as either scale changes independently. Check all three rows, multi-selection, history and reopen."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -12079,24 +12336,29 @@
         "src/core/caption-typography.ts",
         "src/studio/renderer/element-properties.tsx",
         "src/studio/renderer/studio.tsx",
-        "resources/catalogue/inspector-presentation.json"
+        "resources/catalogue/inspector-presentation.json",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/design-canvas.tsx",
+        "src/designer/menu-text.ts"
       ],
       "tests": [
         "tests/e2e/shared-caption-typography.mjs",
         "tests/e2e/main-menu-heading.mjs",
-        "tests/integration/test_authoring.py"
+        "tests/integration/test_authoring.py",
+        "tests/e2e/authored-caption-typography.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the stopped Main Menu scale journey on Windows. Verify remaining eligible owners, states, edit scopes and embedded parity.",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
           "shared-caption-metrics",
           "main-menu-heading",
-          "shared-caption-typography"
+          "shared-caption-typography",
+          "main-menu-stock-font-scale"
         ],
-        "scope": "Main Menu caption metric pair in applicable instance, selection and Shared Design scopes."
+        "scope": "Main Menu caption metric pair in applicable instance, selection and Shared Design scopes. Stock Start Game, Options and Quit Game retain their GXT key and face as either scale changes independently. Check all three rows, multi-selection, history and reopen."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -13508,23 +13770,27 @@
         "src/core/menu-document.ts",
         "src/studio/renderer/studio.tsx",
         "src/studio/renderer/element-properties.tsx",
-        "resources/catalogue/inspector-presentation.json"
+        "resources/catalogue/inspector-presentation.json",
+        "src/core/menu-button.ts",
+        "src/core/image-resources.ts"
       ],
       "tests": [
         "tests/integration/test_authoring.py",
         "tests/e2e/shared-image-design.mjs",
-        "tests/e2e/shared-caption-typography.mjs"
+        "tests/e2e/shared-caption-typography.mjs",
+        "tests/e2e/button-artwork-mask.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the mapped artwork journeys on Windows and verify the remaining owners, scopes and embedded behavior under this requirement.",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
           "shared-image-cursor-parts",
-          "inspector-visual-pickers"
+          "inspector-visual-pickers",
+          "button-artwork-mask"
         ],
-        "scope": "Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. L01/8 visual picker and section checks on stopped Main Menu."
+        "scope": "Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. L01/8 visual picker and section checks on stopped Main Menu. For Main Menu Button artwork, verify the mask matches the resolved image dimensions. Cover Normal and sparse state images, selection, linked overrides and Reset."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -13555,17 +13821,32 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-button.ts",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/core/image-resources.ts"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/button-artwork-layout.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the mapped artwork journeys on Windows and verify the remaining owners, scopes and embedded behavior under this requirement.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "button-artwork-layout"
+        ],
+        "scope": "Main Menu Button artwork uses the effective image dimensions for fitting, alignment and crop bounds. Exercise the existing artwork journey and the populated stock and inserted Menu Text owners, including linked and selected instances."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/image.fit": {
       "gate": "B",
@@ -13594,23 +13875,29 @@
       "implementation": [
         "resources/catalogue/main-menu-appearance.json",
         "src/core/menu-document.ts",
-        "src/studio/renderer/element-properties.tsx"
+        "src/studio/renderer/element-properties.tsx",
+        "src/services/authoring.py",
+        "src/core/menu-button.ts",
+        "src/studio/renderer/studio.tsx",
+        "src/core/image-resources.ts"
       ],
       "tests": [
         "tests/e2e/main-menu-image-layout.mjs",
         "tests/e2e/shared-image-design.mjs",
-        "tests/integration/test_authoring.py"
+        "tests/integration/test_authoring.py",
+        "tests/e2e/button-artwork-layout.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the mapped artwork journeys on Windows and verify the remaining owners, scopes and embedded behavior under this requirement.",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
           "main-menu-image-layout",
-          "shared-image-design"
+          "shared-image-design",
+          "button-artwork-layout"
         ],
-        "scope": "Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs."
+        "scope": "Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs. Main Menu Button artwork uses the effective image dimensions for fitting, alignment and crop bounds. Exercise the existing artwork journey and the populated stock and inserted Menu Text owners, including linked and selected instances."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -13644,23 +13931,29 @@
       "implementation": [
         "resources/catalogue/main-menu-appearance.json",
         "src/core/menu-document.ts",
-        "src/studio/renderer/element-properties.tsx"
+        "src/studio/renderer/element-properties.tsx",
+        "src/services/authoring.py",
+        "src/core/menu-button.ts",
+        "src/studio/renderer/studio.tsx",
+        "src/core/image-resources.ts"
       ],
       "tests": [
         "tests/e2e/main-menu-image-layout.mjs",
         "tests/e2e/shared-image-design.mjs",
-        "tests/integration/test_authoring.py"
+        "tests/integration/test_authoring.py",
+        "tests/e2e/button-artwork-layout.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the mapped artwork journeys on Windows and verify the remaining owners, scopes and embedded behavior under this requirement.",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
           "main-menu-image-layout",
-          "shared-image-design"
+          "shared-image-design",
+          "button-artwork-layout"
         ],
-        "scope": "Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs."
+        "scope": "Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs. Main Menu Button artwork uses the effective image dimensions for fitting, alignment and crop bounds. Exercise the existing artwork journey and the populated stock and inserted Menu Text owners, including linked and selected instances."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -13691,17 +13984,32 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-button.ts",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/core/image-resources.ts"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/button-artwork-layout.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the mapped artwork journeys on Windows and verify the remaining owners, scopes and embedded behavior under this requirement.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "button-artwork-layout"
+        ],
+        "scope": "Main Menu Button artwork uses the effective image dimensions for fitting, alignment and crop bounds. Exercise the existing artwork journey and the populated stock and inserted Menu Text owners, including linked and selected instances."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/image.cropX": {
       "gate": "B",
@@ -13727,17 +14035,32 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-button.ts",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/core/image-resources.ts"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/button-artwork-layout.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the mapped artwork journeys on Windows and verify the remaining owners, scopes and embedded behavior under this requirement.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "button-artwork-layout"
+        ],
+        "scope": "Main Menu Button artwork uses the effective image dimensions for fitting, alignment and crop bounds. Exercise the existing artwork journey and the populated stock and inserted Menu Text owners, including linked and selected instances."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/image.cropY": {
       "gate": "B",
@@ -13763,17 +14086,32 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-button.ts",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/core/image-resources.ts"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/button-artwork-layout.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the mapped artwork journeys on Windows and verify the remaining owners, scopes and embedded behavior under this requirement.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "button-artwork-layout"
+        ],
+        "scope": "Main Menu Button artwork uses the effective image dimensions for fitting, alignment and crop bounds. Exercise the existing artwork journey and the populated stock and inserted Menu Text owners, including linked and selected instances."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/image.cropWidth": {
       "gate": "B",
@@ -13799,17 +14137,32 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-button.ts",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/core/image-resources.ts"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/button-artwork-layout.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the mapped artwork journeys on Windows and verify the remaining owners, scopes and embedded behavior under this requirement.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "button-artwork-layout"
+        ],
+        "scope": "Main Menu Button artwork uses the effective image dimensions for fitting, alignment and crop bounds. Exercise the existing artwork journey and the populated stock and inserted Menu Text owners, including linked and selected instances."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/image.cropHeight": {
       "gate": "B",
@@ -13835,17 +14188,34 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-button.ts",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/core/image-resources.ts"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-button.mjs",
+        "tests/e2e/button-artwork-composition.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the mapped artwork journeys on Windows and verify the remaining owners, scopes and embedded behavior under this requirement.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-button",
+          "button-artwork-composition"
+        ],
+        "scope": "Show Image Tint for a resolved Main Menu Button image. Verify Normal and sparse state colours over the underlying caption, including a mixed stock and inserted Menu Text selection."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/image.tint": {
       "gate": "B",
@@ -13871,17 +14241,34 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-button.ts",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/core/image-resources.ts"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/button-artwork-uv.mjs",
+        "tests/e2e/button-artwork-sampling.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the mapped artwork journeys on Windows and verify the remaining owners, scopes and embedded behavior under this requirement.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "button-artwork-uv",
+          "button-artwork-sampling"
+        ],
+        "scope": "Texture filtering and addressing apply to the resolved Main Menu Button artwork. Verify stock and inserted Menu Text owners, selections and linked instances."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/image.address": {
       "gate": "B",
@@ -13911,21 +14298,25 @@
         "src/services/authoring.py",
         "src/core/menu-document.ts",
         "src/studio/renderer/studio.tsx",
-        "src/studio/renderer/element-properties.tsx"
+        "src/studio/renderer/element-properties.tsx",
+        "src/core/menu-button.ts",
+        "src/core/image-resources.ts"
       ],
       "tests": [
         "tests/integration/test_authoring.py",
-        "tests/e2e/shared-image-design.mjs"
+        "tests/e2e/shared-image-design.mjs",
+        "tests/e2e/button-artwork-sampling.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the mapped artwork journeys on Windows and verify the remaining owners, scopes and embedded behavior under this requirement.",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
-          "shared-image-cursor-parts"
+          "shared-image-cursor-parts",
+          "button-artwork-sampling"
         ],
-        "scope": "Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition."
+        "scope": "Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. Texture filtering and addressing apply to the resolved Main Menu Button artwork. Verify stock and inserted Menu Text owners, selections and linked instances."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -14470,17 +14861,32 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-button.ts",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/core/image-resources.ts"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/button-artwork-uv.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the mapped artwork journeys on Windows and verify the remaining owners, scopes and embedded behavior under this requirement.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "button-artwork-uv"
+        ],
+        "scope": "Verify Main Menu Button artwork coordinates against the effective addressing mode and source region, including restored stock and inserted Menu Text values."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/uv.topLeftU": {
       "gate": "B",
@@ -14506,17 +14912,32 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-button.ts",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/core/image-resources.ts"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/button-artwork-uv.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the mapped artwork journeys on Windows and verify the remaining owners, scopes and embedded behavior under this requirement.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "button-artwork-uv"
+        ],
+        "scope": "Verify Main Menu Button artwork coordinates against the effective addressing mode and source region, including restored stock and inserted Menu Text values."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/uv.topLeftV": {
       "gate": "B",
@@ -14680,17 +15101,32 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-button.ts",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/core/image-resources.ts"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/button-artwork-uv.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the mapped artwork journeys on Windows and verify the remaining owners, scopes and embedded behavior under this requirement.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "button-artwork-uv"
+        ],
+        "scope": "Verify Main Menu Button artwork coordinates against the effective addressing mode and source region, including restored stock and inserted Menu Text values."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/uv.topRightU": {
       "gate": "B",
@@ -14716,17 +15152,32 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-button.ts",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/core/image-resources.ts"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/button-artwork-uv.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the mapped artwork journeys on Windows and verify the remaining owners, scopes and embedded behavior under this requirement.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "button-artwork-uv"
+        ],
+        "scope": "Verify Main Menu Button artwork coordinates against the effective addressing mode and source region, including restored stock and inserted Menu Text values."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/uv.topRightV": {
       "gate": "B",
@@ -14890,17 +15341,32 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-button.ts",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/core/image-resources.ts"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/button-artwork-uv.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the mapped artwork journeys on Windows and verify the remaining owners, scopes and embedded behavior under this requirement.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "button-artwork-uv"
+        ],
+        "scope": "Verify Main Menu Button artwork coordinates against the effective addressing mode and source region, including restored stock and inserted Menu Text values."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/uv.bottomLeftU": {
       "gate": "B",
@@ -14926,17 +15392,32 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-button.ts",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/core/image-resources.ts"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/button-artwork-uv.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the mapped artwork journeys on Windows and verify the remaining owners, scopes and embedded behavior under this requirement.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "button-artwork-uv"
+        ],
+        "scope": "Verify Main Menu Button artwork coordinates against the effective addressing mode and source region, including restored stock and inserted Menu Text values."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/uv.bottomLeftV": {
       "gate": "B",
@@ -15100,17 +15581,32 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-button.ts",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/core/image-resources.ts"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/button-artwork-uv.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the mapped artwork journeys on Windows and verify the remaining owners, scopes and embedded behavior under this requirement.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "button-artwork-uv"
+        ],
+        "scope": "Verify Main Menu Button artwork coordinates against the effective addressing mode and source region, including restored stock and inserted Menu Text values."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/uv.bottomRightU": {
       "gate": "B",
@@ -15136,17 +15632,32 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-button.ts",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/core/image-resources.ts"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/button-artwork-uv.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the mapped artwork journeys on Windows and verify the remaining owners, scopes and embedded behavior under this requirement.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "button-artwork-uv"
+        ],
+        "scope": "Verify Main Menu Button artwork coordinates against the effective addressing mode and source region, including restored stock and inserted Menu Text values."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/uv.bottomRightV": {
       "gate": "B",
@@ -15259,17 +15770,45 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-button.ts",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx",
+        "resources/catalogue/element-presets.json",
+        "tools/main_menu_inventory.py"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-button.mjs",
+        "tests/e2e/button-artwork-composition.mjs",
+        "tests/e2e/button-artwork-mask.mjs",
+        "tests/e2e/button-artwork-layout.mjs",
+        "tests/e2e/button-artwork-uv.mjs",
+        "tests/e2e/button-artwork-sampling.mjs",
+        "tests/e2e/button-artwork-size.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the mapped artwork journeys on Windows and verify the remaining owners, scopes and embedded behavior under this requirement.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-button",
+          "button-artwork-composition",
+          "button-artwork-mask",
+          "button-artwork-layout",
+          "button-artwork-uv",
+          "button-artwork-sampling",
+          "button-artwork-size"
+        ],
+        "scope": "Start Game, Options, Quit and an inserted Menu Text Button can assign an optional Button Image. Verify its effective image in each preview state, the original empty stock appearance, shared and local Reset, history and reconnect. For a selection, Source Size requires an assigned image on every selected Button. Different resolved dimensions show Mixed, matching dimensions show their size, and an unassigned owner hides the readout."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/button.art": {
       "gate": "B",
@@ -15295,17 +15834,33 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-button.ts",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-button.mjs",
+        "tests/e2e/button-artwork-composition.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the mapped artwork journeys on Windows and verify the remaining owners, scopes and embedded behavior under this requirement.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-button",
+          "button-artwork-composition"
+        ],
+        "scope": "Main Menu Buttons with an image and a caption expose five arrangements and spacing. Check the stock and inserted Menu Text instances, a mixed selection and linked uses. Content sizing reserves space for the largest effective state image."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/button.arrange": {
       "gate": "B",
@@ -15331,17 +15886,33 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-button.ts",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-button.mjs",
+        "tests/e2e/button-artwork-composition.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Run the mapped artwork journeys on Windows and verify the remaining owners, scopes and embedded behavior under this requirement.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-button",
+          "button-artwork-composition"
+        ],
+        "scope": "Main Menu Buttons with an image and a caption expose five arrangements and spacing. Check the stock and inserted Menu Text instances, a mixed selection and linked uses. Content sizing reserves space for the largest effective state image."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/button.gap": {
       "gate": "B",
@@ -16636,11 +17207,26 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/design-canvas.tsx"
+      ],
+      "tests": [
+        "tests/integration/test_gxt.py",
+        "tests/e2e/main-menu-backdrop-motion.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Verify destination caption edits, source conditions, authored geometry, original Actions and the remaining source-owned parts in stopped Studio and embedded reVC.",
+      "implementationStatus": "Partially implemented",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-backdrop-motion"
+        ],
+        "scope": "The Main Menu transition journey edits the New Game heading that shares source key FEP_STG with Start Game, then compares the previous, midpoint and target frames, measures its edited width, reopens and resets the heading."
+      }
     },
     "A/section/briefs": {
       "gate": "A",
@@ -17026,11 +17612,28 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/design-canvas.tsx",
+        "src/core/standard-menu-preview.ts",
+        "src/designer/standard-menu-text.ts"
+      ],
+      "tests": [
+        "tests/integration/test_gxt.py",
+        "tests/e2e/previous-screen-typography.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Verify destination caption edits, source conditions, authored geometry, original Actions and the remaining source-owned parts in stopped Studio and embedded reVC.",
+      "implementationStatus": "Partially implemented",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "previous-screen-typography"
+        ],
+        "scope": "The outgoing Audio Setup caption uses its disabled sample, with the source helper selected by focus and fade."
+      }
     },
     "A/section/exit": {
       "gate": "A",
@@ -17041,11 +17644,28 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/design-canvas.tsx",
+        "src/core/standard-menu-preview.ts",
+        "src/designer/standard-menu-text.ts"
+      ],
+      "tests": [
+        "tests/integration/test_gxt.py",
+        "tests/e2e/previous-screen-typography.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Verify destination caption edits, source conditions, authored geometry, original Actions and the remaining source-owned parts in stopped Studio and embedded reVC.",
+      "implementationStatus": "Partially implemented",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "previous-screen-typography"
+        ],
+        "scope": "Both source-selected Quit Game question keys are composed with complementary fade as Main Menu’s previous screen."
+      }
     },
     "A/section/start-menu": {
       "gate": "A",
@@ -17070,7 +17690,8 @@
         "tests/e2e/main-menu-interaction.mjs",
         "tests/e2e/main-menu-logo-appearance.mjs",
         "tests/e2e/main-menu-backdrop-motion.mjs",
-        "tests/e2e/main-menu-cursor.mjs"
+        "tests/e2e/main-menu-cursor.mjs",
+        "tests/integration/test_gxt.py"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -19262,11 +19883,25 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/core/standard-menu-preview.ts",
+        "src/designer/standard-menu-text.ts",
+        "src/studio/renderer/design-canvas.tsx",
+        "src/studio/renderer/studio.tsx"
+      ],
+      "tests": [
+        "tests/e2e/previous-screen-typography.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Map each applicable assertion to its consumer and executable test.",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "previous-screen-typography"
+        ],
+        "scope": "The Options audio-unavailable helper uses FEA_NAH when the sampled source slot has the audio Action and the previous screen has full menu opacity."
+      }
     },
     "B/field/sp.helper.key": {
       "gate": "B",
@@ -25063,13 +25698,27 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/design-canvas.tsx",
+        "src/core/standard-menu-preview.ts",
+        "src/designer/standard-menu-text.ts"
+      ],
+      "tests": [
+        "tests/e2e/main-menu-backdrop-motion.mjs",
+        "tests/e2e/previous-screen-typography.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-backdrop-motion",
+          "previous-screen-typography"
+        ],
+        "scope": "The Main Menu transition journey edits the New Game heading that shares source key FEP_STG with Start Game, then compares the previous, midpoint and target frames, measures its edited width, reopens and resets the heading. The same outgoing provider sample is read at previous, midpoint and target. The source helper only submits at full outgoing opacity."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -25171,11 +25820,25 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/core/standard-menu-preview.ts",
+        "src/designer/standard-menu-text.ts",
+        "src/studio/renderer/design-canvas.tsx",
+        "src/studio/renderer/studio.tsx"
+      ],
+      "tests": [
+        "tests/e2e/previous-screen-typography.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Map each applicable assertion to its consumer and executable test.",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "previous-screen-typography"
+        ],
+        "scope": "Quit Game’s Before a Game and Game Loaded samples resolve FEQ_SRW and FEQ_SRE through the active dictionary in its normal canvas and the Main Menu previous-screen pass."
+      }
     },
     "B/field/sp.message.binding": {
       "gate": "B",
@@ -30070,10 +30733,13 @@
         "src/core/menu-caption.ts",
         "src/studio/renderer/studio.tsx",
         "src/studio/renderer/element-properties.tsx",
-        "src/studio/renderer/documents.tsx"
+        "src/studio/renderer/documents.tsx",
+        "src/studio/renderer/dictionary-assets.tsx",
+        "src/studio/renderer/assets-browser.tsx"
       ],
       "tests": [
-        "tests/e2e/game-language.mjs"
+        "tests/e2e/game-language.mjs",
+        "tests/integration/test_gxt.py"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -30109,11 +30775,14 @@
         "src/studio/renderer/element-properties.tsx",
         "src/studio/renderer/documents.tsx",
         "src/core/hud-bank-captions.ts",
-        "src/studio/renderer/design-canvas.tsx"
+        "src/studio/renderer/design-canvas.tsx",
+        "src/studio/renderer/dictionary-assets.tsx",
+        "src/studio/renderer/assets-browser.tsx"
       ],
       "tests": [
         "tests/e2e/game-language.mjs",
-        "tests/e2e/hud-bank-font.mjs"
+        "tests/e2e/hud-bank-font.mjs",
+        "tests/integration/test_gxt.py"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -30151,7 +30820,8 @@
         "src/core/menu-document.ts",
         "src/studio/renderer/studio.tsx",
         "src/studio/renderer/element-properties.tsx",
-        "src/services/caption_mode_migration.py"
+        "src/services/caption_mode_migration.py",
+        "src/studio/renderer/design-canvas.tsx"
       ],
       "tests": [
         "tests/integration/test_gxt.py",
@@ -30174,7 +30844,7 @@
           "linked-caption-modes"
         ],
         "mapping": "Partial",
-        "scope": "Two linked Main Menu captions keep their own Text Mode per language while sharing wording and style. Check a local mode edit, surviving shared font propagation, Undo/Redo, reopen and Original or Creation Defaults."
+        "scope": "Two linked Main Menu captions keep their own Text Mode per language while sharing wording and style. Check a local mode edit, surviving shared font propagation, Undo/Redo, reopen and Original or Creation Defaults. French wording Reset retains English wording, published owner keys and the selected fallback interpretation across Undo, Redo and reconnect."
       },
       "runtimeAcceptance": {
         "outcome": "Not Applicable",
@@ -30242,13 +30912,16 @@
         "src/studio/renderer/design-canvas.tsx",
         "tools/gxt.py",
         "src/services/connect.py",
-        "src/studio/main/index.cjs"
+        "src/studio/main/index.cjs",
+        "src/studio/renderer/dictionary-assets.tsx",
+        "src/studio/renderer/assets-browser.tsx"
       ],
       "tests": [
         "tests/e2e/game-language.mjs",
         "tests/e2e/hud-bank-font.mjs",
         "tests/e2e/caption-translations.mjs",
-        "tests/e2e/shared-caption-content.mjs"
+        "tests/e2e/shared-caption-content.mjs",
+        "tests/integration/test_gxt.py"
       ],
       "evidence": [],
       "result": "Not Run",

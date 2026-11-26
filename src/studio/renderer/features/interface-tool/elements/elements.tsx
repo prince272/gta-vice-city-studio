@@ -17,7 +17,11 @@ import { eligibleHierarchyParent,hierarchyMoveRoots,authoredInstance, changeMenu
 
 type Expansion = {expanded:string[];setExpanded:Dispatch<SetStateAction<string[]>>}
 const partIcons:Record<string,typeof Type>={Group:Folder,Backdrop:Layers,Image,Polygon:Pentagon,Text:Type,Highlight:Focus,Shadow:Layers,Cursor:MousePointer2}
-type Rename=(owner:string,value:string)=>void
+type Rename={
+  draft:(owner:string)=>string|undefined
+  remember:(owner:string,value?:string)=>void
+  commit:(owner:string,value:string)=>Promise<boolean>
+}
 type SelectionBatch={primary:string;ids:string[]}
 type EditorAccess={batch:SelectionBatch|undefined;setBatch:(batch?:SelectionBatch)=>void;editor?:EditorProperties;hierarchy?:MenuHierarchy;revision?:number;
   moveHierarchy?:(command:Extract<EditCommand,{command:"hierarchy"}>)=>Promise<boolean>;setLock?:(element:string,value:boolean)=>void;
@@ -64,6 +68,12 @@ function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, se
   }
   const typeaheadTimer=useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(()=>()=>clearTimeout(typeaheadTimer.current),[])
+  async function commitName(item:ItemInstance<BrowserRow>,value:string) {
+    if(!rename || !validInstanceName(value))return
+    const id=item.getId()
+    rename.remember(id)
+    if(value!==item.getItemName() && !await rename.commit(id,value))rename.remember(id,value)
+  }
   const tree = useTree<BrowserRow>({
     rootItemId: "root",
     state: { selectedItems: picked,expandedItems:searching?searchExpanded:expanded },
@@ -81,7 +91,7 @@ function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, se
     dataLoader: {getItem: id => rows.get(id)!, getChildren: id => rows.get(id)?.children || []},
     onPrimaryAction: item => select(item.getItemData()),
     canRename:item=>!!rename && !!item.getItemData().screen && !lockingOwner(item.getId(),editor,hierarchy),
-    onRename:(item,value)=>{if(validInstanceName(value) && value!==item.getItemName())rename?.(item.getId(),value)},
+    onRename:(item,value)=>void commitName(item,value),
     isSearchMatchingItem:(prefix,item)=>Boolean(prefix) && item.getItemName().toLocaleLowerCase().startsWith(prefix.toLocaleLowerCase()),
     hotkeys:{
       // Inline typeahead keeps focus in the row and uses the typed key from the active keyboard layout.
@@ -116,7 +126,8 @@ function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, se
   const paths=new Map<string,string>()
   for(const item of items){
     const row=item.getItemData()
-    const parent=row.parent && paths.get(row.parent)
+    const parentItem=item.getParent()
+    const parent=parentItem && paths.get(parentItem.getId())
     paths.set(row.id,parent?parent+" / "+row.label:row.label)
   }
   const initialized=useRef(false)
@@ -173,7 +184,10 @@ function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, se
       const visible=editor?.[row.id]?.[editorVisibility]!==0
       const treeRow=<TreeItem key={item.getId()} item={item} render={hasMenu?<ContextMenuTrigger render={<div/>}/>:<div/>}
         draggable={!!moveHierarchy && canMove(row.id)} data-instance-id={row.id} data-owner-screen={row.screen?.id}
-        aria-label={row.label} title={paths.get(row.id)} aria-description={[descriptor||"Workflow",row.parent && paths.get(row.id),!visible && "Hidden in Design"].filter(Boolean).join(" · ")} aria-selected={picked.includes(row.id)} onClick={event => {
+        onFocus={event=>{
+          if(event.target===event.currentTarget && !item.isFocused())item.setFocused()
+        }}
+        aria-label={row.label} title={paths.get(row.id)} aria-description={[descriptor||"Workflow",paths.get(row.id)!==row.label && paths.get(row.id),!visible && "Hidden in Design"].filter(Boolean).join(" · ")} aria-selected={picked.includes(row.id)} onClick={event => {
           if(event.ctrlKey || event.metaKey || event.shiftKey){
             if(!selectable(selected) || !selectable(row.id)){
               setFeedback("Choose elements on the same screen.");return
@@ -202,10 +216,18 @@ function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, se
           </button> : <span className="disclosure"/>}
           <Icon aria-hidden="true"/>{item.isRenaming()?<Input {...item.getRenameInputProps()} aria-label={"Rename "+row.label}
             aria-invalid={!validInstanceName(tree.getRenamingValue())} className="h-6 min-w-0"
-            onClick={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()} onKeyDown={e=>{
+            onChange={e=>{
+              tree.applySubStateUpdate("renamingValue",e.target.value)
+              rename?.remember(row.id,e.target.value)
+            }} onBlur={()=>{
+              if(tree.getRenamingItem()?.getId()!==row.id)return
+              const value=tree.getRenamingValue()
+              tree.applySubStateUpdate("renamingItem",null)
+              if(validInstanceName(value))void commitName(item,value)
+            }} onClick={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()} onKeyDown={e=>{
               e.stopPropagation()
               if(e.nativeEvent.isComposing)return
-              if(e.key==="Escape"){e.preventDefault();tree.abortRenaming()}
+              if(e.key==="Escape"){e.preventDefault();rename?.remember(row.id);tree.abortRenaming()}
               if(e.key==="Enter"){e.preventDefault();if(validInstanceName(tree.getRenamingValue()))tree.completeRenaming()}
             }}/>:<span className="element-name truncate">{row.label}</span>}
           {descriptor && <span aria-hidden="true" className="element-descriptor">{descriptor}</span>}
@@ -220,7 +242,11 @@ function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, se
           {commands?.ordering(selectedRoots,row.id)}
           {canDelete && <ContextMenuItem onClick={()=>commands?.remove(selectedRoots)}><Trash2/>Delete</ContextMenuItem>}
           {canManage && <ContextMenuItem onClick={()=>manageShared(row)}><Link2/>Manage Shared Designs</ContextMenuItem>}
-          {item.canRename() && <ContextMenuItem onClick={()=>requestAnimationFrame(()=>item.startRenaming())}>Rename</ContextMenuItem>}
+          {item.canRename() && <ContextMenuItem onClick={()=>requestAnimationFrame(()=>{
+            item.startRenaming()
+            const draft=rename?.draft(row.id)
+            if(draft!==undefined)tree.applySubStateUpdate("renamingValue",draft)
+          })}>Rename</ContextMenuItem>}
         </ContextMenuGroup></ContextMenuContent>
       </ContextMenu>:treeRow
       if(row.screen?.id!=="MENUPAGE_START_MENU" || row.kind==="screen")return action

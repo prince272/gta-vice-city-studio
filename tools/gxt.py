@@ -164,7 +164,7 @@ def discover(root, *, occupied=None):
                                   tables=tables, strings=strings))
         except (OSError, ValueError) as error:
             if isinstance(error, OSError):
-                diagnostics.append(dict(filename=path.name, message="Cannot read dictionary", retryRead=True))
+                diagnostics.append(dict(filename=path.name, normalizedId=folded, message="Cannot read dictionary", retryRead=True))
             else:
-                diagnostics.append(dict(filename=path.name, message=str(error)))
+                diagnostics.append(dict(filename=path.name, normalizedId=folded, message=str(error)))
     return dict(languages=languages, diagnostics=diagnostics)

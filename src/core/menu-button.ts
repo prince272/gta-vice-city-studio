@@ -97,6 +97,17 @@ export function buttonContentSize(caption:Size,artwork:Size,arrangement:ButtonAr
   return {width:Math.max(caption.width,artwork.width),height:Math.max(caption.height,artwork.height)}
 }
 
+/** Reserve enough content space for every state without moving the hit area on hover or press. */
+export function buttonContentEnvelope(caption:Size,images:readonly ImageId[],arrangement:ButtonArrangement,gap:number):Size {
+  let width=caption.width, height=caption.height
+  for(const image of images){
+    const content=buttonContentSize(caption,buttonArtworkSize(buttonImage(image),caption),arrangement,gap)
+    width=Math.max(width,content.width)
+    height=Math.max(height,content.height)
+  }
+  return {width,height}
+}
+
 export function arrangeButtonContent(box:Box,artwork:Size,arrangement:ButtonArrangement,gap:number,align:number) {
   const text={...box}
   const image={...artwork,left:box.left+(box.width-artwork.width)*align,top:box.top+(box.height-artwork.height)/2}

@@ -40,6 +40,28 @@ async function commit(action,command,op,delta=1){
 async function choose(control,label){
   await control.click();await page.getByRole("option",{name:label,exact:true}).click()
 }
+async function cancelAssignment(owners,openList){
+  const action=picker("Action"),target=picker("Target Screen")
+  const previous=await actions().innerText(),raw=await lease.journal(),raster=await designRaster(page)
+  const order=await canvas().getAttribute("data-focus-order")
+  evidence.step="Cancel an unfinished Change Menu assignment for "+owners.join(", ")
+  await choose(action,"Change Menu")
+  const pending=actions().getByText("Choose a target to assign this Action.",{exact:true})
+  await pending.waitFor()
+  if(openList){
+    await target.click();await page.keyboard.press("Escape")
+    await page.getByRole("listbox").waitFor({state:"hidden"})
+    assert.ok(await pending.isVisible(),"Closing the target list retains the unfinished assignment")
+    await until(()=>target.evaluate(node=>document.activeElement===node),"Return focus to Target Screen")
+  }else await action.focus()
+  await page.keyboard.press("Escape")
+  await until(async()=>await actions().innerText()===previous,"Restore the previous Actions inspector")
+  await until(()=>action.evaluate(node=>document.activeElement===node),"Return focus to Action")
+  assert.deepEqual(await lease.journal(),raw)
+  assert.equal(await canvas().getAttribute("data-focus-order"),order)
+  assert.equal(await designRaster(page),raster)
+  record("Escape restores the prior binding and focus",{owners,openList,raster,revision:JSON.parse(raw).revision})
+}
 async function orderHas(id,present){
   await until(async()=>JSON.parse(await canvas().getAttribute("data-focus-order")??"[]").includes(id)===present,"Focus membership "+id)
 }
@@ -62,6 +84,7 @@ async function assign(id,present=true){
   evidence.step="Find editable Action for "+id
   await until(async()=>await picker("Action").count()===1,evidence.step)
   assert.equal(await picker("Action").innerText(),"Unassigned")
+  await cancelAssignment([id],id===logo || id===heading)
   const raw=await lease.store(),raster=await designRaster(page)
   await choose(picker("Action"),"Change Menu")
   await picker("Target Screen").click()
@@ -129,6 +152,9 @@ try{
   await select(logo)
   await commit("Reset stock Logo Action","reset",()=>button(actions(),"Reset Action to Original").click())
   await orderHas(logo,false)
+  await commit("Assign a command to Logo","behavior",()=>choose(picker("Action"),"Toggle Subtitles"))
+  await cancelAssignment([logo],true)
+  await commit("Restore the unassigned Logo","behavior",()=>button(page,"Undo").click(),-1)
   const clone=await commit("Duplicate stock artwork","duplicate",()=>tree(logo).press("Control+d"))
   const image=clone.history.at(-1).element
   await numeric(image,"layout.x","Location",325)
@@ -156,6 +182,7 @@ try{
     await until(async()=>await picker("Action").innerText()==="Mixed","Mixed typed visual Actions")
   }
   await mixedSelection()
+  await cancelAssignment([heading,text],true)
   await choose(picker("Action"),"Change Menu")
   const mixed=await commit("Assign one registered destination to Heading and Text","behavior",()=>choose(picker("Target Screen"),"Quit Game"))
   for(const id of [heading,text])assert.equal(mixed.overrides[id]["behavior.target"],"MENUPAGE_EXIT")

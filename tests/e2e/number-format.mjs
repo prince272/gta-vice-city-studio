@@ -79,6 +79,54 @@ async function quietFocus(name) {
   assert.deepEqual(await journal(),unchanged)
   assert.equal(await designRaster(page),pixels)
 }
+async function rejectMalformed(input,text,insert,settled) {
+  const before=await journal(),pixels=await designRaster(page)
+  await input.focus();await input.press("Control+a");await insert()
+  assert.equal(await input.inputValue(),text)
+  assert.equal(await input.getAttribute("aria-invalid"),"true")
+  await until(async()=>await designRaster(page)===pixels,"Discard transient numeric preview")
+  await input.press("Enter");await input.press("Tab")
+  assert.equal(await input.inputValue(),text)
+  assert.deepEqual(await journal(),before)
+  await input.focus();await input.press("Escape")
+  await until(async()=>await input.inputValue()===settled,"Restore settled field or mixed indication")
+  assert.equal(await designRaster(page),pixels)
+}
+async function paste(input,text){
+  await input.evaluate((node,value)=>{
+    const data=new DataTransfer()
+    data.setData("text/plain",value)
+    const event=new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true})
+    if(node.dispatchEvent(event))document.execCommand("insertText",false,value)
+  },text)
+}
+async function numericDraftRecovery() {
+  await select(logo)
+  const x=field("X")
+  await rejectMalformed(x,"1-2",()=>x.pressSequentially("1-2"),"27")
+  await enter("X","3,000.125")
+  await logoValue(3000.13,"3000.13")
+  await reset("Location X")
+  await select(start)
+  const search=panel().getByLabel("Search Properties")
+  await search.fill("Padding")
+  const disclosure=button(panel(),"Padding")
+  if(await disclosure.getAttribute("aria-expanded")!=="true")await disclosure.click()
+  await enter("Padding Left","8")
+  for(const owner of [options,main+"/entry/2"])await row(owner).click({modifiers:["Control"]})
+  await search.fill("Padding")
+  if(await disclosure.getAttribute("aria-expanded")!=="true")await disclosure.click()
+  const mixed=field("Padding Left")
+  assert.equal(await mixed.getAttribute("placeholder"),"Mixed")
+  await rejectMalformed(mixed,"1.2.3",()=>page.keyboard.insertText("1.2.3"),"")
+  await rejectMalformed(mixed,"1-2",()=>paste(mixed,"1-2"),"")
+  assert.equal(await mixed.getAttribute("placeholder"),"Mixed")
+  await select(start);await undo()
+  await search.fill("")
+  assert.deepEqual((await store()).overrides,baseline.overrides)
+  evidence.checks.push({action:"Recover malformed numeric input on a single owner and three mixed menu rows",
+    field:"layout.paddingLeft",owners:[start,options,main+"/entry/2"],grouped:3000.13})
+}
 async function reopen() {
   await editor.close()
   await launch(false)
@@ -209,6 +257,7 @@ try {
   await launch(true)
   baseline=await edits.start()
   for (const id of [logo,start,options]) assert.equal(baseline.overrides[id],undefined,"Expected stock QA authoring fixture")
+  await numericDraftRecovery()
   await select(logo)
   const stockPixels=await snapshot()
   const examples=[["100.00","100"],["122.10","122.1"],["2322.12","2322.12"],["2232.0","2232"],["-0.0041","0"],["123.456","123.46"]]
@@ -245,15 +294,8 @@ try {
   await act("Paste at visible end",async()=>{
     const input=field("X")
     await input.focus()
-    await input.evaluate(node=>{
-      node.setSelectionRange(node.value.length,node.value.length)
-      const data=new DataTransfer()
-      data.setData("text/plain","7")
-      // Exercise the renderer's paste handler and replacement at the actual
-      // selection without overwriting the Windows clipboard.
-      const event=new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true})
-      if (node.dispatchEvent(event)) document.execCommand("insertText",false,"7")
-    })
+    await input.evaluate(node=>node.setSelectionRange(node.value.length,node.value.length))
+    await paste(input,"7")
     assert.equal(await input.inputValue(),"123.467")
     await exactDesign("data-logo-x",123.47)
     await input.press("Tab")

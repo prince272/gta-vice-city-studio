@@ -61,6 +61,7 @@ class EditorChangeImpact(unittest.TestCase):
                 ("tests/e2e/third.mjs", ["third"]),
                 ("tests/e2e/new-fixture.py", list(self.areas)),
                 ("src/studio/renderer/element-properties.tsx", list(self.areas)),
+                ("tools/editor_imports.cjs", list(self.areas)),
                 ("src/studio/runtime-host/guest/boot.ts", []),
                 ("tools/product_gate.py", [])):
             with self.subTest(path=path):
@@ -85,16 +86,81 @@ class EditorChangeImpact(unittest.TestCase):
         self.assertEqual(sorted(n for n in self.areas if before[n] != after[n]), list(self.areas))
         self.assertEqual(self.select("--paths", "tests/e2e/second.mjs")["areas"], list(self.areas))
 
-    def test_new_host_package_or_computed_import_protects_installed_bytes(self):
-        self.write("node_modules/pino/package.json", "{}")
+    def installed_fixture(self):
+        for name in ("electron", "playwright", "playwright-core", "pino", "@babel/parser"):
+            self.write(f"node_modules/{name}/package.json", "{}")
         package = "node_modules/optional-plugin/index.js"
         self.write(package, "// installed dependency")
-        self.write("src/studio/main/extension.mjs", 'const action = key === "asset:import" ? "open" : "close"')
-        self.assertNotIn(self.root / package, evidence.runtime_packages())
-        for expression in ("import 'optional-plugin'", "await import(plugin)"):
+        return "src/studio/main/extension.mjs", package
+
+    def test_new_host_package_or_computed_import_protects_installed_bytes(self):
+        source, package = self.installed_fixture()
+        self.write(source, '''
+          const action = key === "asset:import" ? "open" : "close"
+          assert.ok(next && next!==start,"Tab advances from "+start+" to a graph item")
+          const example = "require('optional-plugin')"
+          const another = 'export { action } from "optional-plugin"'
+          /* import 'optional-plugin' */
+          // import("optional-plugin")
+        ''')
+        scoped = set(evidence.runtime_packages())
+        self.assertNotIn(self.root / package, scoped)
+        self.assertIn(self.root / "node_modules/@babel/parser/package.json", scoped)
+        for expression in ("import 'optional-plugin'", 'import thing from "optional-plugin/subpath"',
+                           "export { thing } from 'optional-plugin'", "await import(plugin)",
+                           "await import('optional-plugin')",
+                           "const example = `value ${await import('optional-plugin')}`",
+                           "await import('./' + suffix)", "require('optional-plugin')",
+                           'const load = require; load("optional-plugin")', 'module["require"](plugin)',
+                           'eval("require(plugin)")', "module.constructor._load('optional-plugin')",
+                           "process.getBuiltinModule('module').register('optional-plugin')", "import { broken"):
             with self.subTest(expression=expression):
-                self.write("src/studio/main/extension.mjs", expression)
+                self.write(source, expression)
                 self.assertIn(self.root / package, set(evidence.runtime_packages()))
+        self.write(source, "import 'node:fs'")
+        with patch.object(evidence.subprocess, "run", side_effect=OSError("Node unavailable")):
+            self.assertIn(self.root / package, set(evidence.runtime_packages()))
+        (self.root / "node_modules/@babel/parser/package.json").unlink()
+        self.assertIn(self.root / package, set(evidence.runtime_packages()))
+
+    def test_followed_relative_source_and_tsx_invalidate_dependency_bytes(self):
+        source, package = self.installed_fixture()
+        self.write("src/core/shared.cjs", 'export { widget } from "optional-plugin"')
+        self.write(source, 'require("../../core/shared.cjs")')
+        self.assertIn(self.root / package, set(evidence.runtime_packages()))
+        self.write("src/core/shared.cjs", 'import "../../node_modules/optional-plugin/index.js"')
+        self.assertIn(self.root / package, set(evidence.runtime_packages()))
+        self.write("src/core/shared.cjs", 'export const label = "require(plugin)"')
+        self.assertNotIn(self.root / package, set(evidence.runtime_packages()))
+        self.write("src/core/shared.cjs", 'require("./shared.cjs")')
+        self.assertNotIn(self.root / package, set(evidence.runtime_packages()))
+        self.write(source, 'import * as bridge from "node:module"; bridge.register("optional-plugin")')
+        self.assertIn(self.root / package, set(evidence.runtime_packages()))
+        self.write(source, 'import "node:fs"')
+        self.write("src/studio/main/view.tsx", 'import "optional-plugin"; export default <div />')
+        self.assertIn(self.root / package, set(evidence.runtime_packages()))
+        (self.root / "src/studio/main/view.tsx").unlink()
+
+    def test_runtime_package_closure_fingerprints_installed_dependencies_and_peers(self):
+        source, package = self.installed_fixture()
+        self.write(source, "import 'electron'")
+        self.write("node_modules/electron/package.json", '{"dependencies":{"installed-helper":"1"}}')
+        helper = "node_modules/installed-helper/index.js"
+        self.write("node_modules/installed-helper/package.json", '{"peerDependencies":{"peer-plugin":"1"}}')
+        self.write(helper, "export const version = 1")
+        peer = "node_modules/peer-plugin/index.js"
+        self.write("node_modules/peer-plugin/package.json", "{}")
+        self.write(peer, "export const version = 1")
+        installed = set(evidence.runtime_packages())
+        self.assertIn(self.root / helper, installed)
+        self.assertIn(self.root / peer, installed)
+        self.assertNotIn(self.root / package, installed)
+        original = candidate.tree(installed)
+        before = evidence.area_identities(self.areas, {"full": original, "lease": original})
+        self.write(helper, "export const version = 2")
+        changed = candidate.tree(evidence.runtime_packages())
+        after = evidence.area_identities(self.areas, {"full": changed, "lease": changed})
+        self.assertTrue(all(before[name] != after[name] for name in self.areas))
 
     def test_git_selection_includes_both_rename_paths_staged_unstaged_and_untracked(self):
         def git(*args):

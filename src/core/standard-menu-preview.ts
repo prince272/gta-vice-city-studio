@@ -45,6 +45,11 @@ export function promptStates(id:string){
   if(id==="MENUPAGE_EXIT" || id==="MENUPAGE_LOAD_SLOT_CONFIRM" || id===loadProgress)return gamePromptStates
   if(id==="MENUPAGE_SAVE_OVERWRITE_CONFIRM")return slotPromptStates
 }
+export type PromptSamples=Readonly<Partial<Record<string,PromptState>>>
+export function sampledPromptState(screen:string,samples?:PromptSamples) {
+  const choices=promptStates(screen), saved=samples?.[screen]
+  return choices?.find(choice=>choice.id===saved)?.id??choices?.[0]?.id
+}
 export function promptKey(screen:MenuDocument,state?:PromptState){
   if(screen.id==="MENUPAGE_EXIT" && state!=="loaded")return "FEQ_SRW"
   if(screen.id==="MENUPAGE_LOAD_SLOT_CONFIRM" && state!=="loaded")return "FES_LCG"
@@ -53,6 +58,10 @@ export function promptKey(screen:MenuDocument,state?:PromptState){
     if(state==="corrupt")return "FESZ_QZ"
   }
   return screen.entries[0].captionKey
+}
+export function optionsAudioHelper(screen:MenuDocument,slot:number|undefined,unavailable:boolean,fade=255) {
+  return screen.id===optionsScreen && unavailable && fade===255 &&
+    screen.entries.some(entry=>entry.slot===slot && entry.action==="MENUACTION_LOADRADIO")?"FEA_NAH":undefined
 }
 export const standardMenuLineHeight=29
 

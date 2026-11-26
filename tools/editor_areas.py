@@ -78,13 +78,14 @@ EDITOR_AREAS = {
     "studio-tabs": ("tests/e2e/studio-tabs.mjs", ("case/TAB-01", "case/TAB-04", "case/TAB-06")),
     "main-menu-padding": ("tests/e2e/main-menu-padding.mjs",
                           ("field/layout.paddingLeft", "field/layout.paddingTop", "field/layout.paddingRight",
-                           "field/layout.paddingBottom", "case/PROP-UX-03", "case/PROP-UX-04",
+                           "field/layout.paddingBottom", "field/layout.sizing", "field/input.hitBounds",
+                           "case/PROP-UX-03", "case/PROP-UX-04",
                            "case/PROP-UX-05", "case/PROP-UX-08")),
     "number-format": ("tests/e2e/number-format.mjs",
                       ("case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-10")),
     "canvas-wheel-controls": ("tests/e2e/canvas-wheel-verify.mjs", ("case/KBD-10", "case/KBD-11")),
     "standard-menu-typography": ("tests/e2e/standard-menu-typography.mjs", ("field/text.face", "field/text.size", "case/PROP-UX-06")),
-    "source-names": ("tests/e2e/source-names.mjs", ("field/core.name", "case/ELTREE-03", "case/NAV-12")),
+    "source-names": ("tests/e2e/source-names.mjs", ("field/core.name", "case/ELTREE-03", "case/ELTREE-07", "case/NAV-12")),
     "confirmation-design": ("tests/e2e/confirmation-design.mjs", ("case/THMB-02", "case/THMB-03", "case/NAV-07")),
     "design-navigation-targets": ("tests/e2e/design-navigation-targets.mjs", ("case/NAV-07", "case/NAV-14", "case/THMB-10")),
     "navigation-map": ("tests/e2e/navigation-map.mjs", (
@@ -107,6 +108,7 @@ EDITOR_AREAS = {
         *HEADING_TYPOGRAPHY_FIELDS, "field/text.scaleY", "field/input.hitBounds")),
     "main-menu-resource-typography": ("tests/e2e/authored-caption-typography.mjs", (
         *HEADING_TYPOGRAPHY_FIELDS, "field/text.mode", "field/text.key", "field/text.scaleY", "field/input.hitBounds")),
+    "main-menu-stock-font-scale": ("tests/e2e/authored-caption-typography.mjs", ("field/text.scaleX", "field/text.scaleY")),
     "authored-row-typography": ("tests/e2e/authored-caption-typography.mjs", (
         "field/text.mode", "field/text.align", "field/text.wrapRule", "field/text.wrapLeftPath", "field/text.wrapCenter",
         "field/text.wrapRightPath", "field/text.slant", "field/text.slantRefY", "field/text.background", "field/text.outlineWidth",
@@ -134,7 +136,7 @@ EDITOR_AREAS = {
                               "case/PROP-UX-08", "case/PROP-UX-10")),
     "main-menu-preview-state": ("tests/e2e/main-menu-preview-state.mjs", ("case/MENU-UX-07", "case/MENU-UX-10")),
     "element-search": ("tests/e2e/element-search.mjs", (
-        "case/ELTREE-02", "case/ELTREE-05", "case/ELTREE-06", "case/THMB-03", "case/THMB-12")),
+        "case/ELTREE-02", "case/ELTREE-05", "case/ELTREE-06", "case/ELTREE-07", "case/THMB-03", "case/THMB-12")),
     "main-menu-selection-transforms": ("tests/e2e/selection-transforms.mjs", (
         "field/core.parent", "field/layout.x", "field/layout.y", "field/layout.width", "field/layout.height",
         "case/MENU-07", "case/THMB-10", "case/ELTREE-06", "case/KBD-07")),
@@ -203,7 +205,7 @@ EDITOR_AREAS = {
         "field/layout.paddingLeft", "field/layout.paddingTop", "field/layout.paddingRight", "field/layout.paddingBottom",
         "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
     "reusable-insertion": ("tests/e2e/reusable-insertion.mjs", ("field/core.shared", "case/SHARED-02", "case/ELTREE-01")),
-    "document-transition": ("tests/e2e/document-transition.mjs", ("case/THMB-03", "case/ELTREE-06", "field/layout.y")),
+    "document-transition": ("tests/e2e/document-transition.mjs", ("case/THMB-03", "case/ELTREE-06", "case/TAB-03", "field/layout.y")),
     "tree-commands": ("tests/e2e/tree-commands.mjs", (
         "case/ELTREE-03", "case/ELTREE-04", "field/editor.visible", "field/editor.lock")),
     "clipped-visual-focus": ("tests/e2e/clipped-visual-focus.mjs", (
@@ -231,12 +233,14 @@ EDITOR_AREAS = {
     "font-uses": ("tests/e2e/font-uses.mjs", (
         "case/ASSET-02", "case/ASSET-04", "field/text.face")),
     "previous-screen-typography": ("tests/e2e/previous-screen-typography.mjs", (
-        "field/text.size", "case/PROP-UX-06")),
+        "field/text.size", "case/PROP-UX-06", "field/sp.message.binding", "field/sp.helper.key",
+        "field/sp.backdrop.phase", "section/exit", "section/options")),
     "visual-command": ("tests/e2e/visual-command.mjs", (
         "field/behavior.action", "field/behavior.trigger", "field/focus.eligible")),
     "visual-actions": ("tests/e2e/visual-actions.mjs", (
         "field/behavior.action", "field/behavior.target", "field/behavior.trigger", "field/focus.order",
-        "field/focus.eligible", "field/runtime.enabled", "family/text-screen-title-prompt-helper-text")),
+        "field/focus.eligible", "field/runtime.enabled", "family/text-screen-title-prompt-helper-text",
+        "case/KBD-07", "case/PROP-UX-04", "case/PROP-UX-07")),
     "selection-duplicate": ("tests/e2e/selection-duplicate.mjs", (
         "case/KBD-01","case/KBD-02","case/KBD-05","case/ELTREE-03",
         "field/core.parent","field/core.order","family/container-group-presets")),
@@ -337,7 +341,7 @@ EDITOR_AREAS = {
                                 ("field/sp.backdrop.frameTint", "field/sp.backdrop.textureTint",
                                  "case/APPEAR-01", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
     "main-menu-backdrop-motion": ("tests/e2e/main-menu-backdrop-motion.mjs",
-                                  ("section/start-menu", "field/motion.style", "field/sp.backdrop.fadeStep", "field/sp.backdrop.fadeInterval",
+                                  ("section/start-menu", "section/new-game", "field/text.mode", "field/text.literal", "field/motion.style", "field/sp.backdrop.fadeStep", "field/sp.backdrop.fadeInterval",
                                    "field/sp.backdrop.jitter", "field/sp.backdrop.phase", "case/APPEAR-01", "case/THMB-07",
                                    "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
     "main-menu-highlight": ("tests/e2e/main-menu-highlight.mjs", (

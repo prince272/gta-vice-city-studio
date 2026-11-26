@@ -38,7 +38,7 @@ import { isSourceStyleDefinition,isSourceStyleKind,isSourceStyleField,sourceStyl
   resolveDesignNavigationTarget, type FocusReference, type InteractionReferences,
   sharedImageProperties, surfaceBackingError, isSharedImageField, isSharedContainerSurfaceField, isImageSurfaceField, type ImageSurfaceField, type SharedImageField, type SharedCaptionField,type SharedCaptionFields,
   mainMenuHitRegion, paddingFields, paddedSize, rowContentBox, isPaddingField, paddingAxisFields, sourceLayoutPoint, sourceProperties, validInstanceName,
-  canAssignMenuNavigation, isVisualCommand, registeredVisualCommands, supportsCaptionTypography, changeMenuAction, supportedMenuTargets, hasButtonArtwork,
+  canAssignMenuNavigation, isVisualCommand, registeredVisualCommands, supportsCaptionTypography, changeMenuAction, supportedMenuTargets,
   type BrowserRow, type EditCommand, type ImageCrop, type MenuDocument, type NavigationBinding, type MenuGeometry, type NumberSpec, type RowHitSettings, type LayoutSize, type BoxEdges,
   type SharedPolygonDesign, type SharedDesign, type SharedValues } from "../../core/menu-document"
 import { designImageRaster, type HudCaptionSample } from "./design-canvas"
@@ -49,7 +49,7 @@ import { frontendImages, frontendMasks, imageMaskError, imageOwner, imageRepeata
 import { PropertyColour } from "./property-colour"
 import { appearanceSamples, backdropColours, backdropColourFields, colourChannels, colourHex, fieldState, headingShadowColour, headingCaptionColours,sourceHeadingShadowColour, imageTint, isAppearanceField, resolveSampleField, sampleLayers, sampleTextColour, stateField, stateTextColour, textColour, type AppearanceField,type ButtonColourField,
   textBackgroundColour,textOutlineColour,textShadowColour,type AppearanceSample, type AppearanceValues, type Rgba8 } from "../../core/menu-appearance"
-import { formatStudioNumber, normalizeAuthoredNumber, studioNumberFormat } from "../../core/number-format"
+import { formatStudioNumber, normalizeAuthoredNumber, parseStudioNumberDraft } from "../../core/number-format"
 import {buttonAppearance,buttonNumbers,buttonOptions,isButtonArtworkField,isSharedButtonField,ButtonArrangement,ButtonTransition,ButtonTreatment,
   buttonSampler,buttonReferences,buttonArtworkReference,isButtonMaskField,buttonCoordinatesOutsideClamp,isButtonImageLayoutField,type ButtonNumberField,type ButtonResourceField,type ButtonStateNumber} from "../../core/menu-button"
 import {captionEffectNumbers as effectNumbers,captionEffectSwitches,captionEffectColours as effectColours,headingPassOffsets,isCaptionEffect,isCaptionEffectNumber} from "../../core/caption-effects"
@@ -123,7 +123,7 @@ const placementLabels:Record<PlacementMode,string> = {
 
 // Base UI also applies explicit fraction-digit options to untouched fields on
 // blur. Keep its parser precise and normalize only a user's accepted edit.
-const inputNumberFormat:Intl.NumberFormatOptions={useGrouping:studioNumberFormat.useGrouping}
+const inputNumberFormat:Intl.NumberFormatOptions={useGrouping:true}
 const percentPresentation={scale:100,suffix:"%",description:"Percent"}
 const designPixels={scale:1,suffix:"px",description:"Design pixels"}
 const fontUnits={scale:1,suffix:"units",description:"Logical font units"}
@@ -1311,7 +1311,6 @@ function ArtworkSourceSize({installation,images,sample}:{installation:string;ima
   </dl>
 }
 
-const unfinished=(text:string)=>/^[+\-−]?(?:\p{Nd}*[.,])?$/u.test(text)
 function PropertyNumberField({label,rowLabel=label,marker,caption,value,spec,step=1,commit,partial,remember,preview,disabled,field,resetControl,validate,presentation,origin,help,mixed,commitUnchanged=false,placeholder="Unset"}:{label:string;rowLabel?:string;marker?:string;caption?:string;value:number|null;origin?:string;help?:string;mixed?:boolean;commitUnchanged?:boolean;placeholder?:string;
   field?:string;resetControl?:ReactNode;
   validate?:(value:number)=>string|null;
@@ -1338,8 +1337,8 @@ function PropertyNumberField({label,rowLabel=label,marker,caption,value,spec,ste
     if(spec.integer && !Number.isInteger(next/unitScale))return "Enter a whole number."
     return validate?.(canonical(next))??null
   }
-  const partialValue=partial===undefined?null:Number(partial.replaceAll(",","").replace("−","-"))
-  const error=partial===undefined?null:unfinished(partial)?"Enter a complete number.":candidateError(partialValue)
+  const partialValue=partial===undefined?null:parseStudioNumberDraft(partial)
+  const error=partial===undefined?null:partialValue===null?"Enter a complete number.":candidateError(partialValue)
   const control=<NumberField key={reset} id={id} value={draft} format={inputNumberFormat} locale="en-US"
     disabled={disabled} allowOutOfRange onValueChange={(next,details)=>{
     setDraft(next)
@@ -1347,7 +1346,7 @@ function PropertyNumberField({label,rowLabel=label,marker,caption,value,spec,ste
     if(details.reason==="input-change" || details.reason==="input-paste"){
       setTyping(true)
       const text=details.reason==="input-paste"?String(next):input.current?.value??""
-      if(next===null || candidateError(next) || unfinished(text)){remember(text);preview(null)}
+      if(next===null || candidateError(next)){remember(text);preview(null)}
       else {remember(undefined);preview(canonical(next))}
     }else if(next!==null && candidateError(next)){
       remember(String(next));preview(null)
@@ -1394,10 +1393,10 @@ function PropertyNumberField({label,rowLabel=label,marker,caption,value,spec,ste
           const text=event.currentTarget.value
           edited.current=true
           setTyping(true)
-          // Base UI supplies numeric changes. Keep unfinished text, including a trailing
-          // decimal that could otherwise be parsed and committed as a whole number.
-          remember(unfinished(text)?text:undefined)
-          if(unfinished(text))preview(null)
+          if(parseStudioNumberDraft(text)===null){
+            event.preventBaseUIHandler()
+            remember(text);preview(null)
+          }else remember(undefined)
         }}/>
       {unit && <span className="property-unit" aria-hidden="true">{unit}</span>}
     </NumberFieldGroup>
@@ -1436,7 +1435,7 @@ function CaptionLayoutChoice({item,value,disabled,boundDraft,validate,commit,res
 
 const overflowChoices=[{value:ImageOverflow.Visible,label:"Visible"},{value:ImageOverflow.Clip,label:"Clip"}]
 
-function PropertyChoice<T extends number|string>({field,label,rowLabel=label,value,options,disabled,commit,reset,origin,help,mixed,placeholder="Unavailable"}:{field:string;label:string;rowLabel?:string;value:T|null;origin?:string;help?:string;mixed?:boolean;commitUnchanged?:boolean;placeholder?:string;
+function PropertyChoice<T extends number|string>({field,label,rowLabel=label,value,options,disabled,commit,reset,origin,help,mixed,placeholder="Unavailable",triggerRef}:{field:string;label:string;rowLabel?:string;value:T|null;origin?:string;help?:string;mixed?:boolean;commitUnchanged?:boolean;placeholder?:string;triggerRef?:React.Ref<HTMLButtonElement>;
   options:Choice<T>[];disabled:boolean;commit:(value:T)=>void;reset:ReactNode}) {
   const id=useId()
   const blocked=[...new Set(options.filter(option=>option.disabled && option.reason).map(option=>option.reason))]
@@ -1452,7 +1451,7 @@ function PropertyChoice<T extends number|string>({field,label,rowLabel=label,val
     <div className="property-value-action">
       <Select<T> value={value} items={options} disabled={disabled||options.length===0||options.length===1 && value!==null}
         onValueChange={next=>{if(next!==null && next!==value)commit(next)}}>
-        <SelectTrigger id={id} aria-label={label} aria-labelledby={propertyLabelIds(id,label,shortPropertyLabel(rowLabel))} aria-description={[origin,...blocked].filter(Boolean).join(" · ") || undefined} aria-describedby={help?id+"-help":undefined}
+        <SelectTrigger ref={triggerRef} id={id} aria-label={label} aria-labelledby={propertyLabelIds(id,label,shortPropertyLabel(rowLabel))} aria-description={[origin,...blocked].filter(Boolean).join(" · ") || undefined} aria-describedby={help?id+"-help":undefined}
           title={[selected?.label,origin].filter(Boolean).join(" · ")}
           size="sm" className="min-w-0 flex-1"><SelectValue placeholder={mixed?"Mixed":placeholder}>
             {selected?optionLabel(selected):undefined}</SelectValue></SelectTrigger>
@@ -1476,6 +1475,7 @@ export function ElementActions({selection,revision,screens,editor,disabled,edit,
   disabled:boolean;edit:(command:EditCommand)=>Promise<boolean>;navigate?:()=>void;
 }) {
   const [choosingTarget,setChoosingTarget]=useState(false)
+  const actionTrigger=useRef<HTMLButtonElement>(null)
   const [saving,setSaving]=useState(false)
   const editable=selection.every(({owner})=>canAssignMenuNavigation(owner.id,owner.instance))
   const actions=selection.map(({owner,binding})=>owner.entry?.action??binding?.["behavior.action"])
@@ -1510,11 +1510,15 @@ export function ElementActions({selection,revision,screens,editor,disabled,edit,
 
   if(selection.every(({owner})=>owner.entry?.action==="MENUACTION_LABEL" || standardMenuTextRole(owner.id)==="heading"))
     return <section className="property-fields" aria-label="Selected actions"><FieldDescription>This source label has no activation binding.</FieldDescription></section>
-  return <section className="property-fields" aria-label="Selected actions">
+  return <section className="property-fields" aria-label="Selected actions" onKeyDown={event=>{
+    if(event.key!=="Escape" || !pending || event.defaultPrevented || !event.currentTarget.contains(event.target as Node))return
+    event.preventDefault();event.stopPropagation()
+    setChoosingTarget(false);actionTrigger.current?.focus()
+  }}>
     <FieldGroup className="gap-2">
       <dl className="property-row" data-property-id="behavior.kind"><dt>Binding Kind</dt>
         <dd>{pending?"Navigation":kinds.every(kind=>kind===kinds[0])?kinds[0]:"Mixed"}</dd></dl>
-      {editable?<PropertyChoice field="behavior.action" label="Action"
+      {editable?<PropertyChoice field="behavior.action" label="Action" triggerRef={actionTrigger}
         value={pending?changeMenuAction:mixedAction?null:action??"unassigned"} mixed={mixedAction && !pending} disabled={locked}
         options={[{value:"unassigned",label:"Unassigned"},
           {value:changeMenuAction,label:"Change Menu",disabled:!options.length},
@@ -1548,9 +1552,9 @@ export function ElementActions({selection,revision,screens,editor,disabled,edit,
   </section>
 }
 
-export type GameLanguageInspector = {inventory:GameTextInventory;saved:string}
+export type GameLanguageInspector = {inventory:GameTextInventory;saved:string;savedId:string}
 export function GameLanguageProperty({game,readOnly,edit}:{game:GameLanguageInspector;readOnly:boolean;edit:(command:EditCommand)=>void}) {
-  const {selected,effective}=gameLanguage(game.inventory,game.saved)
+  const {selected,effective}=gameLanguage(game.inventory,game.savedId)
   const options=game.inventory.languages.map(language=>({value:language.id,label:language.name,filename:language.filename}))
   const reset=game.saved!==defaultGameLanguage && <PropertyReset label="Reset Language to English" disabled={readOnly}
     reset={()=>edit({command:"language",value:null})}/>
@@ -1829,7 +1833,7 @@ export function SelectionProperties({paint,count,layouts,installation,fonts,assi
         if(problem)return problem
       }
     }
-    return null
+    return mode===SizingMode.Content?validate("layout.sizing",mode):null
   }
   const transforms=([
     [imageRotation,"Rotation"],[imageFlipX,"Flip Horizontally"],[imageFlipY,"Flip Vertically"],
@@ -1930,7 +1934,7 @@ export function SelectionProperties({paint,count,layouts,installation,fonts,assi
   const tintName=statePrefix+"Image Tint"
   const tints=selectionArt && artwork.every(Boolean) && colourOwners.length===count && matches("Appearance","Image Tint",tintName,tintField)?
     colourOwners.map(owner=>resolveSampleField<Rgba8>(owner.original[imageTint]??[255,255,255,255],imageTint,owner.values,sample,owner.original)):[]
-  const showArtworkSize=artwork.some(Boolean) && matches("Appearance","Button Image","Source Size","source.rasterSize")
+  const showArtworkSize=artwork.length>0 && artwork.every(Boolean) && matches("Appearance","Button Image","Source Size","source.rasterSize")
   const artworkStates=buttonStates && layouts.every(item=>item.artworkAt) && matches("Source Size","Button Image","Mask","image.mask","source.rasterSize") &&
     appearanceSamples.some(state=>layouts.some(item=>item.artworkAt?.(state.id)))
   const grouped=paint.groups(sample,query)
@@ -1972,7 +1976,7 @@ export function SelectionProperties({paint,count,layouts,installation,fonts,assi
   const metrics=common?selectionCaptionMetrics.filter(({field,label})=>field!==textSize && matches("Typography",label) && layouts.every(item=>
     !!item.geometry && !!item.specs[field] && (!wrapBounds.some(bound=>bound.field===field) || field===selectionBound) &&
     (!slantReferences.some(ref=>ref.field===field) || !!item.effective[slant]) && (field==="text.scaleX" ||
-      field==="text.scaleY" && item.heading || item.authoredTypography))):[]
+      field==="text.scaleY" || item.authoredTypography))):[]
   function metric({field,label,step}:(typeof selectionCaptionMetrics|typeof effectNumbers|typeof headingPassOffsets)[number],marker?:string){
     const value=commonValue(field)
     const presentation=field===textShadowOffset || field===textOutlineWidth?fontUnits:field==="text.scaleX" || field==="text.scaleY"?{scale:1,description:"Font scale"}:
@@ -3123,8 +3127,8 @@ function InstanceName({owner,alias,disabled,edit,draft,remember}:{owner:BrowserR
   </Field>
 }
 
-export function ElementProperties({localFields,paint,arrangement,installation,owner,openChild,focusAfterOpen,hierarchy,hierarchyRows,hierarchyEditor,revision,previewOrder,values,geometry,originalGeometry,sizing,minimumSize,hit,hitPreview,hitSize,captionFields,game,hudSample,sourcePrompt,outroAlpha,stageImage,shared,interaction,condition,validateRowLayout,
-  padding,paddingPreview,paddingSize,contentSize,contentAtFontSize,contentAtFields,cropPreview,artworkCropPreview,imageUvPreview,originalFields,appearance,edit,readOnly:modeReadOnly,drafts,setDraft,previewField,
+export function ElementProperties({localFields,paint,arrangement,installation,owner,openChild,focusAfterOpen,hierarchy,hierarchyRows,hierarchyEditor,revision,previewOrder,values,geometry,originalGeometry,sizing,minimumSize,hit,hitPreview,hitSize,validateHitBounds,captionFields,game,hudSample,sourcePrompt,outroAlpha,stageImage,shared,interaction,condition,validateRowLayout,
+  padding,paddingPreview,paddingSize,contentSize,contentAtFontSize,contentAtFields,validateButtonContent,cropPreview,artworkCropPreview,imageUvPreview,originalFields,appearance,edit,readOnly:modeReadOnly,drafts,setDraft,previewField,
   imageValues,imageOriginals,imagePreview,artworkAt,previewImage,alias,locked,inheritedLock,fonts,fontFace,originalFace,resetFaceFor,fontAvailability,stateFaces,stateFaceOriginals,previewState,glyphCoverage,frame,backdropAlpha,headingExtent,highlightReadout,cursorReadout,cursorConditionValue}: {localFields:readonly string[];paint?:SelectionPaint;openChild:(id:string)=>void;focusAfterOpen:{current:string|null};arrangement?:LayoutInspectorOwner;hierarchyRows:Map<string,BrowserRow>;hierarchyEditor?:HierarchyEditor;hierarchy?:import("../../core/menu-document").MenuHierarchy;revision:number;previewOrder:(index:number|null)=>void;installation:string;owner:BrowserRow;alias?:string;
   locked:boolean;inheritedLock:boolean;
   shared?:{controls:ReactNode;linked:boolean;inherited:SharedValues;local:string[];kind:SharedDesign["kind"]};
@@ -3133,10 +3137,11 @@ export function ElementProperties({localFields,paint,arrangement,installation,ow
   validateRowLayout?:(field:string,value:number)=>string|null;
   geometry?:MenuGeometry;originalGeometry?:MenuGeometry;sizing?:InspectorSizing;originalFields?:Record<string,number>;
   minimumSize:number;
-  hit?:RowHitSettings;hitPreview?:RowHitSettings;hitSize?:LayoutSize;
+  hit?:RowHitSettings;hitPreview?:RowHitSettings;hitSize?:LayoutSize;validateHitBounds?:(hit:RowHitSettings)=>string|null;
   padding?:BoxEdges;paddingPreview?:BoxEdges;paddingSize?:LayoutSize;contentSize?:LayoutSize;
   contentAtFontSize?:(size:number,sample:AppearanceSample)=>LayoutSize|undefined;
   contentAtFields?:(fields:Record<string,number>)=>LayoutSize|undefined;
+  validateButtonContent?:(fields:Record<string,number>)=>string|null;
   cropPreview?:ImageCrop;artworkCropPreview?:(image:ImageId)=>ImageCrop;
   imageUvPreview?:FrameNumbers;
   imageValues?:ImageResourceValues;imageOriginals?:ImageResourceValues;imagePreview?:ImageSelection;
@@ -3202,7 +3207,7 @@ export function ElementProperties({localFields,paint,arrangement,installation,ow
   const headingOwner=id===mainHeading || headingInstance
   const original=headingInstance?elementNumbers(mainHeading):elementNumbers(id,owner.instance?.preset)
   const button=!!appearance?.hasStates
-  const artworkEligible=hasButtonArtwork(owner.instance?.preset)
+  const artworkEligible=button
   const buttonNumber=(field:ButtonNumberField,sample:AppearanceSample="normal",fallback=buttonNumbers[field].original)=>
     resolveSampleField(fallback,field,values,sample,originalFields)
   const treatment=buttonNumber("button.treatment")
@@ -3351,7 +3356,7 @@ export function ElementProperties({localFields,paint,arrangement,installation,ow
       return {...option,disabled:true,reason:clampUvError}
     return option
   })
-  const tileBias=fitValue===ImageFit.Tile && !authoredImage?spriteUvBias:0
+  const tileBias=fitValue===ImageFit.Tile && !authoredImage && !artworkEligible?spriteUvBias:0
   const spriteUvs=rectangleSurface || artworkSampling?spriteUvValues(originalFields??{},values,tileBias):undefined
   const previewSpriteUvs=imageUvPreview && spriteUvs?
     spriteUvValues(originalFields??{},imageUvPreview,tileBias):spriteUvs
@@ -3375,7 +3380,7 @@ export function ElementProperties({localFields,paint,arrangement,installation,ow
   const captionMode=captionValues?.["text.mode"]??"gxt"
   const authoredText=captionOwner && !!captionFields &&
     usesAuthoredCaptionTypography(captionFields.original,captionFields.values,!!owner.instance,headingOwner?owner.screen?.titleKey:undefined)
-  const showVerticalScale=verticalScale && (headingOwner || authoredText) && matches("Typography","Vertical Font Scale")
+  const showVerticalScale=verticalScale && matches("Typography","Vertical Font Scale")
   const visibleScales=captionScaleFields.filter(({field})=>field==="text.scaleX"?showFontScale:showVerticalScale)
   const getTypography=(field:TypographyField)=>typographyValue(field,values,originalFields)
   const exactCaptionFace=fontFace?fonts?.faces.find(face=>face.id===fontFace):roleFace
@@ -3657,7 +3662,6 @@ export function ElementProperties({localFields,paint,arrangement,installation,ow
       {artworkEligible && artwork && matches(category,"Mask",prefix+"Mask",scopedMask) &&
         imagePicker(scopedMask,prefix+"Mask",buttonArtworkReference(imageValues??{},sampleLayers(sample),imageOriginals).mask,maskOptions)}
       {showArtworkSize(sample) && <ArtworkSourceSize installation={installation} images={[artworkAt!(sample)]} sample={sample}/>}
-      {normal && !artworkEligible && matches(category,"Button Image") && <FieldDescription>This Menu Text Button uses a text-only source role.</FieldDescription>}
       {normal && hasButtonImage && <>
         {choice("button.arrange","Text and Image Layout",arrangement,buttonOptions("button.arrange"))}
         {arrangement!==ButtonArrangement.Overlay && numberRow("button.gap","Text and Image Spacing",buttonNumber("button.gap"))}
@@ -3909,13 +3913,16 @@ export function ElementProperties({localFields,paint,arrangement,installation,ow
   }
   function validatePadding(next:BoxEdges){
     if(sizing?.mode!==SizingMode.Content)return null
-    const candidate=contentAtFields?.(Object.fromEntries(insetOrder.map(edge=>[paddingFields[edge],next[edge]])))
+    const changes=Object.fromEntries(insetOrder.map(edge=>[paddingFields[edge],next[edge]]))
+    if(validateButtonContent)return validateButtonContent(changes)
+    const candidate=contentAtFields?.(changes)
     return validateContent(contentAtFields?candidate:contentExtent(next))
   }
   function sizingOptions():Choice<SizingMode>[]{
     if(owner.instance?.preset==="container" && values["surface.corner"]===1 && values["surface.radius"]>0)return [{value:SizingMode.Fixed,label:"Fixed"}]
     let contentError=hit && sizing?.mode===SizingMode.Fixed?
-      validateContent(contentAtFields?contentAtFields({"layout.sizing":SizingMode.Content}):contentExtent()):null
+      (validateButtonContent?validateButtonContent({"layout.sizing":SizingMode.Content}):
+        validateContent(contentAtFields?contentAtFields({"layout.sizing":SizingMode.Content}):contentExtent())):null
     if(rectangleSurface && selectedImage && minimumSize>0){
       const {width,height}=id===mainBackground?{width:640,height:448}:frontendImages[selectedImage.image]
       if(Math.min(width,height)<minimumSize) contentError=radiusError
@@ -4046,14 +4053,14 @@ export function ElementProperties({localFields,paint,arrangement,installation,ow
                 options={[{value:HitArea.Source,label:"Source"},{value:HitArea.ElementBounds,label:"Element Bounds"},{value:HitArea.Insets,label:"Insets"}]
                   .filter(option=>option.value!==HitArea.Source || !!owner.entry || (!!owner.instance?.source && mainMenuInteractionOwner(owner.instance.source)))
                   .map(option=>{
-                    const reason=hitAreaError(option.value,hitSize,hit.insets)??undefined
+                    const reason=validateHitBounds?.({...hit,mode:option.value})??undefined
                     return {...option,disabled:!!reason,reason}
                   })}/>}
               {hit?.mode===HitArea.Insets && <EdgeProperty label="Hit Insets" search={insetSearch?normalized:""} disabled={readOnly || lockedBackdropPart}
                 open={hitInsetsOpen} setOpen={setHitInsetsOpen}
                 summary={insetSummary((hitPreview??hit).insets)}
                 preview={<HitRegionPreview size={hitSize} settings={hitPreview??hit} focused={focusedInset}/>}>
-                {edgeInputs("Hit Inset",hitInsetFields,hit.insets,setFocusedInset,next=>hitAreaError(hit.mode,hitSize,next))}
+                {edgeInputs("Hit Inset",hitInsetFields,hit.insets,setFocusedInset,next=>validateHitBounds?.({...hit,insets:next})??null)}
               </EdgeProperty>}
               {padding && <EdgeProperty label="Padding" search={paddingSearch?normalized:""} open={paddingOpen} setOpen={setPaddingOpen}
                 disabled={readOnly || lockedBackdropPart}

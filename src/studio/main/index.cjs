@@ -245,6 +245,7 @@ function restoreDocuments(saved, screens, authored) {
   const ids=new Set(screens.map(screen=>screen.id))
   const tabs=Array.isArray(saved?.tabs) ? [...new Set(saved.tabs.filter(id=>ids.has(id)))] : ["MENUPAGE_START_MENU"]
   const active=tabs.includes(saved?.active) ? saved.active : tabs[0] || ""
+  const inspectingScreen=!!active && saved?.inspectingScreen===true
   const selection={}
   for(const screen of screens){
     const id=saved?.selection?.[screen.id]
@@ -335,7 +336,7 @@ function restoreDocuments(saved, screens, authored) {
     }
   }
   const batch=saved?.selectionBatch
-  const selectionBatch=validOwners(batch?.ids,menuOwners) && batch.ids.includes(batch.primary) &&
+  const selectionBatch=!inspectingScreen && validOwners(batch?.ids,menuOwners) && batch.ids.includes(batch.primary) &&
     selection[active]===batch.primary?{primary:batch.primary,ids:batch.ids}:undefined
   function restoreNumberDrafts(element,fields){
     for(const field of fields){
@@ -436,7 +437,7 @@ function restoreDocuments(saved, screens, authored) {
     }
   }
   const previewSize=Object.hasOwn(previewSizes,saved?.previewSize)?saved.previewSize:"standard"
-  return {tabs,active,selection,selectionBatch,elementsExpanded,numericDrafts,previewSize}
+  return {tabs,active,selection,...(inspectingScreen && {inspectingScreen:true}),selectionBatch,elementsExpanded,numericDrafts,previewSize}
 }
 expose("documentWorkspace",(session,state)=>{
   if(!connection || session!==connection.session) throw new Error("The document workspace changed")

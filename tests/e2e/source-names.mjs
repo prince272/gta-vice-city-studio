@@ -25,7 +25,7 @@ try{
   const item=()=>panel().getByRole("textbox",{name:"Instance Name",exact:true})
   evidence.step="Rename a compiled Options screen independently of its game caption"
   assert.equal(await doc().count(),1,"A registered source screen exposes its Document Name")
-  const originalName=await doc().inputValue(),alias="Réglages QA",control="Skin chooser QA"
+  const originalName=await doc().inputValue(),alias="Réglages QA",control="sKiN Chooser QA"
   let revision=original.revision
   async function committed(){
     const next=++revision
@@ -44,17 +44,41 @@ try{
   if(await tree(screen).getAttribute("aria-expanded")==="false")await tree(screen).locator(".disclosure").click()
   await open(row)
   const oldControl=await item().inputValue()
-  await tree(row).click({button:"right"})
-  await page.getByRole("menuitem",{name:"Rename",exact:true}).click()
-  const inline=page.getByRole("textbox",{name:"Rename "+oldControl,exact:true})
-  await inline.fill(control);await inline.press("Enter")
+  const search=()=>page.getByRole("textbox",{name:"Search Elements",exact:true})
+  const inline=()=>page.getByRole("textbox",{name:"Rename "+oldControl,exact:true})
+  async function beginRename(){
+    await tree(row).click({button:"right"})
+    await page.getByRole("menuitem",{name:"Rename",exact:true}).click()
+    await inline().waitFor()
+  }
+  const savedName=await lease.journal()
+  await beginRename()
+  await inline().fill("   ");await inline().press("Enter")
+  assert.equal(await inline().getAttribute("aria-invalid"),"true")
+  await search().click();await search().fill("Main Menu")
+  await tree(row).waitFor({state:"hidden"})
+  await search().fill("")
+  await beginRename()
+  assert.equal(await inline().inputValue(),"   ")
+  assert.deepEqual(await lease.journal(),savedName)
+  await search().click()
+  await editor.close();page=await editor.launch(path.join(dir,"source-name-profile"));await lease.connect(page)
+  await open(row)
+  assert.equal(await item().inputValue(),"   ")
+  await beginRename()
+  assert.equal(await inline().inputValue(),"   ")
+  await inline().press("Escape")
+  assert.equal(await item().inputValue(),oldControl)
+  assert.deepEqual(await lease.journal(),savedName)
+  evidence.checks.push({action:"Rejected inline Rename survives filtering and reconnect; Escape restores the owner name",owner:row})
+  await beginRename()
+  await inline().fill(control);await inline().press("Enter")
   assert.equal((await committed()).editor[row]["core.name"],control)
   await until(async()=>await item().inputValue()===control && await tree(row).getAttribute("aria-label")===control,
     "Tree Rename published in Properties and Elements")
   assert.equal(await designRaster(page),stock)
-  const search=page.getByRole("textbox",{name:"Search Elements",exact:true})
-  await search.fill(control);await tree(row).waitFor()
-  await search.fill("")
+  await search().fill(control);await tree(row).waitFor()
+  await search().fill("")
   await button(page,"Open Navigation Map").press("Enter")
   const map=page.getByRole("region",{name:"Navigation Map"})
   const node=map.locator('.react-flow__node[data-id="'+screen+'"]')
@@ -65,6 +89,9 @@ try{
   await button(page,"Undo").click();await committed()
   await until(async()=>await item().inputValue()===oldControl,"Undo restored source control name")
   await button(page,"Redo").click();const renamed=await committed()
+  const expectedEditor={...original.editor,[screen]:{...original.editor?.[screen],"core.name":alias},
+    [row]:{...original.editor?.[row],"core.name":control}}
+  assert.deepEqual(renamed.editor,expectedEditor)
   await editor.close();page=await editor.launch(path.join(dir,"source-name-profile"));await lease.connect(page)
   await open(row);await until(async()=>await item().inputValue()===control,"Reconnect published the saved instance name")
   await until(async()=>await tree(screen).getAttribute("aria-label")===alias,"Elements published the document alias")

@@ -15,7 +15,7 @@ import {highlightNumbers,highlightShadowNumbers,mainHighlight,mainHighlightShado
 import {cursorNumbers,cursorShadowNumbers,cursorSpriteNumbers,cursorTint,cursorShadowTint,cursorShadowX,cursorShadowY,mainCursor,mainCursorShadow,mainCursorSprite,
   type settledCursorCondition} from "./menu-cursor"
 import { hudBankFontSize, hudBankOwner, hudBankOwners, hudScreen } from "./hud-bank-captions"
-import type { CaptionField, CaptionWordingField, CaptionMode, CaptionValues, CaptionLines, LocalizedCaption, CaptionTreatment } from "./menu-caption"
+import type { CaptionField, CaptionWordingField, CaptionMode, CaptionValues, CaptionLines, LocalizedCaption, CaptionTreatment, CaptionFallback } from "./menu-caption"
 import type {CaptionEffectNumber} from "./caption-effects"
 import {captionTypographyNumbers,type SharedCaptionLayoutField} from "./caption-typography"
 import type { AppearanceField, AppearanceSample, AppearanceValues, Rgba8, SharedButtonColour, StateField } from "./menu-appearance"
@@ -320,10 +320,6 @@ const mainRowIds:readonly MovableElement[] = [
 export function mainMenuInteractionOwner(id:string,preset?:ElementPresetId){
   return mainRowIds.some(row=>row===id) || authoredInstance(id) && preset!==undefined && presets[preset].type==="ButtonElement"
 }
-export function hasButtonArtwork(preset?:ElementPresetId) {
-  const spec=preset && presets[preset]
-  return !!spec && "artwork" in spec && spec.artwork
-}
 export function mainMenuRowPermission(id:string,values:FieldValues,originals:FieldValues){
   const value=(field:string)=>(values[id]?.[field]??originals[id]?.[field]??1)===1
   return {visible:value(runtimeVisibility),enabled:value(runtimeEnabled),focusable:value(focusable)}
@@ -359,15 +355,18 @@ const containerNumbers={...containerLayout.container,...containerLayout.axis,...
   ...Object.fromEntries(Object.entries(fields["MENUPAGE_START_MENU/entry/0"]).filter(([field])=>field.startsWith("layout.padding")))}
 const visualPermissions={[runtimeEnabled]:interactionNumbers[runtimeEnabled],[focusable]:interactionNumbers[focusable]}
 const childNumbers=containerLayout.child
+const artworkNumbers={
+  ...Object.fromEntries(buttonImageLayoutFields.map(key=>[key,fields[mainLogo][key]])),...spriteUvNumbers,
+  [textureFilter]:fields[mainLogo][textureFilter],
+  [textureAddress]:{...fields[mainLogo][textureAddress],original:TextureAddress.Clamp,choices:[TextureAddress.Clamp,TextureAddress.Wrap]},
+}
 const presetNumbers=Object.fromEntries((Object.keys(presets) as ElementPresetId[]).map(id=>[id,
   id==="container"?{...containerNumbers,...childNumbers,...Object.fromEntries(Object.entries({...sourceNumbers[mainLogo],...imageAppearanceNumbers,...imageGeometry.aspectLock,...imageSizeLimits})
     .filter(([field])=>Object.hasOwn(presets.container.defaults,field)))}:
   id==="image"?{...visualPermissions,...childNumbers,...sourceNumbers[mainLogo],...imageAppearanceNumbers,...imageGeometry.aspectLock,...imageGeometry.logoAnchors,...imageSizeLimits}:
   {...childNumbers,...imageGeometry.transform,...imageGeometry.overflow,...imageGeometry.logoAnchors,...Object.fromEntries(Object.entries(fields["MENUPAGE_START_MENU/entry/0"])
     .filter(([field])=>Object.hasOwn(presets[id].defaults,field))),...captionTypographyNumbers,...imageSizeLimits,...imageGeometry.aspectLock,...visibilityNumber,[surfaceOpacity]:buttonNumbers[surfaceOpacity],
-    ...(presets[id].type==="ButtonElement"?{...interactionNumbers,...buttonNumbers}:visualPermissions),
-    ...(hasButtonArtwork(id)?{...Object.fromEntries(buttonImageLayoutFields.map(key=>[key,fields[mainLogo][key]])),...spriteUvNumbers,[textureFilter]:fields[mainLogo][textureFilter],
-      [textureAddress]:{...fields[mainLogo][textureAddress],original:TextureAddress.Clamp,choices:[TextureAddress.Clamp,TextureAddress.Wrap]}}:{})}]))
+    ...(presets[id].type==="ButtonElement"?{...interactionNumbers,...buttonNumbers,...artworkNumbers}:visualPermissions)}]))
 export function containerElementNumbers(){return presetNumbers.container}
 export function elementNumbers(id:MovableElement,preset?:ElementPresetId):Record<string,NumberSpec>
 export function elementNumbers(id:string,preset?:ElementPresetId):Record<string,NumberSpec>|undefined
@@ -385,7 +384,7 @@ export function elementNumbers(id:string,preset:ElementPresetId="text"):Record<s
   if (id===mainCursorShadow) return {...cursorShadowNumbers,...imagePartNumbers}
   if (id===mainBackground || id===mainLogo) return {...sourceNumbers[id],...imageGeometry.logoAnchors,...imageAppearanceNumbers,
     ...imageGeometry.aspectLock,...imageSizeLimits,...(id===mainLogo?{...childNumbers,...visualPermissions}:{})}
-  if (mainMenuInteractionOwner(id)) return {...childNumbers,...imageGeometry.transform,...imageGeometry.overflow,...imageGeometry.logoAnchors,...sourceNumbers[id],...captionTypographyNumbers,...interactionNumbers,...buttonNumbers,...imageSizeLimits,...imageGeometry.aspectLock}
+  if (mainMenuInteractionOwner(id)) return {...childNumbers,...imageGeometry.transform,...imageGeometry.overflow,...imageGeometry.logoAnchors,...sourceNumbers[id],...captionTypographyNumbers,...interactionNumbers,...buttonNumbers,...artworkNumbers,...imageSizeLimits,...imageGeometry.aspectLock}
   return Object.hasOwn(sourceNumbers,id)?sourceNumbers[id]:undefined
 }
 export type MenuTextRow={id:Exclude<MovableElement,typeof mainLogo|typeof mainHeading>;caption:CaptionLines;x:number;y:number;scale:number;size:number;colour:string;face?:number|null}
@@ -430,6 +429,7 @@ export interface SizeMeasurement {
   originalWidth:number
   originalHeight:number
   scale?:number
+  verticalScale?:number
   size?:number
 }
 type SharedButtonMeasurements = {
@@ -545,7 +545,8 @@ export function mainMenuSize(element:MovableElement, overrides:FieldValues, orig
   const sizing:SizingMode = values["layout.sizing"] ?? source["layout.sizing"]
   if (sizing === SizingMode.Content) {
     if (!measurement) return
-    if (element !== mainLogo && !Object.hasOwn(source,imageFit)) return {sizing, ...paddedSize(measurement, mainMenuPadding(element, overrides, originals))}
+    if (element !== mainLogo && (element === mainBackdrop || mainMenuInteractionOwner(element) || Object.hasOwn(source, "text.scaleX")))
+      return {sizing, ...paddedSize(measurement, mainMenuPadding(element, overrides, originals))}
     return {sizing, width:measurement.width, height:measurement.height}
   }
   return {sizing, width:values["layout.width"] ?? source["layout.width"],
@@ -627,6 +628,7 @@ export interface DocumentWorkspace {
   tabs: string[]
   active: string
   selection: Record<string,string>
+  inspectingScreen?:boolean
   elementsExpanded: string[]
   numericDrafts: Record<string,Record<string,string>>
   selectionBatch?:{primary:string;ids:string[]}
@@ -669,6 +671,7 @@ export interface AuthoredRevision {
   revision:number
   runtimeRevision:number
   language:string
+  languageId:string
   editor:EditorProperties
   hierarchy:MenuHierarchy
   instances:AuthoredInstances
@@ -679,6 +682,7 @@ export interface AuthoredRevision {
   captionIndependent?:Record<string,{values:CaptionValues;caption?:LocalizedCaption}>
   captionLocalFields?:Record<string,CaptionField[]>
   captionModeBaselines:Partial<Record<string,CaptionMode>>
+  captionWordingResets:Record<string,Partial<Record<"baseline"|"shared",{value:string}|CaptionFallback>>>
   captionOverrides:Record<string,CaptionValues>
   captionOriginals:Record<string,CaptionValues>
   localizedCaptions:Record<string,LocalizedCaption>

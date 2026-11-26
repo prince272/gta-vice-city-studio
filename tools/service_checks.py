@@ -61,7 +61,7 @@ SUITES = PRODUCT_SUITES + (
     Suite("editor-batch", "Feedback isolation, scheduling and area dependencies",
           "scripts/test_verify_editor_batch.py", ("scripts/verify_editor_batch.py", "tools/editor_evidence.py")),
     Suite("editor-change-impact", "Changed paths and the stopped-area dependency graph",
-          "tests/integration/test_editor_change_impact.py", ("tools/editor_evidence.py", "scripts/verify_editor_batch.py")),
+          "tests/integration/test_editor_change_impact.py", ("tools/editor_evidence.py", "tools/editor_imports.cjs", "scripts/verify_editor_batch.py")),
     Suite("editor-triage", "Historical observations, damaged receipts and failure reports",
           "tests/integration/test_editor_triage.py", ("tools/editor_triage.py",)),
     Suite("service-checks", "Suite discovery, harness failures and verification verdicts",

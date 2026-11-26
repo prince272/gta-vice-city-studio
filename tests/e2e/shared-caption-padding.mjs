@@ -145,11 +145,79 @@ async function exercise(source,users){
   await commit("Reset left padding to Shared","reset",()=>page.getByRole("menuitem",{name:"Reset to Shared",exact:true}).click())
   assert.equal(await value("Left").inputValue(),"9.88")
 }
+async function guardRoundedState(owner){
+  const picker=label=>page.getByRole("combobox",{name:label,exact:true})
+  async function choose(label,name){
+    await picker(label).click()
+    await page.getByRole("option",{name,exact:true}).click()
+  }
+  async function sampleHeight(name){
+    await button(page,"View Options").click()
+    await page.getByRole("menuitem",{name:"Preview State",exact:true}).press("ArrowRight")
+    await page.getByRole("menuitemradio",{name,exact:true}).click()
+    const frame=await until(async()=>{
+      const data=JSON.parse(await canvas().getAttribute("data-button-frames"))[owner]
+      return data?.state===name.toLowerCase() && data
+    },"Measure "+name+" corner limit")
+    return frame.bounds.height*448/Number(await canvas().getAttribute("height"))
+  }
+  await definition(owner)
+  await button(page,"Axes").click()
+  await value("Vertical").fill("10")
+  await commit("Give every state room for rounded corners","shared-set-fields",()=>value("Vertical").press("Enter"))
+  await button(page,"Sides").click()
+  await instanceScope()
+  await select(owner)
+  await search("Appearance States")
+  await choose("State","Disabled")
+  const font=button(page,"Disabled Font")
+  if(await font.getAttribute("aria-expanded")==="false")await font.press("Enter")
+  const size=input("state.disabled.text.size","Disabled Font Size")
+  await size.fill("8")
+  await commit("Set the linked user's Disabled Font Size","set",()=>size.press("Enter"))
+  await choose("State","Normal")
+  const disabled=await sampleHeight("Disabled")-20,normal=await sampleHeight("Normal")-20
+  const radius=Math.round((disabled+normal)*25)/100
+  assert.ok(disabled<radius*2 && radius*2<normal && radius>0)
+  await search("Button Style")
+  await commit("Show the button surface","set",()=>choose("Button Style","Filled"))
+  await search("Corner Shape")
+  await commit("Round the button surface","set",()=>choose("Corner Shape","Rounded"))
+  await search("Corner Radius")
+  const amount=input("surface.radius","Corner Radius")
+  await amount.fill(String(radius))
+  await commit("Use a radius that requires Disabled padding","set",()=>amount.press("Enter"))
+  await definition(owner)
+  await button(page,"Axes").click()
+  const bytes=await lease.journal(),pixels=await designRaster(page)
+  await value("Vertical").fill("0")
+  assert.equal(await value("Vertical").getAttribute("aria-invalid"),"true")
+  await page.getByText("Corner Radius must fit within half the shorter side.",{exact:true}).first().waitFor()
+  await value("Vertical").press("Escape")
+  assert.deepEqual(await lease.journal(),bytes)
+  assert.equal(await designRaster(page),pixels)
+  const needed=Math.ceil(radius)
+  await value("Vertical").fill(String(needed))
+  await commit("Keep sufficient linked padding","shared-set-fields",()=>value("Vertical").press("Enter"))
+  await commit("Undo smaller linked padding","shared-set-fields",()=>button(page,"Undo").click(),-1)
+  await commit("Redo smaller linked padding","shared-set-fields",()=>button(page,"Redo").click())
+  const stored=await lease.journal()
+  await editor.close()
+  await open()
+  await definition(owner)
+  assert.deepEqual(await lease.journal(),stored)
+  const axes=button(page,"Axes")
+  if(!await value("Vertical").count())await axes.click()
+  assert.equal(Number(await value("Vertical").inputValue()),needed)
+  evidence.checks.push({id:"caption-state-content-bounds",owner,scope:"shared-definition",normal,disabled,radius,
+    fields:["layout.paddingTop","layout.paddingBottom"],verified:["invalid-recovery","cancel","undo-redo","reopen"]})
+}
 try{
   await open()
   const text=await add("Text"),buttonId=await add("Button"),menuText=await add("Menu Text Button")
   await exercise(heading,[heading,text])
   await exercise(rows[0],[...rows,buttonId,menuText])
+  await guardRoundedState(rows[1])
   evidence.outcome="Passed"
   delete evidence.step
 }catch(error){

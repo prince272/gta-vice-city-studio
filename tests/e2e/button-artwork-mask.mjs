@@ -160,7 +160,7 @@ async function instance(owner,pattern){
   observe(owner,"instance",["search","thumbnail","preview","cancel","setter","single-commit","undo-redo","scoped-reset","unchanged-bounds-and-hit","sibling-preserved","effective-state-image","intrinsic-alpha"],{plain,masked})
 }
 async function shared(first,pattern){
-  const second=await add("Button")
+  const second=rows[1]
   await select(second)
   await assign(second,pattern)
   await setMask(second,"Mouse Mask")
@@ -169,7 +169,7 @@ async function shared(first,pattern){
   assert.equal(await mixed.getAttribute("placeholder"),"Mixed")
   const result=await setMask("Both Buttons","Mouse Mask")
   for(const owner of [first,second])assert.equal(result.overrides[owner]["image.mask"],"FRONTEN1/mousea")
-  observe([first,second],"selection",["mixed","single-commit","setter"])
+  for(const owner of [first,second])observe(owner,"selection",["mixed","single-commit","setter"])
   const name="Masked Button",design=await create(first,name)
   await link(second,name)
   await select(second)
@@ -212,7 +212,7 @@ async function stock(){
     await select(owner)
     const bytes=await lease.journal()
     await search("Button Image")
-    assert.equal(await combo("Button Image").isDisabled(),true)
+    assert.ok(await combo("Button Image").isEnabled())
     await search("Mask")
     assert.equal(await field("image.mask").count(),0)
     assert.deepEqual(await lease.journal(),bytes)
@@ -221,14 +221,14 @@ async function stock(){
 }
 try{
   await open()
-  const owner=await add("Button")
+  await stock()
+  const owner=await add("Menu Text Button")
   await select(owner)
   await assign(owner,"Vice City Logo")
   await expectMask("Vice City Logo Mask")
   const pattern=await importPattern()
   await instance(owner,pattern)
   await shared(owner,pattern)
-  await stock()
   evidence.outcome="Passed"
   delete evidence.step
 }catch(error){

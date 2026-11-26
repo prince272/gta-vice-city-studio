@@ -40,7 +40,7 @@ import type {GraphView,MapCommands} from "./navigation-map"
 import { AssetsBrowser, type AssetSelection } from "./assets-browser"
 import {History} from "./history"
 import { formatStudioNumber,normalizeAuthoredNumber } from "../../core/number-format"
-import { authoredInstance, canAssignMenuNavigation, mainMenuInteractionOwner, hasButtonArtwork, mainHeading, mainBackdrop, mainBackground, mainFrames, mainMenuPadding,
+import { authoredInstance, canAssignMenuNavigation, mainMenuInteractionOwner, mainHeading, mainBackdrop, mainBackground, mainFrames, mainMenuPadding,
   containerLayout,HitArea, hitAreaError, hitInsetFields, paddedSize, paddingFields, paddingAxisFields, isPaddingField, type PaddingField, surfaceOpacity, textureAddress, textureFilter, imageFit, imageAlignX, imageAlignY, buttonStateImages,buttonLayoutError,buttonCrop,buttonCropLimits,imageCrop, imageCropError, imageCropLimit, imageCropFields, ImageFit,
   stockImageLayout, supportsCaptionTypography, imageTransformFor, imageOverflow, aspectLock, lockedDimensionEdit, imageSizeBounds, imageSizeLimits, isImageSizeLimit,
   surfaceCorner, surfaceRadius, layoutAnchorX, layoutAnchorY, LayoutAnchor, editorVisibility, runtimeVisibility, sharedImageOwner, sharedImageTarget, surfaceBackingError, isImageSurfaceField,
@@ -55,14 +55,14 @@ import {alignmentFraction,captionTypography,captionTypographyFields,selectionCap
   typographyValue,lineSpacingError,type TypographyField} from "../../core/caption-typography"
 import { defaultGameLanguage, dictionaryAssets, gameLanguage, type GameTextInventory } from "../../core/game-text"
 import {defaultFaceIds, menuEntryTextRole, sourceFontRole, unavailableAssignedFace, textFace, type FontFaceId, type StudioFontFace } from "../../core/font-resources"
-import { fileMessageKey,hasStandardMenuPreview, optionsScreen, hasSourcePrompt, promptKey, promptStates, standardMenuTextRole, type PromptState } from "../../core/standard-menu-preview"
+import { fileMessageKey,hasStandardMenuPreview, optionsScreen, hasSourcePrompt, promptKey, promptStates, sampledPromptState, standardMenuTextRole, type PromptSamples } from "../../core/standard-menu-preview"
 import { hudBankFontSize, hudBankOwners, hudBankScale, hudScreen } from "../../core/hud-bank-captions"
 import { installImageCatalogue, imageMaskError, imageRepeatable, imageTileError, imageWrapError, imageOwner, frontendImages, frontendMasks, isImageResourceField, resolveImage, type ImageId, type MaskId,
   type ImageResourceField, type ImageResourceValues } from "../../core/image-resources"
-import { appearanceSamples, colourChannels, colourHex, fieldState, headingShadowColour, imageTint, isAppearanceField, resolveSampleField,
+import { appearanceSamples, appearanceStates, colourChannels, colourHex, fieldState, headingShadowColour, imageTint, isAppearanceField, resolveSampleField,
   resolveStateField,sampleLayers,sampleTextColour,stateField,stateTextColour,textColour,textBackgroundColour,textOutlineColour,textShadowColour,
   type AppearanceField,type AppearanceValues,type AppearanceSample,type AppearanceState,type ButtonColourField,type Rgba8 } from "../../core/menu-appearance"
-import {buttonAppearance,buttonReferences,buttonArtworkReference,buttonCoordinatesOutsideClamp,buttonArtworkMapping,buttonArtworkSize,buttonContentSize,buttonImage,buttonSampler,buttonImageWrapError,isButtonArtworkField,isButtonResource,ButtonTreatment,type ButtonArrangement,
+import {buttonAppearance,buttonReferences,buttonArtworkReference,buttonCoordinatesOutsideClamp,buttonArtworkMapping,buttonArtworkSize,buttonContentEnvelope,buttonImage,buttonSampler,buttonImageWrapError,isButtonArtworkField,isButtonResource,ButtonTreatment,type ButtonArrangement,
   type ButtonEasing,type ButtonTransition,type ButtonResourceField} from "../../core/menu-button"
 import { mainLogo,movable,elementNumbers,lockingOwner,fitView,zoomPresets,offsetPosition,mainMenuGeometry,mainMenuSize,mainMenuHitSettings,selectionLayoutEdit,PlacementMode,SizingMode,TextureAddress,TextureFilter,
   validInstanceName,type SizeMeasurement,type FieldValues,type MenuTextRow,type MovableElement,type Point,type CanvasView,type AuthoredRevision,type EditCommand,
@@ -95,6 +95,9 @@ function captionFaces(state:AuthoredRevision,owner:string){
   const base=state.fontOverrides[owner]??shared?.[textFace]??state.fontOriginals[owner]
   const faces={...sharedStateFaces(shared),...state.stateFontOverrides[owner]}
   return (sample:AppearanceSample)=>resolveSampleField(base,textFace,faces,sample,state.stateFontOriginals[owner])
+}
+function isButtonImage(field:string):field is "button.art"|`state.${AppearanceState}.button.art` {
+  return field==="button.art" || !!fieldState(field,"button.art")
 }
 function changesButtonCorners(field:string):field is "surface.corner"|"surface.radius"|"button.treatment"|CornerRadiusField {
   return field===surfaceCorner || field===surfaceRadius || isCornerRadius(field) || field==="button.treatment"
@@ -329,11 +332,11 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const [message, setMessage] = useState("")
   const [elementClipboard,setElementClipboard]=useState<{identity:string;token:string}>()
   const pendingCopy=useRef<{identity:string;ready:Promise<string|undefined>}|undefined>(undefined)
-  const game={inventory,saved:authored?.language??defaultGameLanguage}
-  const {selected:availableLanguage,effective}=gameLanguage(inventory,game.saved)
+  const game={inventory,saved:authored?.language??defaultGameLanguage,savedId:authored?.languageId??defaultGameLanguage}
+  const {selected:availableLanguage,effective}=gameLanguage(inventory,game.savedId)
   const captionLanguage=effective?.normalizedId??defaultGameLanguage
   const dictionary=effective?.strings??english
-  const localized=effective?.id.toLowerCase()!==defaultGameLanguage?effective?.strings:undefined
+  const localized=effective?.normalizedId!==defaultGameLanguage?effective?.strings:undefined
   const resources=useMemo(()=>{
     if(!localized)return english
     const choices={...english}
@@ -404,7 +407,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const [outroImageDraft,setOutroImageDraft]=useState<{identity:string;revision:number;value:StageImageRef}>()
   useEffect(()=>setOutroImageDraft(undefined),[identity,docs.selected,docs.active,map,playing])
   const [outroPreview,setOutroPreview]=useState<{session:string;id:string}>()
-  const [messagePreview,setMessagePreview]=useState<{session:string;screen:string;state:PromptState}>()
+  const [messagePreview,setMessagePreview]=useState<{session:string;states:PromptSamples}>()
   const [optionsAudioUnavailableFor,setOptionsAudioUnavailableFor]=useState<string|null>(null)
   const camera=views[docs.active]??fitView
   const [sharedSample,setSharedSample]=useState<AppearanceSample>("normal")
@@ -436,8 +439,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   }
   const zoom=camera.zoom??fitZoom
   const sourcePromptStates=promptStates(docs.active)
-  const sourcePromptState=messagePreview?.session===identity && messagePreview.screen===docs.active?
-    messagePreview.state:sourcePromptStates?.[0].id
+  const promptSamples=messagePreview?.session===identity?messagePreview.states:undefined
+  const sourcePromptState=sampledPromptState(docs.active,promptSamples)
   const selectedStatusKey=docs.selected===docs.active+"/small-message/text"?fileMessageKey(docs.active):undefined
   const selectedPromptKey=selectedStatusKey??(docs.screen && docs.selectedOwner?.entry?.action==="MENUACTION_LABEL" && hasSourcePrompt(docs.screen)?
     promptKey(docs.screen,sourcePromptState):undefined)
@@ -584,7 +587,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       if((field==="layout.width" || field==="layout.height" || field==="layout.sizing") && originals?.[element]?.["layout.sizing"]===undefined)continue
       if((field==="layout.x" || field==="layout.y" || field==="layout.placement" || isTransformField(field) || isImageSizeLimit(field) || field===layoutAnchorX || field===layoutAnchorY) && !Object.hasOwn(originals?.[element]??{},field))continue
       if(designId===activeShared && !Object.hasOwn(local??{},target) && !authored.sharedBaseline[element]?.includes(target) &&
-          (sharedDefinition?.kind!=="button-caption" || !isButtonArtworkField(field) || hasButtonArtwork(authored.instances[element]?.preset))){
+          (sharedDefinition?.kind!=="button-caption" || !isButtonArtworkField(field) || mainMenuInteractionOwner(element,authored.instances[element]?.preset))){
         if(resource){
           const draft={...designImages[element],[target]:value as ImageId|MaskId|null}
           if(field==="image.source" && value===null)delete draft[target as ImageResourceField]
@@ -814,13 +817,15 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     return typeof face==="number"?face:id?null:undefined
   }
   const previousDocument=mainMenuDesign?docs.screens.find(screen=>screen.id===previousCaptionScreen):undefined
+  const previousPromptState=previousDocument && sampledPromptState(previousDocument.id,promptSamples)
   const standardDocument=standardMenuActive?docs.screen:previousDocument
   const standardType=Object.fromEntries((standardDocument?
     [standardDocument.id+"/heading",...standardDocument.entries.map(row=>row.id),...(fileMessageKey(standardDocument.id)?[standardDocument.id+"/small-message/text"]:[])]:[]).map(id=>{
     const reference=fontOverrides?.[id],status=fontStatus(reference)
     const colour=designAppearance[id]?.[textColour]??authored?.appearanceOriginals[id]?.[textColour]
     return [id,{colour:colour && colourHex(colour),size:design[id]?.[textSize]??originals?.[id]?.[textSize]??defaultMenuFontSize,
-      face:fontHandle(reference),pending:!!reference && status===undefined}]
+      face:fontHandle(reference),pending:!!reference && status===undefined,
+      lines:authored?.captionOriginals[id]?caption(id,designCaptions[id]).lines:undefined}]
   }))
   const rowSelection=movable(docs.selected) && docs.selected!==mainLogo && docs.selected!==mainBackdrop && docs.selected!==mainBackground && !isHeading(docs.selected) && !isContainer(docs.selected) && !isAuthoredImage(docs.selected)
     ?docs.selected:undefined
@@ -853,7 +858,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const standardHeading=standardMenuActive && (docs.screen?.id===docs.selected || docs.screen?.id+"/heading"===docs.selected)
   const standardKey=selectedStatusKey??(standardEntry?standardEntry.captionKey:standardHeading?docs.screen?.titleKey:undefined)
   const coverageText=!playing && (!selectedFaceId || typeof selectedFontStatus==="number")
-    ?(standardKey?resolveCaption({"text.key":standardKey},dictionary,english):selectedCaption)?.lines.flat().map(run=>run.text).join(""):undefined
+    ?(standardType[docs.selected]?.lines??(standardKey?resolveCaption({"text.key":standardKey},dictionary,english):selectedCaption)?.lines)?.flat().map(run=>run.text).join(""):undefined
   const glyphCoverage=useDesignGlyphCoverage(identity,coverageText,
     hudSelection?"bank":standardHeading || isHeading(docs.selected)?"heading":standardEntry?menuEntryTextRole(standardEntry):selectedStatusKey?"status":"row",exactFont(docs.selected))
   const faceRecovery=typeof selectedFontStatus==="string"?unavailableAssignedFace:undefined
@@ -931,24 +936,51 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       sourceLayoutPoint(element,mainMenuGeometry(element,fields,originals,authored?.hierarchy),authored?.hierarchy).x):undefined
     const exactScale=heading || !!typography
     const intrinsic=content.measure(caption(element,captions[element]).lines,role,size,font?font.handle:fontHandle(face),
-      exactScale?scale:undefined,typography || heading?verticalScale:undefined,typography)
+      exactScale?scale:undefined,verticalScale,typography)
     const stock=content.measure(caption(element).lines,role,originalSize,fontHandle(originalFonts?.[element]),
       heading?originalScale:undefined,source["text.scaleY"])
     // The presenter scales submitted glyph X about the row's centre. Height
     // is independent of horizontal font scale and of the layout rectangle.
-    return {width:intrinsic.width*(exactScale?1:scale),height:intrinsic.height,top:intrinsic.top,scale,size,face,
+    return {width:intrinsic.width*(exactScale?1:scale),height:intrinsic.height,top:intrinsic.top,scale,verticalScale,size,face,
       originalWidth:stock.width*(heading?1:originalScale),originalHeight:stock.height}
   }
+  function layoutArtwork(element:string,images:Record<string,ImageResourceValues>) {
+    return buttonStateImages(images[element]??{},imageOriginals?.[element])
+  }
   function rowSize(element:MovableElement,fields:FieldValues,measurement:{width:number;height:number},images=designImages) {
-    const painted=appearanceSamples.map(({id})=>buttonResource(element,"button.art",sampleLayers(id),images)).find(Boolean)
-    const artwork=buttonArtworkSize(painted,measurement)
     const arrangement=(fields[element]?.["button.arrange"]??originals?.[element]?.["button.arrange"]??0) as ButtonArrangement
-    return buttonContentSize(measurement,artwork,arrangement,fields[element]?.["button.gap"]??originals?.[element]?.["button.gap"]??0)
+    return buttonContentEnvelope(measurement,layoutArtwork(element,images),arrangement,fields[element]?.["button.gap"]??originals?.[element]?.["button.gap"]??0)
   }
   function extent(element:MovableElement,fields:FieldValues,captions:Record<string,CaptionValues>,sample:AppearanceSample="normal"){
     const measured=measure(element,fields,captions,sample)
     return originals && mainMenuSize(element,fields,originals,measured && rowSize(element,fields,measured,
       fields===design?designImages:committedImages))
+  }
+  function buttonMinimumSide(values:Record<string,number>) {
+    return values["button.treatment"]?2*requiredRadius(values[surfaceCorner]===1,values[surfaceRadius]??0,values):0
+  }
+  function validateButtonBounds(element:MovableElement,fields:FieldValues,captions:Record<string,CaptionValues>,
+                                {mode,insets}:ReturnType<typeof mainMenuHitSettings>,minimum=0) {
+    if(mode===HitArea.Source && !minimum)return null
+    const fixed=(fields[element]?.["layout.sizing"]??originals?.[element]?.["layout.sizing"])===SizingMode.Fixed
+    const checked=new Set<string>()
+    for(const {id:state} of appearanceSamples){
+      const face=resolvedFace(element,state)
+      const key=fixed?"fixed":`${face??""}/${resolvedSize(element,fields,state)}`
+      if(checked.has(key))continue
+      checked.add(key)
+      const bounds=!fixed && face && fontStatus(face)===undefined?undefined:extent(element,fields,captions,state)
+      if(!bounds)return "Wait for Design to measure the row."
+      if(Math.min(bounds.width,bounds.height)<minimum)return "Corner Radius must fit within half the shorter side."
+      const error=hitAreaError(mode,bounds,insets)
+      if(error)return error
+    }
+    return null
+  }
+  function buttonContentError(id:MovableElement,fields:FieldValues) {
+    if(!originals)return null
+    return validateButtonBounds(id,fields,committedCaptions,mainMenuHitSettings(id,fields,originals),
+      buttonMinimumSide({...originals[id],...fields[id]}))
   }
   const [orderDraft,setOrderDraft]=useState<{element:string;index:number;revision:number;identity:string}>()
   const paintOrder=useMemo(()=>{
@@ -1155,8 +1187,9 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           }:undefined,
         },
       }:undefined
-      rows.push({id,caption:caption(id,designCaptions[id]).lines,x,y,colour:colourHex(rgba),presentation,opacity,button,
+      rows.push({id,sourceSlot:docs.screen?.entries.find(entry=>entry.id===id)?.slot,caption:caption(id,designCaptions[id]).lines,x,y,colour:colourHex(rgba),presentation,opacity,button,
         scale:fields[id]?.["text.scaleX"]??originals[id]["text.scaleX"],
+        verticalScale:fields[id]?.["text.scaleY"]??originals[id]["text.scaleY"],
         size,face:fontHandle(face)})
     }
     return rows
@@ -1185,6 +1218,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         ?command.value as FontFaceId:undefined
       const selectedHandle=selectedFont?await loadDesignFace(identity,selectedFont):undefined
       if(owner.current!==current) return false
+      const localSamples:Record<string,Partial<Record<AppearanceSample,SizeMeasurement>>>={}
       const measuredCommand=async(command:EditCommand,selectionFields?:FieldValues,memberFace=selectedFont):Promise<EditCommand>=>{
         if("element" in command && command.element && movable(command.element) &&
           (command.command==="set" || command.command==="reset" || command.command==="move" && usesAuthoredTypography(command.element,captionsFor(current.state)))){
@@ -1195,7 +1229,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           const rowLayout=!isHeading(element) && usesAuthoredTypography(element,captions)
           const layoutField=field && rowLayout && (field==="layout.placement" || field==="layout.x" || field==="layout.sizing" ||
             field==="layout.width" || field.startsWith("layout.padding") || captionTypographyFields.some(key=>key===field))
-          if(field && (field==="text.scaleX" || field==="text.scaleY" || field===textSize || sizeState || layoutField ||
+          const contentLayout=field==="layout.sizing" || !!field && isPaddingField(field)
+          if(field && (contentLayout || field==="input.hitBounds" || field==="text.scaleX" || field==="text.scaleY" || field===textSize || sizeState || layoutField ||
               field==="button.arrange" || field==="button.gap")){
             fields[element]={...fields[element]}
             if(command.command==="reset"){
@@ -1221,18 +1256,30 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             fields[element]={...fields[element],"layout.placement":PlacementMode.Explicit,
               "layout.x":command.position.x,"layout.y":command.position.y}
           }
-          if(isCaptionField(command.field)){
-            const values={...captions[command.element]}
-            if(command.command==="reset" && command.field==="text.mode"){
-              const restored=current.state.captionModeBaselines[element]
-              if(restored!==undefined)values["text.mode"]=restored
-            }else if(command.command==="reset")delete values[command.field]
-            else if(typeof command.value==="string")Object.assign(values,{[command.field]:command.value})
-            captions[command.element]=values
-          }
           const link=current.state.sharedLinks[element]
           const linkedDesign=link?current.state.sharedDesigns[link]:undefined
           const sharedFields=linkedDesign?.kind==="caption" || linkedDesign?.kind==="button-caption"?linkedDesign.fields:undefined
+          if(isCaptionField(command.field)){
+            const values:CaptionValues & {fallbackWording?:CaptionFallback}={...captions[command.element]}
+            if(command.command==="reset"){
+              const target=command.resetTarget??"baseline"
+              if(command.field==="text.mode"){
+                const restored=current.state.captionModeBaselines[element]
+                if(restored!==undefined)values["text.mode"]=restored
+              }else if(isTranslationField(command.field)){
+                delete values[command.field]
+                const restored=current.state.captionWordingResets[element]?.[target]
+                if(restored && "source" in restored)values.fallbackWording=restored
+                else if(restored)values[command.field]=restored.value
+              }else{
+                const restored=target==="shared"?sharedFields?.[command.field]:undefined
+                if(restored!==undefined)values[command.field]=restored
+                else delete values[command.field]
+              }
+            }
+            else if(typeof command.value==="string")Object.assign(values,{[command.field]:command.value})
+            captions[command.element]=values
+          }
           const faces={...current.state.stateFontOverrides[element],...sharedStateFaces(current.state.sharedInherited[element])}
           if(faceState && field){
             if(memberFace)faces[field]=memberFace
@@ -1250,7 +1297,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           const id=resolveSampleField(baseFace,textFace,faces,sample,current.state.stateFontOriginals[element])
           const handle=id===selectedFont?selectedHandle:id?await loadDesignFace(identity,id).catch(()=>undefined):undefined
           if(owner.current!==current) throw Error("The connected installation changed.")
-          const measured=id && handle===undefined?undefined:measure(element,fields,captions,sample,undefined,{id,handle})
+          // Source captions capture their current content extent when entering Fixed.
+          const captureContent=field==="layout.sizing" && (fields[element]?.[field]??originals?.[element]?.[field])===SizingMode.Fixed
+          const measuredFields=captureContent?{...fields,[element]:{...fields[element],"layout.sizing":SizingMode.Content}}:fields
+          const measured=id && handle===undefined?undefined:measure(element,measuredFields,captions,sample,undefined,{id,handle})
           const images=imagesFor(current.state)
           if(field==="button.art" || field && fieldState(field,"button.art")){
             const resourceField=field as ImageResourceField
@@ -1262,11 +1312,28 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             }else if(command.command==="set")images[element][resourceField]=command.value as ImageId|null
           }
           command={...command,measurement:measured && {...measured,...rowSize(element,fields,measured,images)}}
+          const source=current.state.originals[element]
+          const projected={...source,...fields[element]}
+          if(field && (contentLayout || field==="input.hitBounds" || Object.values(hitInsetFields).some(edge=>edge===field) ||
+              field==="text.scaleX" || field==="text.scaleY" || isButtonImage(field) || field==="button.arrange" || field==="button.gap" || isCaptionField(field)) &&
+              mainMenuInteractionOwner(element,current.state.instances[element]?.preset) &&
+              projected["layout.sizing"]!==SizingMode.Fixed &&
+              (projected["input.hitBounds"]!==HitArea.Source || buttonMinimumSide(projected)>0)){
+            const faceFor=captionFaces(current.state,element)
+            const normalSize=resolvedSize(element,fields,"normal")
+            for(const {id:state} of appearanceStates){
+              const face=faceFor(state),size=resolvedSize(element,fields,state)
+              if(face===faceFor("normal") && size===normalSize)continue
+              const handle=face?await loadDesignFace(identity,face):undefined
+              const extent=measure(element,fields,captions,state,size,{id:face,handle})
+              if(extent)(localSamples[element]??={})[state]={...extent,...rowSize(element,fields,extent,images)}
+            }
+          }
         }
         return command
       }
       if(command.command==="shared-apply" || command.command==="shared-set-fields" || (command.command==="shared-set" || command.command==="shared-reset") &&
-          (measuresSharedCaption(command.field) || changesButtonCorners(command.field) || isCaptionWordingField(command.field) || isCaptionFaceField(command.field))){
+          (isButtonImage(command.field) || measuresSharedCaption(command.field) || changesButtonCorners(command.field) || isCaptionWordingField(command.field) || isCaptionFaceField(command.field))){
         const definition=current.state.sharedDesigns[command.design]
         if(definition?.kind==="button-caption" || definition?.kind==="caption"){
           const snapshot=current.state
@@ -1278,6 +1345,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             treatment[command.field]=command.value
           if(command.command==="shared-reset" && (measuresSharedCaption(command.field) || changesButtonCorners(command.field)))
             treatment[command.field]=definition.baseline[command.field]
+          if(command.command==="shared-set" && isButtonImage(command.field))
+            treatment[command.field]=command.value as ImageId|null
+          if(command.command==="shared-reset" && isButtonImage(command.field))
+            treatment[command.field]=definition.baseline[command.field]
           if(command.command==="shared-set" && isCaptionFaceField(command.field) && selectedFont)
             treatment[command.field]=selectedFont
           if(command.command==="shared-reset" && isCaptionFaceField(command.field))
@@ -1288,9 +1359,9 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               ...Object.keys(snapshot.appearanceOverrides[id]??{}),...Object.keys(snapshot.stateFontOverrides[id]??{}),
               ...(snapshot.fontOverrides[id]?[textFace]:[]),...snapshot.sharedBaseline[id]??[]])
             prospective.sharedInherited[id]=Object.fromEntries(Object.entries(treatment).filter(([key,value])=>
-              value!==undefined && !excluded.has(key) && (!isButtonArtworkField(key) || hasButtonArtwork(snapshot.instances[id]?.preset))))
+              value!==undefined && !excluded.has(key) && (!isButtonArtworkField(key) || mainMenuInteractionOwner(id,snapshot.instances[id]?.preset))))
           }
-          const previousFields=designNumbers(snapshot)
+          const previousFields=designNumbers(snapshot),previousImages=imagesFor(snapshot)
           const fields=designNumbers(prospective),images=imagesFor(prospective),captions=captionsFor(prospective)
           const contentEdit=(command.command==="shared-set" || command.command==="shared-reset") && isCaptionWordingField(command.field)
           const linkingContent=command.command==="shared-apply"
@@ -1345,17 +1416,20 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               !!requiredRadius(true,fields[id]?.[surfaceRadius]??source[surfaceRadius],{...source,...fields[id]}) && !!(fields[id]?.["button.treatment"]??source["button.treatment"])
             const changedNumber=(key:string)=>(previousFields[id]?.[key]??source[key])!==(fields[id]?.[key]??source[key])
             const paddingChanged=Object.values(paddingFields).some(changedNumber)
-            const artworkLayoutChanged=["button.arrange","button.gap"].some(changedNumber)
+            const priorArtwork=layoutArtwork(id,previousImages),nextArtwork=layoutArtwork(id,images)
+            const artworkLayoutChanged=["button.arrange","button.gap"].some(changedNumber) ||
+              priorArtwork.length!==nextArtwork.length || priorArtwork.some(image=>!nextArtwork.includes(image))
             const sizingChanged=changedNumber("layout.sizing")
-            const cornersChanged=rounded && (changedCaptionUsers.has(id) || sizingChanged || paddingChanged || artworkLayoutChanged || [surfaceRadius,...cornerRadiusFields,surfaceCorner,"button.treatment"].some(changedNumber))
+            const scaleChanged=changedNumber("text.scaleX") || changedNumber("text.scaleY")
+            const cornersChanged=rounded && (scaleChanged || changedCaptionUsers.has(id) || sizingChanged || paddingChanged || artworkLayoutChanged || [surfaceRadius,...cornerRadiusFields,surfaceCorner,"button.treatment"].some(changedNumber))
             if(!cornersChanged && mainMenuHitSettings(id,fields,snapshot.originals).mode===HitArea.Source)continue
             const layoutChanged=sharedCaptionLayoutFields.some(field=>{
               const previous=previousFields[id]?.[field]??source[field]
-              return previous!==(fields[id]?.[field]??source[field]) && (field==="text.scaleX" || usesAuthoredTypography(id,captions))
+              return previous!==(fields[id]?.[field]??source[field]) && (field==="text.scaleX" || field==="text.scaleY" || usesAuthoredTypography(id,captions))
             })
             const previousFace=captionFaces(snapshot,id),nextFace=captionFaces(prospective,id)
             const affected=new Set(changedSizeSamples(previousFields[id],fields[id],source))
-            for(const {id:sample} of appearanceSamples)if(changedCaptionUsers.has(id) || sizingChanged || paddingChanged || artworkLayoutChanged || previousFace(sample)!==nextFace(sample))affected.add(sample)
+            for(const {id:sample} of appearanceSamples)if(scaleChanged || changedCaptionUsers.has(id) || sizingChanged || paddingChanged || artworkLayoutChanged || previousFace(sample)!==nextFace(sample))affected.add(sample)
             const samples=new Set(affected)
             if(layoutChanged || cornersChanged)samples.add("normal")
             const byFaceAndSize=new Map<string,SizeMeasurement>()
@@ -1407,7 +1481,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         command={...command,measurements}
       }else command=await measuredCommand(command)
       if(owner.current!==current)return false
-      const next=await window.studio.edit({...command,identity,revision:current.state.revision})
+      const next=await window.studio.edit({...command,...(Object.keys(localSamples).length?{sampleMeasurements:localSamples}:{}),
+        identity,revision:current.state.revision})
       if(owner.current===current){
         // Publish the native handle with the saved reference so the first frame can use the exact face.
         if(selectedFont && selectedHandle!==undefined)rememberDesignFace(identity,selectedFont,selectedHandle)
@@ -1760,14 +1835,14 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const geometry=movable(id) && specs["layout.x"] && specs["layout.y"]?
       {...mainMenuGeometry(id,inspected,originals,authored.hierarchy),...motionPositions?.[id]}:undefined
     const linkedKind=authored.sharedDesigns[authored.sharedLinks[id]]?.kind
+    const button=Object.hasOwn(specs,"button.treatment")
     const resolvedUvs=(fields:FieldValues)=>specs[frameUvFields[0]]?spriteUvValues(originals[id],fields[id]??{},
-      (fields[id]?.[imageFit]??originals[id][imageFit])===ImageFit.Tile && !isAuthoredImage(id)?spriteUvBias:0):undefined
+      (fields[id]?.[imageFit]??originals[id][imageFit])===ImageFit.Tile && !button && !isAuthoredImage(id)?spriteUvBias:0):undefined
     const framing=mainFrames.includes(id)
     const fill=framing && frameFill(inspected[id]?.["surface.fill"]??originals[id]["surface.fill"],committedAppearance[id],frameTint!)
-    const button=Object.hasOwn(specs,"button.treatment")
     const surfaceActive=!button || (inspected[id]?.["button.treatment"]??originals[id]["button.treatment"])!==ButtonTreatment.Transparent
     const selected=specs[imageFit]?selectedImage(id,committedImages):undefined
-    const artImages=hasButtonArtwork(authored.instances[id]?.preset)?buttonStateImages(committedImages[id]??{},imageOriginals?.[id]):[]
+    const artImages=mainMenuInteractionOwner(id,authored.instances[id]?.preset)?buttonStateImages(committedImages[id]??{},imageOriginals?.[id]):[]
     const art=buttonResource(id,"button.art",sampleLayers(sampleFor(id)),committedImages)?.image??artImages[0]
     const artValues={...originals[id],...inspected[id]}
     const crop=art?buttonCrop(art,artValues):selected?cropFor(id,inspected,committedImages):undefined
@@ -1785,14 +1860,14 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         committedCaptions,sampleFor(id)):size,
       minimumSize:minimumRadius(id)*2,
       sourceHit:mainMenuInteractionOwner(authored.instances[id]?.source??id),
-      sampling:hasButtonArtwork(authored.instances[id]?.preset)?artworkSampling(id):specs[imageFit] || framing || id===mainHighlight?imageSampling(id):undefined,
+      sampling:mainMenuInteractionOwner(id,authored.instances[id]?.preset)?artworkSampling(id):specs[imageFit] || framing || id===mainHighlight?imageSampling(id):undefined,
       explicitSizeLimits:authored.instances[id]?.explicitSizeLimits,
       interaction:rowInteraction.get(id),condition:conditionInspector(id),
       hit:movable(id) && mainMenuInteractionOwner(id,authored.instances[id]?.preset)?mainMenuHitSettings(id,inspected,originals):undefined,
       captionColours:authored.appearanceOriginals[id]?.[textColour]?
         {original:authored.appearanceOriginals[id],values:committedAppearance[id]??{}}:undefined,
-      artworkResources:hasButtonArtwork(authored.instances[id]?.preset)?{values:committedImages[id]??{},original:imageOriginals?.[id]}:undefined,
-      artworkAt:hasButtonArtwork(authored.instances[id]?.preset)?(sample:AppearanceSample)=>buttonResource(id,"button.art",sampleLayers(sample))?.image??null:undefined,
+      artworkResources:mainMenuInteractionOwner(id,authored.instances[id]?.preset)?{values:committedImages[id]??{},original:imageOriginals?.[id]}:undefined,
+      artworkAt:mainMenuInteractionOwner(id,authored.instances[id]?.preset)?(sample:AppearanceSample)=>buttonResource(id,"button.art",sampleLayers(sample))?.image??null:undefined,
       sharedKind:linkedKind,container:isContainer(id),
       authoredTypography:usesAuthoredTypography(id,committedCaptions),heading:isHeading(id),
       inherited:authored.sharedInherited[id]??{},
@@ -1900,17 +1975,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             if(next[key]===undefined)next[key]=authored?.sharedFixedSizes?.[id]?.[key]??currentBox?.[axis]??source[key]
           }
         }
-        const minimum=next["button.treatment"]??source["button.treatment"]?minimumRadius(id):0
-        const hit=Object.hasOwn(source,"input.hitBounds")?mainMenuHitSettings(id,fields,originals):undefined
-        for(const sample of mode===SizingMode.Fixed?["normal" as const]:appearanceSamples.map(sample=>sample.id)){
-          const bounds=extent(id,fields,committedCaptions,sample)
-          if(!bounds)return "Wait for Design to measure the linked caption."
-          if(minimum && Math.min(bounds.width,bounds.height)<minimum*2)return "Corner Radius must fit within half the shorter side."
-          if(hit){
-            const error=hitAreaError(hit.mode,bounds,hit.insets)
-            if(error)return error
-          }
-        }
+        if(Object.hasOwn(source,"input.hitBounds")){
+          const error=buttonContentError(id,fields)
+          if(error)return error
+        }else if(!extent(id,fields,committedCaptions))return "Wait for Design to measure the linked caption."
       }
       return null
     }
@@ -1936,14 +2004,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           if(value===undefined)delete next[edge]
           else next[edge]=normalizeAuthoredNumber(value)
         }
-        const fields={...committed,[id]:next},hit=mainMenuHitSettings(id,fields,originals!)
-        const minimum=minimumRadius(id)
-        for(const {id:sample} of appearanceSamples){
-          const bounds=extent(id,fields,committedCaptions,sample)
-          if(minimum && bounds && Math.min(bounds.width,bounds.height)<minimum*2)return "Corner Radius must fit within half the shorter side."
-          const problem=hitAreaError(hit.mode,bounds,hit.insets)
-          if(problem)return problem
-        }
+        const problem=buttonContentError(id,{...committed,[id]:next})
+        if(problem)return problem
       }
       return null
     }
@@ -1968,7 +2030,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       if(problem)return problem
       const sizeField=isCaptionSizeField(field)
       if(!movable(id) || !measuresSharedCaption(field) ||
-          !sizeField && field!=="text.scaleX" && field!=="button.arrange" && field!=="button.gap" && !usesAuthoredTypography(id,committedCaptions))continue
+          !sizeField && field!=="text.scaleX" && field!=="text.scaleY" && field!=="button.arrange" && field!=="button.gap" && !usesAuthoredTypography(id,committedCaptions))continue
       const prospective={...committed,[id]:next}
       if(isCaptionWrapField(field)){
         const point=mainMenuGeometry(id,prospective,originals!,authored?.hierarchy)
@@ -1996,7 +2058,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     if(sharedDefinition?.kind!=="button-caption")return []
     const sources=buttonStateImages(sharedDefinition.fields).map(image=>({image,fields:sharedDefinition.fields as FrameNumbers}))
     for(const id of sharedUses){
-      if(!hasButtonArtwork(authored?.instances[id]?.preset) || !inherits(id,field))continue
+      if(!mainMenuInteractionOwner(id,authored?.instances[id]?.preset) || !inherits(id,field))continue
       const fields={...originals?.[id],...committed[id]}
       for(const image of buttonStateImages(committedImages[id]??{},imageOriginals?.[id]))sources.push({image,fields})
     }
@@ -2056,19 +2118,19 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   }
   function sharedUvWrap(field:string) {
     return (sharedDefinition?.kind==="image" || sharedDefinition?.kind==="button-caption") && sharedDefinition.fields[textureAddress]===TextureAddress.Wrap &&
-      sharedUses.every(element=>sharedDefinition.kind==="button-caption" && !hasButtonArtwork(authored?.instances[element]?.preset) || !inherits(element,field) ||
+      sharedUses.every(element=>sharedDefinition.kind==="button-caption" && !mainMenuInteractionOwner(element,authored?.instances[element]?.preset) || !inherits(element,field) ||
         (committed[element]?.[textureAddress]??originals?.[element]?.[textureAddress])===TextureAddress.Wrap)
   }
   function sharedSamplingError(mode:"tileError"|"wrapError"|"clampError") {
     if(mode==="clampError" && sharedDefinition?.kind==="button-caption"){
       if(buttonCoordinatesOutsideClamp({},sharedDefinition.fields as FrameNumbers))return clampUvError
-      return sharedUses.filter(id=>hasButtonArtwork(authored?.instances[id]?.preset) && inherits(id,textureAddress))
+      return sharedUses.filter(id=>mainMenuInteractionOwner(id,authored?.instances[id]?.preset) && inherits(id,textureAddress))
         .map(id=>artworkSampling(id)?.clampError).find(Boolean)??null
     }
     if(mode==="tileError" && sharedDefinition?.kind==="button-caption"){
       const own=buttonSampler(buttonReferences(sharedDefinition.fields))
       if(own?.tileError)return own.tileError
-      for(const id of sharedUses.filter(id=>hasButtonArtwork(authored?.instances[id]?.preset) && inherits(id,imageFit))){
+      for(const id of sharedUses.filter(id=>mainMenuInteractionOwner(id,authored?.instances[id]?.preset) && inherits(id,imageFit))){
         const sampler=artworkSampling(id)
         if(!sampler)return "Assign a Button Image before choosing Tile."
         if(sampler.tileError)return sampler.tileError
@@ -2076,7 +2138,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       return null
     }
     if(mode==="wrapError" && sharedDefinition?.kind==="button-caption"){
-      return sharedUses.filter(id=>hasButtonArtwork(authored?.instances[id]?.preset) && inherits(id,textureAddress))
+      return sharedUses.filter(id=>mainMenuInteractionOwner(id,authored?.instances[id]?.preset) && inherits(id,textureAddress))
         .map(id=>buttonImageWrapError(committedImages[id]??{},imageOriginals?.[id])).find(Boolean)??null
     }
     if(!authored || !sharedDefinition || (sharedDefinition.kind!=="image" && sharedDefinition.kind!=="container"))return null
@@ -2115,7 +2177,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       (effective["layout.sizing"]===SizingMode.Content && effective[surfaceCorner]===1 &&
         requiredRadius(true,effective[surfaceRadius],effective)>Math.min(source.width,source.height)/2?"Corner Radius must fit within half the shorter side.":null)
   }
-  const linkedArtwork=sharedDefinition?.kind==="button-caption"?sharedUses.filter(id=>hasButtonArtwork(authored?.instances[id]?.preset) && artworkSampling(id)):[]
+  const linkedArtwork=sharedDefinition?.kind==="button-caption"?sharedUses.filter(id=>mainMenuInteractionOwner(id,authored?.instances[id]?.preset) && artworkSampling(id)):[]
   const linkedStateArtwork=linkedArtwork.filter(id=>buttonResource(id,"button.art",sampleLayers(sharedSample),committedImages))
   const linkedArtworkLayout=linkedArtwork.map(id=>committed[id]?.["button.arrange"]??originals?.[id]?.["button.arrange"]??0)
   const linkedArtworkGaps=linkedArtwork.map(id=>committed[id]?.["button.gap"]??originals?.[id]?.["button.gap"]??0)
@@ -2126,7 +2188,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const ownError=buttonLayoutError(fields as FrameNumbers,buttonReferences({...fields,[field]:image}),true)
     if(ownError)return ownError
     for(const owner of sharedUses){
-      if(!hasButtonArtwork(authored?.instances[owner]?.preset) || !inherits(owner,field))continue
+      if(!mainMenuInteractionOwner(owner,authored?.instances[owner]?.preset) || !inherits(owner,field))continue
       const error=buttonLayoutError({...originals?.[owner],...committed[owner]},
         buttonReferences({...committedImages[owner],[field]:image},imageOriginals?.[owner]))
       if(error)return error
@@ -2295,7 +2357,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               setSharedChoice(undefined)
               setNewSharedName("")
             }}
-            rename={playing||busy?undefined:(element,value)=>void edit({command:"rename",element,value})}
+            rename={playing||busy?undefined:{
+              draft:id=>docs.numericDrafts[id]?.["core.name"],remember:(id,value)=>docs.setFieldDraft("core.name",value,id),
+              commit:(element,value)=>edit({command:"rename",element,value}),
+            }}
             setLock={playing||busy?undefined:(element,value)=>void edit({command:"lock",element,value})}
             setVisible={playing||busy?undefined:(element,value)=>void edit({command:"set",element,field:editorVisibility,value:Number(value)})}
             navigate={playing||busy?undefined:item=>{if(item.screen) void docs.navigate(item.screen.id,item.id)}}
@@ -2326,7 +2391,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 return {command:"set",element,field:frameTexture,value:id}
               }
               const source=imageOwner(element,authored.imageOriginals[element])?.field
-              const art=hasButtonArtwork(authored.instances[element]?.preset)
+              const art=mainMenuInteractionOwner(element,authored.instances[element]?.preset)
               const polygon=mainFrames.some(frame=>frame===element) || element===mainHighlight
               const field=source?(mask?"image.mask":source):mask?undefined:art?
                 (activeSample==="normal"?"button.art":`state.${activeSample}.button.art` as const):polygon?frameTexture:undefined
@@ -2359,7 +2424,12 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                       value={outroActive?outroSample.id:sourcePromptState??(optionsActive?(optionsAudioUnavailable?"disabled":"normal"):activeSample)} onValueChange={value=>{
                         if(outroActive){setOutroPreview({session:identity,id:value});return}
                         const prompt=sourcePromptStates?.find(state=>state.id===value)
-                        if(prompt){setMessagePreview({session:identity,screen:docs.active,state:prompt.id});return}
+                        if(prompt){
+                          setMessagePreview(previous=>({session:identity,states:{
+                            ...(previous?.session===identity?previous.states:{}),[docs.active]:prompt.id,
+                          }}))
+                          return
+                        }
                         if(optionsAudioSelected){setOptionsAudioUnavailableFor(value==="disabled"?identity:null);return}
                         const sample=appearanceSamples.find(sample=>sample.id===value)
                         if(rowSelection && sample) setAppearanceSample({identity,element:rowSelection,sample:sample.id})
@@ -2412,7 +2482,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 }}
                 inspectHighlight={inspectHighlight}
                 headings={headings} dictionary={dictionary} english={english}
-                previousScreen={previousDocument} previousTypography={standardType}
+                previousScreen={previousDocument} previousTypography={standardType} previousPromptState={previousPromptState}
+                previousAudioUnavailable={previousDocument?.id===optionsScreen && optionsAudioUnavailable} sourceFocusRow={highlightPreview.preview.row}
                 arranging={arranging} hidden={hiddenInDesign} resolveRows={resolveRows} extent={element=>layoutSize(element,extent(element,design,designCaptions,sampleFor(element)))} locked={id=>locked(id) || (id===mainBackdrop || !!authored?.hierarchy.children[id]) && !authored!.hierarchy.available.includes(id)}
                 paddingFor={element=>mainMenuPadding(element,design,originals!)}
                 hitSettings={element=>mainMenuHitSettings(element,design,originals!)}
@@ -2560,7 +2631,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               preview={(field,value)=>setSelectionPreview(value===null?null:{identity,selection:selectionKey,field,value,revision:authored.revision})}
               validate={(field,value)=>{
                 const proposed=selectionLayoutEdit(selectionIds,field,value,committed,authored.originals,authored.hierarchy)
-                if(proposed.error || !(field.startsWith("layout.padding") || field.startsWith("input.") || field===textSize || isSharedCaptionLayoutField(field)))return proposed.error
+                const contentLayout=field==="layout.sizing" || isPaddingField(field)
+                if(proposed.error || !(contentLayout || field.startsWith("layout.padding") || field.startsWith("input.") || field===textSize || isSharedCaptionLayoutField(field)))return proposed.error
                 for(const item of selectedLayouts){
                   if(item.geometry && isCaptionWrapField(field)){
                     const wrapError=captionWrapError({...item.original,...proposed.fields[item.id]},sourceLayoutPoint(item.id,item.geometry,authored.hierarchy).x)
@@ -2568,7 +2640,9 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                   }
                   if(!item.hit || !movable(item.id))continue
                   const hit=mainMenuHitSettings(item.id,proposed.fields,authored.originals)
-                  const error=hitAreaError(hit.mode,extent(item.id,proposed.fields,committedCaptions),hit.insets)
+                  const error=contentLayout?buttonContentError(item.id,proposed.fields):
+                    field.startsWith("input.")?validateButtonBounds(item.id,proposed.fields,committedCaptions,hit):
+                    hitAreaError(hit.mode,extent(item.id,proposed.fields,committedCaptions),hit.insets)
                   if(error)return error
                 }
                 return null
@@ -2600,10 +2674,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             validateRowLayout={validateRowLayout}
             minimumSize={docs.selected===mainCursor?minimumRadius(mainCursorSprite)*2:minimumRadius(docs.selected)*2}
             cropPreview={cropFor(docs.selected,design,designImages)}
-            artworkCropPreview={hasButtonArtwork(authored?.instances[docs.selected]?.preset)?image=>buttonCrop(image,{...sourceFields,...design[docs.selected]}):undefined}
+            artworkCropPreview={mainMenuInteractionOwner(docs.selected,authored?.instances[docs.selected]?.preset)?image=>buttonCrop(image,{...sourceFields,...design[docs.selected]}):undefined}
             imageUvPreview={typed?.identity===identity && typed.element===docs.selected && frameUvFields.includes(typed.field)
               ?design[docs.selected]:undefined}
-            artworkAt={hasButtonArtwork(authored?.instances[docs.selected]?.preset)?sample=>buttonResource(docs.selected,"button.art",sampleLayers(sample))?.image??null:undefined}
+            artworkAt={mainMenuInteractionOwner(docs.selected,authored?.instances[docs.selected]?.preset)?sample=>buttonResource(docs.selected,"button.art",sampleLayers(sample))?.image??null:undefined}
             imageValues={committedImages[docs.selected===mainCursorShadow?mainCursorSprite:docs.selected]}
             imageOriginals={imageOriginals?.[docs.selected]}
             imagePreview={selectedImage(docs.selected===mainCursorShadow?mainCursorSprite:docs.selected,designImages)}
@@ -2615,8 +2689,11 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             paddingSize={paddedSelection?extent(paddedSelection,design,designCaptions,activeSample):undefined}
             contentSize={rowSelection?measure(rowSelection,committed,committedCaptions):undefined}
             contentAtFontSize={rowSelection?(size,sample)=>measure(rowSelection,committed,committedCaptions,sample,size):undefined}
-            contentAtFields={rowSelection && usesAuthoredTypography(rowSelection,committedCaptions)?changes=>
+            validateButtonContent={buttonSelection?changes=>
+              buttonContentError(buttonSelection,{...committed,[buttonSelection]:{...committed[buttonSelection],...changes}}):undefined}
+            contentAtFields={rowSelection?changes=>
               extent(rowSelection,{...committed,[rowSelection]:{...committed[rowSelection],...changes}},committedCaptions,activeSample):undefined}
+            validateHitBounds={rowSelection?hit=>validateButtonBounds(rowSelection,committed,committedCaptions,hit):undefined}
             hitSize={rowSelection?extent(rowSelection,design,designCaptions,activeSample):undefined}
             captionFields={authored?.captionOriginals[docs.selected] && {
               original:authored.captionOriginals[docs.selected],values:committedCaptions[docs.selected]??{},

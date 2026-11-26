@@ -110,6 +110,7 @@ async function sample(state){
   await choose("State",state)
 }
 async function filteringJourney(owner){
+  const resetTarget=rows.includes(owner)?"Original":"Creation Defaults"
   await inspect(filtering,"Linear")
   await inspect(address,"Clamp")
   await guard(owner,labels[address],[["Wrap",/repeatable/]])
@@ -129,8 +130,8 @@ async function filteringJourney(owner){
   await until(async()=>await raster()===linear,"Undo restores Linear pixels")
   await commit("Redo Nearest","set",()=>button(page,"Redo").click())
   await until(async()=>await raster()===painted,"Redo restores Nearest pixels")
-  await commit("Reset filter to creation","reset",()=>button(field(filtering),"Reset Texture Filter to Creation Defaults").click())
-  await until(async()=>await raster()===linear,"Creation Reset restores Linear pixels")
+  await commit("Reset filter to "+resetTarget,"reset",()=>button(field(filtering),"Reset Texture Filter to "+resetTarget).click())
+  await until(async()=>await raster()===linear,"Reset restores Linear pixels")
   observed(owner,"instance",filtering,["control","keyboard","cancel","single-commit","design","unchanged-bounds-and-hit","undo-redo","scoped-reset"],{linear,nearest:painted})
 }
 async function importEdges(){
@@ -152,8 +153,8 @@ async function importEdges(){
   await page.getByRole("tab",{name:"Elements",exact:true}).click()
   return name
 }
-async function addressJourney(owner){
-  const image=await importEdges()
+async function addressJourney(owner,image){
+  const resetTarget=rows.includes(owner)?"Original":"Creation Defaults"
   await select(owner)
   await assign(owner,image)
   await inspect(address,"Clamp")
@@ -169,7 +170,7 @@ async function addressJourney(owner){
   }
   await sample("Normal")
   await search(labels[address])
-  await commit("Reset addressing to creation","reset",()=>button(field(address),"Reset Texture Addressing to Creation Defaults").click())
+  await commit("Reset addressing to "+resetTarget,"reset",()=>button(field(address),"Reset Texture Addressing to "+resetTarget).click())
   await until(async()=>await raster()===clamped,"Clamp restores original edges")
   observed(owner,"instance",address,["control","single-commit","design","all-state-guards","scoped-reset","unchanged-bounds-and-hit"],{clamped,wrapped})
 }
@@ -187,12 +188,12 @@ async function multiple(first,second){
   await tree(first).click({modifiers:["Control"]})
   const wrapped=await set(first+" + "+second,address,"Wrap")
   for(const owner of [first,second])assert.equal(wrapped.overrides[owner][address],1)
-  for(const key of [filtering,address])observed([first,second],"selection",key,["control","setter","single-commit"])
+  for(const owner of [first,second])for(const key of [filtering,address])observed(owner,"selection",key,["control","setter","single-commit"])
 }
 async function shared(first,second){
   const name="Button sampling",design=await create(first,name)
   await link(second,name)
-  await link(rows[0],name)
+  await link(rows[2],name)
   await select(second)
   await button(page,"Edit Shared").click()
   await inspect(address,"Wrap")
@@ -236,19 +237,22 @@ async function stockGuards(){
 }
 try{
   await open()
+  await stockGuards()
   const first=await add("Button")
-  await select(first)
-  await search(labels[filtering])
-  assert.equal(await field(filtering).count(),0)
-  await assign(first,"Vice City Logo")
-  await filteringJourney(first)
-  await addressJourney(first)
-  const second=await add("Button")
+  const image=await importEdges()
+  for(const owner of [first,rows[0]]){
+    await select(owner)
+    await search(labels[filtering])
+    assert.equal(await field(filtering).count(),0)
+    await assign(owner,"Vice City Logo")
+    await filteringJourney(owner)
+    await addressJourney(owner,image)
+  }
+  const second=rows[1]
   await select(second)
   await assign(second,"Mouse")
   await multiple(first,second)
   await shared(first,second)
-  await stockGuards()
   evidence.outcome="Passed"
   delete evidence.step
 

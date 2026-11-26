@@ -434,6 +434,167 @@ async function constrainedModeReset(){
   evidence.checks.push({id:"property-observations",owner,field:"text.mode",state:"normal",scope:"instance",
     verified:["invalid-recovery","scoped-reset","single-commit","undo-redo","design"],inset,stockWidth,localWidth})
 }
+async function buttonFrame(owner){
+  return canvas().evaluate((node,id)=>{
+    const {bounds,hit}=JSON.parse(node.dataset.buttonFrames)[id]
+    return {width:bounds.width*480/node.height,hitWidth:hit.right-hit.left}
+  },owner)
+}
+async function leftInset(value){
+  await search("Hit")
+  const mode=page.getByRole("combobox",{name:"Hit Area",exact:true})
+  if(await mode.innerText()!=="Insets"){
+    await mode.click()
+    await commit("Use inset hit bounds","set",()=>option("Insets").click())
+  }
+  const disclose=button(page,"Hit Insets")
+  if(await disclose.getAttribute("aria-expanded")!=="true")await disclose.click()
+  const left=field("input.insetLeft").locator('[data-slot="number-field-input"]')
+  await left.fill(String(value))
+  return commit("Set the left hit inset to "+value+" px","set",()=>left.press("Enter"))
+}
+async function setLocalWords(id,words){
+  await search("Content")
+  const input=area(id)
+  await input.fill(words)
+  return commit("Save local "+id,"set",()=>input.press("Control+Enter"))
+}
+async function constrainedLiteralReset(){
+  const owner=rows[0],name="French ticket wording",inset=222
+  const english="~b~A separate caption for the English menu~s~"
+  const local="Une destination personnalisée pour ce menu et chaque personne"
+  const inherited="Reprendre le voyage avec les options choisies"
+  const design=await create(owner,name)
+  await link(owner,name)
+  await localMode(owner,"Formatted Text")
+  await setLocalWords("text.formatted",english)
+  await language("French")
+  await localMode(owner,"Game Text Resource")
+  const stockWidth=(await buttonFrame(owner)).width
+  assert.ok(stockWidth<inset)
+  await changeSharedWording(owner,"text.literal",inherited)
+  await instanceScope()
+  await localMode(owner,"Literal Text")
+  await leftInset(inset)
+  const sharedFrame=await buttonFrame(owner),sharedPaint=await raster(),before=await lease.store()
+  assert.ok(sharedFrame.width>inset && sharedFrame.hitWidth>0)
+  const edited=await setLocalWords("text.literal",local)
+  const localFrame=await buttonFrame(owner),localPaint=await raster()
+  assert.ok(localFrame.width>sharedFrame.width)
+  assert.notEqual(localPaint,sharedPaint)
+  const key=edited.overrides[owner]["text.caption"].key
+  async function expectWords(words,frame,paint){
+    await captionAt(owner,"Literal Text",words)
+    assert.deepEqual(await buttonFrame(owner),frame)
+    assert.equal(await published("american",key),english)
+    assert.equal(await published("french",key),words)
+    await same(paint,"Render the measured French literal")
+  }
+  await expectWords(local,localFrame,localPaint)
+  const guardedInset=380
+  assert.ok(localFrame.width>guardedInset && sharedFrame.width<guardedInset)
+  await leftInset(guardedInset)
+  const guardedFrame=await buttonFrame(owner),guardedBytes=await lease.journal()
+  await search("Content");await button(field("text.literal"),"Reset Text").click()
+  evidence.step="Reject the shared French literal at the 380 px inset"
+  await page.getByRole("menuitem",{name:"Reset to Shared",exact:true}).click()
+  await page.getByText(/Left and Right insets must leave a positive hit width/).waitFor()
+  assert.deepEqual(await lease.journal(),guardedBytes)
+  await expectWords(local,guardedFrame,localPaint)
+  const tightInset=300
+  await leftInset(tightInset)
+  const localAtTightInset=await buttonFrame(owner)
+  await search("Content");await button(field("text.literal"),"Reset Text").click()
+  await commit("Allow the shared French literal at the 300 px inset","reset",
+    ()=>page.getByRole("menuitem",{name:"Reset to Shared",exact:true}).click())
+  const sharedAtTightInset=await buttonFrame(owner)
+  assert.equal(sharedAtTightInset.width,sharedFrame.width)
+  assert.ok(Math.abs(sharedAtTightInset.hitWidth-(sharedFrame.width-tightInset))<0.0001)
+  await expectWords(inherited,sharedAtTightInset,sharedPaint)
+  await history("Undo","reset");await expectWords(local,localAtTightInset,localPaint)
+  await leftInset(inset)
+  await search("Content");await button(field("text.literal"),"Reset Text").click()
+  const restored=await commit("Reset the French literal at the 222 px inset","reset",
+    ()=>page.getByRole("menuitem",{name:"Reset to Shared",exact:true}).click())
+  assert.deepEqual(restored.sharedDesigns,edited.sharedDesigns)
+  assert.deepEqual(restored.overrides,before.overrides)
+  await expectWords(inherited,sharedFrame,sharedPaint)
+  assert.deepEqual((await history("Undo","reset")).overrides,edited.overrides)
+  await expectWords(local,localFrame,localPaint)
+  const redo=await history("Redo","reset")
+  const bytes=await lease.journal()
+  await editor.close();await open()
+  assert.deepEqual(await lease.journal(),bytes)
+  await expectWords(inherited,sharedFrame,sharedPaint)
+  evidence.checks.push({id:"property-observations",owner,field:"text.literal",state:"normal",scope:"instance",
+    verified:["scoped-reset","invalid-recovery","single-commit","undo-redo","reopen","design","sibling-preserved","publication","language"],
+    key,design,inset,guardedInset,tightInset,stockWidth,sharedFrame,sharedAtTightInset,localFrame,sharedPaint,localPaint,revision:redo.revision})
+}
+async function constrainedFallbackReset(){
+  const name="Fallback width",wide="Une destination personnalisée pour ce menu et chaque personne",inset=157
+  const english="~b~Independent English button wording~s~"
+  await select(main);await button(page,"Add Element").click()
+  const inserted=await commit("Insert a French Button","insert",()=>button(page.getByRole("dialog"),"Button").click())
+  const owner=inserted.history.at(-1).element
+  await select(owner)
+  async function sizing(label){
+    await search("Sizing");await field("layout.sizing").getByRole("combobox").click()
+    await commit("Use "+label+" sizing on the fallback Button","set",()=>option(label).click())
+  }
+  await sizing("Fixed")
+  await localMode(owner,"Game Text Resource")
+  const design=await create(owner,name)
+  await link(owner,name)
+  await changeSharedWording(owner,"text.fallback","A")
+  await instanceScope();await select(owner)
+  await setLocalWords("text.fallback",wide)
+  await language("English")
+  await localMode(owner,"Formatted Text")
+  const authored=await setLocalWords("text.formatted",english)
+  const key=authored.overrides[owner]["text.caption"].key
+  assert.equal(await published("american",key),english)
+  const frenchSeed=await published("french",key)
+  await language("French");await captionAt(owner,"Game Text Resource")
+  assert.equal(await area("text.fallback").inputValue(),wide)
+  await sizing("Content")
+  const before=await leftInset(inset)
+  const wideFrame=await buttonFrame(owner),widePaint=await raster(),journal=await lease.journal()
+  assert.ok(wideFrame.width>inset && wideFrame.hitWidth>0)
+  async function resetMenu(){
+    await search("Content");await button(field("text.fallback"),"Reset Fallback Text").click()
+  }
+  const inherit=()=>page.getByRole("menuitem",{name:"Reset to Shared",exact:true}).click()
+  evidence.step="Reject a one-glyph shared fallback at the 157 px inset"
+  await resetMenu();await inherit()
+  await page.getByText(/Left and Right insets must leave a positive hit width/).waitFor()
+  assert.deepEqual(await lease.journal(),journal)
+  await captionAt(owner,"Game Text Resource");assert.equal(await area("text.fallback").inputValue(),wide)
+  assert.deepEqual(await buttonFrame(owner),wideFrame)
+  assert.equal(await published("american",key),english)
+  assert.equal(await published("french",key),frenchSeed)
+  await same(widePaint,"Rejected fallback Reset preserves Design")
+  const reduced=await leftInset(0),beforeReset=await raster()
+  await resetMenu()
+  const restored=await commit("Reset the Button fallback to Shared after reducing the inset","reset",inherit)
+  assert.equal(restored.overrides[owner]["text.fallback"],undefined)
+  assert.deepEqual(restored.sharedDesigns,before.sharedDesigns)
+  for(const peer of [heading,...rows])assert.deepEqual(restored.overrides[peer],before.overrides[peer])
+  await captionAt(owner,"Game Text Resource");assert.equal(await area("text.fallback").inputValue(),"A")
+  const narrowFrame=await buttonFrame(owner),narrowPaint=await raster()
+  assert.ok(narrowFrame.width>0 && narrowFrame.width<inset && narrowFrame.hitWidth>0)
+  assert.notEqual(narrowPaint,widePaint)
+  const undo=await history("Undo","reset");assert.deepEqual(undo.overrides,reduced.overrides)
+  assert.equal(await area("text.fallback").inputValue(),wide);await same(beforeReset,"Undo fallback Reset")
+  const redo=await history("Redo","reset"),bytes=await lease.journal()
+  await editor.close();await open()
+  assert.deepEqual(await lease.journal(),bytes)
+  await captionAt(owner,"Game Text Resource");assert.equal(await area("text.fallback").inputValue(),"A")
+  assert.deepEqual(await buttonFrame(owner),narrowFrame);await same(narrowPaint,"Reconnect to the shared fallback")
+  assert.equal(await published("american",key),english);assert.equal(await published("french",key),frenchSeed)
+  evidence.checks.push({id:"property-observations",owner,field:"text.fallback",state:"normal",scope:"instance",
+    verified:["scoped-reset","invalid-recovery","single-commit","undo-redo","reopen","design","language","sibling-preserved"],
+    key,design,inset,wideFrame,narrowFrame,widePaint,narrowPaint,revision:redo.revision})
+}
 async function missingResources(){
   await editor.close();await lease.close()
   lease=privateAuthoringLease(output,"unavailable-caption")
@@ -462,6 +623,11 @@ try{
     await constrainedModeReset()
   }else{
     await same(stockMainMenuRaster,"Verified original raster");evidence.stockRaster=stockMainMenuRaster
+    await constrainedLiteralReset()
+    await constrainedFallbackReset()
+    await editor.close();await lease.close()
+    lease=privateAuthoringLease(output,"main-menu-placement")
+    await open();await same(stockMainMenuRaster,"Verified stock project for the four original captions")
     for(const [index,owner] of [heading,...rows].entries())await stockCaption(owner,index)
     await missingResources()
   }

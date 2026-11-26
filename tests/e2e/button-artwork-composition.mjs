@@ -35,6 +35,10 @@ async function commit(action,command,perform,delta=1){
   evidence.checks.push({action,revision:after.revision,command})
   return after
 }
+async function sharedScope(){
+  await search("Shared Design")
+  await button(page,"Edit Shared").click()
+}
 async function instanceScope(){
   await button(page,"Editing Scope").click()
   await page.getByRole("menuitemradio",{name:"This Screen",exact:true}).click()
@@ -146,7 +150,7 @@ async function multi(first,second){
 async function linked(first,second){
   const name="Button pairs",design=await create(first,name)
   await link(second,name)
-  await select(second);await button(page,"Edit Shared").click()
+  await select(second);await sharedScope()
   await setLayout(layouts[1],"shared-set")
   const input=await spacing();await input.fill("17.24")
   const changed=await commit("Shared gap","shared-set",()=>input.press("Enter"))
@@ -165,6 +169,89 @@ async function linked(first,second){
   assert.deepEqual(await lease.journal(),bytes)
   for(const id of Object.values(keys))observed(second,"shared-definition",id,["setter","scoped-reset","reopen"],{design})
 }
+async function guardSharedRemoval(owner){
+  const name="Stock Button Image",design=await create(owner,name)
+  await link(owner,name)
+  const stock=(await frames())[owner].bounds.width
+  await sharedScope()
+  await search("Button Image")
+  await commit("Assign the linked stock row's Button Image","shared-set",()=>choose("Button Image","Vice City Logo"))
+  await instanceScope()
+  await select(owner)
+  const withImage=await until(async()=>{const width=(await frames())[owner].bounds.width;return width>stock && width},"Measure stock row with artwork")
+  const scale=Number(await canvas().getAttribute("height"))/480
+  const inset=Math.floor((stock+withImage)/2/scale)
+  assert.ok(inset>stock/scale && inset<withImage/scale)
+  await search("Hit")
+  await commit("Use inset hit bounds","set",()=>choose("Hit Area","Insets"))
+  const disclosure=button(page,"Hit Insets")
+  if(await disclosure.getAttribute("aria-expanded")!=="true")await disclosure.click()
+  const left=field("input.insetLeft").locator('[data-slot="number-field-input"]')
+  await left.fill(String(inset))
+  await commit("Keep a hit inset that needs the image","set",()=>left.press("Enter"))
+  await sharedScope()
+  await search("Button Image")
+  const bytes=await lease.journal(),raster=await designRaster(page)
+  await button(field("button.art"),"Reset Button Image to Creation Defaults").click()
+  await page.getByText(/Left and Right insets must leave a positive hit width/).waitFor()
+  assert.deepEqual(await lease.journal(),bytes)
+  await same(raster,"Rejected shared artwork Reset preserves row paint")
+  await instanceScope()
+  await select(owner)
+  await search("Hit")
+  if(await disclosure.getAttribute("aria-expanded")!=="true")await disclosure.click()
+  await commit("Remove the stock row's inset","reset",()=>button(field("input.insetLeft"),"Reset Hit Inset Left to Original").click())
+  await sharedScope()
+  await search("Button Image")
+  await commit("Remove shared artwork after fixing the inset","shared-reset",()=>button(field("button.art"),"Reset Button Image to Creation Defaults").click())
+  await until(async()=>(await frames())[owner].bounds.width===stock,"Restored stock row geometry")
+  observed(owner,"shared-definition","button.art",["invalid-recovery","scoped-reset","design"],{design,inset})
+}
+async function guardDisabledRemoval(owner){
+  await instanceScope()
+  await select(owner)
+  await search("Appearance States")
+  await choose("State","Disabled")
+  const font=button(page,"Disabled Font")
+  if(await font.getAttribute("aria-expanded")==="false")await font.press("Enter")
+  const size=page.getByLabel("Disabled Font Size",{exact:true}).and(page.locator(':not([aria-hidden="true"])'))
+  await size.fill("10")
+  await commit("Use smaller Disabled glyphs","set",()=>size.press("Enter"))
+  await button(page,"View Options").click()
+  await page.getByRole("menuitem",{name:"Preview State",exact:true}).press("ArrowRight")
+  await page.getByRole("menuitemradio",{name:"Disabled",exact:true}).click()
+  await until(async()=>(await frames())[owner].state==="disabled","Measure the Disabled row")
+  const scale=Number(await canvas().getAttribute("height"))/480
+  const bare=(await frames())[owner].bounds.width/scale
+  await assign(owner,"Mouse","Disabled Button Image")
+  const wide=await until(async()=>{
+    const width=(await frames())[owner].bounds.width/scale
+    return width>bare && width
+  },"Disabled artwork increases its caption bounds")
+  const inset=Math.floor((bare+wide)/2)
+  assert.ok(bare<inset && inset<wide)
+  await search("Hit")
+  await commit("Use inset hit bounds on Disabled fixture","set",()=>choose("Hit Area","Insets"))
+  const disclosure=button(page,"Hit Insets")
+  if(await disclosure.getAttribute("aria-expanded")!=="true")await disclosure.click()
+  const left=field("input.insetLeft").locator('[data-slot="number-field-input"]')
+  await left.fill(String(inset))
+  await commit("Save an inset that fits the Disabled image","set",()=>left.press("Enter"))
+  await search("Button Image")
+  const reset=button(field("state.disabled.button.art"),"Reset Disabled Button Image to Original")
+  const bytes=await lease.journal(),pixels=await designRaster(page)
+  await reset.click()
+  await page.getByText(/Left and Right insets must leave a positive hit width/).waitFor()
+  assert.deepEqual(await lease.journal(),bytes)
+  await same(pixels,"Rejected local Reset preserves Disabled pixels")
+  await search("Hit")
+  if(await disclosure.getAttribute("aria-expanded")!=="true")await disclosure.click()
+  await commit("Clear the obstructing inset","reset",()=>button(field("input.insetLeft"),"Reset Hit Inset Left to Original").click())
+  await search("Button Image")
+  await commit("Restore the bare Disabled row","reset",()=>reset.click())
+  assert.equal((await frames())[owner].bounds.width/scale,bare)
+  observed(owner,"instance","button.art",["invalid-recovery","scoped-reset","design"],{state:"disabled",bare,wide,inset})
+}
 async function stock(){
   for(const owner of rows){
     await select(owner)
@@ -178,12 +265,14 @@ async function stock(){
 }
 try{
   await open()
-  const first=await add("Button");await select(first);await assign(first,"Vice City Logo")
+  await stock()
+  const first=await add("Menu Text Button");await select(first);await assign(first,"Vice City Logo")
   await setLayout(layouts[1])
-  const second=await add("Button");await select(second);await assign(second,"Mouse")
+  const second=rows[1];await select(second);await assign(second,"Mouse")
   await multi(first,second)
   await linked(first,second)
-  await stock()
+  await guardSharedRemoval(rows[0])
+  await guardDisabledRemoval(rows[2])
   evidence.outcome="Passed";delete evidence.step
 }catch(error){
   evidence.failure=String(error.stack??error)

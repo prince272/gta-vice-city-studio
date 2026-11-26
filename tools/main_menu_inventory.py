@@ -62,7 +62,7 @@ def colour_contract(state, source):
                 designEffect="Paint the owner’s caption using the effective colour and alpha")
 
 
-def button_contract(field, state, scope, catalogue, original, guarded=False):
+def button_contract(field, state, scope, catalogue, original):
     options = catalogue["options"].get(field, {
         "surface.fill": ["Transparent", "Solid", "Image"],
         "surface.strokePosition": ["Inside", "Center", "Outside"],
@@ -73,7 +73,7 @@ def button_contract(field, state, scope, catalogue, original, guarded=False):
     number = catalogue["numbers"].get(field, {})
     resource = field in catalogue["resources"]
     colour = field in catalogue["colours"] or field.endswith("Color") or field == "text.color"
-    read = field == "state.pressScale" or guarded
+    read = field == "state.pressScale"
     control = ("Readout" if read else "Combobox" if resource else "PropertyColour" if colour else
                "Switch" if field == "surface.border" else "Select" if options else "PropertyNumberField")
     default = original.get(field, number.get("original", catalogue["colours"].get(field)))
@@ -87,7 +87,8 @@ def button_contract(field, state, scope, catalogue, original, guarded=False):
         default = options[default]
     reset = None if read else "Reset to Original or Reset to Shared when applicable"
     dependencies = {
-        "button.art": "Compatible authored Button with an artwork part",
+        "button.art": "Optional image on a Button in stopped Design",
+        "image.mask": "An image is assigned in the selected state. The mask must match its raster dimensions.",
         "button.arrange": "An image and caption share the content box",
         "button.gap": "An image and caption use a separated layout",
         "state.time": "A timed Transition is selected",
@@ -114,8 +115,7 @@ def button_contract(field, state, scope, catalogue, original, guarded=False):
                 unit="ms" if field == "state.time" else "sRGB RGBA8" if colour else
                      "factor" if field in {"surface.opacity", "state.pressScale"} else "design pixels" if number and not options else None,
                 integer=number.get("integer", False), immediate=control=="Switch", calculatedIn=[],
-                editableWhen="Unavailable on the text-only source row" if guarded else dependencies.get(field, "Writable Button in stopped Design"),
-                designEffect="Retain the source caption and show the guarded artwork channel." if guarded else effect)
+                editableWhen=dependencies.get(field, "Writable Button in stopped Design"), designEffect=effect)
 
 
 def editor_evidence(checks, requirement, area):
@@ -603,13 +603,13 @@ def inventory():
     behavior = SOURCE_ACTION_FIELDS
     button = placement | padding | prefix("focus") - {"focus.initial"} | prefix("input") | behavior
     button |= text | surface | prefix("button") | prefix("state") | {"runtime.enabled"}
-    # The three source rows have no Button Image part or decoded raster of their own.
     artwork_layout = {"image.fit", "image.alignX", "image.alignY", "image.cropX", "image.cropY", "image.cropWidth", "image.cropHeight"}
     artwork_uvs = prefix("uv")
-    image_art = (image - {"image.source", "image.mask", source_size, "image.filter", "image.address"} - artwork_uvs - artwork_layout) | {"button.art"}
+    artwork_sampling = artwork_layout | artwork_uvs | {"image.filter", "image.address"}
+    image_art = image - {"image.source"}
     states = ("selected","hovered","focused","pressed","disabled")
     state_style = set("text.face text.size text.color text.backgroundColor text.shadowColor text.outlineColor button.art surface.fill surface.color surface.backImage surface.opacity surface.borderColor image.tint image.source".split())
-    state_style.update(HEADING_FONT_VARIANTS)
+    state_style.update({*HEADING_FONT_VARIANTS, "image.mask", source_size})
     readonly = provenance | set("text.font polygon.order state.pressScale sp.highlight.binding sp.highlight.phase sp.backdrop.phase sp.cursor.visible".split())
     readonly |= {source_size,resolved_caption,source_bounds,pointer_position,pointer_owner,frame_phase} | placement_readouts
     bindings = []
@@ -682,11 +682,15 @@ def inventory():
     appearance_area, appearance_checks = editor_evidence(accepted, "A/field/text.color", "main-menu-appearance")
     button_area, button_checks = editor_evidence(accepted, "A/field/button.treatment", "main-menu-button")
     button_observations = {}
-    for check in button_checks:
-        if check.get("id") != "property-observations":
+    artwork_observations = (*composition_checks, *artwork_mask_checks, *artwork_layout_checks,
+                            *artwork_uv_checks, *artwork_sampling_checks, *artwork_size_checks)
+    for check in (*button_checks, *artwork_observations):
+        if check.get("id") not in {"property-observations", "artwork-composition", "artwork-mask", "artwork-layout",
+                                   "artwork-uv", "artwork-sampling", "artwork-source-size"} or not isinstance(check.get("owner"), str):
             continue
-        key = (check["owner"], check["field"], check.get("state", "normal"), check.get("scope", "instance"))
-        observed = button_observations.setdefault(key, {name: check[name] for name in ("owner", "field")})
+        field = source_size if check["id"] == "artwork-source-size" else check["field"]
+        key = (check["owner"], field, check.get("state", "normal"), check.get("scope", "instance"))
+        observed = button_observations.setdefault(key, dict(owner=key[0], field=key[1]))
         observed.update(state=key[2], scope=key[3])
         for facet in ("verified", "options", "listedOptions"):
             observed[facet] = sorted(set(observed.get(facet, [])) | set(check.get(facet, [])))
@@ -714,6 +718,8 @@ def inventory():
         accepted, "A/field/text.align", "main-menu-heading-typography")
     authored_typography_area, _ = editor_evidence(
         accepted, "A/field/text.align", "authored-caption-typography")
+    stock_scale_area, stock_scale_checks = editor_evidence(accepted, "A/field/text.scaleY", "main-menu-stock-font-scale")
+    stock_scales = shared_property_observations((stock_scale_area, stock_scale_checks))
     row_typography_area, row_typography_checks = editor_evidence(
         accepted, "A/field/text.align", "authored-row-typography")
     heading_resource_area, heading_resource_checks = editor_evidence(
@@ -775,8 +781,8 @@ def inventory():
     appearance = load(CATALOGUE / "main-menu-appearance.json")
     button_catalogue = appearance["button"]
     button_fields = (button_catalogue["numbers"].keys() | set(button_catalogue["resources"]) |
-                     set(button_catalogue["stateFields"]) | {"state.pressScale"})
-    button_shared_fields = button_fields - {"image.mask", "state.pressScale", "button.art", "button.arrange", "button.gap", "image.tint"}
+                     set(button_catalogue["stateFields"]) | artwork_sampling | {"state.pressScale", source_size})
+    button_shared_fields = button_fields - {"state.pressScale"}
     colour_source = appearance["sourceColour"]
     image_tint = appearance["imageTint"]
     source_styles = {style["owner"]:set(style["fields"]) for style in appearance["sharedSourceStyles"].values()}
@@ -949,7 +955,7 @@ def inventory():
         if family == "Text":
             applicable |= placement | padding | text | prefix("header") | {"surface.opacity", "source.placement", source_bounds}
         if family == "Button":
-            applicable |= (button | image_art | placement_readouts) - {"source.placement"} - artwork_composition
+            applicable |= (button | image_art | placement_readouts) - {"source.placement"}
         if family == "Highlight":
             applicable |= prefix("sp.highlight") | stroke | {source_bounds, highlight_fade} | set(highlight_defaults)
         if highlight_shadow:
@@ -985,8 +991,7 @@ def inventory():
             blend_readout = field == blend and (id_ in entries or frame_part or part in {"image/vc_logo","backdrop/image","cursor/sprite","cursor/shadow"})
             protected = protected or fixed_logo_placement or backdrop_placement or blend_readout or derived_image_size
             source_action = id_ in entries and field in SOURCE_ACTION_FIELDS
-            button_guard = family == "Button" and field in {"button.art", "button.arrange", "button.gap", "image.tint"}
-            mode = "read" if field in readonly or protected or source_action or button_guard else "editor" if field in editor or field=="core.name" else "edit"
+            mode = "read" if field in readonly or protected or source_action else "editor" if field in editor or field=="core.name" else "edit"
             scopes = ["source"] if mode=="read" else ["editor"] if mode=="editor" else ["instance"]
             if visual_navigation and field=="behavior.trigger":
                 mode, scopes = "read", ["instance"]
@@ -999,8 +1004,10 @@ def inventory():
             image_placement = part == "backdrop/image" and field == "layout.placement"
             if image_placement:
                 mode, scopes = "read", ["instance", "shared-definition"]
+            if family == "Button" and field == source_size:
+                scopes = ["instance", "shared-definition"]
             style_states = ["normal"]
-            if family=="Button" and field in state_style and not button_guard:
+            if family=="Button" and field in state_style:
                 style_states.extend(states)
             for state in style_states:
                 for scope in scopes:
@@ -1023,9 +1030,8 @@ def inventory():
                     registered_colour = (scope == "instance" and field == "text.color"
                                          and (id_ in entries or part == "heading" and state == "normal"))
                     registered_button = family == "Button" and (
-                        field == "button.art" and scope == "source" or
                         field == "state.pressScale" and scope == "source" or
-                        field in button_fields and not button_guard and scope == "instance" or
+                        field in button_fields and scope == "instance" or
                         field in button_shared_fields and scope == "shared-definition")
                     resource_owner = image_resources["owners"].get(id_, {})
                     registered_resource = (scope == "instance" and state == "normal" and resource_owner.get("field")
@@ -1467,8 +1473,39 @@ def inventory():
                                        editorJourney=dict(outcome="Partial" if verified else "Pending",
                                                           verified=verified, pending=pending))
                     if registered_button and not registered_colour:
-                        contract = button_contract(field, state, scope, button_catalogue, recorded_originals.get(id_, {}), button_guard)
-                        observed = button_observations.get((id_, field, state, "instance" if button_guard else scope), {})
+                        original = recorded_originals.get(id_, {})
+                        if field == source_size:
+                            contract = dict(control="Readout", scope=scope, reset=None, editableWhen="A Button Image resolves in this state.",
+                                            designEffect="Report the assigned sprite's decoded width and height.")
+                        elif field in artwork_sampling:
+                            if field in artwork_uvs:
+                                spec = dict(sprite_uvs[field], original=sprite_uvs[field]["original"] - uv_bias)
+                                contract = image_geometry_contract(field, spec, original, scope, part)
+                            else:
+                                contract = image_appearance_contract(part, field, baseline_fields[SCREEN + "/image/vc_logo"], original)
+                                if field == "image.address":
+                                    contract.update(default="Clamp", recordedOriginal=original.get(field, 3), options=["Clamp", "Wrap"])
+                                if field.startswith("image.crop"):
+                                    contract.update(default="Effective source extent" if field in {"image.cropWidth", "image.cropHeight"} else 0,
+                                                    recordedOriginal=original.get(field))
+                            contract.update(editableWhen="Assign artwork in any Button state." if field not in {"image.alignX", "image.alignY"}
+                                            else "Assign artwork and choose a fitting mode other than Stretch.")
+                            contract.setdefault("calculatedIn", [])
+                        else:
+                            contract = button_contract(field, state, scope, button_catalogue, original)
+                        if field in {"button.art", "image.mask"}:
+                            resource_kind = "images" if field == "button.art" else "masks"
+                            none = "No Image" if field == "button.art" else "No Mask"
+                            contract["options"] = [none, *(item["label"] for item in image_resources[resource_kind].values())]
+                            if field == "button.art":
+                                contract["resourceOptions"] = "Compatible imported images from the connected installation"
+                            else:
+                                contract["optionConditions"] = {"mask": "Dimensions must match the resolved Button Image"}
+                        registered_numeric = contract["control"] == "PropertyNumberField"
+                        if field != source_size and scope == "shared-definition":
+                            contract["reset"] = "Reset to Creation Defaults"
+                            contract["scope"] = scope
+                        observed = button_observations.get((id_, field, state, scope), {})
                         verified = observed.get("verified", [])
                         if contract["control"] == "Readout":
                             missing = [] if verified else ["Exercise the readout in the selected context."]
@@ -1552,6 +1589,16 @@ def inventory():
                         observation = shared_checks.get((id_, field, state, scope), {})
                         journey = dict(contract=contract, editorJourney={**property_journey(contract, observation),
                                                                        "receipts": observation.get("receipts", [])})
+                    if id_ in entries and field in {"text.scaleX", "text.scaleY"} and state == "normal" and scope == "instance":
+                        observation = stock_scales.get((id_, field, state, scope), {})
+                        contract = caption_typography_contract(field, baseline_fields[id_], recorded_originals.get(id_, {}),
+                                                               appearance["heading"]["captionColours"], "Menu row", scope)
+                        contract.update(editableWhen="Writable Main Menu caption in stopped Design, including its original Game Text Resource.",
+                                        unit="scale factor", limits=[0.01, 16],
+                                        designEffect="Change the glyph width or height and its measured geometry independently.")
+                        checked = property_journey(contract, observation)
+                        checked["receipts"] = observation.get("receipts", [])
+                        journey = dict(contract=contract, editorJourney=checked)
                     if typography_owner and field == "text.size":
                         contract = journey["contract"]
                         contract["hitValidation"] = "A change to the effective Font Size must leave each linked actionable Content sample with positive hit dimensions in Element Bounds or Insets."
@@ -1598,7 +1645,7 @@ def inventory():
                     source_verified = ((id_,field) in source_pairs or (frame_readout or highlight_readout or cursor_readout or heading_readout or backdrop_phase or blend_readout or field==source_size) and
                                        bool(tested_fields.get((id_,field), {}).get("verified")) or registered_role and
                                        bool(typography_checks.get((id_,field,state,scope))))
-                    runtime_applicable = mode=="edit" or (mode=="read" and not identity_readout and not button_guard
+                    runtime_applicable = mode=="edit" or (mode=="read" and not identity_readout
                         and field!=source_size and field not in placement_readouts and not fixed_logo_placement and not image_placement and not heading_readout)
                     # The pre-inventory inspector displayed the descriptor on
                     # four selectable elements and the screen. Its Source ID
@@ -1747,37 +1794,37 @@ def inventory():
         interactionEvidence=interaction_area, visualConditionEvidence=visual_condition_area,
         buttonAppearanceEvidence=button_area,
         authoredButtonAppearance=dict(
-            presets=["button", "menu-text-button"], artworkPreset="button",
+            presets=["button", "menu-text-button"], sourceOwners=sorted(entries),
             fields=sorted(button_fields), stateFields=button_catalogue["stateFields"],
             composition=dict(fields=sorted(artwork_composition), states={"button.arrange":["normal"], "button.gap":["normal"], "image.tint":["normal", *states]},
                              scopes=["instance", "selection", "shared-definition"], eligible="Button Image and caption, separated layout for spacing",
-                             excludedSourceOwners=sorted(entries), receipt=composition_area,
+                             receipt=composition_area,
                              observations=[c for c in composition_checks if c.get("id") in {"artwork-composition", "source-pair-guard"}],
                              runtimeVerification="Pending"),
             mask=dict(field="image.mask", specificationLine=fields["image.mask"]["line"], eligible="Assigned image on a Button with artwork",
                       scopes=["instance", "selection", "shared-definition"], states=["normal", *states],
-                      excludedSourceOwners=sorted(entries), receipt=artwork_mask_area,
+                      receipt=artwork_mask_area,
                       observations=[c for c in artwork_mask_checks if c.get("id") in {"artwork-mask", "source-mask-guard"}],
                       runtimeVerification="Pending"),
             imageLayout=dict(fields=sorted(artwork_layout), eligible="Assigned Button Image with a decoded source region",
                              scopes=["instance", "selection", "shared-definition"], appliesToStates=["normal", *states],
-                             excludedSourceOwners=sorted(entries), receipt=artwork_layout_area,
+                             receipt=artwork_layout_area,
                              observations=[c for c in artwork_layout_checks if c.get("id") in {"artwork-layout", "source-layout-guard"}],
                              runtimeVerification="Pending"),
             textureCoordinates=dict(fields=sorted(artwork_uvs), eligible="A Button with a resolved Button Image in any state",
                                     scopes=["instance", "selection", "shared-definition"], appliesToStates=["normal", *states],
-                                    excludedSourceOwners=sorted(entries), receipt=artwork_uv_area,
+                                    receipt=artwork_uv_area,
                                     observations=[c for c in artwork_uv_checks if c.get("id") in {"artwork-uv", "source-uv-guard"}],
                                     runtimeVerification="Pending"),
             sampling=dict(fields=["image.filter", "image.address"], eligible="A Button with a resolved Button Image in any state",
                           scopes=["instance", "selection", "shared-definition"], appliesToStates=["normal", *states],
-                          excludedSourceOwners=sorted(entries), receipt=artwork_sampling_area,
+                          receipt=artwork_sampling_area,
                           observations=[c for c in artwork_sampling_checks if c.get("id") in {"artwork-sampling", "source-sampling-guard"}],
                           runtimeVerification="Pending"),
             sourceRasterSize=dict(field=source_size, specificationLine=fields[source_size]["line"],
                                   eligible="A resolved Button Image on an artwork-bearing Button",
                                   scopes=["instance", "selection", "shared-definition"], states=["normal",*states],
-                                  excludedSourceOwners=sorted(entries), receipt=artwork_size_area,
+                                  receipt=artwork_size_area,
                                   observations=[c for c in artwork_size_checks if c.get("id") in {"artwork-source-size", "source-artwork-guard"}],
                                   runtimeVerification="Pending"),
             evidence=[check for check in button_observations.values() if "/instance/" in check["owner"]],

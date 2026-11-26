@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
+import {parseDictionary} from "./authored-dictionary.mjs"
+import {captureFrame,retainFrame} from "./design-frame.mjs"
 import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
@@ -99,6 +101,7 @@ async function number(owner,coord,value,command="set"){
   return commit(owner+" "+coord.name+" "+value,command,()=>input.press("Enter"))
 }
 async function eachCorner(owner){
+  const resetTarget=rows.includes(owner)?"Original":"Creation Defaults"
   for(const coord of coords){
     const input=await control(coord)
     const baseline=await raster(),geometry=await frames(),bytes=await lease.journal()
@@ -131,7 +134,7 @@ async function eachCorner(owner){
       await commit("Redo first corner","set",()=>button(page,"Redo").click())
       await same(preview,"Redo restores UV")
     }
-    await commit("Reset "+coord.name,"reset",()=>button(field(coord.key),"Reset "+coord.name+" to Creation Defaults").click())
+    await commit("Reset "+coord.name,"reset",()=>button(field(coord.key),"Reset "+coord.name+" to "+resetTarget).click())
     await same(baseline,"Reset restores original mapping")
     observe(owner,"instance",coord,["control","preview","cancel","validation","rounding","setter","single-commit","scoped-reset","sibling-preserved","unchanged-bounds-and-hit"],{baseline,preview})
   }
@@ -163,8 +166,30 @@ async function selected(first,second){
   for(const coord of coords){
     const result=await number(first+" and "+second,coord,multiValue(coord))
     for(const id of [first,second])assert.equal(result.overrides[id][coord.key],multiValue(coord))
-    observe([first,second],"selection",coord,["control","setter","single-commit"])
+    for(const owner of [first,second])observe(owner,"selection",coord,["control","setter","single-commit"])
   }
+}
+async function retainSharedArtwork(design,users,stage){
+  const record=await lease.store()
+  const definition=record.sharedDesigns[design]
+  const linked=Object.keys(record.overrides).filter(id=>record.overrides[id]["core.shared"]===design)
+  assert.deepEqual(linked.sort(),[...users].sort())
+  const frame=await captureFrame(canvas())
+  assert.equal(Number(frame.metadata.designRevision),record.revision)
+  const draws=JSON.parse(frame.metadata.buttonFrames)
+  const wording=parseDictionary(await fs.readFile(path.join(lease.folder(),".vice-city-studio/assets/TEXT/american.gxt")))
+  const owners=users.map(id=>{
+    const local=record.overrides[id],bounds=draws[id].bounds
+    assert.ok(bounds.width>0 && bounds.height>0)
+    const artwork=local["button.art"]??definition.fields["button.art"],captionKey=local["text.sharedCaptionKey"]
+    assert.equal(artwork,"FRONTEN1/background")
+    assert.equal(wording[captionKey],"Button")
+    return {id,bounds,artwork,captionKey,wording:wording[captionKey]}
+  })
+  assert.equal(new Set(owners.map(owner=>owner.captionKey)).size,users.length)
+  await retainFrame(output,evidence,"uv-inheritance-"+stage+".png",frame,{stage,design,owners,
+    caption:definition.content["text.caption"],journalRevision:record.revision})
+  return frame.sha256
 }
 async function shared(first,second){
   await select(second)
@@ -187,7 +212,7 @@ async function shared(first,second){
     const result=await number(design,coord,sharedValue(coord),"shared-set")
     assert.equal(result.sharedDesigns[design].fields[coord.key],sharedValue(coord))
     await same(preview,"Commit publishes the preview on the linked Button")
-    observe(design,"shared-definition",coord,["control","setter","single-commit","design","preview","cancel"])
+    observe(peer,"shared-definition",coord,["control","setter","single-commit","design","preview","cancel"],{design})
   }
   await instanceScope()
   await select(second)
@@ -197,12 +222,22 @@ async function shared(first,second){
     await commit("Inherit "+coord.name,"reset",()=>page.getByRole("menuitem",{name:"Reset to Shared",exact:true}).click())
     assert.equal(await (await control(coord)).inputValue(),String(sharedValue(coord)))
   }
-  const pixels=await raster(),bytes=await lease.journal()
+  const users=[second,peer]
+  const pixels=await retainSharedArtwork(design,users,"saved"),bytes=await lease.journal()
   await editor.close()
   await open()
   await select(second)
-  for(const coord of coords)assert.equal(await (await control(coord)).inputValue(),String(sharedValue(coord)))
-  await same(pixels,"All inherited UVs reopen")
+  for(const coord of coords){
+    assert.equal(await (await control(coord)).inputValue(),String(sharedValue(coord)))
+    observe(second,"instance",coord,["scoped-reset","reopen"],{design})
+  }
+  try{await same(pixels,"All inherited UVs reopen")}
+  finally{await retainSharedArtwork(design,users,"reopened")}
+  await select(peer)
+  for(const coord of coords){
+    assert.equal(await (await control(coord)).inputValue(),String(sharedValue(coord)))
+    observe(peer,"instance",coord,["reopen"],{design})
+  }
   assert.deepEqual(await lease.journal(),bytes)
 }
 async function stateImage(owner){
@@ -233,11 +268,25 @@ async function stockGuards(){
 }
 try{
   await open()
+  await stockGuards()
   const first=await add("Button")
   await select(first)
   await assign(first,"Background")
   await eachCorner(first)
-  const second=await add("Button")
+  const stock=rows[0]
+  await select(stock)
+  await assign(stock,"Background")
+  await eachCorner(stock)
+  await search("Image Fit")
+  await commit("Tile a stock Button Image","set",()=>choose("Image Fit","Tile"))
+  await tree(first).click({modifiers:["Control"]})
+  const saved=await lease.journal()
+  for(const coord of coords){
+    assert.equal(await (await control(coord)).inputValue(),String(coord.initial))
+    observe(stock,"selection",coord,["common-value"],{fit:["Tile","Stretch"],address:"Clamp"})
+  }
+  assert.deepEqual(await lease.journal(),saved)
+  const second=rows[1]
   await select(second)
   await assign(second,"Mouse")
   await selected(first,second)
@@ -246,7 +295,6 @@ try{
   await select(second)
   await address(second,"Clamp")
   await stateImage(second)
-  await stockGuards()
   evidence.outcome="Passed"
   delete evidence.step
 

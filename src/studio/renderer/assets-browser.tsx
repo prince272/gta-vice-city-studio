@@ -40,7 +40,7 @@ export function AssetsBrowser({faces, error, ownerName, inventory, englishDigest
       <ImageAssets {...images} query={query}/>
       <SplashAssets outroImage={images.saved.outroImage} disabled={images.disabled}
         useImage={stageTarget?value=>images.edit({command:"set",element:outroArt,field:outroImageField,value}):undefined} query={query} identity={images.identity} inspect={images.inspect} selection={images.selection} properties={images.properties}/>
-      <DictionaryAssets savedLanguage={images.saved.language} englishDigest={englishDigest} query={query} inventory={inventory} inspect={images.inspect} selection={images.selection} properties={images.properties}/>
+      <DictionaryAssets savedLanguageId={images.saved.languageId} englishDigest={englishDigest} query={query} inventory={inventory} inspect={images.inspect} selection={images.selection} properties={images.properties}/>
       <FontAssets saved={images.saved} ownerName={ownerName} identity={images.identity} faces={faces} error={error} query={query}
         inspect={images.inspect} selection={images.selection} properties={images.properties}/>
     </ScrollArea>
