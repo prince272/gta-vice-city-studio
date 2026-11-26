@@ -131,7 +131,9 @@ try{
     indent:parseFloat(getComputedStyle(node.querySelector(".element-row")).paddingInlineStart)}))
   async function dropBelow(x,label){
     const before=await lease.store()
-    await row(last).scrollIntoViewIfNeeded()
+    // At the viewport edge the driver can scroll the target between mouse-down
+    // and its first movement. Center both siblings before starting the drag.
+    await row(last).evaluate(node=>node.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"}))
     const bounds=await row(first).evaluate(node=>{
       const row=node.getBoundingClientRect(), viewport=node.closest('[data-slot="scroll-area-viewport"]').getBoundingClientRect()
       return {top:row.top,bottom:row.bottom,viewTop:viewport.top,viewBottom:viewport.bottom}
@@ -148,13 +150,14 @@ try{
   assert.equal(await row(first).getAttribute("aria-level"),"17")
   await button(page,"Undo").click()
   await until(async()=>await row(first).getAttribute("aria-posinset")==="1","Undo the label drop")
-  const guideX=Math.min(2.5*18,lastBounds.indent/2)
+  // The third visible 18 px guide reparents the Button into the first Container.
+  const guideX=2.5*18
   assert.ok(guideX<lastBounds.indent)
   const ancestorDrop=await dropBelow(guideX,"Drop on a visible ancestor guide")
   assert.ok(!ancestorDrop[containers.at(-1).element].includes(first))
   assert.notEqual(await row(first).getAttribute("title"),firstPath)
   const targetParent=Object.keys(ancestorDrop).find(parent=>ancestorDrop[parent].includes(first))
-  assert.ok(containers.some(entry=>entry.element===targetParent))
+  assert.equal(targetParent,containers[0].element)
   await button(page,"Undo").click()
   await until(async()=>await row(first).getAttribute("aria-level")==="17","Undo ancestor drop")
   assert.deepEqual((await lease.store()).overrides,original.overrides)
