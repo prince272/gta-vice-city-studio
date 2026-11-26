@@ -7,10 +7,12 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import editor_triage
+import studio
 from editor_evidence import retained
 
 
@@ -67,6 +69,26 @@ class EditorTriageTests(unittest.TestCase):
                 self.observation.pop("error", None)
                 self.write()
                 self.assertEqual(self.inspect()[1]["findings"][0]["id"], code)
+
+    def test_requirement_status_uses_the_matching_original_failed_or_running_attempt(self):
+        self.receipt["specification"] = "current spec"
+        self.write()
+        checks = {self.area: self.receipt}
+        inputs = {self.area: self.receipt["dependencies"]}
+        with patch.object(studio, "ROOT", self.root):
+            def problems():
+                return studio.current_editor_problems(checks, "current spec", inputs)
+            self.assertEqual(problems(), {self.area: "Failed"})
+            self.assertEqual(studio.current_editor_problems(checks, "another spec", inputs), {})
+            self.assertEqual(studio.current_editor_problems(checks, "current spec", {self.area: "changed"}), {})
+            self.path.unlink()
+            self.assertEqual(problems(), {})
+            self.receipt["outcome"] = "Running"
+            self.assertEqual(problems(), {})
+            self.report.write_text(json.dumps({"checks": checks}), encoding="utf8")
+            self.assertEqual(problems(), {self.area: "Running"})
+            self.report.unlink()
+            self.assertEqual(problems(), {})
 
     def test_integrity_blocks_false_success_and_unbound_diagnoses(self):
         self.path.write_text('{"error":"AssertionError"}', encoding="utf8")

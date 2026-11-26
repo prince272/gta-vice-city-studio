@@ -18,6 +18,7 @@ export interface NavigationEdge {
   label:string
   kind:"forward"|"back"|"confirmation"|"lifecycle"
   condition?:string
+  conditionLine?:number
   unavailable?:string
   gameState?:"loaded"|"unloaded"
   sourceLine?:number
@@ -29,6 +30,7 @@ export interface NavigationNotice {
   action:string
   message:string
   sourceLine?:number
+  dispatchLine?:number
 }
 type RouteState=Pick<AuthoredRevision,"overrides"|"originals"|"interactionOriginals"|"interactionOverrides">
 export type NavigationGraph={nodes:ScreenNode[];edges:NavigationEdge[];notices:NavigationNotice[]}
@@ -57,7 +59,10 @@ export function navigationGraph(screens:MenuDocument[],rows:ReadonlyMap<string,B
         notices.push({owner,screen:screen.id,action,sourceLine,message:"Destination unavailable: "+String(target)})
         return
       }
-      edges.push({id:[owner,action,target].join("|"),owner,source:screen.id,target,action,label,kind,condition,gameState,sourceLine,dispatchLine})
+      const requiresBindings=kind==="back" && screen.id==="MENUPAGE_KEYBOARD_CONTROLS" && action!=="MENUACTION_DONTCANCEL"
+      if(requiresBindings)condition=[condition,"All required controls have a key binding"].filter(Boolean).join(" · ")
+      edges.push({id:[owner,action,target].join("|"),owner,source:screen.id,target,action,label,kind,condition,
+        conditionLine:requiresBindings?5225:undefined,gameState,sourceLine,dispatchLine})
     }
     function back(owner:string,action:string,label:string,sourceLine?:number){
       // SwitchToNewScreen(-2) uses the current page's previous-page member. DrawFrontEnd
@@ -122,7 +127,16 @@ export function navigationGraph(screens:MenuDocument[],rows:ReadonlyMap<string,B
     if(!unavailableBack.has(screen.id))back(screen.id+"/back","Back","Back",screen.sourceLine)
     const lifecycle=(target:string,line:number,reason:string)=>emit(screen.id+"/process-file-actions","ProcessFileActions",
       reason,target,"lifecycle",screen.sourceLine,line,reason)
-    if(screen.id==="MENUPAGE_LOADING_IN_PROGRESS")lifecycle("MENUPAGE_NEW_GAME",5670,"Invalid save data")
+    if(screen.id==="MENUPAGE_LOADING_IN_PROGRESS"){
+      const notice=(dispatchLine:number,message:string)=>notices.push({owner:screen.id+"/process-file-actions",
+        screen:screen.id,action:"ProcessFileActions",sourceLine:screen.sourceLine,dispatchLine,message})
+      notice(5668,"Valid save data requests loading the selected game.")
+      if(profile.features.MISSION_REPLAY){
+        notice(5646,"Skipping a mission closes the menu.")
+        notice(5650,"A pending mission retry invokes restart before the save slot is checked.")
+      }
+      lifecycle("MENUPAGE_NEW_GAME",5670,"Invalid save data")
+    }
     if(screen.id==="MENUPAGE_DELETING_IN_PROGRESS"){
       lifecycle("MENUPAGE_DELETE_SUCCESSFUL",5685,"Delete succeeded")
       lifecycle("MENUPAGE_SAVE_CUSTOM_WARNING",5687,"Delete failed")

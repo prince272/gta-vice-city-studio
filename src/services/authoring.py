@@ -1297,7 +1297,7 @@ def shared_edit(request, state, root, dictionaries):
         if field not in shared_fields(before["kind"]):
             raise ValueError("This Shared Design does not support that property.")
         if command == "shared-set" and field in RESOURCE_CAPTION_FIELDS:
-            language = active_caption_language(state, dictionaries()[0], request.get("language"))
+            language = active_caption_language(state, dictionaries()[0], request)
             modes = before.get("content",{})
             mode = modes.get(TEXT_LANGUAGE_MODES,{}).get(language,modes.get(TEXT_MODE))
             if mode is None:
@@ -2113,19 +2113,17 @@ def reserve_caption_key(state,owner,local,definition,occupied):
     return {**local,SHARED_CAPTION_KEY:key}
 
 
-def active_caption_language(state, inventory, captured=None):
+def active_caption_language(state, inventory, request=None):
     saved = state.get("project", {}).get(GAME, {}).get(LANGUAGE, DEFAULT_LANGUAGE)
+    captured = request.get("language", saved) if request is not None else saved
     selected = next((item for item in inventory["languages"] if item["id"].casefold() == saved.casefold()), None)
-    if not selected or captured is not None and (not isinstance(captured, str) or captured.casefold() != saved.casefold()):
+    if not selected or not isinstance(captured, str) or captured.casefold() != saved.casefold():
         raise ValueError("Choose an available Language before editing this caption.")
     return selected["id"].casefold()
 
 
 def translation_edit(request, state, values, inventory, occupied):
-    captured = request.get("language", state.get("project", {}).get(GAME, {}).get(LANGUAGE, DEFAULT_LANGUAGE))
-    if not isinstance(captured, str):
-        raise ValueError("Choose an available Language before editing this caption.")
-    language = active_caption_language(state, inventory, captured)
+    language = active_caption_language(state, inventory, request)
     field = request["field"]
     caption = deepcopy(values.get(TEXT_CAPTION))
     if request["command"] == "reset":
@@ -2201,7 +2199,7 @@ def create_instance(request, state, inventory, occupied, *, hierarchy=None, copi
                             {**CAPTION_PRESET_DEFAULTS, **interaction, **descriptor["defaults"]})
         caption = None
         if preset not in ("image", *CONTAINERS):
-            language = active_caption_language(state, inventory, request.get("language"))
+            language = active_caption_language(state, inventory, request)
             field = CAPTION_CONTENT[creation[TEXT_MODE]]
             wording = creation[field]
             caption = dict(original=dict(language=language, field=field, value=wording),
@@ -2738,7 +2736,7 @@ def validate_definition_content(content):
 
 
 def edit_definition_content(request,state,design,definition,dictionaries):
-    language = active_caption_language(state,dictionaries()[0],request.get("language"))
+    language = active_caption_language(state,dictionaries()[0],request)
     content = deepcopy(definition.get("content",{}))
     baseline = definition.get("baselineContent",{})
     field = request["field"]
@@ -2871,6 +2869,8 @@ def caption_origins(state,owner,local,language):
 def caption_edit(request, before, original, english, state, dictionaries):
     field = request["field"]
     language = state.get("project", {}).get(GAME, {}).get(LANGUAGE, DEFAULT_LANGUAGE).casefold()
+    if field == TEXT_MODE:
+        language = active_caption_language(state, dictionaries()[0], request)
     default = before.get(TEXT_MODE, original[TEXT_MODE])
     modes = before.get(TEXT_LANGUAGE_MODES, {})
     selected = modes.get(language, default)
@@ -4676,7 +4676,7 @@ def edit_element(request, state, root, dictionaries):
     linked_field = SHARED_LINK in before and shared_key in shared_fields(kind)
     caption_position = kind in ("caption", "button-caption") and X in original
     if linked_field and field in LOCALIZED_FIELDS and is_caption and field in original:
-        language = active_caption_language(state,dictionaries()[0],request.get("language"))
+        language = active_caption_language(state,dictionaries()[0],request)
         content = resolved_caption_content(state,element,before)
         active_mode = saved_caption_mode(content,original,state)
         shared_reset = command == "reset" and request.get("resetTarget") == "shared"
@@ -4757,7 +4757,7 @@ def edit_element(request, state, root, dictionaries):
             value = request.get("value")
             validate_caption_field(field,value)
             if field == TEXT_KEY:
-                language = active_caption_language(state,dictionaries()[0],request.get("language"))
+                language = active_caption_language(state,dictionaries()[0],request)
                 validate_resource_caption(value,language,verified_english(root)[1],dictionaries)
             values = {**reset_shared_field({**request,"resetTarget":"shared"},before,original),field:value}
     elif custom_size is not None:

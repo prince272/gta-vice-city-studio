@@ -14,6 +14,7 @@ from service_checks import SUITES, check, service_results
 from editor_areas import EDITOR_AREAS, resolve_editor_area
 from editor_evidence import (LEASED_AREAS, area_identities, desktop_owner, editor_environment,
                              retained, stopped_observation_passed)
+from editor_triage import inspect_attempt
 from requirement_stages import targets
 from pathlib import Path
 from collections import Counter, defaultdict
@@ -359,7 +360,25 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, accept
     return 0 if complete or (area and ready and all(name in validated for name in selected)) else 1
 
 
-def requirement_progress(rows, coverage, latest, development, exact):
+def current_editor_problems(latest, specification, dependencies):
+    problems = {}
+    for area, (script, _) in EDITOR_AREAS.items():
+        receipt = latest.get(area)
+        if not isinstance(receipt, dict) or receipt.get("outcome") not in ("Failed", "Running"):
+            continue
+        if (not dependencies.get(area) or receipt.get("dependencies") != dependencies[area]
+                or receipt.get("specification") != specification or receipt.get("script") != script
+                or not isinstance(receipt.get("evidence"), str)):
+            continue
+        path = Path(receipt["evidence"])
+        directory = path.parent.parent if path.parent.name == area else path.parent
+        original = inspect_attempt(ROOT, directory, area, expected_receipt=receipt)
+        if original["status"] == "FAIL" or any(f["id"] == "EDITOR.UNFINISHED" for f in original["findings"]):
+            problems[area] = receipt["outcome"]
+    return problems
+
+
+def requirement_progress(rows, coverage, latest, development, exact, problems):
     """Separate declared implementation, partial witnesses and stage acceptance."""
     bindings = defaultdict(Counter)
     binding_stages = defaultdict(lambda: defaultdict(Counter))
@@ -391,9 +410,9 @@ def requirement_progress(rows, coverage, latest, development, exact):
             status = "Not applicable to editor"
         elif row.get("stageReviewRequired") or prior.get("blocker"):
             status = "Blocked"
-        elif any(latest.get(a, {}).get("outcome") == "Running" for a in areas):
+        elif any(problems.get(a) == "Running" for a in areas):
             status = "Interrupted or running"
-        elif any(latest.get(a, {}).get("outcome") == "Failed" for a in areas):
+        elif any(problems.get(a) == "Failed" for a in areas):
             status = "Failed"
         elif any(a in latest and a not in development for a in areas):
             status = "Stale"
@@ -423,7 +442,8 @@ def editor_status(requirement=None):
     dependencies = editor_dependencies() if (latest or formal_checks) and current(True) else {}
     valid = accepted_editor_checks(latest, None, spec, dependencies)
     exact = accepted_editor_checks(formal_checks, candidate, spec, dependencies)
-    progress = requirement_progress(rows, coverage, latest, valid, exact)
+    problems = current_editor_problems(latest, spec, dependencies)
+    progress = requirement_progress(rows, coverage, latest, valid, exact, problems)
     if requirement:
         if requirement not in progress:
             raise SystemExit("Unknown requirement " + requirement)

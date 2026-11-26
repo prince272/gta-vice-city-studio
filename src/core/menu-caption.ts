@@ -21,6 +21,9 @@ export const translationFields = ["text.literal", "text.formatted"] as const
 export function isTranslationField(field:string|undefined):field is TranslationField {
   return field==="text.literal" || field==="text.formatted"
 }
+export function isLocalizedCaptionField(field:string|undefined):field is TranslationField|"text.mode" {
+  return field==="text.mode" || isTranslationField(field)
+}
 type Translation = {field:TranslationField;values:Partial<Record<TranslationField,string>>}
 export type LocalizedCaption = {
   key:string

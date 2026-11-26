@@ -1,6 +1,6 @@
 # Windows setup verification · 26 November 2026
 
-The integration checkout started at `93bdce5` with retail files and the old tracked summary records. Its engine, SDK, dependencies, compiled applications, QA installation and prior run directory were absent. A second disposable checkout tested the working changes over the same commit with the old local summaries removed. Both used Windows build 26200, Python 3.15.2 and Node 26.13.1. The tests used the unpublished working changes.
+The integration checkout started at `93bdce5` with retail files and the old tracked summary records. Its engine, SDK, dependencies, compiled applications, QA installation and prior run directory were absent. A second disposable checkout tested the working changes over the same commit with the old local summaries removed. Both used Windows build 26200, Python 3.15.2 and Node 26.13.1. The setup changes were published in [commit 525bd67](https://github.com/prince272/gta-vice-city-studio/commit/525bd6767952af673b8b806a631b1f15ca29c378).
 
 | Operation | Observed result |
 | --- | --- |
@@ -13,6 +13,8 @@ The integration checkout started at `93bdce5` with retail files and the old trac
 | Registered regression suites | All 217 tests across 16 suites passed in 150.763 s on the rebuilt checkout. [Suite verdicts](../out/reports/fresh-setup/services-stable.json) |
 | Empty verification history | With empty ledgers the inventory listed 17 Main Menu owners and 1,969 bindings with zero verified observations. The final verifier on that private checkout returned Gate A incomplete and Gate B deferred without starting gameplay. [Empty-ledger results](../out/reports/clean-verifier-2ogpckgy/after.json) |
 | Git checkout and documentation workflow | An independent checkout of staged tree `bddb5e3af396558a2900c2fed9e51d11109dec1f` contained the ten new files and excluded all 18 local summaries. With `core.autocrlf=false`, the specification and patch still matched their recorded byte hashes. The exact workflow command passed across 106 Markdown files. The workflow passed actionlint locally. [Source audit](../out/reports/staged-docs-1ng79ujz/staged-source.json) · [Workflow validation](../out/reports/staged-docs-1ng79ujz/workflow-lint.json) |
+
+After publication, a fresh shallow clone from GitHub at `525bd67` contained 433 tracked files. With no previous builds or verification history, the clone checked 106 Markdown files and 463 repository links with zero problems. It generated the 17-owner Main Menu inventory with 1,969 working bindings and zero credited observations. Its working tree stayed clean. The [hosted documentation check](https://github.com/prince272/gta-vice-city-studio/actions/runs/45787294885) also passed on this commit.
 
 ## Failures found by doing the setup
 

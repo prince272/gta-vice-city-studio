@@ -302,7 +302,7 @@ class FocusedAcceptance(unittest.TestCase):
         self.assertNotIn("A/case/LOAD-UX-12", pending)
         self.assertEqual(studio.targets("A/case/LOAD-UX-12", rows["A/case/LOAD-UX-12"]), ("webZip",))
         self.rows["A/section/first"]["implementationStatus"] = "Implemented"
-        progress = studio.requirement_progress(rows, self.coverage, studio.latest_editor_report()["focusedChecks"], {}, {})
+        progress = studio.requirement_progress(rows, self.coverage, studio.latest_editor_report()["focusedChecks"], {}, {}, {})
         self.assertEqual(progress["A/section/first"]["implementation"], "Implemented")
         self.assertIn("Stale", progress["A/section/first"]["editorVerification"])
 

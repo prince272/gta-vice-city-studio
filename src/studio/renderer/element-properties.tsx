@@ -60,7 +60,7 @@ import { type FrameVertexField, clampUvError, editedOutsideClamp, frameCornerCol
   type FrameColourField, type FrameNumbers, type FramePoint } from "../../core/menu-frame"
 import {backdropMotionFields,backdropPhaseLabel,motionStyle,motionStyles,transitionPhase} from "../../core/menu-backdrop"
 import { captionError, captionLabels, captionModes, defaultMenuFontSize, formattedCaptionHelp, headingAnchor,
-  headingShadowX, headingShadowY, isCaptionField, isTranslationField, localizeCaption, textSize,
+  headingShadowX, headingShadowY, isCaptionField, isLocalizedCaptionField, isTranslationField, localizeCaption, textSize,
   type CaptionContentField, type CaptionField, type CaptionValues, type resolveCaption } from "../../core/menu-caption"
 import { defaultGameLanguage, gameLanguage, type GameTextInventory } from "../../core/game-text"
 
@@ -3606,8 +3606,8 @@ export function ElementProperties({localFields,paint,arrangement,installation,ow
     return (value:string)=>readOnly?Promise.resolve(false):edit({command:"set",element:id,field,value})
   }
   function captionReset(field:CaptionField,label:string){
-    return resetField(field,label,!!captionFields && Object.hasOwn(captionFields.values,field) &&
-      (!isTranslationField(field) || captionFields.availableLanguage))
+    if(!captionFields || isLocalizedCaptionField(field) && !captionFields.availableLanguage)return undefined
+    return resetField(field,label,Object.hasOwn(captionFields.values,field))
   }
   function captionText(field:CaptionContentField,label:string){
     const translated=isTranslationField(field)
@@ -4095,7 +4095,8 @@ export function ElementProperties({localFields,paint,arrangement,installation,ow
               </CompoundProperty>)}
             </FieldGroup></fieldset>}{category==="Content" && <FieldGroup className="gap-2">
               {captionFields && <>
-                {showMode && <PropertyChoice field="text.mode" label="Text Mode" value={captionMode} origin={sharedOrigin("text.mode")} disabled={readOnly}
+                {showMode && <PropertyChoice field="text.mode" label="Text Mode" value={captionMode} origin={sharedOrigin("text.mode")} disabled={readOnly || !captionFields.availableLanguage}
+                  help={captionFields.availableLanguage?undefined:"Choose an available Language in Game properties to edit this caption."}
                   commit={setCaption("text.mode")} reset={captionReset("text.mode","Text Mode")}
                   options={captionModes.map(option=>{
                     const hasDraft=drafts[activeContent.field]!==undefined || captionMode==="gxt" && drafts["text.fallback"]!==undefined ||

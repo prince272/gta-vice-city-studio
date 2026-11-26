@@ -136,3 +136,27 @@ test("Visual commands come from compiled Select handlers and create no navigatio
     assert.ok(!graph.notices.some(notice=>notice.owner===image))
   }
 })
+
+test("Control bindings guard Back and loading reports its compiled game handoffs",()=>{
+  const graph=navigationGraph(screens,new Map())
+  const keyboard="MENUPAGE_KEYBOARD_CONTROLS",loading="MENUPAGE_LOADING_IN_PROGRESS"
+  const back=graph.edges.find(edge=>edge.owner===keyboard+"/back")
+  assert.equal(back.target,"MENUPAGE_CONTROLLER_PC")
+  assert.equal(back.condition,"All required controls have a key binding")
+  assert.equal(back.unavailable,undefined,"The stopped graph cannot know the runtime key bindings")
+  assert.ok(!graph.edges.some(edge=>edge.source!==keyboard && edge.condition===back.condition))
+  const exits=graph.notices.filter(notice=>notice.screen===loading && notice.action==="ProcessFileActions")
+  const profile=JSON.parse(fs.readFileSync(new URL("menu-navigation-profile.json",catalogue)))
+  assert.equal(exits.length,profile.features.MISSION_REPLAY?3:1)
+  const valid=exits.find(notice=>notice.message==="Valid save data requests loading the selected game.")
+  assert.ok(valid,"Valid data hands control to the game instead of opening a screen")
+  const invalid=graph.edges.filter(edge=>edge.owner===loading+"/process-file-actions")
+  assert.deepEqual(invalid.map(edge=>[edge.target,edge.condition]),[["MENUPAGE_NEW_GAME","Invalid save data"]])
+  const source=fs.readFileSync("engine/revc/src/core/Frontend.cpp","utf8").split(/\r?\n/)
+  assert.match(source[back.conditionLine-1],/if \(m_NoEmptyBinding\)/)
+  assert.match(source[valid.dispatchLine-1],/m_bWantToLoad = true/)
+  if(profile.features.MISSION_REPLAY){
+    assert.match(source[exits.find(n=>n.message.startsWith("Skipping a mission")).dispatchLine-1],/RequestFrontEndShutDown/)
+    assert.match(source[exits.find(n=>n.message.startsWith("A pending mission retry")).dispatchLine-1],/RetryMission/)
+  }
+})

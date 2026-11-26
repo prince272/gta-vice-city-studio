@@ -79,7 +79,7 @@ def journey_failure(error, script):
     return item
 
 
-def inspect_attempt(root, directory, area):
+def inspect_attempt(root, directory, area, expected_receipt=None):
     area = resolve_editor_area(area)
     result = dict(schemaVersion=1, scope="historical stopped-editor attempt", status="BLOCKED", findings=[])
     findings = result["findings"]
@@ -97,16 +97,18 @@ def inspect_attempt(root, directory, area):
         receipt = checks.get(area) if isinstance(checks, dict) else None
         if not isinstance(receipt, dict):
             raise Unavailable("The run report has no local attempt for this area.")
-        if receipt.get("outcome") == "Running":
-            findings.append(finding("UNFINISHED", "The report contains the start checkpoint only.",
-                                    "Check the desktop owner and wait for completion or investigate the interruption."))
-            return result
+        if expected_receipt is not None and receipt != expected_receipt:
+            raise Unavailable("The indexed attempt differs from the original run report.")
         path = directory / area / (area + ".json")
         # Some older runs kept the observation next to the run report.
         if receipt.get("evidence") == (directory / path.name).relative_to(root).as_posix():
             path = directory / path.name
         if receipt.get("evidence") != path.relative_to(root).as_posix() or receipt.get("script") != script:
             raise Unavailable("The registered script or observation path differs from the run receipt.")
+        if receipt.get("outcome") == "Running":
+            findings.append(finding("UNFINISHED", "The report contains the start checkpoint only.",
+                                    "Check the desktop owner and wait for completion or investigate the interruption."))
+            return result
         if read_record(path.with_suffix(".receipt.json"), "archived receipt") != receipt:
             raise Unavailable("The archived receipt differs from the run report.")
         candidate = receipt.get("candidate")

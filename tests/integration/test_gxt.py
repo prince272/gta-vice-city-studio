@@ -20,6 +20,83 @@ from upgrade_saved_project import upgrade_records
 
 
 class AuthoredDictionary(unittest.TestCase):
+    def test_caption_mode_commits_require_the_captured_language_in_each_scope(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            studio, text = root / ".vice-city-studio", root / "TEXT"
+            studio.mkdir()
+            text.mkdir()
+            stock = {"FEM_MM": "Main Menu", "FEP_STG": "Start Game", "FEP_OPT": "Options"}
+            for name in ("american.gxt", "FrEnCh.GxT"):
+                (text / name).write_bytes(authored_main(stock))
+            revision = 0
+
+            def edit(command, **fields):
+                nonlocal revision
+                if command in ("set", "reset", "shared-apply"):
+                    fields["measurement"] = dict(width=96, height=24, originalWidth=96, originalHeight=24)
+                result = apply(root, dict(command=command, identity="mode", revision=revision, **fields))
+                revision = result["revision"]
+                return result
+
+            def snapshot():
+                owned = studio / "assets/TEXT"
+                return ((studio / "installation.json").read_bytes(),
+                        {p.name: p.read_bytes() for p in owned.glob("*.gxt")})
+
+            def reject_mode(target, prefix="", language="american"):
+                before = snapshot()
+                for command, options in (("set", {"value": "formatted"}), ("reset", {})):
+                    with self.subTest(target=target, command=prefix+command), self.assertRaisesRegex(ValueError, "available Language"):
+                        edit(prefix+command, **target, field="text.mode", language=language, **options)
+                    self.assertEqual(snapshot(), before)
+
+            with patch("authoring.verified_english", return_value=(None, stock)):
+                owners = [HEADING, *ROW_IDS]
+                for preset in ("text", "button", "menu-text-button"):
+                    owners.append(edit("insert", parent=MAIN, preset=preset)["history"][-1]["element"])
+                edit("set", element=HEADING, field="text.mode", value="literal", language="american")
+                en = edit("set", element=HEADING, field="text.literal", value="English heading", language="american")
+                heading_key = en["localizedCaptions"][HEADING]["key"]
+                english = snapshot()[1]["american.gxt"]
+                self.assertEqual(main_strings(english, western=False)[1][heading_key], "English heading")
+                edit("language", value="FrEnCh")
+                for captured in (None, False, 1, [], {}):
+                    reject_mode({"element": HEADING}, language=captured)
+                edit("set", element=HEADING, field="text.mode", value="formatted")
+                edit("reset", element=HEADING, field="text.mode")
+                for owner in owners:
+                    reject_mode({"element": owner})
+                    edit("set", element=owner, field="text.mode", value="formatted", language="french")
+                    edit("set", element=owner, field="text.formatted", value="~g~Français~s~", language="french")
+                self.assertEqual(snapshot()[1]["american.gxt"], english)
+                french = main_strings(snapshot()[1]["FrEnCh.GxT"], western=False)[1]
+                self.assertEqual(len(french), len(owners))
+                self.assertEqual(set(french.values()), {"~g~Français~s~"})
+                fr_mode = open_record(studio, "mode")["overrides"][HEADING]
+                edit("reset", element=HEADING, field="text.mode", language="FrEnCh")
+                after_reset = open_record(studio, "mode")["overrides"][HEADING]
+                self.assertNotEqual(fr_mode, after_reset)
+                edit("undo")
+                self.assertEqual(open_record(studio, "mode")["overrides"][HEADING], fr_mode)
+                edit("redo")
+                self.assertEqual(open_record(studio, "mode")["overrides"][HEADING], after_reset)
+                for source, peer in ((HEADING, owners[-3]), (ROW_IDS[0], owners[-2]), (owners[-2], owners[-1])):
+                    design = edit("shared-create", element=source, value="Mode "+source.split("/")[-1])["history"][-1]["element"]
+                    edit("shared-apply", element=peer, design=design)
+                    reject_mode({"design": design}, "shared-")
+                    reject_mode({"element": peer})
+                    for captured in (None, 7):
+                        reject_mode({"design": design}, "shared-", captured)
+                        reject_mode({"element": peer}, language=captured)
+                    before = snapshot()
+                    for captured in ("american", None, 7):
+                        with self.assertRaisesRegex(ValueError, "available Language"):
+                            edit("reset", element=peer, field="text.mode", resetTarget="shared", language=captured)
+                        self.assertEqual(snapshot(), before)
+                (text / "FrEnCh.GxT").rename(text / "absent.bin")
+                reject_mode({"element": HEADING}, language="FrEnCh")
+
     @unittest.skipUnless(os.name == "nt", "Windows recovery path lengths")
     def test_upgrade_under_long_installation_path_retains_exact_recovery_copy(self):
         # The installation and journal fit MAX_PATH. The retained name with the

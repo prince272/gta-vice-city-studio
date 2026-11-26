@@ -48,7 +48,7 @@ import { authoredInstance, canAssignMenuNavigation, mainMenuInteractionOwner, ha
   focusDirections, settledMenuCondition, mainMenuLayout, mainMenuLayoutError, defaultMenuTextMargin,
   type CaptionTypographyOwner, type ImageCrop, type ImageLayout, type ImageOverflow, type LayoutBox } from "../../core/menu-document"
 import { captionContent, captionError, defaultMenuFontSize, headingNumberFields, headingShadowX, headingShadowY,
-  isCaptionField, isTranslationField, localizeCaption, projectCaptionTreatment, resolveCaption, textSize, translationFields,
+  isCaptionField, isLocalizedCaptionField, isTranslationField, localizeCaption, projectCaptionTreatment, resolveCaption, textSize, translationFields,
   type CaptionField, type CaptionValues } from "../../core/menu-caption"
 import {captionEffectColours,captionEffectNumbers,headingPassOffsets,isCaptionEffect} from "../../core/caption-effects"
 import {alignmentFraction,captionTypography,captionTypographyFields,selectionCaptionMetrics,sharedCaptionLayoutFields,isSharedCaptionLayoutField,type SharedCaptionLayoutField,isCaptionWrapField,captionWrapError,usesAuthoredCaptionTypography,textBackground,textBackgroundOnly,textOutlineWidth,textShadowOffset,TextAlign,TextWrap,
@@ -1169,17 +1169,18 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const current=owner.current
     if(!current || current.identity!==identity || playing || busy) return Promise.resolve(false)
     const requestedNavigation=docs.navigation.current
-    const translation=typeof request!=="function" && (request.command==="set" || request.command==="reset") && isTranslationField(request.field)
+    const capturedLanguage=typeof request!=="function" && (request.command==="set" || request.command==="reset") &&
+      isLocalizedCaptionField(request.field)?game.saved:undefined
     const saving=typeof request!=="function" && request.command==="set" && "element" in request && request.element && request.field &&
       request.field!=="layout.placement" && request.field!=="layout.sizing" && request.field!=="input.hitBounds" &&
       request.field!==textFace && request.field!==cursorCondition && !Object.values(focusDirections).some(field=>field===request.field) &&
       request.field!==focusInitial && !fieldState(request.field,textFace) && request.value!==undefined
-      ? {identity,element:request.element,field:request.field,value:request.value,language:translation?captionLanguage:undefined} : null
+      ? {identity,element:request.element,field:request.field,value:request.value,language:capturedLanguage!==undefined?captionLanguage:undefined} : null
     if(saving) setSavingFields(fields=>[...fields,saving])
     const result=edits.current.then(async()=>{
       if(owner.current!==current) return false
       let command=typeof request==="function"?request(current.state):request
-      if(translation) command={...command,language:game.saved} as EditCommand
+      if(capturedLanguage!==undefined) command={...command,language:capturedLanguage} as EditCommand
       const scopeField="field" in command?command.field:undefined
       const faceState=fieldState(scopeField,textFace)
       const sizeState=fieldState(scopeField,textSize)
@@ -2638,7 +2639,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             drafts={fieldDrafts} setDraft={setFieldDraft}
             previewField={(field,next)=>setTyped(previous=>next===null?
               previous?.field===field && previous.element===docs.selected && previous.identity===identity?null:previous:
-              {identity,element:docs.selected,field,value:next,language:isTranslationField(field)?captionLanguage:undefined})}/> || (name && <div className="property-fields">
+              {identity,element:docs.selected,field,value:next,language:isLocalizedCaptionField(field)?captionLanguage:undefined})}/> || (name && <div className="property-fields">
                 <GameLanguageProperty game={game} readOnly={playing||busy} edit={edit}/></div>)}</div>
             {inspectingAsset && <ScrollArea className="h-full"><div className="asset-properties p-2" ref={setAssetTarget}/></ScrollArea>}</>,
           Actions: !activeShared && sharedOwner && authored && selectionIds.every(id=>docs.owners.has(id)) &&

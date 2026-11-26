@@ -198,10 +198,20 @@ try {
   await showLanguage("american.gxt")
   await panel().getByText("Saved language StudioRenamed is unavailable. Showing English.",{exact:true}).waitFor({timeout:10000})
   await caption("Start Game")
+  const mode=panel().getByRole("combobox",{name:"Text Mode",exact:true})
+  await panel().getByRole("textbox",{name:"Search Properties"}).fill("Text Mode")
+  assert.ok(await mode.isDisabled())
+  const guidance=panel().getByText("Choose an available Language in Game properties to edit this caption.",{exact:true})
+  await guidance.waitFor()
+  assert.equal(await mode.getAttribute("aria-describedby"),await guidance.getAttribute("id"))
+  assert.equal(await panel().getByRole("button",{name:/Reset Text Mode/}).count(),0)
   evidence.checks.push({step:"Watched replacement, rename and removal",renamed,storedWhileMissing:(await readRecord()).project.game["game.language"]})
 
   await showLanguage("american.gxt")
   await choose("French","french.gxt")
+  await panel().getByRole("textbox",{name:"Search Properties"}).fill("Text Mode")
+  assert.ok(await mode.isEnabled())
+  assert.equal(await guidance.count(),0)
   await caption("Commencer partie")
   const options="MENUPAGE_OPTIONS"
   const audioId=options+"/entry/1"
@@ -287,6 +297,40 @@ try {
   evidence.checks.push({step:"Localized Options Design rows, heading and contextual audio provider sample",
     frenchNormal,frenchUnavailable,englishUnavailable,germanUnavailable,englishNormal,
     frenchWidth:frenchBounds.width,englishWidth:englishBounds.width,noSampleTransactions:true})
+  const documentTab=id=>page.locator('[role="tab"][data-screen-id="'+id+'"]')
+  for(const [label,filename,words] of [
+    ["Italian","italian.gxt",["MENU PRINCIPALE","Avvia partita","Opzioni","Esci"]],
+    ["Spanish","spanish.gxt",["MENÚ PRINCIPAL","Iniciar partida","Opciones","Salir del juego"]],
+  ]){
+    await documentTab(options).click()
+    await showLanguage("american.gxt")
+    const before=await readRecord()
+    await choose(label,filename)
+    const changed=await until(async()=>{
+      const next=await readRecord()
+      return next.revision===before.revision+1 && next.project.game["game.language"]===filename.slice(0,-4) && next
+    },"one shared Language edit in Options")
+    await documentTab(main).click()
+    if(await tree(main).getAttribute("aria-expanded")==="false")await tree(main).locator(".disclosure").click()
+    for(const [index,path] of ["heading","entry/0","entry/1","entry/2"].entries()){
+      await tree(main+"/"+path).click()
+      await caption(words[index])
+    }
+    await tree(main+"/entry/0").click()
+    await showLanguage(filename)
+    await page.locator('canvas[aria-label="Main Menu Design canvas"][data-drawn="true"][data-design-revision="'+changed.revision+'"]').waitFor()
+    const measuredWidth=await until(async()=>{
+      const value=await width()
+      return value!==englishWidth && value
+    },"localized Start Game width")
+    assert.deepEqual(await readRecord(),changed,"Opening an existing document and inspecting its captions adds no edit")
+    await button(page,"Undo").click()
+    await caption("Start Game")
+    await showLanguage("american.gxt")
+    await until(async()=>await width()===englishWidth,"restored English Start Game width")
+    evidence.checks.push({step:"Refresh the already-open Main Menu from Options",filename,
+      words,measuredWidth,englishWidth,revision:changed.revision})
+  }
   const extraLanguage="StudioSource.gxt"
   const uniqueKey="ZSTUDIO", uniqueCaption="Studio sample with a longer caption"
   const fixtureDictionary=execFileSync("python",["-c",

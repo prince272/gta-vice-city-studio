@@ -115,6 +115,17 @@ try {
   await designCaption(english)
   await panel().getByText("Translation missing. Showing the English caption.",{exact:true}).waitFor()
   assert.equal(await input().inputValue(),"")
+  const frenchState=await saved()
+  const captionIdentity=await until(()=>editor.connectionId(),"connected caption editor")
+  for(const command of ["set","reset"]){
+    const request={command,element:owner,identity:captionIdentity,revision,field:"text.mode",language:"american"}
+    if(command==="set")request.value="formatted"
+    await assert.rejects(page.evaluate(request=>window.studio.edit(request),request),/Choose an available Language/)
+  }
+  assert.deepEqual(await saved(),frenchState)
+  assert.deepEqual(await read("american.gxt"),americanFile)
+  await assert.rejects(fs.access(path.join(owned,"french.gxt")),{code:"ENOENT"})
+  await designCaption(english)
   const conflict=path.join(owned,"french.gxt")
   const conflictingBytes=Buffer.from("Existing unowned file")
   await fs.writeFile(conflict,conflictingBytes,{flag:"wx"})
@@ -697,6 +708,81 @@ try {
     instance,key:insertedKey,raster:unassignedRaster,binding:actionBinding,rejectedTarget:"MENUPAGE_SOUND_SETTINGS",
     retainedSourceTarget:optionsId,navigation:["Actions","Elements","Design"],resetRevision:resetText.revision,
     reopenedRevision:revision,american:beforeTextEnglish.sha256,french:beforeTextFrench.sha256})
+
+  await inspector("Properties")
+  await selectCaption(legacyOwner)
+  await chooseLanguage("English")
+  await tree(menu).click()
+  await button(page,"Add Element").click()
+  const artworkPicker=page.getByRole("dialog",{name:"Add Element"})
+  await artworkPicker.getByRole("textbox",{name:"Search Element Types"}).fill("Button")
+  const addedArtwork=await command(()=>button(artworkPicker,"Button").press("Enter"))
+  const artwork=addedArtwork.history.at(-1).element
+  const artworkFields=addedArtwork.overrides[artwork]
+  assert.equal(artworkFields["core.instance"].preset,"button")
+  assert.deepEqual(artworkFields["core.instance"].caption,artworkFields["text.caption"])
+  const artworkKey=artworkFields["text.caption"].key
+  assert.equal(beforeTextEnglish.values[artworkKey],undefined)
+  assert.equal(beforeTextFrench.values[artworkKey],undefined)
+  await until(async()=>await tree(artwork).getAttribute("aria-selected")==="true","artwork Button selected")
+  await search("Content")
+  await designCaption("Button")
+  assert.equal(await keyReadout().innerText(),artworkKey)
+  assert.deepEqual((await read("american.gxt")).values,{...beforeTextEnglish.values,[artworkKey]:"Button"})
+  assert.deepEqual(await read("french.gxt"),beforeTextFrench)
+  const defaultButtonRaster=await designRaster(page)
+  const englishArtwork="Radio button",frenchArtwork="Bouton radio"
+  await type(englishArtwork)
+  const englishArtworkRaster=await until(async()=>{
+    const next=await designRaster(page)
+    return next!==defaultButtonRaster && next
+  },"artwork Button label changed in Design")
+  await chooseLanguage("French")
+  await designCaption(englishArtwork)
+  await panel().getByText("Translation missing. Showing the English caption.",{exact:true}).waitFor()
+  await type(frenchArtwork)
+  const artworkEnglish=await read("american.gxt"),artworkFrench=await read("french.gxt")
+  assert.deepEqual(artworkEnglish.values,{...beforeTextEnglish.values,[artworkKey]:englishArtwork})
+  assert.deepEqual(artworkFrench.values,{...beforeTextFrench.values,[artworkKey]:frenchArtwork})
+  const duplicatedArtwork=await command(()=>tree(artwork).press("Control+d"))
+  const artworkCopy=duplicatedArtwork.history.at(-1).element
+  const duplicateFields=duplicatedArtwork.overrides[artworkCopy]
+  assert.equal(duplicateFields["core.instance"].preset,"button")
+  const artworkCopyKey=duplicateFields["text.caption"].key
+  assert.equal(artworkEnglish.values[artworkCopyKey],undefined)
+  assert.equal(artworkFrench.values[artworkCopyKey],undefined)
+  assert.deepEqual(duplicateFields["text.caption"].translations,duplicatedArtwork.overrides[artwork]["text.caption"].translations)
+  const copiedEnglish=await read("american.gxt"),copiedFrench=await read("french.gxt")
+  assert.deepEqual(copiedEnglish.values,{...artworkEnglish.values,[artworkCopyKey]:englishArtwork})
+  assert.deepEqual(copiedFrench.values,{...artworkFrench.values,[artworkCopyKey]:frenchArtwork})
+  await until(async()=>await tree(artworkCopy).getAttribute("aria-selected")==="true","copied artwork Button selected")
+  await search("Content")
+  await designCaption(frenchArtwork)
+  await type("Autre bouton")
+  const changedFrench=await read("french.gxt")
+  assert.deepEqual(changedFrench.values,{...copiedFrench.values,[artworkCopyKey]:"Autre bouton"})
+  assert.deepEqual(await read("american.gxt"),copiedEnglish)
+  await command(()=>button(panel(),"Reset Text to Creation Defaults").click())
+  await designCaption(frenchArtwork)
+  assert.deepEqual(await read("french.gxt"),copiedFrench)
+  await command(()=>button(page,"Undo").click(),-1)
+  await designCaption("Autre bouton")
+  assert.deepEqual(await read("french.gxt"),changedFrench)
+  const resetArtwork=await command(()=>button(page,"Redo").click())
+  await designCaption(frenchArtwork)
+  await editor.close()
+  await open(false,false)
+  await until(async()=>await tree(artworkCopy).getAttribute("aria-selected")==="true","reopened artwork Button")
+  await search("Content")
+  await designCaption(frenchArtwork)
+  assert.equal(await keyReadout().innerText(),artworkCopyKey)
+  assert.deepEqual(await saved(),resetArtwork)
+  assert.deepEqual(await read("american.gxt"),copiedEnglish)
+  assert.deepEqual(await read("french.gxt"),copiedFrench)
+  assert.deepEqual((await editorFailure(page)).rendererErrors,[])
+  evidence.checks.push({step:"Artwork Button caption creation, translation, duplication and local Reset",
+    artwork,artworkKey,artworkCopy,artworkCopyKey,defaultButtonRaster,englishArtworkRaster,
+    american:copiedEnglish.sha256,french:copiedFrench.sha256,revision})
 
   const final=await saved()
   assert.deepEqual(final.overrides[menu+"/image/vc_logo"],initial.overrides[menu+"/image/vc_logo"])

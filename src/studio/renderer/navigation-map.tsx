@@ -155,9 +155,11 @@ export function NavigationMap({graph,view,commands,onZoom,open,close}:{
         {selectedScreen.workflow && <div>{selectedScreen.workflow}</div>}
         <div>{selectedScreen.roots.length?"Routes from "+selectedScreen.roots.map(id=>screenNames.get(id)).join(", "):"No route from the registered menu roots"}</div>
         {selectedScreen.sourceLine && <div>MenuScreensCustom.cpp · line {selectedScreen.sourceLine}</div>}<div>{graph.edges.filter(e=>e.target===selectedScreen.id).length} incoming · {graph.edges.filter(e=>e.source===selectedScreen.id).length} outgoing</div>
-        {graph.notices.filter(n=>n.screen===selectedScreen.id).map(n=><p key={n.owner+n.action}>{n.message}</p>)}</>:
+        {graph.notices.filter(n=>n.screen===selectedScreen.id).map(n=><div key={[n.owner,n.action,n.dispatchLine].join("|")}>
+          <p>{n.message}</p>{n.dispatchLine && <div>Frontend.cpp · line {n.dispatchLine}</div>}</div>)}</>:
         selectedRoute && <><strong>{selectedRoute.label}</strong><div>{screenNames.get(selectedRoute.source)} → {screenNames.get(selectedRoute.target)}</div>
           <div>{selectedRoute.action}{selectedRoute.condition?" · "+selectedRoute.condition:""}</div>
+          {selectedRoute.conditionLine && <div>Condition · Frontend.cpp · line {selectedRoute.conditionLine}</div>}
           {selectedRoute.unavailable && <div>{selectedRoute.unavailable}</div>}
           <div>{selectedRoute.dispatchLine?"Frontend.cpp · line "+selectedRoute.dispatchLine:"Authored binding"}</div></>}
     </section>}
