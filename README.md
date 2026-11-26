@@ -60,6 +60,8 @@ Close Studio, then run `python tools/upgrade_saved_project.py "C:\path\to\Vice C
 
 ## Verification
 
+For starting or resuming Windows editor checks, choosing a focused run, and measuring a fresh run against a baseline, use the [Windows editor verification workflow](docs/development.md#windows-editor-verification).
+
 For property ranges, layout calculations, colour entry, caption drafts and the per-owner input inventory, see the [control reference](docs/input-validation.md). Run `python tools/control_inventory.py` after installing the locked dependencies to generate the searchable local matrix. The [validation audit](docs/input-validation-audit.md) records which inputs were exercised on this build.
 
 Start with [the active batch](docs/continuation.md). The [product goal](Goal.txt) supplies the resumable /goal instruction. Use the original IDs and source references in [the coverage index](docs/coverage.json) to look up the relevant parts of Prompt.md. The handoff points to historical records when needed. Run these from the integration checkout.

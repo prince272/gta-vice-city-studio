@@ -9,6 +9,7 @@ import subprocess
 import sys
 import ctypes
 import locale
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -111,13 +112,29 @@ def journal_environments(host):
     return {"lease": fingerprint([host, qa]), "full": fingerprint([host, qa, retail])}
 
 
+def checked_installation_identity():
+    baseline = json.loads((STATE / "installation.json").read_bytes())
+    for folder in ("game-data", "out/qa-installation"):
+        actual = inventory(ROOT / folder)
+        if actual["sha256"] != baseline["sha256"] or actual["entries"] != baseline["entries"]:
+            raise ValueError(f"{folder} differs from the protected resource baseline")
+    return baseline["sha256"]
+
+
 def editor_environment():
     """Sample real external inputs once per planning/execution boundary."""
     engine = json.loads((STATE / "engine-build.json").read_bytes())
-    host = run_context("", source_identity(engine))
+    # Git subprocesses and resource hashing read independent inputs. Every
+    # boundary still waits for both full inventories and the live source check.
+    with ThreadPoolExecutor(max_workers=2) as readers:
+        source = readers.submit(source_identity, engine)
+        installation = readers.submit(checked_installation_identity)
+        modules = tree(runtime_packages())
+        host = run_context("", source.result())
+        host["installation"] = installation.result()
     host.update(machine=socket.gethostname(), nodeExecutable=digest(Path(shutil.which("node"))),
                 pythonExecutable=digest(Path(sys.executable)), player=player_state(),
-                modules=tree(runtime_packages()))
+                modules=modules)
     import winreg
     settings = {}
     for subkey, names in (
@@ -134,12 +151,6 @@ def editor_environment():
                 shellFonts={p.name: digest(p) for p in (Path(os.environ["SystemRoot"])/"Fonts").glob("segoe*.ttf")})
     host["overrides"] = fingerprint({k: v for k, v in os.environ.items()
                                     if k.startswith(("STUDIO_", "ELECTRON_", "PLAYWRIGHT_", "NODE_", "PYTHON"))})
-    baseline = json.loads((STATE / "installation.json").read_bytes())
-    for folder in ("game-data", "out/qa-installation"):
-        actual = inventory(ROOT / folder)
-        if actual["sha256"] != baseline["sha256"] or actual["entries"] != baseline["entries"]:
-            raise ValueError(f"{folder} differs from the protected resource baseline")
-    host["installation"] = baseline["sha256"]
     return journal_environments(host)
 
 

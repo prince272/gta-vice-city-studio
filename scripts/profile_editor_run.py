@@ -23,15 +23,23 @@ def summarize(directory):
         if "seconds" in check:
             duration = f"{check['seconds']:.1f}s"
         print(f"{area}  {duration}  {check['outcome']}")
+        if "journeySeconds" in check and "evidenceSeconds" in check:
+            print(f"  Journey {check['journeySeconds']:.1f}s, evidence checks {check['evidenceSeconds']:.1f}s")
+        try:
+            evidence = json.loads(result.read_bytes())
+        except (OSError, ValueError):
+            evidence = None
+        if not isinstance(evidence, dict):
+            print("  Observation unavailable for step timings")
+            started = end
+            continue
         if area in ("main-menu-frames", "main-menu-sizing"):
-            evidence = json.loads(result.read_text(encoding="utf-8"))
             checks = evidence.get("checks", [])
             revisions = sum("revision" in item for item in checks)
             print(f"  {len(checks)} observations, including {revisions} journal transactions")
-            timings = evidence.get("timings", {})
-            for name, timing in sorted(timings.items(), key=lambda item: -item[1]["milliseconds"]):
-                calls, elapsed = timing["calls"], timing["milliseconds"]
-                print(f"  {name}: {elapsed / 1000:.1f}s across {calls} calls ({elapsed / calls:.0f} ms/call)")
+        for name, timing in sorted(evidence.get("timings", {}).items(), key=lambda item: -item[1]["milliseconds"]):
+            calls, elapsed = timing["calls"], timing["milliseconds"]
+            print(f"  {name}: {elapsed / 1000:.1f}s across {calls} calls ({elapsed / calls:.0f} ms/call)")
         if area == "main-menu-frames" and started is not None:
             markers = [result.parent / "frames-stock.png"]
             for side in ("left", "top", "bottom", "right"):

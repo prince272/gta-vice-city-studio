@@ -2,9 +2,11 @@ import assert from "node:assert/strict"
 
 // Capture only what the selected owner actually presents in the stock state.
 // Opening a disclosure or switching inspector tabs must not author a revision.
-async function fieldsInPanel(panel) {
+function readControls(panel) {
   const controls = "button, input:not([type=hidden]), textarea, select, [role=switch], [role=slider], [role=combobox], [role=radio]"
-  const result = await panel.evaluate((root, selector) => {
+  return panel.evaluateAll((roots, selector) => {
+    if (roots.length !== 1) throw Error("Expected one inspector panel")
+    const [root] = roots
     function describe(node) {
       const labelled = node.getAttribute("aria-labelledby")?.split(/\s+/).map(id => document.getElementById(id)?.textContent).filter(Boolean).join(" ")
       const labels = Array.from(node.labels ?? [], label => label.textContent).join(" ")
@@ -32,6 +34,12 @@ async function fieldsInPanel(panel) {
     }
     const active = node => node.getClientRects().length > 0 && !node.closest("[hidden],[inert]")
     const controls = Array.from(root.querySelectorAll(selector)).filter(active)
+    const byField = new Map()
+    for (const control of controls) {
+      const field = control.closest("[data-property-id]")
+      if (!byField.has(field)) byField.set(field, [])
+      byField.get(field).push(control)
+    }
     const fields = Array.from(root.querySelectorAll("[data-property-id]")).filter(node =>
       active(node) || Array.from(node.children).some(active))
     return {
@@ -39,49 +47,85 @@ async function fieldsInPanel(panel) {
         id: field.dataset.propertyId,
         label: field.querySelector("label, dt")?.textContent?.trim(),
         readout: field.querySelector("dd, output")?.textContent?.trim(),
-        controls: controls.filter(node => node.closest("[data-property-id]") === field).map(describe),
+        controls: (byField.get(field) ?? []).map(describe),
       })),
-      otherControls: controls.filter(node => !node.closest("[data-property-id]")).map(describe),
+      otherControls: (byField.get(null) ?? []).map(describe),
     }
   }, controls)
-  result.ariaSnapshot = await panel.ariaSnapshot()
-  result.searchablePickerToggles = []
-  const pickers = panel.locator('[data-slot="input-group"]:has(input[role="combobox"]):visible')
-  for (const picker of await pickers.all()) {
-    const label = await picker.locator('input[role="combobox"]').evaluate(node =>
-      node.getAttribute("aria-label") || Array.from(node.labels, label => label.textContent.trim()).join(" "))
-    assert.ok(label, "Searchable picker has a field label")
-    const name = `Toggle ${label} options`
-    const button = picker.getByRole("button", {name, exact: true})
-    assert.equal(await button.count(), 1, name)
-    assert.ok(await button.isVisible(), name)
-    result.searchablePickerToggles.push({name, enabled: await button.isEnabled()})
-  }
-  return result
 }
 
-export async function inspectStockControls(page, owner) {
+async function readPickerToggles(panel) {
+  const pickers = panel.locator('[data-slot="input-group"]:has(input[role="combobox"]):visible')
+  const labels = await pickers.evaluateAll(groups => groups.map(group => {
+    const inputs = group.querySelectorAll('input[role="combobox"]')
+    if (inputs.length !== 1) throw Error("Expected one combobox in each searchable picker")
+    const [input] = inputs
+    return input.getAttribute("aria-label") || Array.from(input.labels, label => label.textContent.trim()).join(" ")
+  }))
+  return Promise.all(labels.map(async (label, index) => {
+    assert.ok(label, "Searchable picker has a field label")
+    const name = `Toggle ${label} options`
+    const button = pickers.nth(index).getByRole("button", {name, exact: true})
+    assert.equal(await button.count(), 1, name)
+    const [visible, enabled] = await Promise.all([button.isVisible(), button.isEnabled()])
+    assert.ok(visible, name)
+    return {name, enabled}
+  }))
+}
+
+async function fieldsInPanel(panel) {
+  // Complete all three independent reads before the next user interaction.
+  const [controls, ariaSnapshot, searchablePickerToggles] = await Promise.all([
+    readControls(panel), panel.ariaSnapshot(), readPickerToggles(panel),
+  ])
+  return {...controls, ariaSnapshot, searchablePickerToggles}
+}
+
+async function readProperties(page, owner) {
   const properties = page.getByRole("region", {name:"Selected properties"})
-  const collapsed = properties.locator('button:is(.property-section-heading,.property-compound-trigger)[aria-expanded="false"]:enabled')
-  // A compound may mount underneath a section opened in the previous iteration.
-  while (await collapsed.count()) {
-    const trigger = collapsed.first()
-    const id = await trigger.getAttribute("id")
-    await trigger.press("Enter")
-    assert.equal(await properties.locator('[id="' + id + '"]').getAttribute("aria-expanded"), "true",
-      "Open the inspector disclosure on " + owner)
+  const selector = 'button:is(.property-section-heading,.property-compound-trigger)[aria-expanded="false"]:enabled'
+  let lastOpened
+  while (true) {
+    // Read the previous result and next target together. Expanding a section can mount more controls.
+    const state = await properties.evaluateAll((regions, {selector, lastOpened}) => {
+      if (regions.length !== 1) throw Error("Expected one Properties region")
+      const [region] = regions
+      const trigger = region.querySelector(selector)
+      const previous = lastOpened && region.querySelector("#" + CSS.escape(lastOpened))
+      return {next: trigger?.id, expanded: previous?.getAttribute("aria-expanded")}
+    }, {selector, lastOpened})
+    if (lastOpened) assert.equal(state.expanded, "true", "Open the inspector disclosure on " + owner)
+    if (state.next === undefined) break
+    assert.ok(state.next, "Inspector disclosure has a stable id")
+    await properties.locator('[id="' + state.next + '"]').press("Enter")
+    lastOpened = state.next
   }
   const identity = properties.locator('[data-property-id="core.id"] dd')
   assert.equal((await identity.innerText()).trim(), owner)
-  const result = {properties: await fieldsInPanel(properties)}
+  return fieldsInPanel(properties)
+}
+
+export async function inspectStockControls(page, owner) {
   const actions = page.getByRole("tab", {name:"Actions", exact:true})
-  if (await actions.isEnabled()) {
-    await actions.press("Enter")
-    const pane = page.getByRole("tabpanel", {name:"Actions", exact:true})
-    await pane.waitFor()
-    result.actions = await fieldsInPanel(pane)
+  const pane = page.getByRole("tabpanel", {name:"Actions", exact:true})
+  const [selectedTab, enabled] = await Promise.all([actions.getAttribute("aria-selected"), actions.isEnabled()])
+  const actionsFirst = selectedTab === "true"
+  let observedActions
+
+  // Carry the visible tab into the next owner. Each panel is observed while visible.
+  if (actionsFirst) {
+    if (enabled) {
+      await pane.waitFor()
+      observedActions = await fieldsInPanel(pane)
+    }
     await page.getByRole("tab", {name:"Properties", exact:true}).press("Enter")
-    await properties.waitFor()
+    await page.getByRole("region", {name:"Selected properties"}).waitFor()
   }
-  return result
+  const properties = await readProperties(page, owner)
+  if (!actionsFirst && enabled) {
+    await actions.press("Enter")
+    await pane.waitFor()
+    observedActions = await fieldsInPanel(pane)
+  }
+  return observedActions ? {properties, actions:observedActions} : {properties}
 }

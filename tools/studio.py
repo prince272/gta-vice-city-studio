@@ -176,14 +176,18 @@ def editor_dependencies():
     return area_identities(EDITOR_AREAS, editor_environment())
 
 
+def eligible_editor_receipt(receipt, script, candidate, specification):
+    return (isinstance(receipt, dict) and receipt.get("outcome") == "Passed"
+            and receipt.get("dependencies") and receipt.get("script") == script
+            and receipt.get("specification") == specification and receipt.get("candidate")
+            and (candidate is None or receipt["candidate"] == candidate))
+
+
 def accepted_editor_checks(receipts, candidate, specification, dependencies):
     """Passing candidate=None permits development reuse with the original provenance."""
     return {name: receipt for name, (script, _) in EDITOR_AREAS.items()
-            if isinstance((receipt := receipts.get(name)), dict) and dependencies.get(name)
-            and receipt.get("dependencies") == dependencies[name]
-            and (candidate is None or receipt.get("candidate") == candidate)
-            and receipt.get("specification") == specification and receipt.get("script") == script
-            and retained(ROOT, name, receipt)}
+            if eligible_editor_receipt(receipt := receipts.get(name), script, candidate, specification)
+            and receipt["dependencies"] == dependencies.get(name) and retained(ROOT, name, receipt)}
 
 
 def pending_editor_requirements(rows, coverage, checks):
@@ -247,9 +251,15 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, accept
     formal = latest_editor_report().get("focusedChecks", {})
     feedback = latest_editor_feedback_report().get("focusedChecks", {})
     latest = latest_attempts(formal, feedback) if feedback_run else formal
-    # A read-only plan cannot reuse an unmigrated legacy receipt.
-    dependencies = {} if plan and not any(latest.get(n, {}).get("dependencies") for n in selected) else editor_dependencies()
-    matches = accepted_editor_checks(latest, candidate if acceptance else None, specification, dependencies)
+    reuse_candidate = candidate if acceptance else None
+    if plan and not any(eligible_editor_receipt(latest.get(name), EDITOR_AREAS[name][0], reuse_candidate, specification)
+                        for name in selected):
+        print("Host checks deferred to execution. No selected receipt qualifies for reuse.")
+        dependencies = {}
+    else:
+        dependencies = editor_dependencies()
+    requested_receipts = {name: latest.get(name) for name in selected}
+    matches = accepted_editor_checks(requested_receipts, reuse_candidate, specification, dependencies)
     pending = [name for name in selected if not resume or name not in matches]
     print("Candidate", candidate)
     print("Matching receipts", {name: matches[name]["candidate"] for name in selected if name in matches})
@@ -300,6 +310,7 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, accept
         if name in LEASED_AREAS:
             invocation.append("--require-qa-lease")
         exit_code, observed, runner_error = editor_child(invocation, output)
+        journey_finished = time.monotonic()
         player_after = player_state()
         starts = observed.get("gameplaySessionsStarted")
         sha256 = None
@@ -322,8 +333,11 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, accept
         sampled_candidate = verification_identity()
         if receipt["dependencies"] != inputs[name] or not current(feedback_run) or digest(spec) != specification:
             changed_during_check.add(name)
+        finished = time.monotonic()
         receipt.update(outcome="Invalidated" if name in changed_during_check else ("Passed" if passed else "Failed"),
-                       exitCode=exit_code, seconds=round(time.monotonic() - start, 3),
+                       exitCode=exit_code, seconds=round(finished - start, 3),
+                       journeySeconds=round(journey_finished - start, 3),
+                       evidenceSeconds=round(finished - journey_finished, 3),
                        gameplaySessionsStarted=starts, playerBefore=player_before, playerAfter=player_after,
                        sha256=sha256, captures=captures)
         save(output.with_suffix(".receipt.json"), receipt)

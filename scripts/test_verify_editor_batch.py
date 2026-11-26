@@ -196,6 +196,48 @@ class DependencyTests(unittest.TestCase):
             self.assertEqual(workflow.studio.latest_editor_checks(True), {**formal, **feedback})
             self.assertEqual(json.loads((state / "editor-acceptance.json").read_text())["focusedChecks"], formal)
 
+    def test_plan_samples_host_only_for_eligible_selected_receipts(self):
+        studio = workflow.studio
+        areas = {"first": ("first.mjs", ()), "second": ("second.mjs", ())}
+        base = dict(outcome="Passed", specification="spec", candidate="current", dependencies="inputs")
+        first = dict(base, script="first.mjs")
+        second = dict(base, script="second.mjs")
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(studio, "EDITOR_AREAS", areas))
+            stack.enter_context(patch.object(studio, "current", return_value=True))
+            stack.enter_context(patch.object(studio, "verification_identity", return_value="current"))
+            stack.enter_context(patch.object(studio, "digest", return_value="spec"))
+            latest = {"first": first, "second": second}
+            stack.enter_context(patch.object(studio, "latest_editor_report", return_value={"focusedChecks": latest}))
+            stack.enter_context(patch.object(studio, "latest_editor_feedback_report", return_value={}))
+            sample = stack.enter_context(patch.object(studio, "editor_dependencies", return_value={"second": "inputs"}))
+            retained = stack.enter_context(patch.object(studio, "retained", return_value=True))
+            for override in ({"outcome": "Failed"}, {"outcome": "Invalidated"}, {"outcome": "Running"},
+                             {"dependencies": None}, {"specification": "old"}, {"script": "old.mjs"},
+                             {"candidate": "old"}):
+                latest["first"] = {**first, **override}
+                with self.subTest(override=override), redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(studio.verify_editor("first", plan=True, resume=True, acceptance=True), 0)
+                    self.assertIn("Scheduled ['first']", output.getvalue())
+                    sample.assert_not_called()
+                    retained.assert_not_called()
+            latest["first"] = {**first, "outcome": "Failed"}
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(studio.verify_editor(*areas, plan=True, resume=True, acceptance=True), 0)
+                self.assertIn("Scheduled ['first']", output.getvalue())
+                sample.assert_called_once()
+                retained.assert_called_once_with(studio.ROOT, "second", second)
+            retained.return_value = False
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(studio.verify_editor(*areas, plan=True, resume=True, acceptance=True), 0)
+                self.assertIn("Scheduled ['first', 'second']", output.getvalue())
+            retained.return_value = True
+            latest["second"] = {**second, "candidate": "previous"}
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(studio.verify_editor("second", plan=True, resume=True), 0)
+                self.assertIn("Scheduled []", output.getvalue())
+                retained.assert_called_with(studio.ROOT, "second", latest["second"])
+
     def test_failed_feedback_can_be_fixed_and_rerun_before_formal_acceptance(self):
         with tempfile.TemporaryDirectory() as location:
             root = Path(location)
@@ -234,6 +276,9 @@ class DependencyTests(unittest.TestCase):
                 self.assertEqual(feedback["scope"], "focused-feedback")
                 self.assertEqual(feedback["editorAcceptance"], "Not evaluated")
                 self.assertEqual(feedback["focusedChecks"]["area"]["outcome"], "Failed")
+                receipt = feedback["focusedChecks"]["area"]
+                self.assertAlmostEqual(receipt["journeySeconds"] + receipt["evidenceSeconds"], receipt["seconds"],
+                                       delta=0.0011)
 
                 run_state.update(outcome="Passed", candidate="fixed-candidate")
                 self.assertEqual(workflow.studio.verify_editor("area", resume=True), 0)

@@ -18,6 +18,8 @@ Group dependency-ready requirements that share controls, setters, rendering, per
 
 ## Feedback and acceptance loop
 
+On start or resume, check the handoff for outstanding Windows observations, including committed changes and interrupted runs. Use the working-tree impact report and the original assertions to select the focused areas for this batch. A shared renderer change invalidates the full inventory. During iteration, exercise the affected behavior first and carry the remaining regressions to the stable milestone. When the claim involves a rendered control, input gesture, native window, Design pixels or reopen/recovery in Studio, follow the [Windows editor verification workflow](docs/development.md#windows-editor-verification) and retain the resulting receipt.
+
 Separate implementation feedback from formal candidate evidence so likely-to-change code does not trigger repeated long desktop batches.
 
 1. Implement a dependency-ready group in the current phase. Before host use, run applicable programmatic checks and isolated validation/storage checks. For a host defect, prepare a supported fixture and reproduce through the normal product entry point.

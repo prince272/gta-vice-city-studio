@@ -1,12 +1,13 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {editorFailure,privateAuthoringLease,stoppedEditor} from "./stopped-editor.mjs"
+import {editorFailure,privateAuthoringLease,profileEditorStep,stoppedEditor} from "./stopped-editor.mjs"
 import {inspectStockControls} from "./stock-control-inventory.mjs"
 
 const output=process.argv[2],evidence={outcome:"Failed",gameplaySessionsStarted:null,screens:[]}
 const lease=privateAuthoringLease(output,"main-menu-placement"),editor=stoppedEditor(evidence)
 const survey=path.basename(output)==="stock-control-inventory.json"
+const inspect = profileEditorStep(evidence,"Read selected stock inspector",inspectStockControls)
 const catalogue=async name=>JSON.parse(await fs.readFile(new URL("../../resources/catalogue/"+name+".json",import.meta.url)))
 let page
 
@@ -16,6 +17,8 @@ async function run(){
   page=await editor.launch(path.join(path.dirname(output),"screen-discovery-profile"))
   await lease.connect(page)
   const tree=page.getByRole("tree",{name:"Elements",exact:true}),row=id=>tree.locator('[data-instance-id="'+id+'"]')
+  // The stock survey uses keyboard activation on the same native disclosure buttons as its inspector.
+  const toggle = item => survey ? item.locator(".disclosure").press("Enter") : item.locator(".disclosure").click()
   const saved=await lease.journal()
   const selected=()=>tree.getByRole("treeitem",{selected:true}).getAttribute("data-instance-id")
   const initial=await selected(),groups=new Set(expected.filter(s=>s.name.includes(" / ")).map(s=>s.name.split(" / ")[0]))
@@ -23,7 +26,7 @@ async function run(){
   for(const name of groups){
     const group=row("workflow/"+name)
     if(await group.getAttribute("aria-expanded")==="false"){
-      await group.locator(".disclosure").click()
+      await toggle(group)
       openedGroups.push(group)
     }
   }
@@ -31,7 +34,7 @@ async function run(){
   for(const screen of expected){
     const root=row(screen.id)
     if(await root.getAttribute("aria-expanded")==="true"){
-      await root.locator(".disclosure").click()
+      await toggle(root)
       expanded.push(root)
     }
   }
@@ -58,10 +61,10 @@ async function run(){
     const logicalDepth=screen.name.includes(" / ")?2:1
     assert.equal(await root.getAttribute("aria-level"),String(logicalDepth))
     assert.equal(await root.getAttribute("aria-expanded"),records.size?"false":null,owner)
-    if(records.size)await root.locator(".disclosure").click()
+    if(records.size)await toggle(root)
     const parents=[...new Set([...records.values()].filter(parent=>parent!==owner))]
     for(const parent of parents){
-      if(await row(parent).getAttribute("aria-expanded")==="false")await row(parent).locator(".disclosure").click()
+      if(await row(parent).getAttribute("aria-expanded")==="false")await toggle(row(parent))
     }
     const rendered=await tree.locator('[data-owner-screen="'+owner+'"]').evaluateAll(nodes=>nodes.map(node=>({
       id:node.dataset.instanceId,name:node.getAttribute("aria-label"),path:node.title,depth:Number(node.getAttribute("aria-level")),
@@ -93,20 +96,26 @@ async function run(){
     if(survey){
       for(const item of rendered){
         evidence.step="Inspect "+item.id
-        await row(item.id).press("Enter")
-        item.inspector=await inspectStockControls(page,item.id)
+        const target = row(item.id)
+        await target.press("Enter")
+        // A cross-screen selection can finish asynchronously. Bind both panels to this owner.
+        await target.and(tree.getByRole("treeitem",{selected:true})).waitFor()
+        item.inspector=await inspect(page,item.id)
       }
     }
-    for(const parent of parents.reverse())await row(parent).locator(".disclosure").click()
-    if(records.size)await root.locator(".disclosure").click()
+    for(const parent of parents.reverse())await toggle(row(parent))
+    if(records.size)await toggle(root)
   }
-  for(const root of expanded)await root.locator(".disclosure").click()
-  for(const group of openedGroups.reverse())await group.locator(".disclosure").click()
-  assert.deepEqual(await lease.journal(),saved)
+  for(const root of expanded)await toggle(root)
+  for(const group of openedGroups.reverse())await toggle(group)
   if(survey){
+    const properties = page.getByRole("tab",{name:"Properties",exact:true})
+    if(await properties.getAttribute("aria-selected") !== "true") await properties.press("Enter")
+    await page.getByRole("region",{name:"Selected properties"}).waitFor()
     evidence.ownersInspected=evidence.screens.reduce((sum,s)=>sum+s.rows.length,0)
     evidence.revision=(await lease.store()).revision
   }else assert.equal(await selected(),initial)
+  assert.deepEqual(await lease.journal(),saved)
 }
 try{await run();delete evidence.step;evidence.outcome="Passed"}catch(error){
   evidence.failure=String(error.stack??error)
