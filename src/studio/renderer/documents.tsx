@@ -180,7 +180,7 @@ export function DocumentsBar({docs}:{docs:ReturnType<typeof useDocuments>}) {
     if(strip.current) resize.observe(strip.current)
     return ()=>resize.disconnect()
   },[docs.active,docs.tabs])
-  return <ScrollArea ref={strip} scrollbarOrientation="horizontal" className="documents studio-tab-strip"><TabsList aria-label="Open documents" variant="line" className="studio-tab-list">{docs.tabs.map(id=>{
+  return <ScrollArea ref={strip} scrollbarOrientation="horizontal" className="documents studio-tab-strip"><TabsList aria-label="Open documents" className="studio-tab-list">{docs.tabs.map(id=>{
     const name = docs.editor?.[id]?.["core.name"]??docs.screens.find(s=>s.id===id)!.name
     return <ContextMenu key={id}><ContextMenuTrigger render={<div/>} className="document-tab studio-tab" data-active={docs.active===id} role="presentation"
       onMouseDown={event=>{if(event.button===2) event.preventDefault()}}>

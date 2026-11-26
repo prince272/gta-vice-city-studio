@@ -35,14 +35,13 @@ export async function findMenuEntry(page) {
     assert.equal(await screen.getAttribute("aria-selected"),"true")
     const metrics=await screen.evaluate(el=>{
       const parts=Array.from(el.querySelector(".element-row").children,child=>child.getBoundingClientRect())
-      const [chevron,icon,name,type]=parts
-      return {chevronWidth:chevron.width,iconWidth:icon.width,ordered:chevron.right<=icon.left&&icon.right<=name.left&&name.right<=type.left+1,
-        type:el.querySelector(".element-descriptor").textContent,
+      const [chevron,icon,name]=parts
+      return {chevronWidth:chevron.width,iconWidth:icon.width,ordered:parts.length===3&&chevron.right<=icon.left&&icon.right<=name.left,
         centered:Math.max(...parts.map(r=>r.y+r.height/2))-Math.min(...parts.map(r=>r.y+r.height/2))<2,
-        fullWidth:Math.abs(type.right-el.getBoundingClientRect().right)<10,
+        fullWidth:Math.abs(name.right-el.getBoundingClientRect().right)<10,
         previews:el.querySelectorAll("canvas,img").length}
     })
-    assert.ok(metrics.ordered && metrics.centered && metrics.fullWidth && metrics.type==="Screen" && !metrics.previews,JSON.stringify(metrics))
+    assert.ok(metrics.ordered && metrics.centered && metrics.fullWidth && !metrics.previews,JSON.stringify(metrics))
     const expanded=await measureElementRow(screen,"Screen","app-window")
     assert.equal(expanded.row.height,collapsed.row.height)
     const hitSurface=await screen.evaluate(node=>{
@@ -54,7 +53,7 @@ export async function findMenuEntry(page) {
       for(let x=Math.ceil(left)+1;x<Math.floor(end);x++){
         if(!node.contains(document.elementFromPoint(x,y))) misses.push(x)
       }
-      return {left,end,right,misses,labelEnd:node.querySelector(".element-descriptor").getBoundingClientRect().right}
+      return {left,end,right,misses,labelEnd:node.querySelector(".element-name").getBoundingClientRect().right}
     })
     assert.ok(hitSurface.end>=hitSurface.labelEnd-1,JSON.stringify(hitSurface))
     assert.deepEqual(hitSurface.misses,[])
@@ -93,7 +92,7 @@ export async function findMenuEntry(page) {
   await query.fill("Menu Text Button")
   assert.equal(await logo.count(),0)
   assert.equal(await option.getAttribute("aria-label"),"Options")
-  assert.equal(await option.locator(".element-descriptor").innerText(),"Menu Text")
+  assert.equal((await option.innerText()).trim(),"Options")
   assert.equal(await option.getAttribute("aria-description"),"Menu Text · Main Menu / Options")
   assert.equal(await option.getAttribute("title"),"Main Menu / Options")
   assert.equal(await option.getAttribute("data-owner-screen"),"MENUPAGE_START_MENU")
@@ -184,7 +183,7 @@ async function checkWorkflowHeadings(page) {
   await query.fill("Start Game")
   const instance=browser.locator('[data-instance-id="'+start.id+'"]')
   assert.equal(await instance.getAttribute("aria-label"),"Start Game")
-  assert.equal(await instance.locator(".element-descriptor").innerText(),"Menu Text")
+  assert.equal((await instance.innerText()).trim(),"Start Game")
   await instance.press("Enter")
   assert.equal(await instance.getAttribute("aria-selected"),"true")
   assert.equal(await tabs.getByRole("tab",{selected:true}).getAttribute("aria-label"),"Main Menu")
@@ -457,33 +456,11 @@ async function checkStockRowGeometry(page) {
   }
 }
 
-export async function checkPaneIndicators(list){
-  const tabs=list.getByRole("tab")
-  const markers=await until(async()=>{
-    const rows=await tabs.evaluateAll(nodes=>nodes.map(tab=>{
-      const line=getComputedStyle(tab,"::after"),rect=tab.getBoundingClientRect()
-      return {name:tab.textContent,active:tab.getAttribute("aria-selected")==="true",
-        opacity:Number(line.opacity),height:parseFloat(line.height),width:parseFloat(line.width),
-        tabWidth:rect.width,bottom:parseFloat(line.bottom),clip:line.clipPath,ink:line.backgroundColor,
-        label:getComputedStyle(tab).color}
-    }))
-    return rows.length>=2 && rows.every(row=>row.opacity===Number(row.active)) && rows
-  },"The selected tab alone shows its line indicator")
-  for(const marker of markers){
-    assert.equal(marker.height,2)
-    assert.ok(marker.width>marker.height && marker.width<=marker.tabWidth && marker.bottom>=0,JSON.stringify(marker))
-    assert.equal(marker.clip,"none")
-    if(marker.active)assert.equal(marker.ink,marker.label)
-  }
-  return markers
-}
-
 export async function checkElementsHeader(page) {
   const tabs=page.getByRole("tablist",{name:"Interface Browser",exact:true})
   const add=page.getByRole("button",{name:"Add Element",exact:true})
   const query=page.getByRole("textbox",{name:"Search Elements"})
   const box=async locator=>{const rect=await locator.boundingBox();assert.ok(rect);return rect}
-  const elementsMarker=await checkPaneIndicators(tabs)
   const tabOrder=await tabs.getByRole("tab").allTextContents()
   assert.deepEqual(tabOrder,["Elements","Assets"])
   assert.equal(await tabs.getByRole("tab",{selected:true}).innerText(),"Elements")
@@ -521,10 +498,10 @@ export async function checkElementsHeader(page) {
   await add.and(page.locator(":focus")).waitFor({timeout:3000})
   await tabs.getByRole("tab",{name:"Assets",exact:true}).click()
   assert.equal(await add.count(),0)
-  const assetsMarker=await checkPaneIndicators(tabs)
+  assert.equal(await tabs.getByRole("tab",{selected:true}).innerText(),"Assets")
   await tabs.getByRole("tab",{name:"Elements",exact:true}).click()
   assert.equal(await add.count(),1)
-  return {action:"Elements header, full-width search and anchored insertion",geometry,tabOrder,leadingSearchIcon,elementsMarker,assetsMarker}
+  return {action:"Elements header, full-width search and anchored insertion",geometry,tabOrder,leadingSearchIcon}
 }
 
 if(import.meta.main){

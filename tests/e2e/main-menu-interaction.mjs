@@ -46,8 +46,10 @@ async function transact(owner,label,operation,change=1){
   },label)
   assert.equal(after.cursor,before.cursor+change)
   const event=after.history[Math.min(after.cursor,before.cursor)]
-  if(owner)assert.equal(event.element,owner)
-  const otherOwners=store=>Object.fromEntries(Object.entries(store??{}).filter(([id])=>id!==event.element))
+  const members=typeof owner==="function"?owner(before,after):Array.isArray(owner)?owner:[event.element]
+  if(Array.isArray(owner) || typeof owner==="function")assert.ok(members.includes(event.element))
+  else if(owner)assert.equal(event.element,owner)
+  const otherOwners=store=>Object.fromEntries(Object.entries(store??{}).filter(([id])=>!members.includes(id)))
   assert.deepEqual(otherOwners(after.overrides),otherOwners(before.overrides))
   assert.deepEqual(otherOwners(after.editor),otherOwners(before.editor))
   assert.deepEqual(after.originals,before.originals)
@@ -138,8 +140,7 @@ async function booleanJourney(id,label,key,scope){
   await expectOrder(order)
 }
 
-try {
-  await connect()
+async function auditInteraction(){
   await canvas().waitFor()
   await expectOrder(originals)
   const clean=await read()
@@ -389,6 +390,259 @@ try {
   await expectFocus(duplicate)
   await reset(main,"Default Selection")
   await expectFocus(start)
+}
+
+async function auditSelectionNavigation(){
+  const presets=JSON.parse(await fs.readFile(new URL("../../resources/catalogue/element-presets.json",import.meta.url),"utf8"))
+  const search=page.getByLabel("Search Elements",{exact:true})
+  const logo=main+"/image/vc_logo",heading=main+"/heading"
+  const assignable=[logo,heading]
+  await search.fill(main)
+  async function select(ids,query){
+    await tree(ids[0]).click()
+    for(const id of ids.slice(1))await tree(id).click({modifiers:["Control"]})
+    await page.getByRole("tab",{name:"Properties",exact:true}).click()
+    await panel().getByRole("heading",{name:ids.length+" Elements Selected"}).waitFor()
+    await panel().getByLabel("Search Properties").fill(query)
+    for(const id of ids)assert.equal(await tree(id).getAttribute("aria-selected"),"true")
+  }
+  const paint=async()=>JSON.parse(await canvas().getAttribute("data-visual-order"))
+  await select([start,options],"Navigation")
+  assert.equal(await rankInput().getAttribute("placeholder"),"Mixed")
+  for(const dir of directions)assert.equal((await field("Focus "+dir).innerText()).trim(),"Automatic")
+  for(const [,spec] of Object.entries(presets)){
+    if(spec.policy!=="public" || !spec.capabilities.includes("registered-navigation"))continue
+    await tree(main).click()
+    await button(page,"Add Element").click()
+    const state=await transact(undefined,"Insert "+spec.label,()=>button(page.getByRole("dialog"),spec.label).click())
+    const id=state.history.at(-1).element
+    if(spec.type==="ImageElement"){
+      await inspect(id,"Fill Style")
+      if((await field("Fill Style").innerText()).trim()!=="Solid")
+        await transact(id,"Give the authored image a visible surface",()=>choose(field("Fill Style"),"Solid"))
+    }
+    assignable.push(id)
+  }
+  await select(assignable,"Focus Order")
+  assert.equal(await rankInput().isDisabled(),true)
+  await page.getByRole("tab",{name:"Actions",exact:true}).click()
+  await choose(field("Action","combobox",actions()),"Change Menu")
+  await transact(assignable,"Assign navigation to selected source and inserted visuals",()=>choose(field("Target Screen","combobox",actions()),"Options"))
+  const baseline=await currentOrder()
+  assert.deepEqual(new Set(baseline),new Set([...originals,...assignable]))
+  const owners=[start,...assignable]
+  const originalPaint=await paint()
+  await select(owners,"Focus Order")
+  const max=baseline.length-owners.length
+  const group=baseline.filter(id=>owners.includes(id)),others=baseline.filter(id=>!owners.includes(id))
+  const atRank=index=>[...others.slice(0,index),...group,...others.slice(index)]
+  for(let index=0;index<max;index++){
+    await transact(owners,"Choose selected starting rank "+index,async()=>{
+      await rankInput().fill(String(index));await rankInput().press("Enter")
+    })
+    await expectOrder(atRank(index))
+    assert.deepEqual(await paint(),originalPaint)
+  }
+  await transact(owners,"Restore traversal before the recovery journey",()=>button(panel(),"Reset Focus Order to Each Baseline").click())
+  await expectOrder(baseline)
+  const original=await lease.journal()
+  const moved=atRank(max)
+  for(const invalid of ["-1","0.5",String(max+1)]){
+    await rankInput().fill(invalid)
+    await rankInput().press("Tab")
+    assert.equal(await rankInput().getAttribute("aria-invalid"),"true")
+    await rankInput().press("Escape")
+  }
+  await rankInput().fill(String(max))
+  await expectOrder(moved)
+  assert.deepEqual(await paint(),originalPaint)
+  await rankInput().press("Escape")
+  await expectOrder(baseline)
+  assert.deepEqual(await lease.journal(),original)
+  const setRank=async()=>{await rankInput().fill(String(max));await rankInput().press("Enter")}
+  await transact(owners,"Commit selected focus rank",setRank)
+  await expectOrder(moved)
+  assert.equal(await rankInput().inputValue(),"")
+  const stable=await lease.journal()
+  await setRank()
+  assert.equal(await rankInput().inputValue(),"")
+  assert.deepEqual(await lease.journal(),stable)
+  await transact(owners,"Undo selected focus rank",()=>button(page,"Undo").click(),-1)
+  await expectOrder(baseline)
+  await transact(owners,"Redo selected focus rank",()=>button(page,"Redo").click())
+  await expectOrder(moved)
+  const saved=await lease.journal()
+  await editor.close()
+  await connect()
+  await page.getByLabel("Search Elements",{exact:true}).fill(main)
+  await select(owners,"Focus Order")
+  assert.deepEqual(await lease.journal(),saved)
+  await expectOrder(moved)
+  await transact(owners,"Restore each focus rank",()=>button(panel(),"Reset Focus Order to Each Baseline").click())
+  await expectOrder(baseline)
+  await transact(owners,"Undo selected focus reset",()=>button(page,"Undo").click(),-1)
+  await expectOrder(moved)
+  await transact(owners,"Redo selected focus reset",()=>button(page,"Redo").click())
+  await expectOrder(baseline)
+  observe("Selection focus rank recovery",{id:"selection-focus-order",owners,field:"focus.order",scope:"selection",baseline,moved,paint:originalPaint})
+  for(const direction of directions){
+    const label="Focus "+direction, key="focus."+direction.toLowerCase()
+    await select(owners,label)
+    for(const choice of ["Options","Automatic"]){
+      await transact(owners,"Choose "+choice+" for "+label,()=>choose(field(label),choice))
+      assert.equal((await field(label).innerText()).trim(),choice)
+      await expectOrder(baseline)
+      assert.deepEqual(await paint(),originalPaint)
+    }
+    await inspect(start,label)
+    await transact(start,"Give Start Game a different starting neighbor",()=>choose(field(label),"Options"))
+    await select(owners,label)
+    assert.equal((await field(label).innerText()).trim(),"Mixed")
+    await field(label).press("Enter")
+    const names=await page.getByRole("listbox").getByRole("option").allTextContents()
+    assert.deepEqual(new Set(names.map(name=>name.trim())),new Set(["Automatic","Options","Quit Game"]))
+    await page.keyboard.press("Escape")
+    await transact(owners,"Set "+label+" on the selection",()=>choose(field(label),"Quit Game"))
+    assert.equal((await field(label).innerText()).trim(),"Quit Game")
+    const beforePreview=await lease.journal()
+    await preview()
+    await expectFocus(start)
+    const beforePixels=await designRaster(page)
+    await canvas().press("Arrow"+direction)
+    await expectFocus(quit)
+    assert.notEqual(await designRaster(page),beforePixels)
+    await preview()
+    assert.deepEqual(await lease.journal(),beforePreview)
+    for(const owner of owners){
+      await inspect(owner,label)
+      assert.equal((await field(label).innerText()).trim(),"Quit Game")
+    }
+    await select(owners,label)
+    await transact(owners,"Undo selected "+label,()=>button(page,"Undo").click(),-1)
+    assert.equal((await field(label).innerText()).trim(),"Mixed")
+    await transact(owners,"Redo selected "+label,()=>button(page,"Redo").click())
+    const journal=await lease.journal()
+    await editor.close()
+    await connect()
+    await page.getByLabel("Search Elements",{exact:true}).fill(main)
+    await select(owners,label)
+    assert.deepEqual(await lease.journal(),journal)
+    assert.equal((await field(label).innerText()).trim(),"Quit Game")
+    await transact(owners,"Restore selected "+label,()=>button(panel(),"Reset "+label+" to Each Baseline").click())
+    assert.equal((await field(label).innerText()).trim(),"Automatic")
+    await transact(owners,"Undo reset of "+label,()=>button(page,"Undo").click(),-1)
+    await transact(owners,"Redo reset of "+label,()=>button(page,"Redo").click())
+    assert.equal((await field(label).innerText()).trim(),"Automatic")
+    assert.deepEqual(await paint(),originalPaint)
+    await expectOrder(baseline)
+    observe("Selection direction recovery",{id:"selection-focus-direction",owners,field:key,scope:"selection",choices:names,target:quit})
+  }
+  const resetJournal=await lease.journal()
+  await editor.close()
+  await connect()
+  await page.getByLabel("Search Elements",{exact:true}).fill(main)
+  assert.deepEqual(await lease.journal(),resetJournal)
+  await expectOrder(baseline)
+  await select(owners,"Navigation")
+  assert.equal(await button(panel(),"Reset Focus Order to Each Baseline").count(),0)
+  for(const direction of directions)assert.equal((await field("Focus "+direction).innerText()).trim(),"Automatic")
+  async function container(parent){
+    await tree(parent).click()
+    await button(page,"Add Element").click()
+    const state=await transact(undefined,"Insert nested focus Container",()=>button(page.getByRole("dialog"),"Container").click())
+    return state.history.at(-1).element
+  }
+  const outer=await container(main)
+  const inner=await container(outer)
+  await inspect(options,"Parent")
+  await transact([main,options],"Move Options into the nested Container",async()=>{
+    await field("Parent").press("Enter")
+    await page.getByRole("option").and(page.locator('[title="'+inner+'"]')).click()
+  })
+  await inspect(main,"Default Selection")
+  await transact(main,"Set nested Options as Default Selection",()=>choose(field("Default Selection"),"Options"))
+  await inspect(start,"Focus Down")
+  await transact(start,"Point a direction into the nested Container",()=>choose(field("Focus Down"),"Options"))
+  async function inspectNestedFocus(hidden,editorOnly=false){
+    await expectOrder(hidden?baseline.filter(id=>id!==options):baseline)
+    await inspect(main,"Default Selection")
+    await field("Default Selection").click()
+    const target=page.getByRole("option",{name:!editorOnly && hidden?"Options (Unavailable)":"Options",exact:true})
+    assert.equal(await target.isDisabled(),hidden && !editorOnly)
+    await page.keyboard.press("Escape")
+    await select([start,options],"Focus Order")
+    assert.equal(await rankInput().isDisabled(),hidden && !editorOnly)
+  }
+  await inspect(outer,"Runtime Visible")
+  await toggle(outer,"Runtime Visible")
+  await inspectNestedFocus(true)
+  await preview()
+  await expectFocus(start)
+  await canvas().press("ArrowDown")
+  await expectFocus(quit)
+  await preview()
+  const hiddenJournal=await lease.journal()
+  await editor.close()
+  await connect()
+  await page.getByLabel("Search Elements",{exact:true}).fill(main)
+  assert.deepEqual(await lease.journal(),hiddenJournal)
+  await inspectNestedFocus(true)
+  await inspect(outer,"Runtime Visible")
+  await reset(outer,"Runtime Visible","Creation Defaults")
+  await inspectNestedFocus(false)
+  await preview()
+  await expectFocus(options)
+  await preview()
+  await inspect(outer,"Editor Visibility")
+  await toggle(outer,"Editor Visibility")
+  await inspectNestedFocus(true,true)
+  await inspect(outer,"Editor Visibility")
+  await toggle(outer,"Editor Visibility")
+  await inspectNestedFocus(false)
+  observe("Ancestor visibility and retained navigation",{id:"focus-ancestor-recovery",owner:options,ancestors:[inner,outer],
+    fields:["runtime.visible","focus.initial","focus.down","focus.order"],baseline,default:options})
+
+  const originalsByTarget=[[heading,"Options"],[logo,"Quit Game"]]
+  for(const [id,target] of originalsByTarget){
+    await inspect(id,"Focus Right")
+    await transact(id,"Set the direction captured on duplicate",()=>choose(field("Focus Right"),target))
+  }
+  await select([heading,logo],"Focus Right")
+  const beforeCopy=await lease.store()
+  const newOwners=(before,after)=>Object.keys(after.overrides).filter(id=>!Object.hasOwn(before.overrides,id))
+  const copied=await transact(newOwners,"Duplicate the two directional owners",()=>tree(heading).press("Control+d"))
+  const copies=Object.keys(copied.overrides).filter(id=>!beforeCopy.overrides[id] && copied.overrides[id]["core.instance"])
+  assert.equal(copies.length,2)
+  const copyTargets=new Map(copies.map(id=>[id,copied.overrides[id]["core.instance"].creation["focus.right"]]))
+  assert.deepEqual(new Set(copyTargets.values()),new Set([options,quit]))
+  await select(copies,"Focus Right")
+  assert.equal((await field("Focus Right").innerText()).trim(),"Mixed")
+  await transact(copies,"Set Automatic over two copied neighbors",()=>choose(field("Focus Right"),"Automatic"))
+  const copyReset=()=>button(panel(),"Reset Focus Right to Creation Defaults")
+  await transact(copies,"Restore distinct copied neighbor baselines",()=>copyReset().click())
+  assert.equal((await field("Focus Right").innerText()).trim(),"Mixed")
+  assert.equal(await copyReset().count(),0)
+  await transact(copies,"Undo copied neighbor Reset",()=>button(page,"Undo").click(),-1)
+  assert.equal((await field("Focus Right").innerText()).trim(),"Automatic")
+  await transact(copies,"Redo copied neighbor Reset",()=>button(page,"Redo").click())
+  const afterCopyReset=await lease.journal()
+  await editor.close()
+  await connect()
+  await page.getByLabel("Search Elements",{exact:true}).fill(main)
+  assert.deepEqual(await lease.journal(),afterCopyReset)
+  for(const [id,target] of copyTargets){
+    await inspect(id,"Focus Right")
+    assert.equal((await field("Focus Right").innerText()).trim(),target===options?"Options":"Quit Game")
+  }
+  observe("Creation Reset restores distinct copied directions",{id:"selection-focus-direction",owners:copies,scope:"selection",
+    field:"focus.right",targets:Object.fromEntries(copyTargets)})
+
+}
+
+try {
+  await connect()
+  if(path.basename(output)==="main-menu-selection-navigation.json")await auditSelectionNavigation()
+  else await auditInteraction()
   evidence.outcome="Passed"
 } catch(error) {
   evidence.error=String(error.stack??error)

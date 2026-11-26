@@ -8,11 +8,15 @@ A read-only Studio journey can still migrate an older installation journal durin
 
 Use the stopped `linked-image-precision` area for existing full-precision Main Menu geometry. Its independent fixture links the Background Image to a saved Image definition. The settled Y control shows 14.25 px for a stored 14.25467. The journey follows a horizontal drag, nudge and right-edge resize through the saved journal, preview, Undo/Redo, reopen, a subsequent shared Y edit and Reset to Shared. `background-position` covers original coordinates and rotated or reflected parents. The authoring suite also exercises single and grouped edits on the source logo, inserted Image and Menu Backdrop.
 
-The browser and inspector keep the generated Base TabsTrigger line on the interactive tab. Its surrounding surface draws the required rounded corners and lower shoulders. `studio-tabs` measures the four strips in Light and Dark, including active and inactive pane indicators. `element-search` checks that the indicator follows Elements and Assets and that both the header and search stay stationary as virtual rows scroll.
+The selected tab joins its panel through the background colour and rounded shoulders. `studio-tabs` checks all four strips in Light and Dark, including keyboard focus. `element-search` switches between Elements and Assets and checks that the header and search stay stationary as virtual rows scroll.
 
 The stopped `element-search` journey checks keyboard focus after revealing a filtered Main Menu selection. Down and Up follow the selected row’s visible neighbors while its inspector and open documents stay in place. The `document-transition` journey inspects a Screen explicitly, reopens Studio with that Screen still inspected, then switches tabs and checks that the prior element returns.
 
+In the Elements tree, Space selects the focused instance in the active document. Ctrl+Space toggles membership in a Main Menu selection. Removing the primary instance promotes a remaining member to the inspector and canvas. The `tree-selection` journey edits that remaining instance and follows its original name through Undo, Redo, reconnect and Restore Original Name. The `screen-discovery` journey expands the stock connected catalogue and compares the visible IDs, source entry order and owned-part paths for each registered document.
+
 Grouped layout names retain their owning workflow in the tree tooltip and accessible description. For example, the Save Game workflow owns Alternate Save Failure even though its source title key is `FET_LG`. The `element-search` journey checks all four workflow headings against the compiled source catalogue and opens two distinct Save Game layouts. The `source-names` journey checks mixed-case authoring, saved document names and the original game wording.
+
+Default entry names come from the [reviewed Studio aliases](../resources/catalogue/menu-entry-names.json) and the compiled save-slot or message role. For example, Pause Menu displays Start New Game in Elements while Resolved Caption preserves the installed wording and casing for the active language. To find an occurrence by its technical identity, enter its ID, GXT key or Action enum in Search Elements. When adding a registered menu row, review its default name and run `screen-discovery`, `source-names` and `game-language`.
 
 Elements uses the locked TanStack Virtual dependency for lists over 64 visible hierarchy entries. Headless Tree supplies the logical order, ARIA positions and keyboard focus. The scroll viewport measures the rows and keeps focused, renamed and drag-target rows mounted. The `element-search` check scrolls a filtered hierarchy and uses End, Up and Home across the mounted range. The `element-tree-insertion` journey measures a level-17 insertion line at three pane widths and checks that a drop on a sibling label preserves its parent. Dropping on a visible ancestor guide reparents the element. The journal, reopened order and Reset to Creation Defaults are checked on the same fixture. Studio includes the [MIT notice for both TanStack Virtual packages](../src/studio/renderer/public/licenses/TanStack-Virtual.txt) in the compiled renderer. The development receipt scanner uses the locked Babel parser and its supplied MIT licence.
 
@@ -104,7 +108,7 @@ Run the affected service checks and private fixtures, then the receipt-aware des
 
 Before a release or a setup change, exercise the README commands in a fresh checkout without old dependencies, builds, journals or receipts. Check that the expected configuration, test fixtures, sources, notices and docs appear in Git's file list. Review the staged diff for machine paths, credentials, player data and raw evidence. Run `python scripts/check_documentation.py` to check local document references. The [GitHub documentation check](../.github/workflows/documentation.yml) runs the tracked-file check on pushes and pull requests. Run the formal product gates in the order required by the specification.
 
-The Elements tree and Add Element picker use each visual descriptor for its Lucide glyph. Menu Text keeps its text glyph and original Button behavior. An authored Button uses the Button glyph. Structural Screens, Containers and source parts use the same 20 px glyph slot. The row reserves room for its name and drops the visible descriptor on narrow rows. The accessible description retains the descriptor and ancestor path. The stopped `element-search`, `element-tree-insertion` and `assets-search` areas exercise the header, row geometry, keyboard context menu, compressed hierarchy and tab-local browsing state.
+The Elements tree and Add Element picker use each visual descriptor for its Lucide glyph. Menu Text keeps its text glyph and original Button behavior. An authored Button uses the Button glyph. Structural Screens, Containers and source parts use the same 20 px glyph slot. Each tree row displays its name in the space between the glyph and the available actions. Its accessible description provides the type and ancestor path. The stopped `element-search`, `element-tree-insertion` and `assets-search` areas exercise the header, row geometry, keyboard context menu, compressed hierarchy and tab-local browsing state.
 
 The Elements tree and document workspace persistence subscribe to disclosure changes. Opening a branch leaves the active Design canvas and its resources idle. The stopped `element-search` journey checks the usable Screen row up to the scrollbar, independent keyboard focus, drawing and capture calls, and expansion restored after reconnect.
 
@@ -112,4 +116,56 @@ The `element-tree-insertion` journey compares all 34 rows of its seeded Main Men
 
 Elements and Properties share each owner’s `core.name` draft. An invalid inline Rename survives filtering and reconnect. Enter or blur commits a valid name, and Escape discards the draft. The `source-names` journey checks the tree, inspector and saved journal together.
 
+In Properties, the Screen readout shows the document’s current name and stable ID. Either value is searchable. The `main-menu-source` and `main-menu-screen-journey` areas inspect the identities, owning screens and interaction roles of all 17 stock owners. `python tools/main_menu_inventory.py` records the path, digest, original candidate and observed owners for each matching readout receipt.
+
+Navigation Map passes the fixed ELK box measurements to React Flow when selecting a screen. The `navigation-map` journey verifies that the existing route elements stay mounted while the incident paths change emphasis.
+
 Content-sized Main Menu Buttons validate Hit Area and Hit Insets against the bounds of each distinct state font. In the stopped `main-menu-hit-area` area, a narrower Disabled row constrains edits from Normal and from a multi-selection. The preview displays the active state.
+
+The Main Menu `main-menu-editor-names` and `main-menu-editor-locks` areas use separate authoring leases. They cover the stock owners and the five public presets inserted both on the Screen and inside a Container. The inventory associates each observed field with its receipt, candidate and digest. Source owners use Restore Original Name and inserted owners use Reset Name to Creation Defaults. An explicit unlock keeps the current name and drawing intact.
+
+The Main Menu Parent picker shows the path from the Screen to each eligible Container. Same-named siblings have stable ID suffixes, including when they appear as ancestors in a longer path. Reset Parent in Properties, the tree and Design requires an eligible original or creation parent. If that Container is locked or has moved beneath the selected owner, unlocking it or restoring a valid hierarchy makes the reset available again.
+
+When several Main Menu owners are selected, Parent shows their common Container or Mixed. Choosing a destination moves the selected roots and preserves the order of siblings already there. Reset Parent restores each selected owner's source or creation parent together. A filtered Elements tree reveals matching children added to a previously empty branch and remembers manual disclosure choices while the search remains active.
+
+Visual Order uses whole numbers. For a selection, the number is the first position of the selected block in each parent. The valid range must accommodate the entire block in every affected parent. Descendants of a selected Container travel with it. Reset Visual Order restores each selected owner's baseline within its current parent. The two selection journeys check the journal, drawn order or bounds, focus order, reconnect and Undo/Redo.
+
+```powershell
+$areas='main-menu-parent-options','main-menu-visual-order-options','main-menu-selection-parent','main-menu-selection-order'
+python tests/integration/test_authoring.py -v -k test_selection_parent_reset
+python tests/integration/test_authoring.py -v -k test_selection_sibling_index
+python scripts/verify_editor_batch.py --plan --areas $areas --feedback
+python scripts/verify_editor_batch.py --areas $areas --feedback
+```
+
+For selected Main Menu navigation owners, Focus Order moves a block in eligible traversal order. It preserves the paint order and each peer's relative focus order. A directional picker offers Automatic and the eligible targets outside the selection. Setting a common target or restoring distinct copied targets uses one journal revision. Hiding an outer Container at runtime removes its descendants from traversal and makes saved focus targets unavailable until they become visible again. The Elements eye can hide a branch during Design while its saved references remain eligible for runtime.
+
+```powershell
+python tests/integration/test_authoring.py -v -k test_selection_focus_order_and_directions
+python tests/integration/test_authoring.py -v -k test_selection_direction_reset
+python tests/integration/test_authoring.py -v -k test_hidden_visual_ancestor
+python scripts/verify_editor_batch.py --plan --areas main-menu-selection-navigation main-menu-interaction --feedback
+```
+
+Main Menu Buttons share Button Style and Transition when selected together. Flat and Filled treatments expose the common Fill Style, Background Colour and Background Image for the chosen appearance state. Image fill requires a background in every affected state. Colour Fade and Small Scale Change expose integer Duration in milliseconds and Easing. Small Scale Change also shows the fixed 97% pressed scale. View Options previews an appearance state on the compatible selected Buttons. An Image or Container selected with a styled Button can share its normal fill. The selection keeps each owner's source, creation or linked baseline for Reset.
+
+```powershell
+python tests/integration/test_authoring.py -v -k group_button_style
+python tests/integration/test_authoring.py -v -k shared_background_change
+python tests/integration/test_authoring.py -v -k mixed_button_image_container_fill
+python scripts/verify_editor_batch.py --plan --areas main-menu-selection-button-style main-menu-button --feedback
+```
+
+Manage Shared Designs and Shared Design Properties accept up to 128 Unicode scalar values for a name. An invalid draft stays visible with an explanation. Escape cancels the draft. The `shared-definition-names` journey creates, renames and duplicates an unused Main Menu caption definition, then checks the journal, Design image, Undo, Redo and reconnect.
+
+Find Uses lists owners from the connected installation, including elements on closed documents. When two names match, Studio shows their paths. Matching paths also show the stable element ID. The `shared-definition-uses` journey links headings with the same authored name on Main Menu and Pause Menu. It opens the filtered use, returns to the original scope, and checks the font size and raster through detach, Undo, Redo and reconnect.
+
+The `main-menu-editor-visibility` journey gives transparent inserted images and containers a visible fill and enables the highlight shadow and fixed cursor before comparing paint. Each of the 16 placed stock owners and ten inserted owners has its own shown and hidden raster. The `main-menu-inherited-locks` journey exercises the three composite source owners and a nested Container. It checks that a child remains inspectable, its eye works, a bound Button still opens Options in Design, and an independently locked child keeps its lock when the parent is unlocked.
+
+Selected Main Menu captions share the Content controls supported by every selected owner. Text Mode is local to each caption and language. Saving a group edit writes one revision. Reset to Each Baseline restores each source or creation value. Reset to Shared restores linked wording for the active language. The Game Text Resource picker includes installed keys and independently authored Studio keys. A referenced Studio key keeps the wording's saved literal or formatted interpretation, including when Design displays English or original wording as a fallback.
+
+```powershell
+python tests/integration/test_authoring.py -v -k selected_caption
+python tests/integration/test_authoring.py -v -k stock_captions_can_reference
+python scripts/verify_editor_batch.py --plan --areas main-menu-selection-caption-content main-menu-text caption-translations game-language shared-caption-content linked-caption-modes authored-caption-typography --feedback
+```

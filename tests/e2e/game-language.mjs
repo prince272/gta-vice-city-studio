@@ -156,6 +156,7 @@ try {
   await panel().getByText(copied+" · Missing TABL chunk",{exact:true}).waitFor({state:"hidden",timeout:10000})
   await choose("StudioFrench",copied)
   await caption("Commencer partie")
+  assert.equal(await tree(main+"/entry/0").getAttribute("aria-label"),"Start Game")
   const frenchWidth=await width()
   const frenchRaster=await designRaster(page)
   assert.notEqual(frenchWidth,englishWidth)
@@ -220,8 +221,9 @@ try {
   const graphics=tree(options+"/entry/3")
   await graphics.click()
   await caption("GRAPHICS SETUP")
-  assert.equal(await graphics.getAttribute("aria-label"),"GRAPHICS SETUP")
-  const audio=page.getByRole("treeitem",{name:"Configuration audio",exact:true})
+  assert.equal(await graphics.getAttribute("aria-label"),"Graphics Setup")
+  const audio=tree(audioId)
+  assert.equal(await audio.getAttribute("aria-label"),"Audio Setup")
   await audio.click()
   await caption("Configuration audio")
   await showLanguage("french.gxt")
@@ -256,6 +258,7 @@ try {
   await button(panel(),"Reset Language to English").click()
   await showLanguage("american.gxt")
   await caption("Audio Setup")
+  assert.equal(await audio.getAttribute("aria-label"),"Audio Setup")
   await until(async()=>await optionsCanvas().getAttribute("aria-description")==="NO AUDIO HARDWARE","English audio helper")
   const englishUnavailable=await until(async()=>{
     const pixels=await optionsPixels()
@@ -314,6 +317,7 @@ try {
     if(await tree(main).getAttribute("aria-expanded")==="false")await tree(main).locator(".disclosure").click()
     for(const [index,path] of ["heading","entry/0","entry/1","entry/2"].entries()){
       await tree(main+"/"+path).click()
+      assert.equal(await tree(main+"/"+path).getAttribute("aria-label"),["Main Menu Heading","Start Game","Options","Quit Game"][index])
       await caption(words[index])
     }
     await tree(main+"/entry/0").click()

@@ -98,7 +98,7 @@ try{
   const owners=await inspectMainMenuOwners(page);assert.equal(owners.length,17)
   await stockRows()
   assert.deepEqual(await lease.journal(),untouched)
-  evidence.checks.push({action:"Verified stock pixels and all 17 source identities",owners})
+  evidence.checks.push({id:"main-menu-owners",action:"Verified stock pixels and all 17 source identities",owners})
   evidence.step="Probe the original Options caption"
   const former=await hitPoint();assert.deepEqual(await pick(former),[option])
   await inspect(option,"Location")

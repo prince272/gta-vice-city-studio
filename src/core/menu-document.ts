@@ -1,4 +1,5 @@
 import visualCommands from "../../resources/catalogue/menu-commands.json" with {type:"json"}
+import sourceEntryNames from "../../resources/catalogue/menu-entry-names.json" with {type:"json"}
 import {fileProgressParts,standardMenuTextRole} from "./standard-menu-preview"
 import type {RectangleRadius} from "./rectangle-radius"
 import type {FrameColourField,PolygonField} from "./menu-frame"
@@ -45,6 +46,15 @@ export interface MenuDocument {
   titleKey: string
   titleCaption: string | null
   entries: MenuEntry[]
+}
+
+const entryNames:Readonly<Record<string,string>>=sourceEntryNames
+function sourceEntryName(entry:MenuEntry) {
+  // The compiled save-slot enum reserves two values before the eight physical slots.
+  const slot=entry.saveSlotValue
+  if(slot!==undefined && slot>=2 && slot<=9)return `Save Slot ${slot-1}`
+  if(entry.id==="MENUPAGE_SAVE_CUSTOM_WARNING/entry/0")return "Save Message"
+  return entryNames[entry.captionKey]??`Menu Entry ${entry.slot+1}`
 }
 export const mainLogo = "MENUPAGE_START_MENU/image/vc_logo"
 export const mainMenu = "MENUPAGE_START_MENU"
@@ -259,6 +269,52 @@ export function hierarchyAncestors(id:string,parents:Record<string,string>){
   for(let parent=parents[id];parent;parent=parents[parent])result.push(parent)
   return result
 }
+export function hierarchyParentPaths(hierarchy:MenuHierarchy,owners:ReadonlyMap<string,BrowserRow>){
+  const targets=Object.keys(hierarchy.children)
+  const names=new Map(targets.map(id=>[id,owners.get(id)?.label??id]))
+  for(const children of Object.values(hierarchy.children)){
+    const siblings=new Map<string,string[]>()
+    for(const id of children){
+      const name=names.get(id)
+      if(name===undefined)continue
+      const peers=siblings.get(name)
+      if(peers)peers.push(id)
+      else siblings.set(name,[id])
+    }
+    for(const [name,peers] of siblings){
+      if(peers.length<2)continue
+      const tokens=peers.map(id=>id.split("/").at(-1)!)
+      const prefixes=tokens.map(token=>token.slice(0,8))
+      for(const [index,id] of peers.entries()){
+        const prefix=prefixes[index]
+        const suffix=prefixes.indexOf(prefix)===prefixes.lastIndexOf(prefix)?prefix:tokens[index]
+        names.set(id,name+" · "+suffix)
+      }
+    }
+  }
+  const paths=new Map<string,string>()
+  const byPath=new Map<string,string[]>()
+  for(const id of targets){
+    const trail=[...hierarchyAncestors(id,hierarchy.parents).reverse(),id]
+    const path=trail.map(owner=>names.get(owner)??owner).join(" / ")
+    paths.set(id,path)
+    const peers=byPath.get(path)
+    if(peers)peers.push(id)
+    else byPath.set(path,[id])
+  }
+  // A name may itself contain the displayed path separator or an ID suffix.
+  const used=new Set(byPath.keys())
+  for(const [path,peers] of byPath){
+    if(peers.length<2)continue
+    for(const id of peers){
+      let label=path+" · "+id
+      while(used.has(label))label+=" · "+id
+      paths.set(id,label)
+      used.add(label)
+    }
+  }
+  return paths
+}
 export function hierarchyMoveRoots(hierarchy:MenuHierarchy,ids:string[]){
   return hierarchy.preorder.filter(id=>ids.includes(id) && !hierarchyAncestors(id,hierarchy.parents).some(parent=>ids.includes(parent)))
 }
@@ -268,17 +324,75 @@ export function eligibleHierarchyParent(hierarchy:MenuHierarchy,ids:string[],par
   const ancestors=hierarchyAncestors(parent,hierarchy.parents)
   return ids.every(id=>id!==parent && !ancestors.includes(id))
 }
-export function hierarchyPaintOrder(hierarchy:MenuHierarchy,owner?:string,index?:number){
-  if(owner===undefined || index===undefined || !hierarchy.parents[owner])return hierarchy.preorder
-  const parent=hierarchy.parents[owner]
-  const siblings=hierarchy.children[parent].filter(key=>key!==owner)
-  siblings.splice(index,0,owner)
+export function canResetHierarchyParents(hierarchy:MenuHierarchy,ids:string[],editor?:EditorProperties){
+  const changed=ids.filter(id=>hierarchy.parents[id]!==hierarchy.creationParents[id])
+  if(!changed.length || ids.some(id=>!hierarchy.available.includes(id)))return false
+  const parents={...hierarchy.parents}
+  for(const id of changed){
+    const target=hierarchy.creationParents[id]
+    if(!hierarchy.children[target] || lockingOwner(target,editor,hierarchy))return false
+    parents[id]=target
+  }
+  const checked=new Set([hierarchy.parent])
+  for(const id of changed){
+    const trail=new Set<string>()
+    let node=id
+    while(!checked.has(node)){
+      if(trail.has(node))return false
+      trail.add(node)
+      node=parents[node]
+    }
+    for(const visited of trail)checked.add(visited)
+  }
+  return true
+}
+function siblingGroups(hierarchy:MenuHierarchy,owners:string[]){
+  const groups=new Map<string,string[]>()
+  for(const id of owners){
+    const parent=hierarchy.parents[id]
+    if(!parent)continue
+    const group=groups.get(parent)
+    if(group)group.push(id)
+    else groups.set(parent,[id])
+  }
+  return groups
+}
+export function hierarchyOrderGroups(hierarchy:MenuHierarchy,ids:string[]){
+  return siblingGroups(hierarchy,hierarchyMoveRoots(hierarchy,ids))
+}
+export function canResetHierarchyOrder(hierarchy:MenuHierarchy,ids:string[]){
+  if(ids.some(id=>!hierarchy.available.includes(id)))return false
+  const selected=new Set(ids)
+  for(const [parent,group] of siblingGroups(hierarchy,hierarchy.preorder.filter(id=>selected.has(id)))){
+    const current=hierarchy.children[parent]
+    const restored=current.filter(id=>!selected.has(id))
+    let next=0
+    for(const id of group.sort((a,b)=>hierarchy.baseline[a]-hierarchy.baseline[b])){
+      const index=Math.min(Math.max(hierarchy.baseline[id],next),restored.length)
+      restored.splice(index,0,id)
+      next=index+1
+    }
+    if(current.some((id,index)=>id!==restored[index]))return true
+  }
+  return false
+}
+export function hierarchyPaintOrder(hierarchy:MenuHierarchy,owners?:string|string[],index?:number){
+  const ids=typeof owners==="string"?[owners]:owners
+  if(!ids?.length || index===undefined)return hierarchy.preorder
+  const children={...hierarchy.children}
+  for(const [parent,group] of hierarchyOrderGroups(hierarchy,ids)){
+    const moving=new Set(group)
+    const remaining=children[parent].filter(id=>!moving.has(id))
+    if(!Number.isInteger(index) || index<0 || index>remaining.length)return hierarchy.preorder
+    children[parent]=[...remaining.slice(0,index),...group,...remaining.slice(index)]
+  }
   const order:string[]=[]
-  const queue=[...(parent===hierarchy.parent?siblings:hierarchy.order)].reverse()
+  const queue=[...children[hierarchy.parent]].reverse()
   while(queue.length){
     const key=queue.pop()!
     order.push(key)
-    queue.push(...[...(key===parent?siblings:hierarchy.children[key]??[])].reverse())
+    const nested=children[key]??[]
+    for(let child=nested.length-1;child>=0;child--)queue.push(nested[child])
   }
   return order
 }
@@ -331,6 +445,21 @@ export function previewFocusOrder(order:string[],id:string,index:number|undefine
   if(!target || target===id)return order
   const next=order.filter(element=>element!==id)
   next.splice(next.indexOf(target)+Number(index>current),0,id)
+  return next
+}
+export function previewSelectionFocusOrder(order:string[],ids:readonly string[],index:number,eligible:ReadonlySet<string>){
+  const selected=new Set(ids)
+  const group=order.filter(id=>selected.has(id) && eligible.has(id))
+  const peers=order.filter(id=>eligible.has(id) && !selected.has(id))
+  if(group.length!==selected.size || !Number.isInteger(index) || index<0 || index>peers.length)return order
+  const traversal=order.filter(id=>eligible.has(id))
+  if(group.every((id,offset)=>traversal[index+offset]===id))return order
+  let following=peers[index], next=order
+  for(const id of following?[...group].reverse():group){
+    const others=next.filter(peer=>eligible.has(peer) && peer!==id)
+    next=previewFocusOrder(next,id,following?others.indexOf(following):others.length,eligible)
+    if(following)following=id
+  }
   return next
 }
 export function initialMenuFocus(eligible:readonly string[],preferred?:string|null) {
@@ -761,6 +890,7 @@ export function lockingOwner(id:string, editor?:EditorProperties,hierarchy?:Menu
     if(editor?.[owner]?.["editor.lock"])return owner
   }
 }
+export const nameValidationMessage="Enter a name with 1 to 128 characters and no control characters."
 export function validInstanceName(name:string) {
   return !!name.trim() && Array.from(name).length<=128 && !/[\p{Cc}\p{Cs}]/u.test(name)
 }
@@ -789,17 +919,20 @@ export type EditCommand = {command:"set";element:string;field:"sp.loading.outroI
   {command:"set";elements:string[];expectedRevision:number;field:"text.face"|StateField<"text.face">;
     faceValues:Record<string,FontFaceId|null>;value?:never;resetTarget?:"baseline"|"shared";measurements?:Record<string,SizeMeasurement>} |
   {command:"set";element:string;field:FocusReference;value:string|null;measurement?:SizeMeasurement} |
+  {command:"set";elements:string[];expectedRevision:number;field:FocusNeighbor;value:string|null} |
   ({command:"behavior"} & ({element:string}|{elements:string[];expectedRevision:number}) &
     ({target:string|null;action?:never}|{action:VisualCommandId;target?:never})) |
   {command:"insert";parent:string;preset:ElementPresetId;language:string;sharedDesign?:string;sharedInsertion?:"linked"|"copy"} |
   {command:"delete";elements:string[];expectedRevision:number} | {command:"duplicate";element:string} | {command:"duplicate";elements:string[];expectedRevision:number} | {command:"paste";parent:string;token:string} |
   {command:"hierarchy";elements:string[];parent:string;index:number;expectedRevision:number} |
-  {command:"order-selection";elements:string[];edge:"front"|"back";expectedRevision:number} |
+  ({command:"order-selection";elements:string[];expectedRevision:number} & ({edge:"front"|"back";index?:never}|{index:number;edge?:never})) |
   {command:"lock";elements:string[];value:boolean;expectedRevision:number} |
   {command:"rename";element:string;value:string|null} | {command:"lock";element:string;value:boolean} | {
   command:"set";element:string;field:"text.face"|StateField<"text.face">;value:import("./font-resources").FontFaceId;measurement?:SizeMeasurement
 } | {
   command:"set";element:string;field:CaptionField;value:string;language?:string;measurement?:SizeMeasurement
+} | {
+  command:"set";elements:string[];expectedRevision:number;field:CaptionField;value:string;language?:string;measurements?:Record<string,SizeMeasurement>
 } | {
   command:"set";element:string;field:AppearanceField;value:Rgba8;measurement?:SizeMeasurement
 } | {
@@ -847,7 +980,7 @@ export function rowDescriptor(row:BrowserRow) {
   return ""
 }
 
-export function sourceProperties(row:BrowserRow) {
+export function sourceProperties(row:BrowserRow, editor?:EditorProperties) {
   if(!row.screen) return []
   const screen=row.screen, entry=row.entry,part=row.part,instance=row.instance
   const sourceLabel=entry?.action==="MENUACTION_LABEL" || standardMenuTextRole(row.id)==="heading"
@@ -866,7 +999,7 @@ export function sourceProperties(row:BrowserRow) {
     {id:"core.descriptor",label:"Type",value:descriptor},
     ...(instance?[{id:"core.preset",label:"Preset",value:presets[instance.preset].label}]:[]),
     {id:"core.role",label:"Interaction Role",value:role},
-    {id:"core.screen",label:"Screen",value:screen.name},
+    {id:"core.screen",label:"Screen",value:screen.id,displayName:editor?.[screen.id]?.["core.name"]??screen.name},
     ...(row.parent?[{id:"core.parent",label:row.part?.parent?"Owner":"Parent",value:row.parent}]:[]),
   ]
 }
@@ -878,7 +1011,7 @@ export function documentRows(screens: MenuDocument[], search: string, editor?:Ed
   for (const screen of screens) {
     const [before, after] = screen.name.split(" / ")
     const entries:BrowserRow[] = screen.entries.map(entry => ({
-      id: entry.id, label: entry.caption || entry.captionKey || entry.action,
+      id: entry.id, label: sourceEntryName(entry),
       kind: "entry" as const, children: [], screen, entry,parent:screen.id,
     }))
     const sourceParts=screen.id==="MENUPAGE_START_MENU"?mainMenuParts:screen.id===outroScreen?outroParts:fileProgressParts(screen.id)
@@ -907,11 +1040,12 @@ export function documentRows(screens: MenuDocument[], search: string, editor?:Ed
       if(row)row.children=ids
     }
     const screenLabel = editor?.[screen.id]?.["core.name"]??after??before
-    const screenMatch = (screenLabel+" "+screen.name+" Screen").toLowerCase().includes(query)
+    const screenMatch = [screenLabel,screen.name,screen.id,screen.titleKey,"Screen"].join(" ").toLowerCase().includes(query)
     const visible=new Set<string>()
     for(const child of children) {
       const preset=rowPreset(child)
-      const names=[child.label,rowDescriptor(child),...(preset?[presets[preset].label,presets[preset].type]:[])]
+      const names=[child.label,rowDescriptor(child),child.id,child.entry?.captionKey,child.entry?.action,child.part?.source,
+        ...(preset?[presets[preset].label,presets[preset].type]:[])]
       if(screenMatch || names.join(" ").toLowerCase().includes(query)){
         let ancestor:BrowserRow|undefined=child
         while(ancestor && !visible.has(ancestor.id)){visible.add(ancestor.id);ancestor=byId.get(ancestor.parent!)}

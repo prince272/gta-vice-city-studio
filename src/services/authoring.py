@@ -295,7 +295,9 @@ SELECTION_CAPTION_COLOURS = {TEXT_COLOUR, *(key for key, base in BUTTON_STATE_BA
 STATE_OPACITIES = {key for key, base in BUTTON_STATE_BASE.items() if base == OPACITY}
 BUTTON_STROKE_FIELDS = {"surface.strokePosition", "surface.border", "surface.borderColor", "surface.borderWidth", "surface.borderStyle",
                         *(key for key, base in BUTTON_STATE_BASE.items() if base == "surface.borderColor")}
-SELECTION_FIELDS = BUTTON_STROKE_FIELDS | SELECTION_LAYOUT_FIELDS | SELECTION_CAPTION_LAYOUT_FIELDS | SELECTION_CAPTION_COLOURS | STATE_OPACITIES | FRAME_VERTEX_COLOURS | {RUNTIME_CONDITION}
+BUTTON_STYLE_FIELDS = {BUTTON_TREATMENT, TRANSITION, DURATION, EASING, "surface.fill", "surface.color", FRAME_TEXTURE,
+                       *(key for key, base in BUTTON_STATE_BASE.items() if base in {"surface.fill", "surface.color", FRAME_TEXTURE})}
+SELECTION_FIELDS = BUTTON_STYLE_FIELDS | BUTTON_STROKE_FIELDS | SELECTION_LAYOUT_FIELDS | SELECTION_CAPTION_LAYOUT_FIELDS | SELECTION_CAPTION_COLOURS | TEXT_FIELDS | STATE_OPACITIES | FRAME_VERTEX_COLOURS | {RUNTIME_CONDITION, FOCUS_ORDER, *FOCUS_DIRECTIONS}
 CAPTION_LINE_SPACING = {"text.lineHeight", "text.lineSpace", "text.scaleY", FONT_SIZE}
 CAPTION_LAYOUT_FIELDS = {
     "text.align", "text.wrapRule", *CAPTION_WRAP_BOUNDS, "text.charSpace", "text.proportional", "text.lineHeight", "text.lineSpace",
@@ -1351,7 +1353,7 @@ def shared_edit(request, state, root, dictionaries):
         if command == "shared-set" and field in RESOURCE_CAPTION_FIELDS:
             language = active_caption_language(state, dictionaries()[0], request)
             if field == TEXT_KEY:
-                validate_resource_caption(request.get("value"), language, verified_english(root)[1], dictionaries)
+                validate_resource_caption(request.get("value"), language, verified_english(root)[1], dictionaries, state)
         if command == "shared-set" and before["kind"] in ("caption","button-caption") and field in (WIDTH,HEIGHT):
             mode = before["fields"].get(SIZING)
             if mode is None:
@@ -1560,8 +1562,10 @@ def main_menu_focus_order(overrides):
     return sorted(positions, key=positions.__getitem__)
 
 
-def focus_candidates(state):
+def focus_candidates(state, parents):
     overrides = state["overrides"]
+    hidden = {key for key, local in overrides.items() if (item := local.get(INSTANCE))
+              and item["preset"] == "container" and not local.get(RUNTIME_VISIBLE, creation_defaults(item)[RUNTIME_VISIBLE])}
     candidates = []
     for element in main_menu_focus_order(overrides):
         if element in removed_source(state):
@@ -1572,7 +1576,11 @@ def focus_candidates(state):
         if (instance and ACTION not in local
                 or not all(local.get(field, original.get(field, 1)) for field in (RUNTIME_VISIBLE, RUNTIME_ENABLED, FOCUSABLE))):
             continue
-        candidates.append(element)
+        parent = parents.get(element)
+        while parent and parent not in hidden:
+            parent = parents.get(parent)
+        if not parent:
+            candidates.append(element)
     return candidates
 
 
@@ -1596,6 +1604,44 @@ def focus_position(state, element, rank, candidates):
     if position.denominator == 1:
         position += min(Fraction(1, 2), (upper - position) / 2)
     return str(position)
+
+
+def selection_focus_order(request, state, parents):
+    candidates = focus_candidates(state, parents)
+    selected = set(request["elements"])
+    group = [owner for owner in candidates if owner in selected]
+    if len(group) != len(selected):
+        raise ValueError("Make all selected elements visible, enabled and focusable before editing navigation.")
+    peers = [owner for owner in candidates if owner not in selected]
+    index = request.get("value")
+    if type(index) is not int or not 0 <= index <= len(peers):
+        raise ValueError("Choose a whole number that fits the selection within the eligible focus order.")
+    if candidates[index:index + len(group)] == group:
+        return {}
+    # Move each member using the same exact fractional position as an individual
+    # edit. Work towards the following peer or append in the original group order.
+    overrides = dict(state["overrides"])
+    projected = {**state, "overrides": overrides}
+    following = peers[index] if index < len(peers) else None
+    changes = {}
+    for owner in reversed(group) if following else group:
+        next_peers = [peer for peer in candidates if peer != owner]
+        rank = next_peers.index(following) if following else len(next_peers)
+        if candidates.index(owner) != rank:
+            before = overrides.get(owner, {})
+            after = dict(before)
+            position = focus_position(projected, owner, rank, candidates)
+            if position is None:
+                after.pop(FOCUS_ORDER, None)
+            else:
+                after[FOCUS_ORDER] = position
+            overrides[owner] = after
+            changes[owner] = dict(before=before, after=after)
+            next_peers.insert(rank, owner)
+            candidates = next_peers
+        if following:
+            following = owner
+    return changes
 
 
 def visual_condition_owner(element, preset=None):
@@ -1632,7 +1678,7 @@ def interaction_edit(request, before, original, state):
         store_field(values, {**BUTTON_INTERACTION_DEFAULTS, **original}, field, authored_number(element, field, value, preset))
         return values
     if field in FOCUS_REFERENCES | {FOCUS_ORDER}:
-        candidates = focus_candidates(state)
+        candidates = focus_candidates(state, hierarchy_projection(state)["parents"])
         if element != MAIN and element not in candidates:
             raise ValueError("Make this element visible, enabled and focusable before editing navigation.")
         if field == FOCUS_ORDER:
@@ -1725,7 +1771,7 @@ def hierarchy_projection(state):
         if key not in copyable:
             copyable.discard(parents[key])
     deletable = copyable.copy()
-    candidates = focus_candidates(state)
+    candidates = focus_candidates(state, parents)
     assigned = state["overrides"].get(MAIN, {}).get(DEFAULT_FOCUS, state.get("originals", {}).get(MAIN, {}).get(DEFAULT_FOCUS))
     fallback = next((key for key in ROW_IDS if key in candidates), candidates[0] if candidates else None)
     for focus in {assigned, assigned if assigned in candidates else fallback}:
@@ -1766,17 +1812,25 @@ def reparent_layouts(state, previous, updated):
 def hierarchy_edit(state, request):
     view = hierarchy_projection(state)
     reset = request["command"] == "reset"
-    ids = [request.get("element")] if reset else request.get("elements")
+    if "element" in request and "elements" in request:
+        raise ValueError("Choose one element or one selection for the hierarchy command.")
+    ids = [request.get("element")] if reset and "elements" not in request else request.get("elements")
     if (not isinstance(ids, list) or not ids or any(key not in view["movable"] for key in ids)
             or len(ids) != len(set(ids))):
         raise ValueError("Choose movable elements from the same Main Menu screen.")
     if any(key not in view["available"] for key in ids):
         raise ValueError("Unlock the selected elements and their owned parts before moving them.")
+    if "elements" in request and request.get("expectedRevision") != state["revision"]:
+        raise ValueError("The hierarchy changed. Start the move again.")
     before = state.get("hierarchy", {}).get(MAIN, {})
     parents = view["parents"]
     children = {key: order.copy() for key, order in view["children"].items()}
     if request["command"] == "order-selection":
-        if request.get("expectedRevision") != state["revision"] or request.get("edge") not in ("front", "back"):
+        edge, index = request.get("edge"), request.get("index")
+        if "edge" in request:
+            if edge not in ("front", "back") or "index" in request:
+                raise ValueError("Choose a current selection and a valid stacking position.")
+        elif type(index) is not int or index < 0:
             raise ValueError("Choose a current selection and a valid stacking position.")
         selected, moving = set(ids), set()
         for key in view["preorder"]:
@@ -1787,34 +1841,49 @@ def hierarchy_edit(state, request):
         for parent in {parents[key] for key in moving}:
             selected_siblings = [key for key in children[parent] if key in moving]
             remaining = [key for key in children[parent] if key not in moving]
-            children[parent] = remaining + selected_siblings if request["edge"] == "front" else selected_siblings + remaining
+            start = (0 if edge == "back" else len(remaining)) if edge else index
+            if start > len(remaining):
+                raise ValueError("Choose a sibling position that fits the selection in every parent.")
+            remaining[start:start] = selected_siblings
+            children[parent] = remaining
         return finish_hierarchy(state, view, before, children, view["frames"])
     if reset:
         if request.get("resetTarget") == "shared":
             raise ValueError("Hierarchy belongs to the placed element.")
-        owner = ids[0]
-        parent = view["creationParents"][owner] if request["field"] == VISUAL_PARENT else parents[owner]
-        if request["field"] == VISUAL_PARENT and parents[owner] == parent:
-            return before, before
+        destinations = {key: view["creationParents"][key] if request["field"] == VISUAL_PARENT else parents[key]
+                        for key in view["preorder"] if key in ids}
+        if request["field"] == VISUAL_PARENT:
+            destinations = {key: target for key, target in destinations.items() if parents[key] != target}
     else:
         parent = request.get("parent")
-        if request.get("expectedRevision") != state["revision"]:
-            raise ValueError("The hierarchy changed. Start the move again.")
-    if not isinstance(parent, str) or parent not in children or BACKDROP_OWNER in ids and parent != MAIN:
-        raise ValueError("Choose a compatible Screen or Container on Main Menu.")
-    if lock_owner(parent, state.get("editor", {}), parents):
-        raise ValueError("Unlock the destination Container before moving elements.")
-    def selected_above(key):
-        while key in parents:
-            key = parents[key]
-            if key in ids:
-                return True
-        return False
-    if parent in ids or selected_above(parent):
-        raise ValueError("A Container cannot move inside its descendants.")
-    moving = [key for key in view["preorder"] if key in ids and not selected_above(key)]
+        covered, destinations = set(), {}
+        for key in view["preorder"]:
+            if parents[key] in covered:
+                covered.add(key)
+            elif key in ids:
+                covered.add(key)
+                destinations[key] = parent
+    if not destinations:
+        return before, before
+    final_parents = parents | destinations
+    for key, target in destinations.items():
+        if not isinstance(target, str) or target not in children or key == BACKDROP_OWNER and target != MAIN:
+            raise ValueError("Choose a compatible Screen or Container on Main Menu.")
+        if lock_owner(target, state.get("editor", {}), parents):
+            raise ValueError("Unlock the destination Container before moving elements.")
+    # Check the resulting hierarchy. Another selected Container may itself be
+    # returning to its creation parent in this transaction.
+    checked = {MAIN}
+    for key in destinations:
+        trail = set()
+        while key not in checked:
+            if key in trail:
+                raise ValueError("A Container cannot move inside its descendants.")
+            trail.add(key)
+            key = final_parents[key]
+        checked.update(trail)
     frames = dict(view["frames"])
-    for key in moving:
+    for key, parent in destinations.items():
         old_parent = parents[key]
         children[old_parent].remove(key)
         if old_parent != parent:
@@ -1827,10 +1896,19 @@ def hierarchy_edit(state, request):
                 frames.pop(key, None)
             else:
                 frames[key] = list(local)
-    index = min(view["baseline"][ids[0]], len(children[parent])) if reset else request.get("index")
-    if type(index) is not int or not 0 <= index <= len(children[parent]):
-        raise ValueError("Choose a valid sibling position.")
-    children[parent][index:index] = moving
+    if reset:
+        # Restore lower ranks first and retain relative order at a tied rank.
+        next_index = {}
+        for key in sorted(destinations, key=view["baseline"].__getitem__):
+            target = destinations[key]
+            index = min(max(view["baseline"][key], next_index.get(target, 0)), len(children[target]))
+            children[target].insert(index, key)
+            next_index[target] = index + 1
+    else:
+        index = request.get("index")
+        if type(index) is not int or not 0 <= index <= len(children[parent]):
+            raise ValueError("Choose a valid sibling position.")
+        children[parent][index:index] = list(destinations)
     return finish_hierarchy(state, view, before, children, frames)
 
 
@@ -2129,6 +2207,10 @@ def caption_key(state, element, occupied):
             for values in pair.values():
                 if SHARED_CAPTION_KEY in values:
                     known[values[SHARED_CAPTION_KEY]] = owner
+                if TEXT_CAPTION in values:
+                    known[values[TEXT_CAPTION]["key"]] = owner
+                if values.get(TEXT_KEY):
+                    occupied.add(values[TEXT_KEY].upper())
         for owner, values in event.get("subtree", {}).get("children", {}).items():
             if TEXT_CAPTION in values:
                 known[values[TEXT_CAPTION]["key"]] = owner
@@ -2771,8 +2853,15 @@ def subtree_changes(event):
     yield "hierarchy", MAIN, pair["before"], pair["after"]
 
 
-def validate_resource_caption(value, language, english, dictionaries):
+def validate_resource_caption(value, language, english, dictionaries, state):
     validate_caption_field(TEXT_KEY, value)
+    for caption in authored_captions(state):
+        if value == caption["key"]:
+            variant = caption["translations"].get(language) or caption["translations"].get(DEFAULT_LANGUAGE)
+            field = variant["field"] if variant else caption["original"]["field"]
+            wording = variant["values"][field] if variant else caption["original"]["value"]
+            validate_caption_field(field, wording)
+            return
     inventory, _ = dictionaries()
     active = next((entry["strings"] for entry in inventory["languages"] if entry["normalizedId"] == language), {})
     for strings in (active, english):
@@ -2945,7 +3034,7 @@ def caption_edit(request, before, original, english, state, dictionaries):
     if not clear_key:
         validate_caption_field(field, value)
     if field == TEXT_KEY and request["command"] == "set":
-        validate_resource_caption(value, language, english, dictionaries)
+        validate_resource_caption(value, language, english, dictionaries, state)
     values = dict(before)
     if field in TRANSLATABLE_FIELDS:
         inventory, occupied = dictionaries()
@@ -3715,9 +3804,15 @@ def plain(path):
         raise ValueError("Unsafe Studio metadata path")
 
 
+def authored_captions(state):
+    for owner, local in state["overrides"].items():
+        caption = resolved_caption_content(state,owner,local).get(TEXT_CAPTION)
+        if caption:
+            yield caption
+
+
 def authored_dictionary_payloads(state, inventory, occupied):
-    captions = [content[TEXT_CAPTION] for owner,local in state["overrides"].items()
-                if TEXT_CAPTION in (content := resolved_caption_content(state,owner,local))]
+    captions = list(authored_captions(state))
     keys = set()
     for caption in captions:
         key = caption["key"]
@@ -4023,7 +4118,30 @@ def verify_record(state, identity):
         imported_catalogue.reset(token)
 
 
-def verify_changed_fields(before, after, allowed, field, element=None):
+def verify_selection_wording(before, after, field, language):
+    if not isinstance(language,str) or not valid_language(language):
+        raise ValueError("Missing language on a selected caption edit.")
+    locale=language.casefold()
+    old,new=before.get(TEXT_CAPTION,{}),after.get(TEXT_CAPTION,{})
+    if old and new and (old["key"]!=new["key"] or old["original"]!=new["original"]):
+        raise ValueError("A wording edit changed a caption identity or original wording.")
+    def unaffected(caption):
+        translations=dict(caption.get("translations",{}))
+        active=translations.pop(locale,{}).get("values",{})
+        return translations,{key:value for key,value in active.items() if key!=field}
+    if unaffected(old)!=unaffected(new):
+        raise ValueError("A wording edit changed another caption translation.")
+    def other_marks(values):
+        marks=dict(values.get(LOCAL_WORDING,{}))
+        active=set(marks.pop(locale,()))-{field}
+        modes=dict(values.get(TEXT_LANGUAGE_MODES,{}))
+        modes.pop(locale,None)
+        return marks,active,modes
+    if other_marks(before)!=other_marks(after):
+        raise ValueError("A wording edit changed another caption's language settings.")
+
+
+def verify_changed_fields(before, after, allowed, field, element=None, language=None):
     if not isinstance(before, dict) or not isinstance(after, dict):
         raise ValueError("Invalid property history.")
     keys = before.keys() | after.keys()
@@ -4046,6 +4164,8 @@ def verify_changed_fields(before, after, allowed, field, element=None):
                 return {locale: variant["values"] for locale, variant in caption["translations"].items()}
             if wording(old) != wording(new):
                 raise ValueError("Text Mode history changed a caption translation.")
+    if isinstance(field,str) and field in TRANSLATABLE_FIELDS and TEXT_CAPTION in allowed:
+        verify_selection_wording(before,after,field,language)
 
 
 def verify_catalogued_record(state, identity):
@@ -4564,12 +4684,16 @@ def verify_catalogued_record(state, identity):
         if related and scope == "runtime" and event.get("command") in ("set", "reset"):
             if event["field"] == TEXT_MODE:
                 geometry_fields = {TEXT_MODE, TEXT_LANGUAGE_MODES, TEXT_CAPTION}
+            elif event["field"] in TRANSLATABLE_FIELDS:
+                geometry_fields = {TEXT_MODE, TEXT_LANGUAGE_MODES, TEXT_CAPTION, LOCAL_WORDING}
+            elif event["field"] in RESOURCE_CAPTION_FIELDS:
+                geometry_fields = {event["field"], SHARED_BASELINE}
             elif event["field"] in (X, Y):
                 geometry_fields = {event["field"], PLACEMENT}
             elif event["field"] in (WIDTH, HEIGHT, SIZING):
                 geometry_fields = {WIDTH, HEIGHT, SIZING} if event["field"] == SIZING else {WIDTH, HEIGHT}
             elif (event["field"] in SHARED_IMAGE_FIELDS or event["field"] in SHARED_POLYGON_FIELDS or event["field"] in SELECTION_CAPTION_COLOURS | STATE_OPACITIES | BUTTON_STROKE_FIELDS
-                  or event["field"] in SELECTION_CAPTION_LAYOUT_FIELDS | SELECTION_EFFECT_FIELDS | BUTTON_ART_SELECTION | {FONT_FACE, *PADDING} | STATE_FONT_FIELDS):
+                  or event["field"] in SELECTION_CAPTION_LAYOUT_FIELDS | SELECTION_EFFECT_FIELDS | BUTTON_ART_SELECTION | BUTTON_STYLE_FIELDS | {FONT_FACE, *PADDING} | STATE_FONT_FIELDS):
                 geometry_fields = {event["field"], SHARED_BASELINE}
             elif event["field"] in SELECTION_FIELDS:
                 geometry_fields = {event["field"]}
@@ -4587,7 +4711,7 @@ def verify_catalogued_record(state, identity):
                 SHARED_LINK,SHARED_BASELINE,SHARED_CAPTION_KEY,LOCAL_WORDING,TEXT_CAPTION,*RESOURCE_CAPTION_FIELDS}
             geometry_field=RESOURCE_CAPTION_FIELDS
         elif related and scope == "runtime" and colour_fields is None:
-            verify_changed_fields(before, after, geometry_fields, geometry_field, element)
+            verify_changed_fields(before, after, geometry_fields, geometry_field, element, event.get("language"))
         for placed, pair in related.items():
             if not isinstance(pair, dict) or pair.keys() != {"before", "after"} or placed not in owners:
                 raise ValueError("Invalid reparented element history.")
@@ -4595,7 +4719,7 @@ def verify_catalogued_record(state, identity):
             saved_fields(placed, prior, relation_scope, historical_designs)
             saved_fields(placed, following, relation_scope, historical_designs)
             if colour_fields is None:
-                verify_changed_fields(prior, following, geometry_fields, geometry_field, placed)
+                verify_changed_fields(prior, following, geometry_fields, geometry_field, placed, event.get("language"))
             else:
                 own_fields = set(colour_fields[placed])
                 verify_changed_fields(prior, following, own_fields | {SHARED_BASELINE}, own_fields)
@@ -4940,7 +5064,7 @@ def edit_element(request, state, root, dictionaries):
             validate_caption_field(field,value)
             if field == TEXT_KEY:
                 language = active_caption_language(state,dictionaries()[0],request)
-                validate_resource_caption(value,language,verified_english(root)[1],dictionaries)
+                validate_resource_caption(value,language,verified_english(root)[1],dictionaries,state)
             values = {**reset_shared_field({**request,"resetTarget":"shared"},before,original),field:value}
     elif custom_size is not None:
         values = custom_size
@@ -5377,6 +5501,8 @@ def edit_selection(request, state, root, dictionaries):
         field = ACTION if request["command"] == "behavior" else request.get("field")
         if field == ACTION and not (request["command"] == "reset" or request["command"] == "behavior" and ("target" in request or "action" in request)):
             raise ValueError("Choose an Action and Target Screen.")
+        if field == FOCUS_ORDER and request["command"] == "set":
+            return selection_focus_order(request, state, view["parents"])
         measurements = request.get("measurements", {})
         faces = request.get("faceValues")
         if "faceValues" in request and (request["command"] != "set" or field not in {FONT_FACE, *STATE_FONT_FACES}
@@ -5388,6 +5514,7 @@ def edit_selection(request, state, root, dictionaries):
                 not isinstance(measurements, dict) or measurements.keys() - set(selected)):
             raise ValueError("Choose a property shared by the selected elements.")
         changes = {}
+        caption_state = {**state, "overrides": dict(state["overrides"])} if field in TRANSLATABLE_FIELDS else state
         for key in selected:
             if (field in FRAME_AXES or field in FRAME_VERTEX_COLOURS) and key not in FRAME_OWNERS:
                 raise ValueError("Select framing polygons to edit a source corner.")
@@ -5416,7 +5543,7 @@ def edit_selection(request, state, root, dictionaries):
                 preset = state["overrides"].get(key, {}).get(INSTANCE, {}).get("preset")
                 if shared_kind(key, preset) not in {"caption", "button-caption"} or field not in numeric_fields(key, preset):
                     raise ValueError("Select captions with compatible typography.")
-            button_surface = field in (BUTTON_STROKE_FIELDS | RADIUS_FIELDS | {"surface.corner"}) and (key in ROW_IDS or menu_button(
+            button_surface = field in (BUTTON_STYLE_FIELDS | BUTTON_STROKE_FIELDS | RADIUS_FIELDS | {"surface.corner"}) and (key in ROW_IDS or menu_button(
                 state["overrides"].get(key, {}).get(INSTANCE, {}).get("preset")))
             if field in BUTTON_STROKE_FIELDS and field in BUTTON_STATE_BASE and not button_surface:
                 raise ValueError("Select Buttons with compatible appearance states.")
@@ -5465,7 +5592,7 @@ def edit_selection(request, state, root, dictionaries):
             artwork_property = field in BUTTON_ART_SELECTION
             if artwork_property and not menu_button(state["overrides"].get(key, {}).get(INSTANCE, {}).get("preset"), key):
                 raise ValueError("Select Buttons with an artwork part.")
-            before, after = edit_element(member, state, root, dictionaries)
+            before, after = edit_element(member, caption_state, root, dictionaries)
             if request["command"] == "set" and not (button_surface or artwork_sampler or artwork_property) and field in SHARED_IMAGE_FIELDS and SHARED_LINK in before:
                 inherited = inherited_fields(state["sharedDesigns"], before, key)
                 original = creation_defaults(before[INSTANCE]) if INSTANCE in before else state["originals"][key]
@@ -5484,6 +5611,8 @@ def edit_selection(request, state, root, dictionaries):
                     continue
             if before != after:
                 changes[key] = dict(before=before, after=after)
+                if field in TRANSLATABLE_FIELDS:
+                    caption_state["overrides"][key] = after
         return changes
     moves = request.get("moves")
     if not isinstance(moves, dict) or roots != moves.keys():
@@ -5690,6 +5819,14 @@ def apply(root, request):
             element = next(iter(placements))
             primary = placements.pop(element)
             before, values = primary["before"], primary["after"]
+        elif command in ("hierarchy", "order-selection") or command == "reset" and field in (VISUAL_PARENT, VISUAL_ORDER):
+            scope, element = "hierarchy", MAIN
+            before, values = hierarchy_edit(state, request)
+            if values != before:
+                previous_view = hierarchy_projection(state)
+                updated_view = hierarchy_projection({**state, "hierarchy": {MAIN: values}})
+                placements = reparent_layouts(state, previous_view, updated_view)
+                field = field or (VISUAL_PARENT if previous_view["parents"] != updated_view["parents"] else VISUAL_ORDER)
         elif (command in ("rotate-selection", "resize-selection") or command == "move" and "moves" in request
               or command in ("set", "reset", "behavior") and "elements" in request):
             if command == "behavior":
@@ -5714,14 +5851,6 @@ def apply(root, request):
             if command in ("image-import","image-replace"):
                 values,image_payload = stage(request["selected"])
             validate_asset(element, values, IMAGES)
-        elif command in ("hierarchy", "order-selection") or command == "reset" and field in (VISUAL_PARENT, VISUAL_ORDER):
-            scope, element = "hierarchy", MAIN
-            before, values = hierarchy_edit(state, request)
-            if values != before:
-                previous_view = hierarchy_projection(state)
-                updated_view = hierarchy_projection({**state, "hierarchy": {MAIN: values}})
-                placements = reparent_layouts(state, previous_view, updated_view)
-                field = field or (VISUAL_PARENT if previous_view["parents"] != updated_view["parents"] else VISUAL_ORDER)
         elif command=="language":
             scope="project"
             element=GAME
@@ -5815,7 +5944,7 @@ def apply(root, request):
             event = dict(element=element,before=before,after=values,command=command,scope=scope,
                          revision=state["revision"]+1,time=datetime.now(timezone.utc).isoformat(timespec="milliseconds"))
             if scope == "hierarchy":
-                event["owners"] = [request["element"]] if command == "reset" else request["elements"]
+                event["owners"] = request["elements"] if "elements" in request else [request["element"]]
                 event["field"] = field or VISUAL_ORDER
             if placements:
                 related_key = "editorChanges" if scope == "editor" else "bindingChanges" if field == ACTION else "placements"

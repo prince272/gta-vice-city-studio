@@ -3,7 +3,7 @@ import {Copy,ClipboardPaste,Trash2,BringToFront,SendToBack,RotateCcw} from "luci
 import {cornerRadiusFields,isCornerRadius,requiredRadius,rectangleRadius,type CornerRadiusField} from "../../core/rectangle-radius"
 import {groupedColours,type SelectionPaint} from "./selection-colours"
 import type {ColourMembers} from "../../core/menu-document"
-import {hierarchyAncestors,hierarchyMoveRoots,hierarchyPaintOrder,isContainerPreset,sourceLayoutPoint} from "../../core/menu-document"
+import {canResetHierarchyOrder,canResetHierarchyParents,hierarchyAncestors,hierarchyOrderGroups,hierarchyPaintOrder,isContainerPreset,sourceLayoutPoint} from "../../core/menu-document"
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import {usePanelRef,type Layout,type LayoutChangedMeta} from "react-resizable-panels"
@@ -33,7 +33,7 @@ import {CursorPreviewMenu,type CursorSample} from "./cursor-preview"
 import {cursorWidth,cursorHeight,cursorHotspotX,cursorHotspotY,cursorShadowX,cursorShadowY,cursorTint,
   cursorShadowTint,cursorVisible,cursorCondition,mainCursor,mainCursorSprite,mainCursorShadow,
   type CursorAppearance} from "../../core/menu-cursor"
-import { ElementActions, ElementProperties, GameLanguageProperty, SelectionProperties, SharedDesignProperties, SharedDesignPicker, type SurfaceItem } from "./element-properties"
+import { ElementActions, ElementProperties, GameLanguageProperty, SelectionProperties, SharedDesignProperties, SharedDesignPicker, SharedDesignUses, type SurfaceItem } from "./element-properties"
 import {Workflow,Ellipsis} from "lucide-react"
 import {lazy,Suspense} from "react"
 import {navigationGraph} from "../../core/navigation-graph"
@@ -45,11 +45,11 @@ import { authoredInstance, canAssignMenuNavigation, mainMenuInteractionOwner, ma
   containerLayout,HitArea, hitAreaError, hitInsetFields, paddedSize, paddingFields, paddingAxisFields, isPaddingField, type PaddingField, surfaceOpacity, textureAddress, textureFilter, imageFit, imageAlignX, imageAlignY, buttonStateImages,buttonLayoutError,buttonCrop,buttonCropLimits,imageCrop, imageCropError, imageCropLimit, imageCropFields, ImageFit,
   stockImageLayout, supportsCaptionTypography, imageTransformFor, imageOverflow, aspectLock, lockedDimensionEdit, imageSizeBounds, imageSizeLimits, isImageSizeLimit,
   surfaceCorner, surfaceRadius, layoutAnchorX, layoutAnchorY, LayoutAnchor, editorVisibility, runtimeVisibility, sharedImageOwner, sharedImageTarget, surfaceBackingError, isImageSurfaceField,
-  sourceStyleKind,sourceStyleKinds,isSourceStyleDefinition, mainMenu, mainMenuRowPermission, interactionReferences, previewFocusOrder, focusOrder, focusInitial, runtimeCondition,
+  sourceStyleKind,sourceStyleKinds,isSourceStyleDefinition, mainMenu, mainMenuRowPermission, interactionReferences, previewFocusOrder, previewSelectionFocusOrder, focusOrder, focusInitial, runtimeCondition,
   focusDirections, settledMenuCondition, mainMenuLayout, mainMenuLayoutError, defaultMenuTextMargin,
   type CaptionTypographyOwner, type ImageCrop, type ImageLayout, type ImageOverflow, type LayoutBox } from "../../core/menu-document"
 import { captionContent, captionError, defaultMenuFontSize, headingNumberFields, headingShadowX, headingShadowY,
-  type CaptionFallback, captionWordingFields, isCaptionField, isCaptionWordingField, isLocalizedCaptionField, isTranslationField, localizeCaption, projectCaptionTreatment, resolveCaption, textSize, translationFields,
+  type CaptionFallback, captionWordingFields, isCaptionField, isCaptionWordingField, isLocalizedCaptionField, isTranslationField, localizeCaption, projectCaptionTreatment, resolveCaption, studioCaptionResources, textSize, translationFields,
   type CaptionField, type CaptionValues } from "../../core/menu-caption"
 import {captionEffectColours,captionEffectNumbers,headingPassOffsets,isCaptionEffect} from "../../core/caption-effects"
 import {alignmentFraction,captionTypography,captionTypographyFields,selectionCaptionMetrics,sharedCaptionLayoutFields,isSharedCaptionLayoutField,type SharedCaptionLayoutField,isCaptionWrapField,captionWrapError,usesAuthoredCaptionTypography,textBackground,textBackgroundOnly,textOutlineWidth,textShadowOffset,TextAlign,TextWrap,
@@ -66,7 +66,7 @@ import { appearanceSamples, appearanceStates, colourChannels, colourHex, fieldSt
 import {buttonAppearance,buttonReferences,buttonArtworkReference,buttonCoordinatesOutsideClamp,buttonArtworkMapping,buttonArtworkSize,buttonContentEnvelope,buttonImage,buttonSampler,buttonImageWrapError,isButtonArtworkField,isButtonResource,ButtonTreatment,type ButtonArrangement,
   type ButtonEasing,type ButtonTransition,type ButtonResourceField} from "../../core/menu-button"
 import { mainLogo,movable,elementNumbers,lockingOwner,fitView,zoomPresets,offsetPosition,mainMenuGeometry,mainMenuSize,mainMenuHitSettings,selectionLayoutEdit,PlacementMode,SizingMode,TextureAddress,TextureFilter,
-  validInstanceName,type SizeMeasurement,type FieldValues,type MenuTextRow,type MovableElement,type Point,type CanvasView,type AuthoredRevision,type EditCommand,
+  nameValidationMessage,validInstanceName,type SizeMeasurement,type FieldValues,type MenuTextRow,type MovableElement,type Point,type CanvasView,type AuthoredRevision,type EditCommand,
   isTransformField,type SharedCaptionField,type SharedCaptionFields } from "../../core/menu-document"
 import {commonReading} from "../../core/inspector-presentation"
 import {clampUvError,editedOutsideClamp,frameCornerColour,frameCorners,framePoints,frameTexture,frameUvFields,frameUvs,frameVertexFields,spriteUvValues,spriteUvBias,spriteUvNumbers,type FrameNumbers,type FramePoint} from "../../core/menu-frame"
@@ -75,7 +75,7 @@ import {highlightEnabledShadow,highlightFade,highlightFill,highlightMotion,highl
   highlightShadowOffset,mainHighlight,mainHighlightShadow,type HighlightReadout} from "../../core/menu-highlight"
 import previewSizes from "../../../resources/catalogue/preview-sizes.json"
 import { Elements } from "./features/interface-tool/elements/elements"
-import { Field,FieldGroup,FieldLabel } from "@/components/ui/field"
+import { Field,FieldError,FieldGroup,FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import "./styles/studio.css"
 
@@ -219,7 +219,7 @@ function Pane({ label, names, content, selection, headerAction }: {
 }) {
   const [tab,setTab]=useState(names[0])
   const active=selection?.value??tab
-  const tabList=<TabsList aria-label={label} variant="line" className="studio-tab-strip studio-tab-list pane-tab-strip">
+  const tabList=<TabsList aria-label={label} className="studio-tab-strip studio-tab-list pane-tab-strip">
       {names.map(s => <span key={s} className="studio-tab pane-tab" data-active={active===s}>
         <TabsTrigger value={s} title={s} disabled={selection?.disabled===s}>
           <span className="truncate">{s}</span>
@@ -341,14 +341,16 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const captionLanguage=effective?.normalizedId??defaultGameLanguage
   const dictionary=effective?.strings??english
   const localized=effective?.normalizedId!==defaultGameLanguage?effective?.strings:undefined
+  const studioResources=useMemo(()=>studioCaptionResources(authored?.localizedCaptions??{},captionLanguage),
+    [authored?.localizedCaptions,captionLanguage])
   const resources=useMemo(()=>{
-    if(!localized)return english
-    const choices={...english}
-    for(const [key,value] of Object.entries(localized)){
+    const choices=Object.fromEntries(Object.entries(english).filter(([,value])=>!captionError(value,true)))
+    for(const [key,value] of Object.entries(localized??{})){
       if(!captionError(value,true))choices[key]=value
     }
+    for(const [key,wording] of studioResources)choices[key]=wording.value
     return choices
-  },[english,localized])
+  },[english,localized,studioResources])
   const [sharedEditing,setSharedEditing]=useState<{identity:string;design:string;screen:string;element:string;view:CanvasView}>()
   const activeShared=sharedEditing?.identity===identity?sharedEditing.design:undefined
   const docs = useDocuments(identity,setMessage,()=>pendingEdit.current,authored?.editor,localized,authored?.instances,authored?.bindings,authored?.hierarchy,activeShared)
@@ -406,7 +408,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const [newSharedName,setNewSharedName]=useState("")
   const [sharedDraft,setSharedDraft]=useState<{design:string;field:string;value:number|string|Rgba8|null;language?:string}>()
   const [fitZoom,setFitZoom]=useState(0.5)
-  const [appearanceSample,setAppearanceSample]=useState<{identity:string;element:string;sample:AppearanceSample}|null>(null)
+  const [appearanceSample,setAppearanceSample]=useState<{identity:string;selection:string;sample:AppearanceSample}|null>(null)
   const [interactionPreviewFor,setInteractionPreviewFor]=useState("")
   const [outroImageDraft,setOutroImageDraft]=useState<{identity:string;revision:number;value:StageImageRef}>()
   useEffect(()=>setOutroImageDraft(undefined),[identity,docs.selected,docs.active,map,playing])
@@ -470,8 +472,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const sortedSelection=[...selectionIds].sort()
   const selectionKey=JSON.stringify(sortedSelection)
   const [colourPreview,setColourPreview]=useState<{identity:string;selection:string;revision:number;design?:string;members:ColourMembers;value:Rgba8}|null>(null)
-  const [selectionPreview,setSelectionPreview]=useState<{identity:string;selection:string;field:string;value:number|Rgba8|ImageId|MaskId|null;revision:number}|null>(null)
-  useEffect(()=>setSelectionPreview(null),[identity,selectionKey,playing,authored?.revision])
+  const [selectionPreview,setSelectionPreview]=useState<{identity:string;selection:string;field:string;value:number|string|Rgba8|null;revision:number;language?:string}|null>(null)
+  useEffect(()=>setSelectionPreview(null),[identity,selectionKey,playing,authored?.revision,captionLanguage])
   const [savingFields,setSavingFields]=useState<(Omit<NonNullable<typeof typed>,"value"> & {value:number|string|Rgba8|null})[]>([])
   const [imageDraft,setImageDraft]=useState<{identity:string;element:string;field:ImageResourceField;value:ImageId|MaskId|null}>()
   useEffect(()=>setTyped(null),[identity,docs.selected,selectedCaptionOwner,map,playing,captionLanguage])
@@ -566,9 +568,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       designAppearance[id]=colours
     }
   }
-  if(selectionPreview && selectionPreview.identity===identity && selectionPreview.selection===selectionKey &&
-      selectionPreview.revision===authored?.revision && !playing){
-    const {field,value}=selectionPreview
+  const selectionDraft=selectionPreview && selectionPreview.identity===identity && selectionPreview.selection===selectionKey &&
+    selectionPreview.revision===authored?.revision && !playing?selectionPreview:null
+  if(selectionDraft){
+    const {field,value}=selectionDraft
     for(const element of selectionIds){
       if(typeof value==="number")applyNumber(design,element,field,value)
       else if(isImageResourceField(field))designImages[element]={...designImages[element],[field]:value as ImageId|MaskId|null}
@@ -610,6 +613,9 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     }
   }
   const designCaptions={...committedCaptions}
+  if(selectionDraft?.language===captionLanguage && isCaptionWordingField(selectionDraft.field) && typeof selectionDraft.value==="string"){
+    for(const element of selectionIds)designCaptions[element]={...designCaptions[element],[selectionDraft.field]:selectionDraft.value}
+  }
   if(sharedDraft && sharedDraft.design===activeShared && sharedDraft.language===captionLanguage &&
       isCaptionWordingField(sharedDraft.field) && typeof sharedDraft.value==="string"){
     for(const [element,design] of Object.entries(authored?.sharedLinks??{})){
@@ -677,14 +683,20 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const bound=!!docs.owners.get(id)?.entry || !!authored?.bindings[id]
     const guard=interactionFor(id)[runtimeCondition]===settledMenuCondition && !menuSettled
     const shown=permission.visible && !hiddenInDesign(id)
-    const usable=permission.visible && permission.enabled && bound
+    const hiddenByParent=authored && hierarchyAncestors(id,authored.hierarchy.parents).some(parent=>paintValue(parent,runtimeVisibility)===0)
+    const usable=permission.visible && !hiddenByParent && permission.enabled && bound
     return [id,{...permission,bound,shown,usable,guard}] as const
   }))
   const eligible=new Set([...rowInteraction].filter(([,row])=>row.usable && row.focusable).map(([id])=>id))
   const order=authored?.focusOrder??[]
+  const [orderDraft,setOrderDraft]=useState<{field:typeof focusOrder|"core.order";ids:string[];selection:string;index:number;revision:number;identity:string}>()
+  const previewRank=(field:typeof focusOrder|"core.order",index:number|null)=>setOrderDraft(index===null || !authored?undefined:
+    {field,ids:selectionIds,selection:selectionKey,index,identity,revision:authored.revision})
+  const activeRank=orderDraft?.identity===identity && orderDraft.selection===selectionKey && orderDraft.revision===authored?.revision?orderDraft:undefined
   const focusDraft=typed?.identity===identity && typed.field===focusOrder?
     typed:savingFields.filter(edit=>edit.identity===identity && edit.field===focusOrder).at(-1)
-  const previewOrder=previewFocusOrder(order,focusDraft?.element??"",
+  const previewOrder=activeRank?.field===focusOrder?previewSelectionFocusOrder(order,activeRank.ids,activeRank.index,eligible):
+    previewFocusOrder(order,focusDraft?.element??"",
     typeof focusDraft?.value==="number"?focusDraft.value:undefined,eligible)
   const preferredFocus=interactionFor(mainMenu)[focusInitial]
   const selectedInteraction=rowInteraction.get(docs.selected)
@@ -841,8 +853,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const rowSelection=movable(docs.selected) && docs.selected!==mainLogo && docs.selected!==mainBackdrop && docs.selected!==mainBackground && !isHeading(docs.selected) && !isContainer(docs.selected) && !isAuthoredImage(docs.selected)
     ?docs.selected:undefined
   const buttonSelection=rowSelection && mainMenuInteractionOwner(rowSelection,authored?.instances[rowSelection]?.preset)?rowSelection:undefined
-  const activeSample=appearanceSample?.identity===identity && appearanceSample.element===buttonSelection?appearanceSample.sample:"normal"
-  const sampleFor=(element:string)=>element===buttonSelection?activeSample:"normal"
+  const sampleSelection=buttonSelection && selectionIds.every(id=>mainMenuInteractionOwner(id,authored?.instances[id]?.preset))
+    ?selectionIds:buttonSelection?[buttonSelection]:[]
+  const activeSample=appearanceSample?.identity===identity && appearanceSample.selection===selectionKey?appearanceSample.sample:"normal"
+  const sampleFor=(element:string)=>sampleSelection.includes(element)?activeSample:"normal"
   const resolvedFace=(element:string,sample=sampleFor(element))=>
     resolveSampleField(fontOverrides?.[element],textFace,stateFonts?.[element],sample,originalStateFonts?.[element])
   const resolvedSize=(element:string,fields:FieldValues,sample=sampleFor(element))=>
@@ -854,7 +868,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const translation=values && field && !Object.hasOwn(values,field)
       ? values.fallbackWording??localizeCaption(authored?.captionOverrides[element]??{},authored?.localizedCaptions[element],captionLanguage).fallback()
       : undefined
-    return {...resolveCaption(effectiveValues,dictionary,english,translation),translationFallback:translation?.source}
+    return resolveCaption(effectiveValues,dictionary,english,translation,studioResources)
   }
   const selectedFaceId=resolvedFace(docs.selected)
   const selectedFontStatus=fontStatus(selectedFaceId)
@@ -993,13 +1007,11 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     return validateButtonBounds(id,fields,committedCaptions,mainMenuHitSettings(id,fields,originals),
       buttonMinimumSide({...originals[id],...fields[id]}))
   }
-  const [orderDraft,setOrderDraft]=useState<{element:string;index:number;revision:number;identity:string}>()
   const paintOrder=useMemo(()=>{
     if(!authored?.hierarchy)return []
-    const preview=orderDraft?.identity===identity && orderDraft.revision===authored.revision &&
-      orderDraft.element===docs.selected?orderDraft:undefined
-    return hierarchyPaintOrder(authored.hierarchy,preview?.element,preview?.index)
-  },[authored,orderDraft,identity,docs.selected])
+    const preview=activeRank?.field==="core.order"?activeRank:undefined
+    return hierarchyPaintOrder(authored.hierarchy,preview?.ids,preview?.index)
+  },[authored,activeRank])
   const arranging=mainMenuDesign && authored && originals && content?.arrange &&
     Object.keys(authored.instances).some(id=>Object.hasOwn(originals[id]??{},"layout.flow"))?
     arrangeHierarchy(authored.hierarchy,design,originals,id=>{
@@ -1122,18 +1134,19 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     height:arranging?.sizes.get(docs.selected)?.height??inspectorSize?.height??null,
     measurement:content?"unavailable" as const:"pending" as const,
   }:undefined
-  function validateCaption(field:CaptionField,value:string){
+  function validateCaptionFor(element:string|undefined,field:CaptionField,value:string){
     if(field==="text.literal" || field==="text.formatted" || field==="text.fallback"){
       const error=captionError(value,field==="text.formatted")
       if(error)return error
     }
-    if(!rowSelection || !hit)return null
-    const candidate={...committedCaptions,[rowSelection]:{...committedCaptions[rowSelection],[field]:value}}
+    if(!element || !originals || !movable(element) || !mainMenuInteractionOwner(element,authored?.instances[element]?.preset))return null
+    const candidate={...committedCaptions,[element]:{...committedCaptions[element],[field]:value}}
     // An authored button can enter resource mode before its first key is assigned.
-    const next={...authored?.captionOriginals[rowSelection],...candidate[rowSelection]}
-    if(authoredInstance(rowSelection) && next["text.mode"]==="gxt" && !next["text.key"] && !next["text.fallback"])
+    const next={...authored?.captionOriginals[element],...candidate[element]}
+    if(authoredInstance(element) && next["text.mode"]==="gxt" && !next["text.key"] && !next["text.fallback"])
       return null
-    return hitAreaError(hit.mode,extent(rowSelection,committed,candidate),hit.insets)
+    return validateButtonBounds(element,committed,candidate,mainMenuHitSettings(element,committed,originals),
+      buttonMinimumSide({...originals[element],...committed[element]}))
   }
   function resolveRows(positions?:ReadonlyMap<MovableElement,Point>,focused?:string,hovered?:string,pressed?:string):DesignTextRow[]{
     if(!originals) return []
@@ -1473,15 +1486,15 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         }
         command={...command,moves}
       }else if((command.command==="set" || command.command==="reset") && "elements" in command && command.elements &&
-          (command.field===surfaceRadius || command.field===surfaceCorner || isCornerRadius(command.field))){
+          (changesButtonCorners(command.field??"") || isCaptionField(command.field))){
         const measurements:Record<string,SizeMeasurement>={}
         for(const element of command.elements){
-          if(!mainMenuInteractionOwner(element,current.state.instances[element]?.preset))continue
+          if(!isCaptionField(command.field) && !mainMenuInteractionOwner(element,current.state.instances[element]?.preset))continue
           const member=await measuredCommand({...command,element})
           if("measurement" in member && member.measurement)measurements[element]=member.measurement
         }
         command={...command,measurements}
-      }else if((command.command==="set" || command.command==="reset") && command.field!==runtimeCondition && command.field!==editorVisibility && command.field!==aspectLock && command.field!=="behavior.action" && !isImageSurfaceField(command.field??"") && !isAppearanceField(command.field??"") && command.field!==surfaceOpacity && !fieldState(command.field,surfaceOpacity) && "elements" in command && command.elements){
+      }else if((command.command==="set" || command.command==="reset") && command.field!=="core.parent" && command.field!=="core.order" && command.field!==focusOrder && !Object.values(focusDirections).some(field=>field===scopeField) && command.field!==runtimeCondition && command.field!==editorVisibility && command.field!==aspectLock && command.field!=="behavior.action" && !isImageSurfaceField(command.field??"") && !isAppearanceField(command.field??"") && command.field!==surfaceOpacity && !fieldState(command.field,surfaceOpacity) && "elements" in command && command.elements){
         const measurements:Record<string,SizeMeasurement>={}
         const proposal=selectionLayoutEdit(command.elements,command.field!,command.command==="set" && typeof command.value==="number"?command.value:undefined,
           designNumbers(current.state),current.state.originals,current.state.hierarchy)
@@ -1524,7 +1537,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           }
         }
         if(sameInspection && (command.command==="hierarchy" && command.elements.includes(docs.selected) ||
-          command.command==="reset" && command.field==="core.parent" && command.element===docs.selected)){
+          command.command==="reset" && command.field==="core.parent" && (command.element===docs.selected || command.elements?.includes(docs.selected)))){
           docs.revealInstance(docs.selected,mainMenu,hierarchyAncestors(docs.selected,next.hierarchy.parents))
         }
         if(command.command==="shared-create" || command.command==="shared-duplicate"){
@@ -1593,26 +1606,25 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   function orderingItems(ids:string[],target:string){
     if(!authored || playing || busy || !ids.length || ids.some(id=>!authored.hierarchy.available.includes(id)))return null
     const h=authored.hierarchy
-    const roots=hierarchyMoveRoots(h,ids)
-    const selected=new Set(roots)
-    const groups=new Set(roots.map(key=>h.parents[key]))
+    const groups=hierarchyOrderGroups(h,ids)
     function canMove(edge:"front"|"back"){
-      for(const parent of groups){
+      for(const [parent,group] of groups){
         const order=h.children[parent]
-        const count=order.filter(key=>selected.has(key)).length
-        const range=edge==="front"?order.slice(-count):order.slice(0,count)
-        if(range.some(key=>!selected.has(key)))return true
+        const range=edge==="front"?order.slice(-group.length):order.slice(0,group.length)
+        if(range.some((key,index)=>group[index]!==key))return true
       }
       return false
     }
     const send=(edge:"front"|"back")=>void edit({command:"order-selection",elements:ids,edge,expectedRevision:authored.revision})
-    const parent=h.parents[target]
-    const resetRank=parent && h.children[parent].indexOf(target)!==Math.min(h.baseline[target],h.children[parent].length-1)
+    const resetParent=canResetHierarchyParents(h,ids,authored.editor)
+    const resetRank=canResetHierarchyOrder(h,ids)
     return <>
       <ContextMenuItem disabled={!canMove("front")} onClick={()=>send("front")}><BringToFront/>Bring to Front</ContextMenuItem>
       <ContextMenuItem disabled={!canMove("back")} onClick={()=>send("back")}><SendToBack/>Send to Back</ContextMenuItem>
-      {ids.length===1 && resetRank && <ContextMenuItem onClick={()=>void edit({command:"reset",element:target,field:"core.order"})}><RotateCcw/>Reset Visual Order</ContextMenuItem>}
-      {ids.length===1 && parent!==h.creationParents[target] && <ContextMenuItem onClick={()=>void edit({command:"reset",element:target,field:"core.parent"})}><RotateCcw/>Reset Parent</ContextMenuItem>}
+      {resetRank && <ContextMenuItem onClick={()=>void edit(ids.length===1?{command:"reset",element:target,field:"core.order"}:
+        {command:"reset",elements:ids,field:"core.order",expectedRevision:authored.revision})}><RotateCcw/>Reset Visual Order</ContextMenuItem>}
+      {resetParent && <ContextMenuItem onClick={()=>void edit(ids.length===1?{command:"reset",element:target,field:"core.parent"}:
+        {command:"reset",elements:ids,field:"core.parent",expectedRevision:authored.revision})}><RotateCcw/>Reset Parent</ContextMenuItem>}
     </>
   }
   function canDeleteElements(ids:string[]){
@@ -1848,7 +1860,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       extent(id,design,committedCaptions,sampleFor(id)):size
     const geometry=movable(id) && specs["layout.x"] && specs["layout.y"]?
       {...mainMenuGeometry(id,inspected,originals,authored.hierarchy),...motionPositions?.[id]}:undefined
-    const linkedKind=authored.sharedDesigns[authored.sharedLinks[id]]?.kind
+    const linkedDesign=authored.sharedDesigns[authored.sharedLinks[id]]
     const button=Object.hasOwn(specs,"button.treatment")
     const resolvedUvs=(fields:FieldValues)=>specs[frameUvFields[0]]?spriteUvValues(originals[id],fields[id]??{},
       (fields[id]?.[imageFit]??originals[id][imageFit])===ImageFit.Tile && !button && !isAuthoredImage(id)?spriteUvBias:0):undefined
@@ -1864,7 +1876,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       framePaint:fill?{fill,values:committedAppearance[id]??{}}:undefined,
       font:specs[textSize]?(sample:AppearanceSample,target?:"baseline"|"shared")=>inspectorFace(id,sample,target):undefined,
       localFields:[...Object.keys(authored.overrides[id]??{}),...Object.keys(authored.imageOverrides[id]??{}),...Object.keys(authored.appearanceOverrides[id]??{}),
-        ...Object.keys(authored.stateFontOverrides[id]??{}),...(authored.fontOverrides[id]?[textFace]:[])],
+        ...Object.keys(authored.stateFontOverrides[id]??{}),...(authored.fontOverrides[id]?[textFace]:[]),...authored.captionLocalFields?.[id]??[],
+        ...(authored.captionModeBaselines[id]!==undefined?["text.mode"]:[])],
+      caption:authored.captionOriginals[id]?{values:{...authored.captionOriginals[id],...committedCaptions[id]},stored:committedCaptions[id]??{},
+        resolved:caption(id,designCaptions[id]),key:authored.localizedCaptions[id]?.key}:undefined,
       id,specs,original:originals[id],overrides:authored.overrides[id]??{},effective:{...originals[id],...inspected[id]},
       previewValues:{...originals[id],...design[id]},previewSize,
       uvs:resolvedUvs(inspected),previewUvs:resolvedUvs(design),
@@ -1880,14 +1895,15 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       hit:movable(id) && mainMenuInteractionOwner(id,authored.instances[id]?.preset)?mainMenuHitSettings(id,inspected,originals):undefined,
       captionColours:authored.appearanceOriginals[id]?.[textColour]?
         {original:authored.appearanceOriginals[id],values:committedAppearance[id]??{}}:undefined,
-      artworkResources:mainMenuInteractionOwner(id,authored.instances[id]?.preset)?{values:committedImages[id]??{},original:imageOriginals?.[id]}:undefined,
+      artworkResources:mainMenuInteractionOwner(id,authored.instances[id]?.preset)?{values:committedImages[id]??{},original:imageOriginals?.[id],
+        shared:linkedDesign?.kind==="button-caption"?linkedDesign.fields:undefined}:undefined,
       artworkAt:mainMenuInteractionOwner(id,authored.instances[id]?.preset)?(sample:AppearanceSample)=>buttonResource(id,"button.art",sampleLayers(sample))?.image??null:undefined,
-      sharedKind:linkedKind,container:isContainer(id),
+      sharedKind:linkedDesign?.kind,container:isContainer(id),
       authoredTypography:usesAuthoredTypography(id,committedCaptions),heading:isHeading(id),
       inherited:authored.sharedInherited[id]??{},
       pinned:authored.sharedBaseline[id]??[],created:!!authored.instances[id]}]
   })
-  const selectionDraftKey=(field:string)=>`${field}@${selectionKey}`
+  const selectionDraftKey=(field:string)=>`${isLocalizedCaptionField(field)?field+"@"+captionLanguage:field}@${selectionKey}`
   const editorFlags=multiple?selectionIds.flatMap(id=>{
     const row=docs.owners.get(id)
     if(!row || row.screen?.id!==mainMenu || row.kind==="screen")return []
@@ -2256,6 +2272,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         onClick={async()=>{if(await edit({command:"shared-detach",element:docs.selected}))setSharedChoice(undefined)}}>Detach Shared Design</Button>
     </div>}
   </FieldGroup>
+  const invalidNewSharedName=newSharedName!=="" && !validInstanceName(newSharedName)
   const sharedManagement=isManaging && <ScrollArea className="h-full">
     <div className="property-fields"><FieldGroup className="gap-2">
       <SharedDesignPicker items={sharedOptions} value={choice} select={chooseShared}
@@ -2269,10 +2286,15 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         event.preventDefault()
         if(sharedKind && validInstanceName(newSharedName))void edit({command:"shared-create",element:docs.selected,value:newSharedName,...(selectedCaptionOwner!==docs.selected && {captionOwner:selectedCaptionOwner})})
       }}>
-        <Field className="property-row">
+        <Field className="property-row" data-invalid={invalidNewSharedName}>
           <FieldLabel htmlFor="new-shared-design">New Design Name</FieldLabel>
-          <Input id="new-shared-design" value={newSharedName} maxLength={128} disabled={sharedScopeDisabled}
-            onChange={event=>setNewSharedName(event.target.value)}/>
+          <Input id="new-shared-design" value={newSharedName} disabled={sharedScopeDisabled} aria-invalid={invalidNewSharedName}
+            aria-describedby={invalidNewSharedName?"new-shared-name-error":undefined}
+            onChange={event=>setNewSharedName(event.target.value)}
+            onKeyDown={event=>{if(event.key==="Escape" && !event.nativeEvent.isComposing){
+              event.preventDefault();event.stopPropagation();setNewSharedName("")
+            }}}/>
+          {invalidNewSharedName && <FieldError id="new-shared-name-error">{nameValidationMessage}</FieldError>}
         </Field>
         <div className="flex flex-wrap gap-1">
           {sharedKind && <Button size="sm" variant="outline" type="submit"
@@ -2447,7 +2469,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                         }
                         if(optionsAudioSelected){setOptionsAudioUnavailableFor(value==="disabled"?identity:null);return}
                         const sample=appearanceSamples.find(sample=>sample.id===value)
-                        if(rowSelection && sample) setAppearanceSample({identity,element:rowSelection,sample:sample.id})
+                        if(buttonSelection && sample)setAppearanceSample({identity,selection:selectionKey,sample:sample.id})
                       }}>{(outroActive?outroSamples:sourcePromptStates??(optionsActive?optionsAudioSamples:appearanceSamples)).map(sample=><DropdownMenuRadioItem key={sample.id} value={sample.id} closeOnClick>
                       {sample.label}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup></DropdownMenuSubContent>
                   </DropdownMenuSub>
@@ -2620,26 +2642,32 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             fonts={fontCatalogue?.session===identity?fontCatalogue.faces:undefined} disabled={sharedScopeDisabled} edit={edit}
             leave={hasCanvas?undefined:leaveShared}
             preview={(field,value)=>setSharedDraft(value===undefined?undefined:{design:activeShared,field,value,language:isCaptionWordingField(field)?captionLanguage:undefined})}
-            uses={<>{sharedUses.length>0?<ul aria-label="Shared Design Uses">{sharedUses.map(element=>{
-              const row=docs.owners.get(element)
-              return <li key={element}><Button variant="ghost" size="sm" title={row?.label} disabled={!row?.screen}
-                onClick={()=>docs.selectInstance(element)}>{row?.label??element}</Button></li>
-            })}</ul>:<p className="text-xs text-muted-foreground">{isSourceStyleDefinition(sharedDefinition)?"No elements use this design.":sharedDefinition.kind==="polygon"?"No framing polygons use this design.":sharedDefinition.kind==="image"?"No images use this design.":sharedDefinition.kind==="container"?"No containers use this design.":"No captions use this design."}</p>}</>}/> :
+            uses={sharedUses.length?<SharedDesignUses uses={sharedUses} owners={docs.owners} select={docs.selectInstance}/>:
+              <p className="text-xs text-muted-foreground">{isSourceStyleDefinition(sharedDefinition)?"No elements use this design.":sharedDefinition.kind==="polygon"?"No framing polygons use this design.":sharedDefinition.kind==="image"?"No images use this design.":sharedDefinition.kind==="container"?"No containers use this design.":"No captions use this design."}</p>}/> :
             activeShared?<div className="property-fields">
               <p>The Shared Design is unavailable in this revision.</p><Button size="sm" onClick={leaveShared}>This Screen</Button>
             </div> : sharedManagement || (multiple && authored && paint && <SelectionProperties paint={paint} key={identity+selectionKey} count={selectionIds.length}
+              previewOrder={index=>previewRank("core.order",index)} previewFocus={index=>previewRank(focusOrder,index)}
+              navigation={selectionIds.every(id=>rowInteraction.has(id))?{order:order.filter(id=>eligible.has(id)),choices:focusChoices,
+                members:selectionIds.map(id=>({id,values:interactionFor(id),local:authored.interactionOverrides[id],ordered:authored.focusOrderOverrides.includes(id)}))}:undefined}
+              hierarchyInspector={{hierarchy:authored.hierarchy,ids:selectionIds,owners:docs.owners,editor:authored.editor,revision:authored.revision,edit}}
               fonts={fontCatalogue?.session===identity?fontCatalogue.faces:undefined}
               assignFaces={(field,faceValues,resetTarget)=>edit({command:"set",elements:selectionIds,expectedRevision:authored.revision,field,faceValues,resetTarget})}
               installation={identity} previewSurface={(field,value)=>setSelectionPreview(value===undefined?null:
                 {identity,selection:selectionKey,field,value,revision:authored.revision})}
               layouts={selectedLayouts} editorFlags={editorFlags} changeLock={value=>void edit({command:"lock",elements:selectionIds,value,expectedRevision:authored.revision})}
               locked={selectionIds.some(id=>locked(id) || authored.hierarchy.movable.includes(id) && !authored.hierarchy.available.includes(id))} readOnly={playing||busy}
-              drafts={Object.fromEntries(["layout.x","layout.y","layout.width","layout.height","transform.rotation",...Object.values(paddingFields),
+              captionEditing={{language:captionLanguage,available:!!availableLanguage,resources,
+                validate:(field,value)=>selectionIds.map(id=>validateCaptionFor(id,field,value)).find(Boolean)??null,
+                preview:(field,value)=>setSelectionPreview(value===null?null:{identity,selection:selectionKey,revision:authored.revision,language:captionLanguage,field,value}),
+                change:(field,value,target)=>value===undefined?edit({command:"reset",elements:selectionIds,expectedRevision:authored.revision,field,resetTarget:target}):
+                  edit({command:"set",elements:selectionIds,expectedRevision:authored.revision,field,value})}}
+              drafts={Object.fromEntries([...captionWordingFields,"state.time",focusOrder,"core.order","layout.x","layout.y","layout.width","layout.height","transform.rotation",...Object.values(paddingFields),
                 ...Object.keys(containerLayout.container),...Object.keys(containerLayout.child),"layout.paddingHorizontal","layout.paddingVertical",
                  "button.gap",...Object.values(hitInsetFields),...Object.keys(imageSizeLimits),...[...selectionCaptionMetrics,...captionEffectNumbers,...headingPassOffsets].map(item=>item.field),...frameVertexFields,...frameUvFields,...Object.values(imageCropFields),
                 surfaceRadius,...cornerRadiusFields,"surface.borderWidth",...appearanceSamples.flatMap(({id})=>id==="normal"?[surfaceOpacity]:[stateField(id,surfaceOpacity),stateField(id,textSize)]),
                 ...[...frameCorners.map(frameCornerColour),headingShadowColour,...captionEffectColours.flatMap(({field})=>appearanceSamples.map(({id})=>id==="normal"?field:stateField(id,field))),
-                  "surface.color","surface.borderColor",...appearanceSamples.map(({id})=>id==="normal"?imageTint:stateField(id,imageTint)),...appearanceSamples.filter(({id})=>id!=="normal").map(({id})=>`state.${id}.surface.borderColor`),...appearanceSamples.map(({id})=>
+                  "surface.color","surface.borderColor",...appearanceSamples.filter(({id})=>id!=="normal").map(({id})=>`state.${id}.surface.color`),...appearanceSamples.map(({id})=>id==="normal"?imageTint:stateField(id,imageTint)),...appearanceSamples.filter(({id})=>id!=="normal").map(({id})=>`state.${id}.surface.borderColor`),...appearanceSamples.map(({id})=>
                   id==="normal"?textColour:stateTextColour(id))].flatMap(field=>
                   colourChannels.map(channel=>field+".draft."+channel))].map(field=>[field,docs.numericDrafts[sortedSelection[0]]?.[selectionDraftKey(field)]]))}
               remember={(field,text)=>docs.setFieldDraft(selectionDraftKey(field),text,sortedSelection[0])}
@@ -2665,7 +2693,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               pair={fields=>edit({command:"set-fields",elements:selectionIds,expectedRevision:authored.revision,fields})}
               changeCondition={value=>value===undefined?edit({command:"reset",elements:selectionIds,expectedRevision:authored.revision,field:runtimeCondition}):
                 edit({command:"set",elements:selectionIds,expectedRevision:authored.revision,field:runtimeCondition,value})}
-              change={(field,value,resetTarget)=>edit({command:value===undefined?"reset":"set",elements:selectionIds,expectedRevision:authored.revision,field,value,resetTarget})}/>) || sharedOwner && <ElementProperties localFields={localFieldIds} paint={paint} key={identity+"/"+selectedCaptionOwner} installation={identity} owner={sharedOwner} hierarchy={authored?.hierarchy} hierarchyRows={docs.owners} hierarchyEditor={authored?.editor} revision={authored?.revision??0} previewOrder={index=>setOrderDraft(index===null?undefined:{element:docs.selected,index,revision:authored!.revision,identity})}
+              change={(field,value,resetTarget)=>edit({command:value===undefined?"reset":"set",elements:selectionIds,expectedRevision:authored.revision,field,value,resetTarget})}/>) || sharedOwner && <ElementProperties localFields={localFieldIds} paint={paint} key={identity+"/"+selectedCaptionOwner} installation={identity} owner={sharedOwner} hierarchy={authored?.hierarchy} hierarchyRows={docs.owners} hierarchyEditor={authored?.editor} revision={authored?.revision??0} previewOrder={index=>previewRank("core.order",index)}
             focusAfterOpen={focusAfterPartOpen} openChild={id=>{
               const child=docs.owners.get(id)
               if(!child?.screen || child.parent!==docs.selected)return
@@ -2715,7 +2743,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 promptCaptionContext(resource)?.owner===docs.selected && (!!authored.captionOverrides[resource] || !!authored.sharedLinks[resource])),
               shared:!!authored.sharedLinks[selectedCaptionOwner],original:authored.captionOriginals[selectedCaptionOwner],values:committedCaptions[selectedCaptionOwner]??{},
               modeBaseline:authored.captionModeBaselines[selectedCaptionOwner],
-              resolved:caption(selectedCaptionOwner,designCaptions[selectedCaptionOwner]),resources,validate:validateCaption,
+              resolved:caption(selectedCaptionOwner,designCaptions[selectedCaptionOwner]),resources,validate:(field,value)=>validateCaptionFor(rowSelection,field,value),
               generatedKey:authored.localizedCaptions[selectedCaptionOwner]?.key, availableLanguage:!!availableLanguage,
             }}
             appearance={selectedAppearance && {originals:selectedAppearance,values:committedAppearance[docs.selected]??{},hasStates:!!buttonSelection}}
@@ -2744,12 +2772,12 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       <ResizablePanel id="dock" panelRef={dock} defaultSize="40px" minSize="90px" collapsible collapsedSize="40px"
         onResize={size=>setDockClosed(size.inPixels<=41)}>
         <Tabs defaultValue="History" className="h-full min-h-0 gap-0">
-          <div className="studio-tab-strip pane-tab-strip dock-tab-strip"><TabsList aria-label="Output Dock" variant="line" className="studio-tab-list">
+          <div className="studio-tab-strip pane-tab-strip dock-tab-strip"><TabsList aria-label="Output Dock" className="studio-tab-list">
             {["History","Build Output","Diagnostics"].map(s=><TabsTrigger key={s} value={s} className="studio-tab" onClick={()=>{if(dockClosed)toggleDock()}}>{s}</TabsTrigger>)}
           </TabsList><Button size="icon-xs" variant="ghost" onClick={toggleDock}
             aria-label={dockClosed?"Expand output dock":"Collapse output dock"} aria-expanded={!dockClosed}>
             {dockClosed?<ChevronUp/>:<ChevronDown/>}</Button></div>
-          {!dockClosed && <><TabsContent value="History" className="min-h-0 overflow-hidden"><History key={identity} authored={authored}/></TabsContent>
+          {!dockClosed && <><TabsContent value="History" className="min-h-0 overflow-hidden"><History key={identity} authored={authored} owners={docs.owners}/></TabsContent>
             <TabsContent value="Build Output" className="studio-native-scroll min-h-0 overflow-auto"/>
             <TabsContent value="Diagnostics" className="studio-native-scroll min-h-0 overflow-auto p-3">
               {message||info}

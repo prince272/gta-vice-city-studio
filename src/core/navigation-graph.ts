@@ -16,6 +16,7 @@ export interface NavigationEdge {
   target:string
   action:string
   label:string
+  sourceCaption?:string
   kind:"forward"|"back"|"confirmation"|"lifecycle"
   condition?:string
   conditionLine?:number
@@ -62,6 +63,7 @@ export function navigationGraph(screens:MenuDocument[],rows:ReadonlyMap<string,B
       const requiresBindings=kind==="back" && screen.id==="MENUPAGE_KEYBOARD_CONTROLS" && action!=="MENUACTION_DONTCANCEL"
       if(requiresBindings)condition=[condition,"All required controls have a key binding"].filter(Boolean).join(" · ")
       edges.push({id:[owner,action,target].join("|"),owner,source:screen.id,target,action,label,kind,condition,
+        sourceCaption:rows.get(owner)?.entry?.caption??undefined,
         conditionLine:requiresBindings?5225:undefined,gameState,sourceLine,dispatchLine})
     }
     function back(owner:string,action:string,label:string,sourceLine?:number){

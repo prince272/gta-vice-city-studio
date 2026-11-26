@@ -18,7 +18,7 @@ async function inspectRow(row, expected, forced) {
     const view=node.closest('[data-slot="scroll-area-viewport"]')
     const track=node.closest('[data-slot="scroll-area"]').querySelector('[data-slot="scroll-area-scrollbar"]')
     const content=node.querySelector(".element-row")
-    const [chevron,glyph,name,descriptor]=content.children
+    const [chevron,glyph,name]=content.children
     const limits=el=>{const {left,right,top,bottom,width,height}=el.getBoundingClientRect();return {left,right,top,bottom,width,height}}
     const controls=Array.from(node.parentElement.querySelectorAll(":scope > button"))
     const targets=[node,glyph,...controls].map(el=>{
@@ -34,19 +34,22 @@ async function inspectRow(row, expected, forced) {
     return {id:node.dataset.instanceId, name:node.getAttribute("aria-label"),description:node.getAttribute("aria-description"),
       selected:node.getAttribute("aria-selected")==="true",focused:node.matches(":focus-visible"),
       viewport:[view.clientWidth,view.scrollWidth],track:track&&limits(track),row:limits(node),
+      slotWidths:[getComputedStyle(chevron).width,getComputedStyle(glyph).flexBasis],
       chevron:limits(chevron),glyph:limits(glyph),label:limits(name),textOverflow:getComputedStyle(name).textOverflow,
-      descriptor:limits(descriptor),descriptorText:descriptor.textContent,descriptorColor:getComputedStyle(descriptor).color,
+      visibleText:content.innerText.trim(),nameColor:getComputedStyle(name).color,slots:content.childElementCount,
       focusStyle:css.outlineStyle,outlineColor:css.outlineColor,colors:[css.backgroundColor,css.color],system,
       targets,controls:controls.map(el=>el.getAttribute("aria-label"))}
   })
   assert.equal(sample.name,expected)
-  assert.ok(sample.description.split(" · ").includes(sample.descriptorText))
+  assert.equal(sample.visibleText,expected)
+  assert.equal(sample.slots,3)
   assert.ok(sample.viewport[1]<=sample.viewport[0]+1)
   assert.ok(sample.chevron.right<=sample.glyph.left && sample.glyph.right<=sample.label.left)
-  assert.equal(sample.glyph.width,20)
-  assert.equal(sample.chevron.width,20)
+  assert.deepEqual(sample.slotWidths,["20px","20px"])
+  // Fractional Electron zoom can introduce float error when Chromium converts the rectangle back to CSS pixels.
+  for(const slot of [sample.glyph,sample.chevron])assert.ok(Math.abs(slot.width-20)<0.001,JSON.stringify(slot))
   assert.ok(sample.label.width>0 && sample.textOverflow==="ellipsis")
-  if(sample.descriptor.width)assert.ok(sample.label.right<=sample.descriptor.left+1)
+  assert.ok(Math.abs(sample.row.right-sample.label.right)<=8)
   assert.ok(sample.targets.every(target=>target.hit),JSON.stringify(sample))
   const last=sample.controls.length?sample.targets.at(-1).rect:sample.row
   if(sample.track)assert.ok(last.right<=sample.track.left+1,JSON.stringify({last,track:sample.track}))
@@ -54,7 +57,7 @@ async function inspectRow(row, expected, forced) {
   else if(forced)assert.equal(sample.focusStyle,"none")
   if(forced && sample.selected){
     assert.deepEqual(sample.colors,sample.system)
-    assert.equal(sample.descriptorColor,sample.colors[1])
+    assert.equal(sample.nameColor,sample.colors[1])
     if(sample.focused)assert.equal(sample.outlineColor,sample.colors[1])
   }
   return sample
@@ -84,7 +87,7 @@ async function inspectLayout(theme,layout,forced=false) {
   const selected=await inspectRow(row(start),"Start Game",forced)
   await row(start).hover()
   const hovered=await inspectRow(row(start),"Start Game",forced)
-  for(const key of ["row","label","descriptor","controls","targets"])
+  for(const key of ["row","label","controls","targets"])
     assert.deepEqual(hovered[key],selected[key],"Hover keeps the same "+key)
   const focus=await inspectRow(row(options),"Options",forced)
   assert.ok(selected.selected && !selected.focused && !focus.selected && focus.focused)
@@ -102,8 +105,8 @@ async function inspectLayout(theme,layout,forced=false) {
   }
   assert.deepEqual(selected.controls,["Hide in Designer · Start Game","Lock Element · Start Game"])
   assert.equal(selected.row.height,focus.row.height)
-  assert.equal(screen.descriptorText,"Screen");assert.equal(selected.descriptorText,"Menu Text")
-  if(layout==="minimum")assert.equal(selected.descriptor.width,0)
+  assert.ok(screen.description.split(" · ").includes("Screen"))
+  assert.ok(selected.description.split(" · ").includes("Menu Text"))
   let focusedSelection
   if(forced){
     await row(options).press("ArrowUp")

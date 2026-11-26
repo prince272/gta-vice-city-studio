@@ -1,5 +1,4 @@
 import assert from "node:assert/strict"
-import {checkPaneIndicators} from "./element-search.mjs"
 import fs from "node:fs/promises"
 import path from "node:path"
 import { button, editorFailure, privateAuthoringLease, stoppedEditor, until } from "./stopped-editor.mjs"
@@ -51,6 +50,9 @@ async function layout(page, capture) {
         }),
         selected:style.backgroundColor, panel:getComputedStyle(document.body).backgroundColor,
         track:getComputedStyle(strip).backgroundColor,
+        labelDecoration:getComputedStyle(trigger).textDecorationLine,
+        triggerAfter:trigger===surface?null:getComputedStyle(trigger,"::after").content,
+        bottomBorder:getComputedStyle(trigger).borderBottomWidth,
       }
     })
     assert.deepEqual(shape.radii, ["11px","11px","0px","0px"], name)
@@ -60,7 +62,9 @@ async function layout(page, capture) {
     for (const shoulder of shape.shoulders) {
       assert.deepEqual(shoulder, {curved:true,width:5,height:5,atBottom:true,background:shape.selected}, name)
     }
-    if(name==="Interface Browser" || name==="Inspector")shape.indicators=await checkPaneIndicators(list)
+    assert.equal(shape.labelDecoration,"none",name)
+    assert.equal(shape.bottomBorder,"0px",name)
+    if(shape.triggerAfter!==null)assert.equal(shape.triggerAfter,"none",name)
     strips[name] = shape
   }
   evidence.checks.push({capture, ...await page.evaluate(()=>({width:innerWidth,scale:devicePixelRatio})), strips})

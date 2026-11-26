@@ -1,5 +1,5 @@
 {
-  "specification": "10daf6f2a46627ac5fcb81d5a8d56d5ea522ccbd028348d5dae66eb128a0a5ed",
+  "specification": "d5064bf577d4b4b564ecdfd7fd7665ac86844ca12110af6417d92fe6c7f3f384",
   "source": "Prompt.md (one-based lines; full rows/sections define applicability and expected result)",
   "targets": {
     "A": "Windows Electron Studio, isolated Design and embedded adapted reVC",
@@ -3158,7 +3158,10 @@
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-selection-button-style"
+        ]
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -5312,11 +5315,29 @@
       "section": "Phase 12 — Verify Gate A First, Then Gate B and Whole-Product Completion",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/core/menu-document.ts",
+        "src/studio/renderer/features/interface-tool/elements/elements.tsx",
+        "resources/catalogue/wasm-menus.json"
+      ],
+      "tests": [
+        "tests/e2e/screen-discovery.mjs",
+        "tests/e2e/element-search.mjs",
+        "tests/e2e/element-tree-insertion.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Verify the registered stopped journeys and map the remaining source and host assertions.",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "screen-discovery",
+          "element-search",
+          "element-tree-insertion"
+        ],
+        "scope": "On a stock connected installation, compare registered menu and HUD documents, stable entry order, registered owned parts, workflow paths and recursive ARIA levels against the catalogue. Check tree imagery, stationary search/header and empty Container insertion. Unregistered renderer-owned parts still require source inventory."
+      },
+      "implementationStatus": "Partially implemented"
     },
     "A/case/THMB-02": {
       "gate": "A",
@@ -5327,11 +5348,26 @@
       "section": "Phase 12 — Verify Gate A First, Then Gate B and Whole-Product Completion",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/core/menu-document.ts",
+        "src/studio/renderer/features/interface-tool/elements/elements.tsx"
+      ],
+      "tests": [
+        "tests/e2e/screen-discovery.mjs",
+        "tests/e2e/confirmation-design.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Verify the registered stopped journeys and map the remaining source and host assertions.",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "screen-discovery",
+          "confirmation-design"
+        ],
+        "scope": "Check the Lucide Screen glyph and absence of embedded preview imagery in every registered document row. The three required authentic Design comparisons remain open."
+      },
+      "implementationStatus": "Partially implemented"
     },
     "A/case/THMB-03": {
       "gate": "A",
@@ -5342,11 +5378,29 @@
       "section": "Phase 12 — Verify Gate A First, Then Gate B and Whole-Product Completion",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/core/menu-document.ts",
+        "src/studio/renderer/features/interface-tool/elements/elements.tsx",
+        "src/studio/renderer/documents.tsx"
+      ],
+      "tests": [
+        "tests/e2e/tree-selection.mjs",
+        "tests/e2e/element-search.mjs",
+        "tests/e2e/document-transition.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Verify the registered stopped journeys and map the remaining source and host assertions.",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "tree-selection",
+          "element-search",
+          "document-transition"
+        ],
+        "scope": "Exercise pointer, keyboard, filtered selection and document transitions, including primary removal, remaining inspector/canvas owner and reconnect."
+      },
+      "implementationStatus": "Partially implemented"
     },
     "A/case/THMB-04": {
       "gate": "A",
@@ -5446,24 +5500,46 @@
     },
     "A/case/THMB-10": {
       "gate": "A",
-      "name": "`THMB-10` Elements source, descriptors and actions",
+      "name": "`THMB-10` Elements source, names and actions",
       "source": [
         3661
       ],
       "section": "Phase 12 — Verify Gate A First, Then Gate B and Whole-Product Completion",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/features/interface-tool/elements/elements.tsx",
+        "src/services/authoring.py",
+        "src/studio/renderer/studio.tsx",
+        "src/services/visual_hierarchy.py"
+      ],
+      "tests": [
+        "tests/e2e/main-menu-editor-metadata.mjs",
+        "tests/e2e/main-menu-editor-visibility.mjs",
+        "tests/e2e/main-menu-hierarchy-options.mjs",
+        "tests/integration/test_authoring.py"
+      ],
       "evidence": [],
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-editor-locks",
+          "main-menu-inherited-locks",
+          "main-menu-parent-options",
+          "main-menu-visual-order-options",
+          "main-menu-selection-parent",
+          "main-menu-selection-order"
+        ],
+        "scope": "Exercise the tree lock and Properties unlock for each nonstructural stock Main Menu owner and public presets placed under a Screen and a Container. Compare the journal, disabled name, selection, paint, Undo, Redo, reconnect and the restored editable value. Exercise enclosing locks on Backdrop, Selection Highlight, Game Cursor and a nested Container. Inspect protected descendants, editor visibility, geometry and hierarchy eligibility, safe bound navigation and an independent child lock through reconnect. Check the Main Menu Parent and Visual Order fields across source parts, nested Containers and public insertions. Compare protected readouts, stable owner IDs and recovered paint order. Exercise grouped Parent and Visual Order on source and created owners, including mixed values and atomic recovery."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "A/case/THMB-11": {
       "gate": "A",
@@ -5516,7 +5592,8 @@
         "tests/e2e/element-accessibility.ps1",
         "tests/e2e/element-search.mjs",
         "tests/e2e/element-tree-insertion.mjs",
-        "tests/e2e/tree-commands.mjs"
+        "tests/e2e/tree-commands.mjs",
+        "tests/e2e/tree-selection.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -5527,10 +5604,12 @@
           "element-accessibility",
           "element-search",
           "element-tree-insertion",
-          "tree-commands"
+          "tree-commands",
+          "tree-selection"
         ],
-        "scope": "Read the labelled tree, selected Start Game row, focused Options row and expanded Main Menu through Windows UI Automation. Measure responsive geometry, tab/search focus, mouse and keyboard disclosure, hierarchy moves, keyboard actions and context menus."
-      }
+        "scope": "Read the labelled tree, selected Start Game row, focused Options row and expanded Main Menu through Windows UI Automation. Measure responsive geometry, tab/search focus, mouse and keyboard disclosure, hierarchy moves, keyboard actions and context menus. Verify focused Space, Ctrl+Space and pointer range selection under the Main Menu ownership rule."
+      },
+      "implementationStatus": "Partially implemented"
     },
     "A/section/elements-browser-layout-and-hierarchy-measured-ui-acceptance-eltree": {
       "gate": "A",
@@ -5581,7 +5660,7 @@
           "reusable-insertion",
           "studio-tabs"
         ],
-        "scope": "Measure the single Elements/Assets header, default Elements tab, named far-right plus outside TabsList, leading search icon and stationary full-width search over tree scroll. Verify tab-local search and settled Assets scroll after switching in compact Studio. Exercise insertion from the same anchored picker. Measure the generated line on the selected browser and inspector triggers, both rounded shoulders and the four strips' lower joins in Light and Dark.",
+        "scope": "Measure the single Elements/Assets header, default Elements tab, named far-right plus outside TabsList, leading search icon and stationary full-width search over tree scroll. Verify tab-local search and settled Assets scroll after switching in compact Studio. Exercise insertion from the same anchored picker. Measure the selected surface, rounded shoulders and panel joins of all four tab strips in Light and Dark.",
         "assertions": "10daf6f2a46627ac5fcb81d5a8d56d5ea522ccbd028348d5dae66eb128a0a5ed"
       }
     },
@@ -5613,7 +5692,7 @@
         "requiredAreas": [
           "element-search"
         ],
-        "scope": "Measure Choose Slot and Confirm Overwrite collapsed and expanded, accessible names, 20 px slots, aligned descriptors and a continuous hit surface across each usable row. Move keyboard focus to the first child while its Screen remains selected. Monitor canvas drawing, bitmap creation and capture during workflow/Screen disclosure, filtering and scrolling. Reconnect to the same journal and verify the saved expansion.",
+        "scope": "Measure Choose Slot and Confirm Overwrite collapsed and expanded, accessible names, 20 px slots, flexible name widths and a continuous hit surface across each usable row. Move keyboard focus to the first child while its Screen remains selected. Monitor canvas drawing, bitmap creation and capture during workflow/Screen disclosure, filtering and scrolling. Reconnect to the same journal and verify the saved expansion.",
         "assertions": "10daf6f2a46627ac5fcb81d5a8d56d5ea522ccbd028348d5dae66eb128a0a5ed"
       }
     },
@@ -5630,7 +5709,10 @@
         "src/studio/renderer/features/interface-tool/elements/elements.tsx",
         "src/studio/renderer/documents.tsx",
         "src/core/menu-document.ts",
-        "src/studio/renderer/styles/studio.css"
+        "src/studio/renderer/styles/studio.css",
+        "src/studio/renderer/element-properties.tsx",
+        "src/services/authoring.py",
+        "src/studio/renderer/studio.tsx"
       ],
       "tests": [
         "tests/e2e/source-names.mjs",
@@ -5638,7 +5720,10 @@
         "tests/e2e/element-tree-insertion.mjs",
         "tests/e2e/element-row-geometry.mjs",
         "tests/e2e/element-accessibility.mjs",
-        "tests/e2e/tree-commands.mjs"
+        "tests/e2e/tree-commands.mjs",
+        "tests/e2e/main-menu-editor-metadata.mjs",
+        "tests/e2e/main-menu-editor-visibility.mjs",
+        "tests/e2e/main-menu-interaction.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -5650,14 +5735,20 @@
           "element-search",
           "element-tree-insertion",
           "element-accessibility",
-          "tree-commands"
+          "tree-commands",
+          "main-menu-editor-names",
+          "main-menu-editor-locks",
+          "main-menu-editor-visibility",
+          "main-menu-inherited-locks",
+          "main-menu-selection-navigation"
         ],
-        "scope": "Verify invalid tree Rename recovery through filter and reconnect, explicit cancellation, and a single commit on the intended owner. Measure source Main Menu and authored Container/Button visual glyphs, descriptor placement, name, uniform row rhythm and separate trailing controls. Compare the commands reached with Shift+F10 and right-click on the source Start Game Button. Compare Menu Text, Status Panel and Menu Entry glyphs with their source technical types and roles. Check the action lane before and during hover, tab-accessible eye/lock dispatch, inherited lock and once-only journal changes.",
+        "scope": "Verify invalid tree Rename recovery through filter and reconnect, explicit cancellation, and a single commit on the intended owner. Measure source Main Menu and authored Container/Button visual glyphs, name layout, uniform row rhythm and separate trailing controls. Compare the commands reached with Shift+F10 and right-click on the source Start Game Button. Compare Menu Text, Status Panel and Menu Entry glyphs with their source technical types and roles. Check the action lane before and during hover, tab-accessible eye/lock dispatch, inherited lock and once-only journal changes. Validate editor-only names on all 17 stock Main Menu owners and all public presets placed on the Screen and inside a Container. Check Unicode scalar limits, invalid drafts, unchanged paint and runtime state, one transaction, Undo/Redo, reconnect and both contextual name restoration targets. Exercise the tree lock and Properties unlock for each nonstructural stock Main Menu owner and public presets placed under a Screen and a Container. Compare the journal, disabled name, selection, paint, Undo, Redo, reconnect and the restored editable value. Observe the editor eye for every placed Main Menu source owner and five public presets on both eligible parents. Compare shown and hidden paint, editor and runtime revisions, source or creation reset, Undo/Redo and reconnect. Exercise enclosing locks on Backdrop, Selection Highlight, Game Cursor and a nested Container. Inspect protected descendants, editor visibility, geometry and hierarchy eligibility, safe bound navigation and an independent child lock through reconnect. Check a chosen default and a directional reference to a nested child across runtime visibility, reconnect and reset. The editing eye preserves the stored target's eligibility.",
         "assertions": "10daf6f2a46627ac5fcb81d5a8d56d5ea522ccbd028348d5dae66eb128a0a5ed"
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "A/case/ELTREE-04": {
       "gate": "A",
@@ -5671,7 +5762,12 @@
       "implementation": [
         "src/studio/renderer/features/interface-tool/elements/elements.tsx",
         "src/studio/renderer/components/ui/tree.tsx",
-        "src/studio/renderer/styles/studio.css"
+        "src/studio/renderer/styles/studio.css",
+        "src/services/visual_hierarchy.py",
+        "src/services/authoring.py",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx"
       ],
       "tests": [
         "tests/e2e/element-tree-insertion.mjs",
@@ -5679,19 +5775,25 @@
         "tests/e2e/caption-fallback-fixture.py",
         "tests/e2e/main-menu-containers.mjs",
         "tests/e2e/main-menu-container-surface.mjs",
-        "tests/e2e/tree-commands.mjs"
+        "tests/e2e/tree-commands.mjs",
+        "tests/e2e/main-menu-hierarchy-options.mjs",
+        "tests/integration/test_authoring.py"
       ],
       "evidence": [],
       "result": "Not Run",
       "next": "Run the mapped hierarchy journeys on one stable stopped candidate.",
       "editorAcceptance": {
         "mapping": "Complete",
-        "scope": "Measure level-17 sibling insertion and adaptive indentation at three pane widths, virtual search, journal-preserving Cancel, actual pointer reorder and intentional reparent, Undo/Redo, reopen and Reset to Creation Defaults. Compare the full rendered Main Menu branch with canonical child/part records, near-depth guide spacing, complete paths and sibling ARIA. Reject cycles, detachment of protected source parts, navigation targets as children and cross-Screen moves/selection. Expand an empty Container, insert its first Text child, undo both creations and compare the restored overrides.",
+        "scope": "Measure level-17 sibling insertion and adaptive indentation at three pane widths, virtual search, journal-preserving Cancel, actual pointer reorder and intentional reparent, Undo/Redo, reopen and Reset to Creation Defaults. Compare the full rendered Main Menu branch with canonical child/part records, near-depth guide spacing, complete paths and sibling ARIA. Reject cycles, detachment of protected source parts, navigation targets as children and cross-Screen moves/selection. Expand an empty Container, insert its first Text child, undo both creations and compare the restored overrides. Check the Main Menu Parent and Visual Order fields across source parts, nested Containers and public insertions. Compare protected readouts, stable owner IDs and recovered paint order. Exercise grouped Parent and Visual Order on source and created owners, including mixed values and atomic recovery.",
         "requiredAreas": [
           "element-tree-insertion",
           "main-menu-containers",
           "main-menu-container-surface",
-          "tree-commands"
+          "tree-commands",
+          "main-menu-parent-options",
+          "main-menu-visual-order-options",
+          "main-menu-selection-parent",
+          "main-menu-selection-order"
         ],
         "assertions": "10daf6f2a46627ac5fcb81d5a8d56d5ea522ccbd028348d5dae66eb128a0a5ed"
       }
@@ -5748,14 +5850,15 @@
       "tests": [
         "tests/e2e/element-search.mjs",
         "tests/e2e/document-transition.mjs",
-        "tests/e2e/element-tree-insertion.mjs"
+        "tests/e2e/element-tree-insertion.mjs",
+        "tests/e2e/tree-selection.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
       "next": "Run the stopped Windows element-search journey and complete the other hierarchy and movement assertions on the same candidate.",
       "editorAcceptance": {
         "mapping": "Partial",
-        "scope": "Filtered Main Menu selection Reveal restores the selected row, roving tab position and scroll. Arrow navigation keeps the inspected element and open documents. Explicit Screen inspection survives reopen. Returning to its tab restores the previously selected element. Measure level-17 sibling insertion and adaptive indentation at three pane widths, virtual search, journal-preserving Cancel, actual pointer reorder and intentional reparent, Undo/Redo, reopen and Reset to Creation Defaults.",
+        "scope": "Filtered Main Menu selection Reveal restores the selected row, roving tab position and scroll. Arrow navigation keeps the inspected element and open documents. Explicit Screen inspection survives reopen. Returning to its tab restores the previously selected element. Measure level-17 sibling insertion and adaptive indentation at three pane widths, virtual search, journal-preserving Cancel, actual pointer reorder and intentional reparent, Undo/Redo, reopen and Reset to Creation Defaults. Toggle the primary with pointer and keyboard, reject mixed selections, and verify tree, canvas and inspector ownership after reconnect.",
         "requiredAreas": [
           "element-tree-insertion",
           "element-search",
@@ -5764,7 +5867,8 @@
           "main-menu-container-surface",
           "document-transition",
           "main-menu-delete",
-          "main-menu-interaction"
+          "main-menu-interaction",
+          "tree-selection"
         ]
       },
       "runtimeAcceptance": {
@@ -5787,11 +5891,16 @@
         "src/studio/renderer/features/interface-tool/elements/elements.tsx",
         "src/studio/renderer/documents.tsx",
         "src/services/authoring.py",
-        "src/studio/main/index.cjs"
+        "src/studio/main/index.cjs",
+        "resources/catalogue/menu-entry-names.json",
+        "src/studio/renderer/element-properties.tsx"
       ],
       "tests": [
         "tests/e2e/element-search.mjs",
-        "tests/e2e/source-names.mjs"
+        "tests/e2e/source-names.mjs",
+        "tests/e2e/screen-discovery.mjs",
+        "tests/e2e/game-language.mjs",
+        "tests/e2e/main-menu-editor-metadata.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -5801,9 +5910,12 @@
         "mapping": "Complete",
         "requiredAreas": [
           "element-search",
-          "source-names"
+          "source-names",
+          "screen-discovery",
+          "game-language",
+          "main-menu-editor-names"
         ],
-        "scope": "Compare the four workflow headings and source layout IDs, expand each without opening a document, inspect Start Game as a Menu Text element, and open two distinct Save Game layouts with their own children. Verify mixed-case aliases survive reconnect, the intended owners are the only changed editor records, and original dictionary bytes and stopped Design are preserved.",
+        "scope": "Compare the four workflow headings and source layout IDs, expand each without opening a document, inspect Start Game as a Menu Text element, and open two distinct Save Game layouts with their own children. Verify mixed-case aliases survive reconnect, the intended owners are the only changed editor records, and original dictionary bytes and stopped Design are preserved. Check the ten Main Menu and Pause Menu names against the naming audit, the remaining registered source rows against the alias registry, source enum/key searches, and unchanged instance names across game-language changes. Validate editor-only names on all 17 stock Main Menu owners and all public presets placed on the Screen and inside a Container. Check Unicode scalar limits, invalid drafts, unchanged paint and runtime state, one transaction, Undo/Redo, reconnect and both contextual name restoration targets.",
         "assertions": "10daf6f2a46627ac5fcb81d5a8d56d5ea522ccbd028348d5dae66eb128a0a5ed"
       },
       "runtimeAcceptance": {
@@ -5926,7 +6038,9 @@
       ],
       "tests": [
         "tests/integration/test_authoring.py",
-        "tests/e2e/shared-image-design.mjs"
+        "tests/e2e/shared-image-design.mjs",
+        "tests/e2e/shared-definition-names.mjs",
+        "tests/e2e/shared-definition-uses.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -5934,9 +6048,11 @@
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
-          "shared-image-cursor-parts"
+          "shared-image-cursor-parts",
+          "shared-definition-names",
+          "shared-definition-uses"
         ],
-        "scope": "Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition."
+        "scope": "Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. Create, find, rename and duplicate an unused caption definition from the Main Menu heading. Observe exact Unicode names, saved fields and an unchanged Design. Link a Main Menu heading and a Pause Menu heading with the same authored name. Close and filter the second document, identify and open its use, return to the first, and verify per-owner detach, stable glyphs, guarded deletion, Undo/Redo, saved definitions and reconnect."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -6005,7 +6121,9 @@
           "button-artwork-sampling",
           "button-artwork-size",
           "previous-screen-typography",
-          "linked-image-precision"
+          "linked-image-precision",
+          "main-menu-selection-button-style",
+          "main-menu-selection-caption-content"
         ],
         "scope": "Main Menu caption Shared Designs, compatible treatment propagation, independent overrides, scoped Reset and history. Cross-screen and runtime parity remain pending. Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. Two linked Main Menu captions keep their own Text Mode per language while sharing wording and style. Check a local mode edit, surviving shared font propagation, Undo/Redo, reopen and Original or Creation Defaults. Exercise an optional image on linked stock and inserted Menu Text Buttons. Verify shared propagation, an instance override, Original or Creation and Shared resets, and rejection when image removal makes a linked hit inset invalid. Check the linked French wording Reset against each caption’s own mode, hit width and source or creation values. A prompt-level association applies to both conditional Quit Game resources in one recoverable transaction. Their Text Mode remains local to each caption and language. A Main Menu Background Image linked to a historical Image definition retains exact untouched coordinates and dimensions through drag, nudge, resize, Undo/Redo, reopen, a shared edit and contextual Reset. Service cases also cover the source logo, an authored Image and the Menu Backdrop."
       },
@@ -6023,17 +6141,31 @@
       "section": "Phase 12 — Verify Gate A First, Then Gate B and Whole-Product Completion",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/services/authoring.py"
+      ],
+      "tests": [
+        "tests/e2e/shared-definition-names.mjs",
+        "tests/e2e/shared-definition-uses.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "shared-definition-names",
+          "shared-definition-uses"
+        ],
+        "scope": "Observe unused-definition editing, empty Find Uses, Undo, Redo and reconnect. Linked dependants, deletion, detachment and host parity have separate obligations. Link a Main Menu heading and a Pause Menu heading with the same authored name. Close and filter the second document, identify and open its use, return to the first, and verify per-owner detach, stable glyphs, guarded deletion, Undo/Redo, saved definitions and reconnect."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "A/case/ASSET-UX-01": {
       "gate": "A",
@@ -6046,10 +6178,15 @@
       "prerequisite": "See ordered delivery phase and source references",
       "implementation": [
         "resources/catalogue/inspector-presentation.json",
-        "src/studio/renderer/element-properties.tsx"
+        "src/studio/renderer/element-properties.tsx",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/studio.tsx",
+        "src/services/authoring.py"
       ],
       "tests": [
-        "tests/e2e/shared-caption-typography.mjs"
+        "tests/e2e/shared-caption-typography.mjs",
+        "tests/e2e/shared-definition-names.mjs",
+        "tests/e2e/shared-definition-uses.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -6057,13 +6194,16 @@
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
-          "inspector-visual-pickers"
+          "inspector-visual-pickers",
+          "shared-definition-names",
+          "shared-definition-uses"
         ],
-        "scope": "L01/8 visual picker and section checks on stopped Main Menu."
+        "scope": "L01/8 visual picker and section checks on stopped Main Menu. Open Manage Shared Designs through the Elements keyboard context menu, inspect an unused definition and validate creation, duplication and rename drafts in their owning forms. Check invalid Enter, Escape and one transaction for each successful command. Link a Main Menu heading and a Pause Menu heading with the same authored name. Close and filter the second document, identify and open its use, return to the first, and verify per-owner detach, stable glyphs, guarded deletion, Undo/Redo, saved definitions and reconnect."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "A/section/navigation-map-actual-revc-directed-graph-windows-input-and-accessibility-acceptance": {
       "gate": "A",
@@ -6305,7 +6445,7 @@
           "design-navigation-targets",
           "navigation-map"
         ],
-        "scope": "The Map fixture observes hover versus click, the exact incident Options routes, and opens two source documents by pointer using double-click and context activation. Related fixtures cover source row/Actions Open Assigned Screen and blocked conditional targets.",
+        "scope": "The Map fixture observes hover versus click, the exact incident Options routes, and opens two source documents by pointer using double-click and context activation. Related fixtures cover source row/Actions Open Assigned Screen and blocked conditional targets. Pointer inspection preserves all mounted route nodes while emphasizing the incident paths.",
         "next": "Verify Screen Properties and Elements identity, no duplicate dispatch, valid pending drafts committing once and invalid drafts preserving owner and blocking the switch under each input route."
       }
     },
@@ -6840,7 +6980,7 @@
         "requiredAreas": [
           "studio-tabs"
         ],
-        "scope": "Measure the generated line on the selected browser and inspector triggers, both rounded shoulders and the four strips' lower joins in Light and Dark.",
+        "scope": "Measure the selected surface, rounded shoulders and panel joins of all four tab strips in Light and Dark.",
         "assertions": "10daf6f2a46627ac5fcb81d5a8d56d5ea522ccbd028348d5dae66eb128a0a5ed"
       },
       "runtimeAcceptance": {
@@ -7202,7 +7342,8 @@
         "tests/e2e/button-artwork-uv.mjs",
         "tests/e2e/button-artwork-sampling.mjs",
         "tests/e2e/button-artwork-size.mjs",
-        "tests/e2e/background-position.mjs"
+        "tests/e2e/background-position.mjs",
+        "tests/e2e/main-menu-interaction.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -7231,9 +7372,12 @@
           "button-artwork-sampling",
           "button-artwork-size",
           "visual-actions",
-          "linked-image-precision"
+          "linked-image-precision",
+          "main-menu-selection-navigation",
+          "main-menu-selection-button-style",
+          "main-menu-selection-caption-content"
         ],
-        "scope": "Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. L01/8 visual picker and section checks on stopped Main Menu. Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs. Tonal groups, compact labels and selected font name in Studio lettering on the stopped Main Menu. Main Menu text colour channels, including the opacity and hue slider announcements for the committed RGBA bytes. Verify Main Menu Button artwork edits, scoped Reset and history through the stock, inserted and linked Menu Text owners. A rejected shared image removal must retain the linked row geometry and saved revision. Escape closes the Target Screen picker first. A second Escape cancels the unfinished Change Menu assignment, returns focus to Action and preserves the prior binding, Design pixels, focus order and journal. Exercise unassigned, command and mixed visual owners in visual-actions. A Main Menu Background Image linked to a historical Image definition retains exact untouched coordinates and dimensions through drag, nudge, resize, Undo/Redo, reopen, a shared edit and contextual Reset. Service cases also cover the source logo, an authored Image and the Menu Backdrop."
+        "scope": "Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. L01/8 visual picker and section checks on stopped Main Menu. Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs. Tonal groups, compact labels and selected font name in Studio lettering on the stopped Main Menu. Main Menu text colour channels, including the opacity and hue slider announcements for the committed RGBA bytes. Verify Main Menu Button artwork edits, scoped Reset and history through the stock, inserted and linked Menu Text owners. A rejected shared image removal must retain the linked row geometry and saved revision. Escape closes the Target Screen picker first. A second Escape cancels the unfinished Change Menu assignment, returns focus to Action and preserves the prior binding, Design pixels, focus order and journal. Exercise unassigned, command and mixed visual owners in visual-actions. A Main Menu Background Image linked to a historical Image definition retains exact untouched coordinates and dimensions through drag, nudge, resize, Undo/Redo, reopen, a shared edit and contextual Reset. Service cases also cover the source logo, an authored Image and the Menu Backdrop. Check mixed focus ranks and directional targets on a selected group and recover its saved state."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -7296,13 +7440,36 @@
       "section": "Phase 12 — Verify Gate A First, Then Gate B and Whole-Product Completion",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/services/visual_hierarchy.py",
+        "src/studio/renderer/features/interface-tool/elements/elements.tsx"
+      ],
+      "tests": [
+        "tests/e2e/main-menu-editor-visibility.mjs",
+        "tests/e2e/main-menu-hierarchy-options.mjs",
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-interaction.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-editor-visibility",
+          "main-menu-parent-options",
+          "main-menu-visual-order-options",
+          "main-menu-selection-parent",
+          "main-menu-selection-order",
+          "main-menu-selection-navigation",
+          "main-menu-selection-button-style",
+          "main-menu-selection-caption-content"
+        ],
+        "scope": "Observe the editor eye for every placed Main Menu source owner and five public presets on both eligible parents. Compare shown and hidden paint, editor and runtime revisions, source or creation reset, Undo/Redo and reconnect. Check the Main Menu Parent and Visual Order fields across source parts, nested Containers and public insertions. Compare protected readouts, stable owner IDs and recovered paint order. Exercise grouped Parent and Visual Order on source and created owners, including mixed values and atomic recovery. Check mixed focus ranks and directional targets on a selected group and recover its saved state."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -7343,12 +7510,20 @@
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
       "implementation": [],
-      "tests": [],
+      "tests": [
+        "tests/e2e/main-menu-interaction.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-selection-navigation",
+          "main-menu-selection-button-style",
+          "main-menu-selection-caption-content"
+        ],
+        "scope": " Check mixed focus ranks and directional targets on a selected group and recover its saved state."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -8661,7 +8836,8 @@
         "requiredAreas": [
           "main-menu-text",
           "authored-caption-typography",
-          "caption-size-limits"
+          "caption-size-limits",
+          "main-menu-selection-caption-content"
         ],
         "scope": "Main Menu heading and authored Text in stopped Design."
       },
@@ -8881,7 +9057,9 @@
           "main-menu-interaction",
           "caption-size-limits",
           "button-artwork-sampling",
-          "button-artwork-size"
+          "button-artwork-size",
+          "main-menu-selection-button-style",
+          "main-menu-selection-caption-content"
         ],
         "scope": "Main Menu stock entries and authored Button presets. Verify optional artwork on all three stock Menu Text entries and a Menu Text Button from Add Element. Cover the original no-image result, state images, independent captions, one input target and scoped Reset."
       },
@@ -9664,11 +9842,27 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx"
+      ],
+      "tests": [
+        "tests/e2e/main-menu-owners.mjs",
+        "tests/e2e/main-menu-source.mjs",
+        "tests/e2e/main-menu-screen-journey.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Verify the remaining source and created owners, edit scopes and applicable runtime assertions at their ordered milestones.",
+      "implementationStatus": "Partially implemented",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-source",
+          "main-menu-screen-journey"
+        ],
+        "scope": "Inspect all 17 stock Main Menu owners in the stopped editor. Compare the registered technical type, stable instance and owning screen IDs, source reference, descriptor, interaction role and applicable parent with the source fixture."
+      }
     },
     "B/field/core.id": {
       "gate": "B",
@@ -9694,11 +9888,27 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx"
+      ],
+      "tests": [
+        "tests/e2e/main-menu-owners.mjs",
+        "tests/e2e/main-menu-source.mjs",
+        "tests/e2e/main-menu-screen-journey.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Verify the remaining source and created owners, edit scopes and applicable runtime assertions at their ordered milestones.",
+      "implementationStatus": "Partially implemented",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-source",
+          "main-menu-screen-journey"
+        ],
+        "scope": "Inspect all 17 stock Main Menu owners in the stopped editor. Compare the registered technical type, stable instance and owning screen IDs, source reference, descriptor, interaction role and applicable parent with the source fixture."
+      }
     },
     "B/field/core.type": {
       "gate": "B",
@@ -9724,11 +9934,27 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx"
+      ],
+      "tests": [
+        "tests/e2e/main-menu-owners.mjs",
+        "tests/e2e/main-menu-source.mjs",
+        "tests/e2e/main-menu-screen-journey.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Verify the remaining source and created owners, edit scopes and applicable runtime assertions at their ordered milestones.",
+      "implementationStatus": "Partially implemented",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-source",
+          "main-menu-screen-journey"
+        ],
+        "scope": "Inspect all 17 stock Main Menu owners in the stopped editor. Compare the registered technical type, stable instance and owning screen IDs, source reference, descriptor, interaction role and applicable parent with the source fixture."
+      }
     },
     "B/field/core.source": {
       "gate": "B",
@@ -9754,11 +9980,27 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx"
+      ],
+      "tests": [
+        "tests/e2e/main-menu-owners.mjs",
+        "tests/e2e/main-menu-source.mjs",
+        "tests/e2e/main-menu-screen-journey.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Verify the remaining source and created owners, edit scopes and applicable runtime assertions at their ordered milestones.",
+      "implementationStatus": "Partially implemented",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-source",
+          "main-menu-screen-journey"
+        ],
+        "scope": "Inspect all 17 stock Main Menu owners in the stopped editor. Compare the registered technical type, stable instance and owning screen IDs, source reference, descriptor, interaction role and applicable parent with the source fixture."
+      }
     },
     "B/field/core.descriptor": {
       "gate": "B",
@@ -9784,11 +10026,27 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx"
+      ],
+      "tests": [
+        "tests/e2e/main-menu-owners.mjs",
+        "tests/e2e/main-menu-source.mjs",
+        "tests/e2e/main-menu-screen-journey.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Verify the remaining source and created owners, edit scopes and applicable runtime assertions at their ordered milestones.",
+      "implementationStatus": "Partially implemented",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-source",
+          "main-menu-screen-journey"
+        ],
+        "scope": "Inspect all 17 stock Main Menu owners in the stopped editor. Compare the registered technical type, stable instance and owning screen IDs, source reference, descriptor, interaction role and applicable parent with the source fixture."
+      }
     },
     "B/field/core.role": {
       "gate": "B",
@@ -9817,21 +10075,34 @@
       "implementation": [
         "src/studio/renderer/features/interface-tool/elements/elements.tsx",
         "src/studio/renderer/documents.tsx",
-        "src/studio/main/index.cjs"
+        "src/studio/main/index.cjs",
+        "resources/catalogue/menu-entry-names.json",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/services/authoring.py"
       ],
       "tests": [
-        "tests/e2e/source-names.mjs"
+        "tests/e2e/source-names.mjs",
+        "tests/e2e/tree-selection.mjs",
+        "tests/e2e/screen-discovery.mjs",
+        "tests/e2e/game-language.mjs",
+        "tests/e2e/main-menu-editor-metadata.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Verify remaining owners and scopes at the stopped-editor milestone and retain applicable host checks at their ordered gates.",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
-          "source-names"
+          "source-names",
+          "tree-selection",
+          "screen-discovery",
+          "game-language",
+          "main-menu-editor-names"
         ],
-        "scope": "Verify invalid tree Rename recovery through filter and reconnect, explicit cancellation, and a single commit on the intended owner."
-      }
+        "scope": "Verify invalid tree Rename recovery through filter and reconnect, explicit cancellation, and a single commit on the intended owner. Rename the remaining owner after a keyboard selection change, undo, redo, reopen and restore its original name. Source entry aliases, physical save slots and prompt names are resolved independently of active game wording. Verify all registered stock rows, explicit authored casing, rename recovery and contextual restoration. Validate editor-only names on all 17 stock Main Menu owners and all public presets placed on the Screen and inside a Container. Check Unicode scalar limits, invalid drafts, unchanged paint and runtime state, one transaction, Undo/Redo, reconnect and both contextual name restoration targets."
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/core.name": {
       "gate": "B",
@@ -9857,11 +10128,29 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx"
+      ],
+      "tests": [
+        "tests/e2e/main-menu-owners.mjs",
+        "tests/e2e/main-menu-source.mjs",
+        "tests/e2e/main-menu-screen-journey.mjs",
+        "tests/e2e/source-names.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Verify the remaining source and created owners, edit scopes and applicable runtime assertions at their ordered milestones.",
+      "implementationStatus": "Partially implemented",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-source",
+          "main-menu-screen-journey",
+          "source-names"
+        ],
+        "scope": "Inspect all 17 stock Main Menu owners in the stopped editor. Compare the registered technical type, stable instance and owning screen IDs, source reference, descriptor, interaction role and applicable parent with the source fixture. Search by current screen name and stable ID after renaming, reconnecting and restoring the name."
+      }
     },
     "B/field/core.screen": {
       "gate": "B",
@@ -9887,17 +10176,40 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/services/visual_hierarchy.py",
+        "src/services/authoring.py",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/features/interface-tool/elements/elements.tsx"
+      ],
+      "tests": [
+        "tests/e2e/main-menu-owners.mjs",
+        "tests/e2e/main-menu-source.mjs",
+        "tests/e2e/main-menu-screen-journey.mjs",
+        "tests/e2e/main-menu-owned-parts.mjs",
+        "tests/e2e/main-menu-hierarchy-options.mjs",
+        "tests/integration/test_authoring.py"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Exercise remaining compatible hierarchy scopes and screens in stopped Studio, then verify embedded rendering and behavior after editor acceptance.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-source",
+          "main-menu-screen-journey",
+          "main-menu-owned-parts",
+          "main-menu-parent-options",
+          "main-menu-selection-parent"
+        ],
+        "scope": "Inspect all 17 stock Main Menu owners in the stopped editor. Compare the registered technical type, stable instance and owning screen IDs, source reference, descriptor, interaction role and applicable parent with the source fixture. In Main Menu, inspect fixed parent readouts and the fixed Screen destination. Move each compatible source and created owner between nested Containers with duplicate names, preserve world bounds, and recover the saved parent through Undo, Redo, reconnect and contextual Reset. For selected source and created owners, check mixed and shared parents, world bounds, filtered tree membership, one-step recovery and restoration of individual baselines, including inverted ancestry."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/core.parent": {
       "gate": "B",
@@ -9923,17 +10235,33 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/visual_hierarchy.py",
+        "src/services/authoring.py",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/features/interface-tool/elements/elements.tsx"
+      ],
+      "tests": [
+        "tests/e2e/main-menu-hierarchy-options.mjs",
+        "tests/integration/test_authoring.py"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Exercise remaining compatible hierarchy scopes and screens in stopped Studio, then verify embedded rendering and behavior after editor acceptance.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-visual-order-options",
+          "main-menu-selection-order"
+        ],
+        "scope": "Inspect protected sibling positions and exercise source and inserted owners on every eligible parent type. Compare live order, visible overlap, independent focus traversal, rejection of invalid ranks, Undo, Redo, reconnect and contextual Reset. For selected siblings and owners from different parents, check an integer block position in each parent, overlap preview and cancel, invalid ranks, recovery and restoration of individual baselines."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/core.order": {
       "gate": "B",
@@ -9979,7 +10307,8 @@
         "tests/e2e/button-artwork-layout.mjs",
         "tests/e2e/button-artwork-uv.mjs",
         "tests/e2e/button-artwork-sampling.mjs",
-        "tests/e2e/background-position.mjs"
+        "tests/e2e/background-position.mjs",
+        "tests/e2e/shared-definition-uses.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -9999,9 +10328,10 @@
           "button-artwork-layout",
           "button-artwork-uv",
           "button-artwork-sampling",
-          "linked-image-precision"
+          "linked-image-precision",
+          "shared-definition-uses"
         ],
-        "scope": "Main Menu caption Shared Designs, compatible treatment propagation, independent overrides, scoped Reset and history. Cross-screen and runtime parity remain pending. Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. Exercise an optional image on linked stock and inserted Menu Text Buttons. Verify shared propagation, an instance override, Original or Creation and Shared resets, and rejection when image removal makes a linked hit inset invalid. A Main Menu Background Image linked to a historical Image definition retains exact untouched coordinates and dimensions through drag, nudge, resize, Undo/Redo, reopen, a shared edit and contextual Reset. Service cases also cover the source logo, an authored Image and the Menu Backdrop."
+        "scope": "Main Menu caption Shared Designs, compatible treatment propagation, independent overrides, scoped Reset and history. Cross-screen and runtime parity remain pending. Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. Exercise an optional image on linked stock and inserted Menu Text Buttons. Verify shared propagation, an instance override, Original or Creation and Shared resets, and rejection when image removal makes a linked hit inset invalid. A Main Menu Background Image linked to a historical Image definition retains exact untouched coordinates and dimensions through drag, nudge, resize, Undo/Redo, reopen, a shared edit and contextual Reset. Service cases also cover the source logo, an authored Image and the Menu Backdrop. Link a Main Menu heading and a Pause Menu heading with the same authored name. Close and filter the second document, identify and open its use, return to the first, and verify per-owner detach, stable glyphs, guarded deletion, Undo/Redo, saved definitions and reconnect."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -10032,13 +10362,30 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/design-canvas.tsx"
+      ],
+      "tests": [
+        "tests/e2e/main-menu-editor-visibility.mjs",
+        "tests/e2e/tree-commands.mjs",
+        "tests/e2e/main-menu-containers.mjs",
+        "tests/e2e/main-menu-interaction.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Verify remaining eligible screens, owners and selection scopes in the stopped editor inventory.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-editor-visibility",
+          "main-menu-inherited-locks",
+          "main-menu-selection-navigation"
+        ],
+        "scope": "Observe the editor eye for every placed Main Menu source owner and five public presets on both eligible parents. Compare shown and hidden paint, editor and runtime revisions, source or creation reset, Undo/Redo and reconnect. Exercise enclosing locks on Backdrop, Selection Highlight, Game Cursor and a nested Container. Inspect protected descendants, editor visibility, geometry and hierarchy eligibility, safe bound navigation and an independent child lock through reconnect. Check a chosen default and a directional reference to a nested child across runtime visibility, reconnect and reset. The editing eye preserves the stored target's eligibility."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -10068,11 +10415,29 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/core/menu-document.ts",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/features/interface-tool/elements/elements.tsx",
+        "src/services/authoring.py",
+        "src/studio/renderer/studio.tsx"
+      ],
+      "tests": [
+        "tests/e2e/main-menu-editor-metadata.mjs",
+        "tests/e2e/main-menu-editor-visibility.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Verify remaining owners and scopes at the stopped-editor milestone and retain applicable host checks at their ordered gates.",
+      "implementationStatus": "Partially implemented",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-editor-locks",
+          "main-menu-inherited-locks"
+        ],
+        "scope": "Exercise the tree lock and Properties unlock for each nonstructural stock Main Menu owner and public presets placed under a Screen and a Container. Compare the journal, disabled name, selection, paint, Undo, Redo, reconnect and the restored editable value. Exercise enclosing locks on Backdrop, Selection Highlight, Game Cursor and a nested Container. Inspect protected descendants, editor visibility, geometry and hierarchy eligibility, safe bound navigation and an independent child lock through reconnect."
+      }
     },
     "B/field/editor.lock": {
       "gate": "B",
@@ -10098,17 +10463,31 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/element-properties.tsx"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-interaction.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Complete remaining compatible owners and screens in stopped Studio, then verify the same revision and actual input in embedded reVC.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-interaction",
+          "main-menu-selection-navigation"
+        ],
+        "scope": "Verify the visible row set, focus fallback and original or creation Reset with the three source entries and a created Menu Text Button. Check a chosen default and a directional reference to a nested child across runtime visibility, reconnect and reset. The editing eye preserves the stored target's eligibility."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/runtime.visible": {
       "gate": "B",
@@ -10134,17 +10513,30 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/element-properties.tsx"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-interaction.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Complete remaining compatible owners and screens in stopped Studio, then verify the same revision and actual input in embedded reVC.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-interaction"
+        ],
+        "scope": "Verify disabled appearance, guarded activation, eligible focus traversal and original or creation Reset for the source entries and an assigned Menu Text Button."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/runtime.enabled": {
       "gate": "B",
@@ -10646,17 +11038,30 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/element-properties.tsx"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-interaction.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Complete remaining compatible owners and screens in stopped Studio, then verify the same revision and actual input in embedded reVC.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-interaction"
+        ],
+        "scope": "Check eligible traversal and guarded unbound controls across source entries and the created Menu Text Button."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/focus.eligible": {
       "gate": "B",
@@ -10682,17 +11087,31 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/element-properties.tsx"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-interaction.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Complete remaining compatible owners and screens in stopped Studio, then verify the same revision and actual input in embedded reVC.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-interaction",
+          "main-menu-selection-navigation"
+        ],
+        "scope": "Check the eligible integer interval, preview and cancel, stable paint order, one accepted transaction, reopen and per-owner Reset. In a selection preserve relative traversal across source entries and assigned source and created visuals."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/focus.order": {
       "gate": "B",
@@ -10718,17 +11137,31 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/element-properties.tsx"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-interaction.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Complete remaining compatible owners and screens in stopped Studio, then verify the same revision and actual input in embedded reVC.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-interaction",
+          "main-menu-selection-navigation"
+        ],
+        "scope": "Choose eligible Main Menu owners, including disambiguated duplicate Buttons, and verify focus on entry, unavailable targets, reopen and source fallback. Check a chosen default and a directional reference to a nested child across runtime visibility, reconnect and reset. The editing eye preserves the stored target's eligibility."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/focus.initial": {
       "gate": "B",
@@ -11108,17 +11541,31 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/element-properties.tsx"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-interaction.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Complete remaining compatible owners and screens in stopped Studio, then verify the same revision and actual input in embedded reVC.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-interaction",
+          "main-menu-selection-navigation"
+        ],
+        "scope": "Choose Automatic or another eligible Main Menu element. Check mixed selections, self and unavailable targets, directional Design input, one revision, reopen, Undo, Redo and each source or creation baseline."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/focus.left": {
       "gate": "B",
@@ -11271,17 +11718,31 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/element-properties.tsx"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-interaction.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Complete remaining compatible owners and screens in stopped Studio, then verify the same revision and actual input in embedded reVC.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-interaction",
+          "main-menu-selection-navigation"
+        ],
+        "scope": "Choose Automatic or another eligible Main Menu element. Check mixed selections, self and unavailable targets, directional Design input, one revision, reopen, Undo, Redo and each source or creation baseline."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/focus.right": {
       "gate": "B",
@@ -11434,17 +11895,31 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/element-properties.tsx"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-interaction.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Complete remaining compatible owners and screens in stopped Studio, then verify the same revision and actual input in embedded reVC.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-interaction",
+          "main-menu-selection-navigation"
+        ],
+        "scope": "Choose Automatic or another eligible Main Menu element. Check mixed selections, self and unavailable targets, directional Design input, one revision, reopen, Undo, Redo and each source or creation baseline."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/focus.up": {
       "gate": "B",
@@ -11597,17 +12072,31 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/element-properties.tsx"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-interaction.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Complete remaining compatible owners and screens in stopped Studio, then verify the same revision and actual input in embedded reVC.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-interaction",
+          "main-menu-selection-navigation"
+        ],
+        "scope": "Choose Automatic or another eligible Main Menu element. Check mixed selections, self and unavailable targets, directional Design input, one revision, reopen, Undo, Redo and each source or creation baseline."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/focus.down": {
       "gate": "B",
@@ -12106,7 +12595,9 @@
         "tests/e2e/game-language.mjs",
         "tests/fixtures/linked-caption-schema-1.json",
         "tests/e2e/main-menu-backdrop-motion.mjs",
-        "tests/e2e/previous-screen-typography.mjs"
+        "tests/e2e/previous-screen-typography.mjs",
+        "tests/integration/test_authoring.py",
+        "tests/e2e/main-menu-selection-caption-content.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -12122,9 +12613,10 @@
           "game-language",
           "linked-caption-modes",
           "main-menu-backdrop-motion",
-          "previous-screen-typography"
+          "previous-screen-typography",
+          "main-menu-selection-caption-content"
         ],
-        "scope": "Main Menu Literal Text, Game Text Resource and Formatted Text on stock captions and inserted Text, Button and Menu Text Button. The text and typography journeys check mode history, reopen, measured bounds and Design output. Shared content uses the local instance selector while its definition edits the wording. Caption translations checks language capture and per-owner wording. Game Language checks that an unavailable saved dictionary disables the mode choice and that selecting an available language restores it. Two linked Main Menu captions keep their own Text Mode per language while sharing wording and style. Check a local mode edit, surviving shared font propagation, Undo/Redo, reopen and Original or Creation Defaults. The Main Menu transition journey edits the New Game heading that shares source key FEP_STG with Start Game, then compares the previous, midpoint and target frames, measures its edited width, reopens and resets the heading. Each source-selected Quit Game question has its own mode in the active language when the prompt uses a Shared Design."
+        "scope": "Main Menu Literal Text, Game Text Resource and Formatted Text on stock captions and inserted Text, Button and Menu Text Button. The text and typography journeys check mode history, reopen, measured bounds and Design output. Shared content uses the local instance selector while its definition edits the wording. Caption translations checks language capture and per-owner wording. Game Language checks that an unavailable saved dictionary disables the mode choice and that selecting an available language restores it. Two linked Main Menu captions keep their own Text Mode per language while sharing wording and style. Check a local mode edit, surviving shared font propagation, Undo/Redo, reopen and Original or Creation Defaults. The Main Menu transition journey edits the New Game heading that shares source key FEP_STG with Start Game, then compares the previous, midpoint and target frames, measures its edited width, reopens and resets the heading. Each source-selected Quit Game question has its own mode in the active language when the prompt uses a Shared Design. Check independent per-language Text Mode on a selection of stock and inserted captions, mixed values, accepted transitions and each original or creation baseline."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -12173,7 +12665,8 @@
         "tests/integration/test_authoring.py",
         "tests/integration/test_gxt.py",
         "tests/e2e/main-menu-backdrop-motion.mjs",
-        "tests/e2e/previous-screen-typography.mjs"
+        "tests/e2e/previous-screen-typography.mjs",
+        "tests/e2e/main-menu-selection-caption-content.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -12184,9 +12677,11 @@
           "shared-caption-content",
           "linked-caption-modes",
           "main-menu-backdrop-motion",
-          "previous-screen-typography"
+          "previous-screen-typography",
+          "main-menu-text",
+          "main-menu-selection-caption-content"
         ],
-        "scope": "Main Menu shared wording can be edited independently of each linked caption’s Text Mode, including definitions with differently configured users. Other applicable owners and scopes remain open. French Literal Text Reset measures the source, creation or inherited wording with the caption’s local language mode and hit insets. The Main Menu transition journey edits the New Game heading that shares source key FEP_STG with Start Game, then compares the previous, midpoint and target frames, measures its edited width, reopens and resets the heading. The two Quit Game prompt resources support independent local wording, inherited wording and scoped Reset."
+        "scope": "Main Menu shared wording can be edited independently of each linked caption’s Text Mode, including definitions with differently configured users. Other applicable owners and scopes remain open. French Literal Text Reset measures the source, creation or inherited wording with the caption’s local language mode and hit insets. The Main Menu transition journey edits the New Game heading that shares source key FEP_STG with Start Game, then compares the previous, midpoint and target frames, measures its edited width, reopens and resets the heading. The two Quit Game prompt resources support independent local wording, inherited wording and scoped Reset. Check preview, cancellation, UTF-8 length and control characters on multiple literal captions. Verify distinct generated keys, installed-language filename and the linked wording reset."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -12232,7 +12727,8 @@
         "tests/e2e/shared-caption-content.mjs",
         "tests/integration/test_authoring.py",
         "tests/integration/test_gxt.py",
-        "tests/e2e/previous-screen-typography.mjs"
+        "tests/e2e/previous-screen-typography.mjs",
+        "tests/e2e/main-menu-selection-caption-content.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -12241,9 +12737,11 @@
         "mapping": "Partial",
         "requiredAreas": [
           "shared-caption-content",
-          "previous-screen-typography"
+          "previous-screen-typography",
+          "main-menu-text",
+          "main-menu-selection-caption-content"
         ],
-        "scope": "Main Menu shared wording can be edited independently of each linked caption’s Text Mode, including definitions with differently configured users. Other applicable owners and scopes remain open. A resource-key Reset uses the chosen Original, Creation Defaults or Shared key when measuring the translated row. Quit Game retains both original source keys and reserves a separate Studio key for each authored variant."
+        "scope": "Main Menu shared wording can be edited independently of each linked caption’s Text Mode, including definitions with differently configured users. Other applicable owners and scopes remain open. A resource-key Reset uses the chosen Original, Creation Defaults or Shared key when measuring the translated row. Quit Game retains both original source keys and reserves a separate Studio key for each authored variant. Check the mixed and common resource key, installed French lookup, published history, reopening and independent resource baselines."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -12289,7 +12787,8 @@
       "tests": [
         "tests/e2e/shared-caption-content.mjs",
         "tests/integration/test_authoring.py",
-        "tests/integration/test_gxt.py"
+        "tests/integration/test_gxt.py",
+        "tests/e2e/main-menu-selection-caption-content.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -12298,9 +12797,11 @@
         "mapping": "Partial",
         "requiredAreas": [
           "shared-caption-content",
-          "linked-caption-modes"
+          "linked-caption-modes",
+          "main-menu-text",
+          "main-menu-selection-caption-content"
         ],
-        "scope": "Main Menu shared wording can be edited independently of each linked caption’s Text Mode, including definitions with differently configured users. Other applicable owners and scopes remain open. Formatted Text Reset uses the chosen translation or its declared fallback with the same formatting during measurement and display."
+        "scope": "Main Menu shared wording can be edited independently of each linked caption’s Text Mode, including definitions with differently configured users. Other applicable owners and scopes remain open. Formatted Text Reset uses the chosen translation or its declared fallback with the same formatting during measurement and display. Check token validation, French UTF-8 text, generated keys retained across languages, Undo/Redo, Reset and reopening on selected captions."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -12345,7 +12846,8 @@
       "tests": [
         "tests/e2e/shared-caption-content.mjs",
         "tests/integration/test_authoring.py",
-        "tests/integration/test_gxt.py"
+        "tests/integration/test_gxt.py",
+        "tests/e2e/main-menu-selection-caption-content.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -12353,9 +12855,11 @@
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
-          "shared-caption-content"
+          "shared-caption-content",
+          "main-menu-text",
+          "main-menu-selection-caption-content"
         ],
-        "scope": "Main Menu shared wording can be edited independently of each linked caption’s Text Mode, including definitions with differently configured users. Other applicable owners and scopes remain open. A Button with an unassigned GXT key measures its prospective fallback. Reset rejects a fallback narrower than its hit insets."
+        "scope": "Main Menu shared wording can be edited independently of each linked caption’s Text Mode, including definitions with differently configured users. Other applicable owners and scopes remain open. A Button with an unassigned GXT key measures its prospective fallback. Reset rejects a fallback narrower than its hit insets. Check the fallback wording on a resource-mode selection and restore each owner before reopening."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -14595,7 +15099,12 @@
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-button",
+          "main-menu-selection-button-style"
+        ],
+        "scope": "Check the three Button Fill Styles in all six appearance states and require an effective background image for Image fill."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -14631,7 +15140,12 @@
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-button",
+          "main-menu-selection-button-style"
+        ],
+        "scope": "Check normal and per-state Button background colour, colour-dependent visibility, Design pixels and per-owner baseline recovery."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -14935,7 +15449,12 @@
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-button",
+          "main-menu-selection-button-style"
+        ],
+        "scope": "Check each Button appearance state, prevent removal when Image fill needs the resource, and compare draft, cancellation and committed pixels."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -15982,7 +16501,12 @@
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-button",
+          "main-menu-selection-button-style"
+        ],
+        "scope": "Check Transparent, Flat and Filled on the three source Buttons and both insertion presets under the Screen and a Container. Check each captured baseline and the inherited treatment on linked Buttons."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -16186,7 +16710,12 @@
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-button",
+          "main-menu-selection-button-style"
+        ],
+        "scope": "Check Immediate, Colour Fade and Small Scale Change on compatible source and inserted Buttons, with group Undo, Redo, Shared and per-owner baseline Reset and reopen."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -16222,7 +16751,12 @@
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-button",
+          "main-menu-selection-button-style"
+        ],
+        "scope": "Check integer milliseconds across both timed transitions, draft rejection and contextual Reset for selected Buttons."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -16258,7 +16792,12 @@
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-button",
+          "main-menu-selection-button-style"
+        ],
+        "scope": "Check Linear and Ease In-Out for both timed transitions and recover the selected Button baselines."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -16294,7 +16833,12 @@
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-button",
+          "main-menu-selection-button-style"
+        ],
+        "scope": "Measure the 97% pressed visual, 100% restoration and stable hit bounds for selected Buttons with Small Scale Change."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -31053,7 +31597,8 @@
         "requiredAreas": [
           "game-language",
           "hud-bank-font",
-          "previous-screen-language"
+          "previous-screen-language",
+          "main-menu-selection-caption-content"
         ],
         "scope": "Game Language changes the shared property in Main Menu and Options, checks already-open and newly opened Design documents, localized rows, heading, audio provider, measured widths, reopen and system-locale independence. HUD Bank selects French and Spanish in HUD Properties and checks the source-backed zone and vehicle samples and their measured widths. Match English and French prompt glyph placement for both Quit Game contexts between ordinary Design and Main Menu's previous-screen pass, including live refresh, reconnect, Reset, Undo and Redo."
       },
@@ -31108,7 +31653,8 @@
           "game-language",
           "shared-caption-content",
           "linked-caption-modes",
-          "previous-screen-typography"
+          "previous-screen-typography",
+          "main-menu-selection-caption-content"
         ],
         "mapping": "Partial",
         "scope": "Two linked Main Menu captions keep their own Text Mode per language while sharing wording and style. Check a local mode edit, surviving shared font propagation, Undo/Redo, reopen and Original or Creation Defaults. French wording Reset retains English wording, published owner keys and the selected fallback interpretation across Undo, Redo and reconnect. The two conditional Quit Game captions retain separate publication keys through shared/local changes and journal replay."
@@ -31201,7 +31747,8 @@
           "hud-bank-font",
           "caption-translations",
           "linked-caption-modes",
-          "previous-screen-language"
+          "previous-screen-language",
+          "main-menu-selection-caption-content"
         ],
         "scope": "Game Language changes the shared property in Main Menu and Options, checks already-open and newly opened Design documents, localized rows, heading, audio provider, measured widths, reopen and system-locale independence. HUD Bank selects French and Spanish in HUD Properties and checks the source-backed zone and vehicle samples and their measured widths. Caption translations checks the exact authored GXT filenames for each selected language. Match English and French prompt glyph placement for both Quit Game contexts between ordinary Design and Main Menu's previous-screen pass, including live refresh, reconnect, Reset, Undo and Redo."
       },

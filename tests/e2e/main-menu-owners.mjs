@@ -13,17 +13,17 @@ export async function inspectMainMenuOwners(page) {
   await expand(screen+"/cursor")
   await expand(screen+"/highlight")
   const expected=[
-    ["","Screen","FEM_MM"],["backdrop","BackdropElement","menuBg"],
-    ["backdrop/image","ImageElement","FRONTEN1/background"],
-    ...["left","top","bottom","right"].map((side,i)=>["backdrop/frame/"+side,"PolygonElement","borders["+i+"]"]),
-    ["image/vc_logo","ImageElement","FRONTEN1/vc_logo"],["heading","TextElement","FEM_MM"],
-    ...["FEP_STG","FEP_OPT","FEP_QUI"].map((key,i)=>["entry/"+i,"ButtonElement",key]),
-    ["highlight","HighlightElement","menuOptionHighlight"],["highlight/shadow","ShadowElement","Selection Highlight"],
-    ["cursor","CursorElement","CMenuManager::DrawFrontEnd"],
-    ["cursor/sprite","ImageElement","mousea"],["cursor/shadow","ImageElement","shad"]
+    ["","Screen","FEM_MM","Screen document"],["backdrop","BackdropElement","menuBg","Menu transition"],
+    ["backdrop/image","ImageElement","FRONTEN1/background","Backdrop artwork"],
+    ...["left","top","bottom","right"].map((side,i)=>["backdrop/frame/"+side,"PolygonElement","borders["+i+"]","Framing polygon"]),
+    ["image/vc_logo","ImageElement","FRONTEN1/vc_logo","Menu artwork"],["heading","TextElement","FEM_MM","Screen heading"],
+    ...["FEP_STG","FEP_OPT","FEP_QUI"].map((key,i)=>["entry/"+i,"ButtonElement",key,"MENUACTION_CHANGEMENU"]),
+    ["highlight","HighlightElement","menuOptionHighlight","Menu focus indicator"],["highlight/shadow","ShadowElement","Selection Highlight","Authored highlight effect"],
+    ["cursor","CursorElement","CMenuManager::DrawFrontEnd","Pointer feedback"],
+    ["cursor/sprite","ImageElement","mousea","Pointer artwork"],["cursor/shadow","ImageElement","shad","Pointer shadow"]
   ]
   const owners=[]
-  for(const [part,type,source] of expected){
+  for(const [part,type,source,role] of expected){
     const id=part?screen+"/"+part:screen
     await row(id).click()
     const identity=panel.getByRole("button",{name:"Identity",exact:true})
@@ -32,8 +32,9 @@ export async function inspectMainMenuOwners(page) {
     assert.equal(await read("core.id"),id)
     assert.equal(await read("core.type"),type)
     assert.ok((await read("core.source")).includes(source))
-    assert.equal(await read("core.screen"),"Main Menu")
-    assert.ok((await read("core.role")).length>0)
+    assert.deepEqual((await read("core.screen")).split("\n"),["Main Menu",screen])
+    assert.equal(await row(id).getAttribute("data-owner-screen"),screen)
+    assert.equal(await read("core.role"),role)
     assert.equal(await read("core.descriptor"),part.startsWith("entry/")?"Text / Menu Text":type.replace(/Element$/,""))
     if(part){
       const composite=["backdrop","cursor","highlight"].find(candidate=>part.startsWith(candidate+"/"))
@@ -47,7 +48,7 @@ export async function inspectMainMenuOwners(page) {
       }else assert.equal(await read("core.parent"),parent)
     }
     assert.equal(await row(id).getAttribute("aria-selected"),"true")
-    owners.push({id,type,source})
+    owners.push({id,type,source,role,screen})
   }
   const search=page.getByRole("textbox",{name:"Search Elements"})
   await search.fill("Bottom Frame")

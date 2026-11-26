@@ -78,6 +78,8 @@ export function NavigationMap({graph,view,commands,onZoom,open,close}:{
     if(!box)return []
     const selected=selection?.kind==="screen" && selection.id===screen.id
     return [{id:screen.id,type:"screen",data:{screen},position:{x:box.x,y:box.y},width:box.width,height:box.height,
+      // The fixed ELK dimensions preserve measured handle bounds when inspection changes.
+      measured:{width:box.width,height:box.height},
       className:"navigation-screen",ariaRole:"button",ariaLabel:screen.label,selected,
       domAttributes:{"aria-pressed":selected,"aria-description":descriptions.get(screen.id)}}]
   }):[],[graph.nodes,geometry,selection,descriptions])
@@ -88,7 +90,7 @@ export function NavigationMap({graph,view,commands,onZoom,open,close}:{
     const incident=selection?.kind==="screen" && (route.source===selection.id || route.target===selection.id)
     const emphasis=selected || incident
     const stroke=emphasis?"var(--primary)":"var(--muted-foreground)"
-    const description=[route.kind,route.condition,route.unavailable].filter(Boolean).join(" · ")
+    const description=[route.kind,route.condition,route.unavailable,route.sourceCaption!==route.label && route.sourceCaption].filter(Boolean).join(" · ")
     return [{id:route.id,type:"route",source:route.source,target:route.target,sourceHandle:"out",targetHandle:"in",
       data:{route,path},ariaRole:"button",domAttributes:{"aria-pressed":selected},ariaLabel:route.label+" · "+route.source+" to "+route.target+" · "+description,
       markerEnd:{type:MarkerType.ArrowClosed,color:stroke,width:12,height:12},selected,
@@ -158,6 +160,7 @@ export function NavigationMap({graph,view,commands,onZoom,open,close}:{
         {graph.notices.filter(n=>n.screen===selectedScreen.id).map(n=><div key={[n.owner,n.action,n.dispatchLine].join("|")}>
           <p>{n.message}</p>{n.dispatchLine && <div>Frontend.cpp · line {n.dispatchLine}</div>}</div>)}</>:
         selectedRoute && <><strong>{selectedRoute.label}</strong><div>{screenNames.get(selectedRoute.source)} → {screenNames.get(selectedRoute.target)}</div>
+          {selectedRoute.sourceCaption && selectedRoute.sourceCaption!==selectedRoute.label && <div>Source Caption · {selectedRoute.sourceCaption}</div>}
           <div>{selectedRoute.action}{selectedRoute.condition?" · "+selectedRoute.condition:""}</div>
           {selectedRoute.conditionLine && <div>Condition · Frontend.cpp · line {selectedRoute.conditionLine}</div>}
           {selectedRoute.unavailable && <div>{selectedRoute.unavailable}</div>}

@@ -34,6 +34,23 @@ export type LocalizedCaption = {
 
 export type CaptionFallback = {field:TranslationField;value:string;source:"english"|"original"}
 
+type ResourceWording = {field:TranslationField;value:string;source?:"english"|"original"}
+
+export function studioCaptionResources(captions:Record<string,LocalizedCaption>,language:string) {
+  const result = new Map<string,ResourceWording>()
+  for (const caption of Object.values(captions)) {
+    const active = caption.translations[language]
+    const variant = active ?? caption.translations.american
+    if (variant) {
+      const value = variant.values[variant.field]
+      if (value!==undefined) result.set(caption.key,{field:variant.field,value,source:active?undefined:"english"})
+    } else {
+      result.set(caption.key,{...caption.original,source:"original"})
+    }
+  }
+  return result
+}
+
 export function captionContent(mode:CaptionMode|undefined):TranslationField|undefined {
   if(mode==="literal") return "text.literal"
   if(mode==="formatted") return "text.formatted"
@@ -159,21 +176,24 @@ export function captionError(value:string, formatted:boolean) {
 }
 
 export function resolveCaption(values:CaptionValues, dictionary:Readonly<Record<string,string>>,
-                               fallback?:Readonly<Record<string,string>>, fallbackWording?:CaptionFallback) {
+                               fallback?:Readonly<Record<string,string>>, fallbackWording?:CaptionFallback,
+                               studioResources?:ReadonlyMap<string,ResourceWording>) {
   const mode=values["text.mode"]??"gxt"
   const key=values["text.key"]??""
+  const studio=mode==="gxt"?studioResources?.get(key):undefined
   const localized=mode==="gxt" && Object.hasOwn(dictionary,key) ? dictionary[key] : undefined
   const primary=localized!==undefined && !captionError(localized,true) ? localized : undefined
   const english=fallback && Object.hasOwn(fallback,key) ? fallback[key] : undefined
   const fromResource=primary??(english!==undefined && !captionError(english,true) ? english : undefined)
-  const unavailable=mode==="gxt" && fromResource===undefined
+  const unavailable=mode==="gxt" && !studio && fromResource===undefined
   // A missing translation displays its source wording with its original formatting.
-  const wording=mode==="gxt"?undefined:fallbackWording
+  const wording=mode==="gxt"?studio:fallbackWording
   const text=wording?wording.value:mode==="literal" ? values["text.literal"]??"" :
     mode==="formatted" ? values["text.formatted"]??"" : fromResource??values["text.fallback"]??""
   const lines=parseCaption(text,wording?wording.field==="text.formatted":mode!=="literal" && !unavailable)
   return {mode,key,lines,text:lines.map(line=>line.map(run=>run.text).join("")).join("\n"),unavailable,
-    usedEnglishFallback:mode==="gxt" && primary===undefined && fromResource!==undefined}
+    usedEnglishFallback:!studio && mode==="gxt" && primary===undefined && fromResource!==undefined,
+    translationFallback:wording?.source}
 }
 
 export const formattedCaptionHelp = "Use ~n~ for a new line, ~~ for a tilde, and ~s~ to restore the text colour. Colour codes: "+

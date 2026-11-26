@@ -47,8 +47,10 @@ async function transaction(label,perform,owner,step=1){
   },label)
   assert.equal(after.cursor,before.cursor+step)
   const event=after.history[Math.min(after.cursor,before.cursor)]
-  if(owner)assert.equal(event.element,owner)
-  const other=store=>Object.fromEntries(Object.entries(store??{}).filter(([id])=>id!==event.element))
+  const members=Array.isArray(owner)?owner:[event.element]
+  if(Array.isArray(owner))assert.ok(members.includes(event.element))
+  else if(owner)assert.equal(event.element,owner)
+  const other=store=>Object.fromEntries(Object.entries(store??{}).filter(([id])=>!members.includes(id)))
   assert.deepEqual(other(before.overrides),other(after.overrides))
   assert.deepEqual(before.editor,after.editor)
   assert.deepEqual(before.originals,after.originals)
@@ -93,8 +95,7 @@ const waitFrame=(id,predicate,label)=>until(async()=>{
 const verify=(owner,field,verified,details={})=>evidence.checks.push({id:"property-observations",owner,field,verified,...details})
 const common=["control","setter","design","single-commit","sibling-preserved"]
 
-try{
-  await connect()
+async function auditButtons(){
   for(const id of sources){
     await inspect(id,"Button Style")
     assert.equal((await control("Button Style").innerText()).trim(),"Transparent")
@@ -443,6 +444,288 @@ try{
   verify(authored,"image.tint",[...common,"scoped-reset"],{state:"pressed"})
   verify(authored,"button.arrange",[...common,"reopen"],{listedOptions:layouts,options:layouts})
   verify(authored,"button.gap",[...common,"effective-value","preview","cancel","scoped-reset","undo-redo","reopen"])
+}
+
+async function auditGroupButtonStyle(){
+  const pres=JSON.parse(await fs.readFile(new URL("../../resources/catalogue/element-presets.json",import.meta.url),"utf8"))
+  const {states}=JSON.parse(await fs.readFile(new URL("../../resources/catalogue/main-menu-appearance.json",import.meta.url),"utf8"))
+  const query=text=>panel().getByLabel("Search Properties").fill(text)
+  const owners=[...sources]
+  async function insert(parent,preset){
+    await tree(parent).click()
+    await button(page,"Add Element").click()
+    const state=await transaction("Insert "+pres[preset].label,()=>button(page.getByRole("dialog"),pres[preset].label).click())
+    return state.history.at(-1).element
+  }
+  async function group(ids,text){
+    await page.getByLabel("Search Elements",{exact:true}).fill(main)
+    await tree(ids[0]).click()
+    for(const id of ids.slice(1))await tree(id).click({modifiers:["Control"]})
+    await page.getByRole("tab",{name:"Properties",exact:true}).click()
+    await panel().getByRole("heading",{name:ids.length+" Elements Selected"}).waitFor()
+    await query(text)
+  }
+  async function reconnect(){
+    const journal=await lease.journal()
+    await editor.close()
+    await connect()
+    await page.getByLabel("Search Elements",{exact:true}).fill(main)
+    assert.deepEqual(await lease.journal(),journal)
+  }
+  async function confirmSamples(ids,state){
+    return Promise.all(ids.map(id=>waitFrame(id,value=>value.state===state,id+" paints "+state)))
+  }
+  await page.getByLabel("Search Elements",{exact:true}).fill(main)
+  const container=await insert(main,"container")
+  for(const parent of [main,container])for(const [preset,spec] of Object.entries(pres)){
+    if(spec.policy==="public" && spec.type==="ButtonElement")owners.push(await insert(parent,preset))
+  }
+  const baseline=new Map()
+  for(const id of owners){
+    await inspect(id,"Button Style")
+    baseline.set(id,(await control("Button Style").innerText()).trim())
+  }
+  await inspect(start,"Button Style")
+  await choose(start,"Button Style","Flat")
+  await group(owners,"Button Style")
+  assert.equal((await control("Button Style").innerText()).trim(),"Mixed")
+  const clean=await read()
+  const bindings=state=>Object.fromEntries(Object.entries(state.overrides).map(([id,fields])=>[id,
+    Object.fromEntries(Object.entries(fields).filter(([k])=>k.startsWith("behavior.") || k.startsWith("focus.")))])
+    .filter(([,fields])=>Object.keys(fields).length))
+  const focus=()=>canvas().getAttribute("data-focus-order")
+  const order=await focus()
+  const rasters=new Map()
+  for(const treatment of ["Transparent","Flat","Filled"]){
+    await query("Button Style")
+    await choose(owners,"Button Style",treatment)
+    assert.equal((await control("Button Style").innerText()).trim(),treatment)
+    rasters.set(treatment,await designRaster(page))
+    await query("Fill Style")
+    assert.equal(await control("Fill Style").count(),treatment==="Transparent"?0:1)
+    assert.equal(await focus(),order)
+  }
+  assert.equal(new Set(rasters.values()).size,3,"Each treatment has a different painted result")
+  await reconnect()
+  await group(owners,"Button Style")
+  assert.equal((await control("Button Style").innerText()).trim(),"Filled")
+  const restored=()=>reset(owners,"Button Style","Each Baseline")
+  await restored()
+  await transaction("Undo group Button Style reset",()=>button(page,"Undo").click(),owners,-1)
+  assert.equal((await control("Button Style").innerText()).trim(),"Filled")
+  await transaction("Redo group Button Style reset",()=>button(page,"Redo").click(),owners)
+  await reconnect()
+  for(const [id,style] of baseline){
+    await inspect(id,"Button Style")
+    assert.equal((await control("Button Style").innerText()).trim(),style)
+  }
+  await group(owners,"Button Style")
+  await choose(owners,"Button Style","Filled")
+  observe("Button Style options and baseline recovery",{id:"selection-button-style",owners,scope:"selection",field:"button.treatment",
+    options:[...rasters.keys()],rasters:Object.fromEntries(rasters)})
+  for(const {id,label} of [{id:"normal",label:"Normal"},...states]){
+    const prefix=id==="normal"?"":label+" ",key=id==="normal"?"":"state."+id+"."
+    await query("Fill Style")
+    if((await control("State").innerText()).trim()!==label)await select(control("State"),label)
+    await sample(label)
+    await confirmSamples(owners,id)
+    const fill=prefix+"Fill Style",background=prefix+"Background Image",paint=prefix+"Background Colour"
+    await control(fill).click()
+    const image=page.getByRole("option",{name:"Image",exact:true})
+    assert.equal(await image.isDisabled(),true)
+    await page.keyboard.press("Escape")
+    await query("Background Image")
+    await choose(owners,background,"Background")
+    await query("Fill Style")
+    for(const mode of ["Transparent","Solid","Image"]){
+      await choose(owners,fill,mode)
+      await query("Background Colour")
+      assert.equal(await button(panel(),paint).count(),mode==="Transparent"?0:1)
+      await query("Fill Style")
+    }
+    const imageRaster=await designRaster(page),imageJournal=await lease.journal()
+    await query("Background Image")
+    assert.equal(await button(panel(),"Reset "+background+" to Each Baseline").isDisabled(),true)
+    await control(background).click()
+    const replacement=page.getByRole("option",{name:"Vice City Logo",exact:true})
+    await replacement.hover()
+    await until(async()=>await designRaster(page)!==imageRaster,"Preview a different "+label+" background")
+    assert.equal(await page.getByRole("option",{name:"No Image",exact:true}).isDisabled(),true)
+    await control(background).press("Escape")
+    await until(async()=>await designRaster(page)===imageRaster,"Cancel the "+label+" background preview")
+    assert.deepEqual(await lease.journal(),imageJournal)
+    await query("Fill Style")
+    await choose(owners,fill,"Solid")
+    await query("Background Colour")
+    const beforeColour=await designRaster(page)
+    await colour(owners,paint,"#bf247a")
+    const coloured=await designRaster(page)
+    assert.notEqual(coloured,beforeColour)
+    await reset(owners,paint,"Each Baseline")
+    assert.equal(await designRaster(page),beforeColour)
+    await transaction("Undo selected background colour reset",()=>button(page,"Undo").click(),owners,-1)
+    assert.equal(await designRaster(page),coloured)
+    await transaction("Redo selected background colour reset",()=>button(page,"Redo").click(),owners)
+    await query("Fill Style")
+    await reset(owners,fill,"Each Baseline")
+    await query("Background Image")
+    await reset(owners,background,"Each Baseline")
+    assert.equal(await focus(),order)
+    for(const field of ["surface.fill","surface.color","surface.backImage"])observe("Common state surface and contextual Reset",{
+      id:"selection-button-surface",owners,scope:"selection",state:id,field:key+field,
+      ...(field==="surface.fill"?{options:["Transparent","Solid","Image"]}:field==="surface.color"?{beforeColour,coloured}:{imageRaster,previewCancelled:true})})
+  }
+  await sample("Normal")
+  await group(owners,"Transition")
+  assert.equal((await control("Transition").innerText()).trim(),"Immediate")
+  await query("Duration")
+  assert.equal(await input("Duration").count(),0)
+  for(const transition of ["Colour Fade","Small Scale Change"]){
+    await query("Transition")
+    await choose(owners,"Transition",transition)
+    await query("Duration")
+    const before=await lease.journal()
+    for(const invalid of ["12.5","-1","1001"]){
+      await input("Duration").fill(invalid)
+      await input("Duration").press("Tab")
+      assert.equal(await input("Duration").getAttribute("aria-invalid"),"true")
+      await input("Duration").press("Escape")
+    }
+    assert.deepEqual(await lease.journal(),before)
+    for(const duration of [0,507,1000])await setNumber(owners,"Duration",duration)
+    await query("Easing")
+    for(const ease of ["Linear","Ease In-Out","Linear"])await choose(owners,"Easing",ease)
+    await reset(owners,"Easing","Each Baseline")
+    assert.equal((await control("Easing").innerText()).trim(),"Ease In-Out")
+    await query("Pressed Scale")
+    const value=panel().locator('[data-property-id="state.pressScale"] dd')
+    assert.equal(await value.count(),transition==="Small Scale Change"?1:0)
+    if(transition==="Small Scale Change"){
+      assert.equal((await value.innerText()).trim(),"97%")
+      const resting=await confirmSamples(owners,"normal")
+      await sample("Pressed")
+      for(const [i,id] of owners.entries()){
+        const pressed=await waitFrame(id,value=>value.state==="pressed" && value.scale===.97,"Selected Button reaches pressed scale")
+        assert.deepEqual(pressed.bounds,resting[i].bounds)
+        assert.deepEqual(pressed.hit,resting[i].hit)
+      }
+      await sample("Normal")
+      for(const id of owners)await waitFrame(id,value=>value.scale===1,"Selected Button returns to full scale")
+    }
+    await query("Duration")
+    await reset(owners,"Duration","Each Baseline")
+  }
+  await query("Transition")
+  await reset(owners,"Transition","Each Baseline")
+  await transaction("Undo selected transition reset",()=>button(page,"Undo").click(),owners,-1)
+  assert.equal((await control("Transition").innerText()).trim(),"Small Scale Change")
+  await transaction("Redo selected transition reset",()=>button(page,"Redo").click(),owners)
+  await reconnect()
+  await group(owners,"Transition")
+  assert.equal((await control("Transition").innerText()).trim(),"Immediate")
+  assert.deepEqual(bindings(await read()),bindings(clean))
+  for(const [field,detail] of Object.entries({
+    "state.transition":{options:["Immediate","Colour Fade","Small Scale Change"]},
+    "state.time":{milliseconds:[0,507,1000],rejected:["12.5","-1","1001"]},
+    "state.easing":{options:["Linear","Ease In-Out"]},"state.pressScale":{rest:1,pressed:.97,stableHitBounds:true},
+  }))observe("Selected transition modes and dependent controls",{id:"selection-button-transition",owners,scope:"selection",field,...detail})
+
+  const linked=[start,owners.at(-1)]
+  await inspect(start,"")
+  await tree(start).click({button:"right"})
+  await page.getByRole("menuitem",{name:"Manage Shared Designs",exact:true}).click()
+  const designName="Selected Button Treatments"
+  await page.getByLabel("New Design Name").fill(designName)
+  const created=await transaction("Create selected Button shared design",()=>button(page,"Create Shared Design").click())
+  const design=created.history.at(-1).element
+  await button(page,"Edit Shared").click()
+  const shared=page.getByRole("region",{name:"Shared Design Properties"})
+  for(const [label,value] of [["Button Style","Flat"],["Transition","Small Scale Change"]]){
+    const picker=shared.getByRole("combobox",{name:label,exact:true})
+    if((await picker.innerText()).trim()!==value)await transaction("Set shared "+label,()=>select(picker,value),design)
+  }
+  await button(page,"Editing Scope").click()
+  await page.getByRole("menuitemradio",{name:"This Screen",exact:true}).click()
+  await button(page,"Return to Properties").click()
+  for(const id of linked){
+    await inspect(id,"Shared Design")
+    await select(control("Shared Design"),designName)
+    await transaction("Link "+id,()=>button(page,"Apply Shared Design").click(),id)
+  }
+  for(const [label,field,local,inherited] of [["Button Style","button.treatment","Filled","Flat"],["Transition","state.transition","Colour Fade","Small Scale Change"]]){
+    await group(linked,label)
+    if((await control(label).innerText()).trim()===local)await choose(linked,label,inherited)
+    await choose(linked,label,local)
+    const restore=target=>transaction("Reset selected "+label+" to "+target,async()=>{
+      await button(panel(),"Reset "+label).click()
+      await page.getByRole("menuitem",{name:"Reset to "+target,exact:true}).click()
+    },linked)
+    await restore("Shared")
+    const readChoice=async()=>(await control(label).innerText()).trim()
+    assert.equal(await readChoice(),inherited)
+    await transaction("Undo linked "+label,()=>button(page,"Undo").click(),linked,-1)
+    assert.equal(await readChoice(),local)
+    await transaction("Redo linked "+label,()=>button(page,"Redo").click(),linked)
+    await restore("Each Baseline")
+    await reconnect()
+    for(const id of linked){
+      await inspect(id,label)
+      assert.equal(await readChoice(),field==="button.treatment"?baseline.get(id):"Immediate")
+    }
+    await group(linked,label)
+    await restore("Shared")
+    await reconnect()
+    await group(linked,label)
+    assert.equal(await readChoice(),inherited)
+    observe("Linked selection reset, Undo, Redo and reopen",{id:"selection-button-linked",scope:"selection",owners:linked,
+      field,design,local,inherited,targets:["Shared","Each Baseline"]})
+  }
+  const logo=main+"/image/vc_logo",mixed=[...linked,container,logo]
+  await inspect(logo,"Fill Style")
+  await choose(logo,"Fill Style","Solid")
+  await group(mixed,"Button Style")
+  assert.equal(await control("Button Style").count(),0)
+  await query("Fill Style")
+  assert.equal((await control("Fill Style").innerText()).trim(),"Mixed")
+  await query("Background Image")
+  await choose(mixed,"Background Image","Background")
+  await query("Fill Style")
+  for(const value of ["Transparent","Solid","Image"])await choose(mixed,"Fill Style",value)
+  await query("Background Image")
+  assert.equal(await button(panel(),"Reset Background Image to Each Baseline").isDisabled(),true)
+  await query("Fill Style")
+  await choose(mixed,"Fill Style","Solid")
+  await query("Fill Colour")
+  const baselineFill=await designRaster(page)
+  await colour(mixed,"Fill Colour","#2b95da")
+  const newFill=await designRaster(page)
+  assert.notEqual(newFill,baselineFill)
+  await reconnect()
+  await group(mixed,"Fill Colour")
+  assert.equal(await designRaster(page),newFill)
+  await reset(mixed,"Fill Colour","Each Baseline")
+  assert.equal(await designRaster(page),baselineFill)
+  await transaction("Undo mixed fill reset",()=>button(page,"Undo").click(),mixed,-1)
+  assert.equal(await designRaster(page),newFill)
+  await transaction("Redo mixed fill reset",()=>button(page,"Redo").click(),mixed)
+  await query("Fill Style")
+  await reset(mixed,"Fill Style","Each Baseline")
+  await query("Background Image")
+  await reset(mixed,"Background Image","Each Baseline")
+  await reconnect()
+  for(const id of baseline.keys()){
+    await inspect(id,"Button Style")
+    assert.equal((await control("Button Style").innerText()).trim(),linked.includes(id)?"Flat":"Filled")
+  }
+  for(const field of ["surface.fill","surface.color","surface.backImage"])observe("Mixed Button, Image and Container fill and recovery",{
+    id:"selection-mixed-fill",scope:"selection",owners:mixed,field,state:"normal",
+    ...(field==="surface.fill"?{options:["Transparent","Solid","Image"]}:field==="surface.color"?{baselineFill,newFill}:{image:"Background"})})
+}
+
+try{
+  await connect()
+  if(path.basename(output)==="main-menu-selection-button-style.json")await auditGroupButtonStyle()
+  else await auditButtons()
   evidence.outcome="Passed"
 }catch(error){
   evidence.error=String(error.stack??error)

@@ -1,5 +1,5 @@
 import type {ElementsExpansion} from "../../../documents"
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react"
 import { dragAndDropFeature, keyboardDragAndDropFeature, isOrderedDragTarget, type DragTarget, type ItemInstance, hotkeysCoreFeature, renamingFeature, selectionFeature, searchFeature, syncDataLoaderFeature } from "@headless-tree/core"
 import { useVirtualRows } from "@/lib/virtual-rows"
 import { AssistiveTreeDescription, useTree } from "@headless-tree/react"
@@ -42,21 +42,42 @@ type ElementCommands={
 }
 type ReusableDesign={id:string;name:string;kind:SharedDesign["kind"];insertionPreset?:"button"|"menu-text-button";placement?:number}
 type Insert=(preset:ElementPresetId,sharedDesign?:string,parent?:string,mode?:"linked"|"copy")=>Promise<boolean>
-function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, selected, select, navigate, rename, editor,setLock,setVisible,duplicate,commands,bindings,manageShared,searching, expanded,setExpanded,onReady,viewport,revealRow }: Expansion & EditorAccess & {
+function Rows({ screens,batch,setBatch,rows,owners,hierarchy,revision,moveHierarchy, selected, select, navigate, rename, editor,setLock,setVisible,duplicate,commands,bindings,manageShared,searching, expanded,setExpanded,onReady,viewport,revealRow }: Expansion & EditorAccess & {
   rename?:Rename
   commands?:ElementCommands
   duplicate?:Duplicate
   bindings?:NavigationBindings
   manageShared?:(row:BrowserRow)=>void
-  screens:MenuDocument[]; rows: Map<string, BrowserRow>; selected: string
+  screens:MenuDocument[]; rows: Map<string, BrowserRow>; owners: Map<string, BrowserRow>; selected: string
   select: (row: BrowserRow) => void; navigate?: (row: BrowserRow) => void; searching: boolean; onReady:()=>void; viewport:HTMLDivElement|null; revealRow:{current:RevealRow|null}
 }) {
-  const [searchExpanded,setSearchExpanded]=useState(()=>[...rows.values()].filter(row=>row.children.length).map(row=>row.id))
+  const [searchDisclosures,setSearchDisclosures]=useState<Map<string,boolean>>(()=>new Map())
+  const matchingBranches=useMemo(()=>searching?[...rows.values()].filter(row=>row.children.length).map(row=>row.id):[],
+    [rows,searching])
+  const projectedExpansion=useCallback((disclosures:Map<string,boolean>)=>{
+    const visible=new Set(matchingBranches)
+    for(const [id,open] of disclosures){
+      if(open && rows.has(id))visible.add(id)
+      else visible.delete(id)
+    }
+    return [...visible]
+  },[matchingBranches,rows])
+  const searchExpanded=useMemo(()=>projectedExpansion(searchDisclosures),[projectedExpansion,searchDisclosures])
   const [feedback,setFeedback]=useState("")
   const picked=batch?.primary===selected?batch.ids:[selected]
   const selectable=(id:string)=>{
-    const row=rows.get(id)
+    const row=owners.get(id)
     return row?.screen?.id==="MENUPAGE_START_MENU" && row.kind!=="screen"
+  }
+  function applySelection(ids:string[]) {
+    if (!ids.every(selectable)) {
+      setFeedback("Choose elements on the same screen.")
+      return
+    }
+    const primary=ids.includes(selected)?selected:ids[0]??selected
+    setFeedback("")
+    setBatch(ids.length>1?{primary,ids}:undefined)
+    if(primary!==selected)select(owners.get(primary)!)
   }
   const dragRevision=useRef<number|undefined>(undefined)
   const canMove=(id:string)=>!!hierarchy?.available.includes(id)
@@ -90,13 +111,18 @@ function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, se
     state: { selectedItems: picked,expandedItems:searching?searchExpanded:expanded },
     setSelectedItems:update=>{
       const ids=typeof update==="function"?update(picked):update
-      if(!ids.length){setBatch(undefined);return}
-      if(ids.length>1 && !ids.every(selectable)){
-        setFeedback("Choose elements on the same screen.");return
-      }
-      setBatch({primary:selected,ids})
+      applySelection(ids)
     },
-    setExpandedItems:searching?setSearchExpanded:setExpanded,
+    setExpandedItems:searching?update=>setSearchDisclosures(current=>{
+      const previous=projectedExpansion(current)
+      const next=new Set(typeof update==="function"?update(previous):update)
+      const overrides=new Map(current)
+      for(const id of previous){
+        if(!next.delete(id))overrides.set(id,false)
+      }
+      for(const id of next)overrides.set(id,true)
+      return overrides
+    }):setExpanded,
     getItemName: item => item.getItemData().label,
     isItemFolder: item => item.getItemData().instance?.preset==="container" || item.getItemData().children.length > 0,
     dataLoader: {getItem: id => rows.get(id)!, getChildren: id => rows.get(id)?.children || []},
@@ -205,6 +231,12 @@ function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, se
       const descriptor=rowDescriptor(row)
       const Icon = row.kind==="workflow" ? Folder : rowIcons[descriptor]??List
       const toggle = () => item.isExpanded() ? item.collapse() : item.expand()
+      const activate = () => {
+        if(row.kind==="workflow"){toggle();return}
+        setFeedback("")
+        setBatch(undefined)
+        select(row)
+      }
       const assigned=navigate && resolveDesignNavigationTarget(screens,row,bindings?.[row.id]).status==="ready"
       const canManage=manageShared && row.screen
       const selectedRoots=picked.includes(row.id)?picked:[row.id]
@@ -226,19 +258,23 @@ function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, se
             const visibleRows=items.map(item=>item.getId())
             const start=visibleRows.indexOf(selected),end=visibleRows.indexOf(row.id)
             if(event.shiftKey && start<0){setBatch(undefined);select(row);item.setFocused();return}
-            const ids=event.shiftKey?visibleRows.slice(Math.min(start,end),Math.max(start,end)+1).filter(selectable):
+            const ids=event.shiftKey?visibleRows.slice(Math.min(start,end),Math.max(start,end)+1):
               picked.includes(row.id)?picked.filter(id=>id!==row.id):[...picked,row.id]
             item.setFocused()
-            const primary=ids.includes(selected)?selected:ids[0]??selected
-            if(primary!==selected)select(rows.get(primary)!)
-            setBatch({primary,ids:ids.length?ids:[primary]});return
+            applySelection(ids);return
           }
-          setBatch(undefined)
           item.setFocused()
-          if (row.kind === "workflow") toggle()
-          else select(row)
+          activate()
         }} onDoubleClick={() => navigate?.(row)} onKeyDown={e => {
-          if (e.key === "Enter" && !tree.getState().dnd) { e.preventDefault(); e.stopPropagation(); if (row.kind === "workflow") toggle(); else select(row) }
+          const plainSpace=e.key===" " && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey
+          if ((e.key==="Enter" || plainSpace) && !tree.getState().dnd && e.target===e.currentTarget) {
+            e.preventDefault();e.stopPropagation()
+            if(plainSpace && (!row.screen || row.kind==="screen" || row.screen.id!==owners.get(selected)?.screen?.id)){
+              setFeedback("Choose elements on the same screen.")
+              return
+            }
+            activate()
+          }
         }}>
         <span className="element-row">
           {item.isFolder() ? <button type="button" aria-label={(item.isExpanded()?"Collapse ":"Expand ")+row.label} aria-expanded={item.isExpanded()}
@@ -261,7 +297,6 @@ function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, se
               if(e.key==="Escape"){e.preventDefault();rename?.remember(row.id);tree.abortRenaming()}
               if(e.key==="Enter"){e.preventDefault();if(validInstanceName(tree.getRenamingValue()))tree.completeRenaming()}
             }}/>:<span className="element-name truncate">{row.label}</span>}
-          {descriptor && <span aria-hidden="true" className="element-descriptor">{descriptor}</span>}
         </span>
       </TreeItem>
       const action=hasMenu?<ContextMenu key={row.id}>{treeRow}
@@ -455,7 +490,7 @@ export function Elements({header,batch,setBatch,screens,hierarchy,revision,moveH
       if(added)setQuery("")
       return added
     }):undefined}/>,header)}
-    <ScrollArea viewportRef={setViewport} className="min-h-0 flex-1"><Rows viewport={viewport} revealRow={revealRow} screens={screens} batch={batch} setBatch={setBatch} key={query} hierarchy={hierarchy} revision={revision} moveHierarchy={moveHierarchy} rows={rows} selected={selected} select={select} bindings={bindings}
+    <ScrollArea viewportRef={setViewport} className="min-h-0 flex-1"><Rows viewport={viewport} revealRow={revealRow} screens={screens} batch={batch} setBatch={setBatch} key={query} hierarchy={hierarchy} revision={revision} moveHierarchy={moveHierarchy} rows={rows} owners={full} selected={selected} select={select} bindings={bindings}
       expanded={expanded} setExpanded={expansion.set} navigate={navigate} rename={rename} editor={editor} setLock={setLock} setVisible={setVisible}
       duplicate={duplicate} commands={commands} manageShared={manageShared} searching={!!query} onReady={restoreViewport}/></ScrollArea>
   </div>

@@ -128,14 +128,7 @@ async function selectedColours(first,second){
     await search.fill(query)
     if(sample!=="Normal")await state(sample)
   }
-  async function previewSecond(sample){
-    await select(second)
-    await button(page,"View Options").click()
-    await page.getByRole("menuitem",{name:"Preview State",exact:true}).press("ArrowRight")
-    const item=page.getByRole("menuitemradio",{name:sample,exact:true})
-    await item.click()
-    await item.waitFor({state:"hidden"})
-  }
+  const previewSecond=sample=>previewEffects(second,sample)
   for(const sample of ["Normal","Selected","Hovered","Focused","Pressed","Disabled"]){
     await previewSecond(sample)
     const pixels=await designRaster(page)
@@ -1000,10 +993,10 @@ async function effectInk(colours,region){
 
 async function previewEffects(owner,sample){
   await select(owner)
-  await button(page,"View Options").click()
+  await button(page,"View Options").press("Enter")
   await page.getByRole("menuitem",{name:"Preview State",exact:true}).press("ArrowRight")
   const item=page.getByRole("menuitemradio",{name:sample,exact:true})
-  await item.click()
+  await item.press("Enter")
   await item.waitFor({state:"hidden"})
 }
 

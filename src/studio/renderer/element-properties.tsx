@@ -1,7 +1,7 @@
 import {standardMenuTextRole} from "../../core/standard-menu-preview"
 import {cornerRadiusFields,isCornerRadius,effectiveCorner,requiredRadius,type CornerRadiusField} from "../../core/rectangle-radius"
 import {SelectionColourRows,type SelectionPaint} from "./selection-colours"
-import {rowDescriptor,eligibleHierarchyParent,hierarchyAncestors,imageAlignmentPresentation,isContainerPreset,type EditorProperties as HierarchyEditor} from "../../core/menu-document"
+import {rowDescriptor,canResetHierarchyOrder,canResetHierarchyParents,hierarchyOrderGroups,eligibleHierarchyParent,hierarchyMoveRoots,hierarchyParentPaths,imageAlignmentPresentation,isContainerPreset,type EditorProperties as HierarchyEditor,type MenuHierarchy} from "../../core/menu-document"
 import { Children, Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, Ellipsis,
   AlignStartHorizontal, AlignStartVertical, AppWindow, RotateCcw, Search, X } from "lucide-react"
@@ -35,9 +35,9 @@ import { isSourceStyleDefinition,isSourceStyleKind,isSourceStyleField,sourceStyl
   editorVisibility, runtimeVisibility, isImageSizeLimit, imageLimitFields, imageSizeBounds, imageSizeLimits, mainLogo,
   runtimeEnabled, runtimeCondition, focusable, focusOrder, focusInitial, focusDirections, settledMenuCondition,
   mainMenuInteractionOwner, mainMenu, firstRowOrigin, menuRowSpacing, menuTextMargin, menuBorderPolicy, defaultMenuTextMargin,
-  resolveDesignNavigationTarget, type FocusReference, type InteractionReferences,
+  resolveDesignNavigationTarget, type FocusNeighbor, type FocusReference, type InteractionReferences,
   sharedImageProperties, surfaceBackingError, isSharedImageField, isSharedContainerSurfaceField, isImageSurfaceField, type ImageSurfaceField, type SharedImageField, type SharedCaptionField,type SharedCaptionFields,
-  mainMenuHitRegion, paddingFields, paddedSize, rowContentBox, isPaddingField, paddingAxisFields, sourceLayoutPoint, sourceProperties, validInstanceName,
+  mainMenuHitRegion, paddingFields, paddedSize, rowContentBox, isPaddingField, paddingAxisFields, sourceLayoutPoint, sourceProperties, validInstanceName, nameValidationMessage,
   canAssignMenuNavigation, isVisualCommand, registeredVisualCommands, supportsCaptionTypography, changeMenuAction, supportedMenuTargets,
   type BrowserRow, type EditCommand, type ImageCrop, type MenuDocument, type NavigationBinding, type MenuGeometry, type NumberSpec, type RowHitSettings, type LayoutSize, type BoxEdges,
   type SharedPolygonDesign, type SharedDesign, type SharedValues } from "../../core/menu-document"
@@ -59,7 +59,7 @@ import {TextAlign,TextWrap,usesAuthoredCaptionTypography,textAlign,wrapRule,prop
 import { type FrameVertexField, clampUvError, editedOutsideClamp, frameCornerColour, isSharedPolygonField, type PolygonField, frameAxes, frameCorners, frameGeometryError, frameOwners, framePerimeter, framePoints, frameTexture, frameUvAxes, frameUvFields, spriteUvValues, spriteUvBias, spriteUvNumbers,
   type FrameColourField, type FrameNumbers, type FramePoint } from "../../core/menu-frame"
 import {backdropMotionFields,backdropPhaseLabel,motionStyle,motionStyles,transitionPhase} from "../../core/menu-backdrop"
-import { captionError, captionLabels, captionModes, defaultMenuFontSize, formattedCaptionHelp, headingAnchor,
+import { captionLabels, captionModes, defaultMenuFontSize, formattedCaptionHelp, headingAnchor,
   headingShadowX, headingShadowY, isCaptionWordingField, isLocalizedCaptionField, isTranslationField, textSize,
   type CaptionContentField, type CaptionWordingField, type CaptionField, type CaptionMode, type CaptionValues, type resolveCaption } from "../../core/menu-caption"
 import { defaultGameLanguage, gameLanguage, type GameTextInventory } from "../../core/game-text"
@@ -101,6 +101,19 @@ type InteractionInspector={
   local?:InteractionReferences
   values:InteractionReferences
   ordered:boolean
+}
+type SelectionNavigation={
+  order:string[];choices:InteractionInspector["choices"]
+  members:{id:string;values:InteractionReferences;local?:InteractionReferences;ordered:boolean}[]
+}
+function focusTargetOptions(choices:InteractionInspector["choices"],owners:readonly string[],field:FocusReference,current?:string){
+  const options:Choice<string>[]=[{value:"automatic",label:field===focusInitial?"Source Selected":"Automatic"},
+    ...choices.filter(choice=>!owners.includes(choice.id)).map(choice=>({
+      value:choice.id,label:choice.eligible?choice.label:choice.label+" (Unavailable)",disabled:!choice.eligible,
+      reason:choice.eligible?undefined:"Choose a visible, enabled and focusable element.",
+    }))]
+  if(current && !options.some(option=>option.value===current))options.push({value:current,label:"Unavailable element",disabled:true})
+  return options
 }
 type ConditionValue=typeof settledMenuCondition|null
 type ConditionInspector={value:ConditionValue;local:boolean}
@@ -235,6 +248,33 @@ function NumericSwitch({field,label,value,mixedNext=true,emptyLabel="Mixed",disa
 }
 
 type SharedOption={id:string;name:string}
+export function SharedDesignUses({uses,owners,select}:{
+  uses:readonly string[];owners:ReadonlyMap<string,BrowserRow>;select:(element:string)=>void
+}){
+  const nameCounts=new Map<string,number>()
+  const rows=uses.map(id=>{
+    const owner=owners.get(id),name=owner?.label??id
+    nameCounts.set(name,(nameCounts.get(name)??0)+1)
+    return {id,owner,name}
+  })
+  const labelCounts=new Map<string,number>()
+  const results=rows.map(({id,owner,name})=>{
+    let label=name
+    if((nameCounts.get(name)??0)>1){
+      for(let parent=owner?.parent;parent;parent=owners.get(parent)?.parent){
+        label=(owners.get(parent)?.label??parent)+" / "+label
+      }
+    }
+    labelCounts.set(label,(labelCounts.get(label)??0)+1)
+    return {id,owner,label}
+  })
+  return <ul aria-label="Shared Design Uses">{results.map(({id,owner,label})=>{
+    const text=(labelCounts.get(label)??0)>1?label+" · "+id:label
+    return <li key={id}><Button variant="ghost" size="sm" className="h-auto max-w-full whitespace-normal break-words text-left"
+      title={text} disabled={!owner?.screen} onClick={()=>select(id)}>{text}</Button></li>
+  })}</ul>
+}
+
 export function SharedDesignPicker({items,value,select,disabled,label="Shared Design"}:{
   items:SharedOption[];value:string;select:(value:string)=>void;disabled:boolean;label?:string;
 }){
@@ -255,7 +295,7 @@ export function SharedDesignPicker({items,value,select,disabled,label="Shared De
 
 type SurfaceValues=Pick<SharedValues,ImageSurfaceField|"image.fit"|"image.address">
 type SurfaceValue=number|Rgba8|ResourceValue
-export type SurfaceItem={fields:SurfaceValues;radiusLimit:number;polygon?:boolean;button?:boolean}
+export type SurfaceItem={fields:SurfaceValues;radiusLimit:number;polygon?:boolean;button?:boolean;requiresBackground?:boolean}
 const surfaceChoices={
   "surface.fill":["Transparent","Solid","Image"],
   "surface.strokePosition":["Inside","Center","Outside"],
@@ -273,7 +313,8 @@ function SurfaceProperty({field,items,installation,disabled,origin,reset,drafts,
   const mixed=items.some(({fields})=>JSON.stringify(fields[field])!==JSON.stringify(first[field]))
   const affected=dependencies??items
   if(field===frameTexture){
-    const options=buttonImageOptions().map(item=>({...item,error:affected.map(({fields,polygon})=>
+    const options=buttonImageOptions().map(item=>({...item,error:affected.map(({fields,polygon,button,requiresBackground})=>
+      button?requiresBackground && !item.value?"Choose another Fill Style before removing the Background Image.":null:
       fields["surface.fill"]===2 || polygon && fields[textureAddress]===TextureAddress.Wrap?surfaceBackingError(item.value as ImageId|null,fields):null).find(Boolean)}))
     return <ImageResourcePicker identity={installation} field={field} label={label} items={options} mixed={mixed}
       value={first[field]??null} disabled={disabled} preview={value=>preview(value as ImageId|null|undefined)}
@@ -302,7 +343,7 @@ function SurfaceProperty({field,items,installation,disabled,origin,reset,drafts,
       preview={value=>preview(value??undefined)} commit={commit}/>
   }
   const options=surfaceChoices[field].map((label,value)=>{
-    const error=field==="surface.fill" && value===2?affected.map(({fields})=>surfaceBackingError(fields[frameTexture]??null,fields)).find(Boolean):
+    const error=field==="surface.fill" && value===2?affected.map(({fields,button})=>surfaceBackingError(fields[frameTexture]??null,button?{}:fields)).find(Boolean):
       field===surfaceCorner && value===1 && affected.some(item=>requiredRadius(true,item.fields[surfaceRadius]??0,item.fields)>item.radiusLimit)
         ?"Corner Radius must fit within half the shorter side.":null
     return {label,value,disabled:!!error,reason:error??undefined}
@@ -360,6 +401,7 @@ export function SharedDesignProperties({paint,design,definition,sourceStyles,cap
 }){
   const nameId=useId()
   const [name,setName]=useState<string>()
+  const invalidName=name!==undefined && !validInstanceName(name)
   const [showUses,setShowUses]=useState(false)
   const [openBounds,setOpenBounds]=useState({min:false,max:false})
   const [openSourceGroups,setOpenSourceGroups]=useState<string[]>([])
@@ -1086,19 +1128,21 @@ export function SharedDesignProperties({paint,design,definition,sourceStyles,cap
     <ScrollArea className="min-h-0 flex-1">
     <div className="property-fields">
       <FieldGroup className="gap-2">
-        {matches("Name") && <Field className="property-row">
+        {matches("Name") && <Field className="property-row" data-invalid={invalidName}>
           <FieldLabel htmlFor={nameId}>Name</FieldLabel>
-          <Input id={nameId} value={name??definition.name} disabled={disabled} maxLength={128}
+          <Input id={nameId} value={name??definition.name} disabled={disabled} aria-invalid={invalidName}
+            aria-describedby={invalidName?nameId+"-error":undefined}
             onChange={event=>setName(event.target.value)} onKeyDown={event=>{
-              if(event.key==="Enter" && !event.nativeEvent.isComposing)event.currentTarget.blur()
-              if(event.key==="Escape")setName(undefined)
+              if(event.nativeEvent.isComposing)return
+              if(event.key==="Enter"){event.preventDefault();if(!invalidName)event.currentTarget.blur()}
+              if(event.key==="Escape"){event.preventDefault();event.stopPropagation();setName(undefined)}
             }}
             onBlur={async()=>{
               if(name===undefined)return
               if(name===definition.name || validInstanceName(name) && await edit({command:"shared-rename",design,value:name}))
                 setName(undefined)
             }}/>
-          {name!==undefined && !validInstanceName(name) && <FieldError>Enter a design name.</FieldError>}
+          {invalidName && <FieldError id={nameId+"-error"}>{nameValidationMessage}</FieldError>}
         </Field>}
         {captionDefinition && <InspectorSection label="Position" search={search}>{captionPositionControls()}{anchorControls()}
           {([imageRotation,imageFlipX,imageFlipY] as const).map(field=>{
@@ -1360,7 +1404,7 @@ function PropertyNumberField({label,rowLabel=label,marker,caption,value,spec,ste
       if(next===null || candidateError(next) || (partial!==undefined && (details.reason==="input-blur" || details.reason==="input-clear")))return
       remember(undefined)
       const authored=canonical(next)
-      setDraft(authored*unitScale)
+      setDraft(mixed?null:authored*unitScale)
       if(authored!==value || commitUnchanged)commit(authored)
     }}>
     <NumberFieldGroup className="flex items-center" aria-invalid={!!error}>
@@ -1469,6 +1513,52 @@ function PropertyChoice<T extends number|string>({field,label,rowLabel=label,val
 }
 
 type ActionOwner={owner:BrowserRow;binding?:NavigationBinding;originalBinding?:NavigationBinding}
+
+type HierarchyInspector={hierarchy:MenuHierarchy;ids:string[];owners:ReadonlyMap<string,BrowserRow>;editor?:HierarchyEditor;
+  revision:number;edit:(command:EditCommand)=>Promise<boolean>}
+
+function placementBaseline(ids:string[],owners:ReadonlyMap<string,BrowserRow>){
+  const created=ids.filter(id=>owners.get(id)?.instance).length
+  if(!created)return "Original"
+  return created===ids.length?"Creation Defaults":"Each Baseline"
+}
+
+function HierarchyParentProperty({hierarchy,ids,owners,editor,revision,edit,disabled}:HierarchyInspector & {disabled:boolean}){
+  const paths=useMemo(()=>hierarchyParentPaths(hierarchy,owners),[hierarchy,owners])
+  const roots=hierarchyMoveRoots(hierarchy,ids)
+  const current=hierarchy.parents[ids[0]]
+  const mixed=ids.some(id=>hierarchy.parents[id]!==current)
+  const options=Array.from(paths).filter(([target])=>(!mixed && target===current) || eligibleHierarchyParent(hierarchy,ids,target,editor))
+    .map(([value,label])=>({value,label,filename:value}))
+  const baseline=placementBaseline(ids,owners)
+  const restore=()=>edit(ids.length===1?{command:"reset",element:ids[0],field:"core.parent"}:
+    {command:"reset",elements:ids,field:"core.parent",expectedRevision:revision})
+  return <PropertyChoice field="core.parent" label="Parent" value={mixed?null:current} mixed={mixed} options={options}
+    origin={mixed?undefined:current} disabled={disabled || ids.some(id=>!hierarchy.available.includes(id))}
+    help={roots.length<ids.length?"Selected descendants move with their parent. Reset restores each selected Parent.":undefined}
+    reset={canResetHierarchyParents(hierarchy,ids,editor) && <PropertyReset label={`Reset Parent to ${baseline}`} disabled={disabled} reset={()=>void restore()}/>}
+    commit={parent=>{
+      const moving=roots.filter(id=>hierarchy.parents[id]!==parent)
+      if(moving.length)void edit({command:"hierarchy",elements:moving,parent,index:hierarchy.children[parent].length,expectedRevision:revision})
+    }}/>
+}
+
+function SelectionVisualOrder({hierarchy,ids,owners,revision,edit,disabled,partial,remember,preview}:HierarchyInspector & {
+  disabled:boolean;partial?:string;remember:(value?:string)=>void;preview:(index:number|null)=>void
+}){
+  const ranks=ids.map(id=>hierarchy.children[hierarchy.parents[id]].indexOf(id))
+  const mixed=ranks.some(rank=>rank!==ranks[0])
+  const groups=hierarchyOrderGroups(hierarchy,ids)
+  const max=Math.min(...Array.from(groups,([parent,group])=>hierarchy.children[parent].length-group.length))
+  const restore=()=>{remember(undefined);preview(null);void edit({command:"reset",field:"core.order",elements:ids,expectedRevision:revision})}
+  const baseline=placementBaseline(ids,owners)
+  return <PropertyNumberField field="core.order" label="Visual Order" value={mixed?null:ranks[0]} mixed={mixed}
+    spec={{min:0,max,integer:true}} disabled={disabled} partial={partial} remember={remember} preview={preview}
+    help="Selected siblings move together, starting at this position in each parent."
+    commit={index=>void edit({command:"order-selection",elements:ids,index,expectedRevision:revision})}
+    resetControl={canResetHierarchyOrder(hierarchy,ids) && <PropertyReset label={`Reset Visual Order to ${baseline}`}
+      disabled={disabled} reset={restore}/>}/>
+}
 
 export function ElementActions({selection,revision,screens,editor,disabled,edit,navigate}:{
   selection:ActionOwner[];revision:number;screens:MenuDocument[];editor?:Record<string,{"core.name"?:string}>;
@@ -1585,6 +1675,12 @@ type CaptionInspector = {
   resources:Readonly<Record<string,string>>
   validate:(field:CaptionField,value:string)=>string|null
 }
+type SelectionCaptionEditing={
+  language:string;available:boolean;resources:CaptionInspector["resources"]
+  validate:CaptionInspector["validate"]
+  preview:(field:CaptionContentField,value:string|null)=>void
+  change:(field:CaptionField,value?:string,target?:FontResetTarget)=>Promise<boolean>
+}
 const contentFields = {
   literal:{field:"text.literal",label:"Text"},
   gxt:{field:"text.key",label:"Game Text Resource"},
@@ -1597,8 +1693,8 @@ function CaptionResource({value,resources,unavailable,disabled,commit,reset,mixe
   value:string;resources:CaptionInspector["resources"];unavailable:boolean;disabled:boolean;commit:(value:string)=>void;reset:ReactNode
 }) {
   const id=useId()
-  const items=useMemo(()=>Object.entries(resources).filter(([key,caption])=>
-    /^[A-Za-z0-9_]{1,7}$/.test(key) && !captionError(caption,true)).map(([key,caption])=>({key,caption})),[resources])
+  const items=useMemo(()=>Object.entries(resources).filter(([key])=>
+    /^[A-Za-z0-9_]{1,7}$/.test(key)).map(([key,caption])=>({key,caption})),[resources])
   const selected=items.find(item=>item.key===value)??(value?{key:value,caption:""}:null)
   const [rejected,setRejected]=useState<string|null>(null)
   useEffect(()=>setRejected(null),[value,resources])
@@ -1697,6 +1793,7 @@ function CaptionText({field,label,value,stored,partial,disabled,validate,preview
 
 export interface SelectedLayout {
   id:string
+  caption?:{values:CaptionValues;stored:CaptionValues;resolved:CaptionInspector["resolved"];key?:string}
   geometry?:MenuGeometry
   specs:Record<string,NumberSpec>
   localFields:readonly string[]
@@ -1707,7 +1804,7 @@ export interface SelectedLayout {
   previewValues:Record<string,number>
   previewSize?:LayoutSize
   artworkAt?:(sample:AppearanceSample)=>ImageId|null
-  artworkResources?:{values:ImageResourceValues;original?:ImageResourceValues}
+  artworkResources?:{values:ImageResourceValues;original?:ImageResourceValues;shared?:ImageResourceValues}
   sharedKind?:SharedDesign["kind"]
   container:boolean
   captionColours?:{original:AppearanceValues;values:AppearanceValues}
@@ -1774,7 +1871,9 @@ function sizeLimitError(values:FrameNumbers,field:string,value:number){
   return null
 }
 
-export function SelectionProperties({paint,count,layouts,installation,fonts,assignFaces,pair,previewSurface,editorFlags,changeLock,locked,readOnly,drafts,remember,preview,validate,change,changeCondition}:{
+export function SelectionProperties({hierarchyInspector,previewOrder,navigation,previewFocus,paint,count,layouts,installation,fonts,assignFaces,pair,previewSurface,editorFlags,changeLock,locked,readOnly,drafts,remember,preview,validate,change,changeCondition,captionEditing}:{
+  captionEditing:SelectionCaptionEditing
+  hierarchyInspector:HierarchyInspector;previewOrder:(index:number|null)=>void;navigation?:SelectionNavigation;previewFocus:(index:number|null)=>void
   fonts?:readonly StudioFontFace[];assignFaces:SelectionFaceEdit
   installation:string;previewSurface:(field:ImageSurfaceField|AppearanceField|ButtonResourceField,value?:SurfaceValue)=>void;
   paint:SelectionPaint;pair:(fields:Record<string,number>)=>Promise<boolean>;count:number;layouts:SelectedLayout[];locked:boolean;readOnly:boolean;drafts:Record<string,string>;
@@ -1798,6 +1897,32 @@ export function SelectionProperties({paint,count,layouts,installation,fonts,assi
   const allContainers=allArranged && arrangements.every(item=>item.specs["layout.flow"])
   const baseline=layouts.every(item=>item.created)?"Creation":layouts.every(item=>!item.created)?"Original":"Each Baseline"
   const matches=(...labels:string[])=>matchesPropertySearch(query,...labels)
+  const hasHierarchy=hierarchyInspector.ids.every(id=>hierarchyInspector.hierarchy.movable.includes(id))
+  const showParent=hasHierarchy && matches("Identity","Parent","core.parent")
+  const showOrder=hasHierarchy && matches("Identity","Visual Order","core.order")
+  const showFocusRank=!!navigation && matches("Navigation","Focus Order",focusOrder)
+  const directions=navigation?Object.values(focusDirections).filter(field=>matches("Navigation",focusLabels[field],field)):[]
+  const navigationBlocked=navigation?.members.some(member=>!navigation.order.includes(member.id))
+  const focusHelp=navigationBlocked?"Make all selected elements visible, enabled and focusable to configure navigation.":undefined
+  const focusBaseline=placementBaseline(hierarchyInspector.ids,hierarchyInspector.owners)
+  function resetNavigation(field:FocusNeighbor|typeof focusOrder,label:string,changed:boolean){
+    return changed && <PropertyReset label={`Reset ${label} to ${focusBaseline}`} disabled={disabled} reset={()=>{
+      remember(field,undefined)
+      if(field===focusOrder)previewFocus(null)
+      void hierarchyInspector.edit({command:"reset",elements:hierarchyInspector.ids,expectedRevision:hierarchyInspector.revision,field})
+    }}/>
+  }
+  function directionField(field:FocusNeighbor){
+    if(!navigation)return null
+    const {ids,revision,edit}=hierarchyInspector
+    const values=navigation.members.map(member=>member.values[field]??"automatic")
+    const mixed=values.some(value=>value!==values[0])
+    const current=mixed?undefined:values[0]
+    return <PropertyChoice key={field} field={field} label={focusLabels[field]} value={current??null} mixed={mixed}
+      options={focusTargetOptions(navigation.choices,ids,field,current)} disabled={disabled||!!navigationBlocked} help={focusHelp}
+      commit={value=>void edit({command:"set",elements:ids,expectedRevision:revision,field,value:value==="automatic"?null:value})}
+      reset={resetNavigation(field,focusLabels[field],navigation.members.some(member=>Object.hasOwn(member.local??{},field)))}/>
+  }
   const metricRows=useCaptionMetricRows(query)
   const paintRows=useCaptionPaintRows(query)
   const showEye=editorFlags.length===count && matches("Visibility","Editor Visibility")
@@ -1856,7 +1981,7 @@ export function SelectionProperties({paint,count,layouts,installation,fonts,assi
       kind==="polygon" && isSharedPolygonField(field) ||
       isSourceStyleField(kind??"",field) || kind==="image" && isSharedImageField(field) || kind==="container" && (isSharedContainerSurfaceField(field) || isSharedContainerField(field)) ||
       (kind==="caption" || kind==="button-caption") &&
-      (["layout.placement","layout.x","layout.y","layout.sizing","layout.width","layout.height"].includes(field) || isTransformField(field) || isLayoutAnchor(field) || isPaddingField(field) || field===imageOverflow || isImageSizeLimit(field) || field===surfaceOpacity || kind==="button-caption" && (isButtonArtworkField(field) || field===textureFilter || field===textureAddress || frameUvFields.includes(field) || isButtonImageLayoutField(field)) || field===textSize || field===textFace || fieldState(field,textFace) || fieldState(field,textSize) || isSharedCaptionLayoutField(field) || isCaptionEffect(field) || field===textColour || fieldState(field,textColour) || fieldState(field,surfaceOpacity))))return <PropertyRestoreMenu modified={!!local}>
+      (isCaptionWordingField(field) || ["layout.placement","layout.x","layout.y","layout.sizing","layout.width","layout.height"].includes(field) || isTransformField(field) || isLayoutAnchor(field) || isPaddingField(field) || field===imageOverflow || isImageSizeLimit(field) || field===surfaceOpacity || kind==="button-caption" && isSharedButtonField(field) || field===textSize || field===textFace || fieldState(field,textFace) || fieldState(field,textSize) || isSharedCaptionLayoutField(field) || isCaptionEffect(field) || field===textColour || fieldState(field,textColour) || fieldState(field,surfaceOpacity))))return <PropertyRestoreMenu modified={!!local}>
       <DropdownMenuTrigger render={<Button type="button" size="icon-xs" variant="ghost" aria-label={`Reset ${label}`}
         disabled={disabled||!eligible} onMouseDown={event=>event.preventDefault()}/>}><RotateCcw/></DropdownMenuTrigger>
       <DropdownMenuContent data-property-options="" align="end"><DropdownMenuGroup>
@@ -1911,6 +2036,49 @@ export function SelectionProperties({paint,count,layouts,installation,fonts,assi
     return [...new Set(layouts.map(item=>item.localFields.includes(field) || item.pinned.includes(field)?"Instance Override":
       Object.hasOwn(item.inherited,field)?"Shared Design":item.created?"Creation":"Original"))].join(" · ")
   }
+  function captionContentControls(){
+    const captions=layouts.flatMap(item=>item.caption?[item.caption]:[])
+    if(!common || captions.length!==count)return null
+    const modes=captions.map(item=>item.values["text.mode"]??"gxt")
+    const mode=modes.every(value=>value===modes[0])?modes[0]:null
+    const active=mode?contentFields[mode]:null
+    const resetCaption=(field:CaptionField,label:string)=>reset(field,label,captionEditing.available,target=>captionEditing.change(field,undefined,target))
+    const includesMode=matches("Content","Text Mode","text.mode",...Object.values(captionLabels))
+    const includesWording=active && matches("Content",active.field,active.label)
+    const includesFallback=mode==="gxt" && matches("Content","text.fallback",fallbackLabel)
+    const includesResolved=matches("Content","Resolved Caption","source.resolvedCaption")
+    const includesKey=captions.some(item=>item.key) && matches("Content","Caption Key","source.authoredCaptionKey")
+    if(!includesMode && !includesWording && !includesFallback && !includesResolved && !includesKey)return null
+    const commonReading=(values:string[])=>values.every(value=>value===values[0])?values[0]:null
+    const reading=(field:CaptionField)=>commonReading(captions.map(item=>item.values[field]??""))
+    const text=(field:CaptionContentField,label:string)=>{
+      const value=reading(field)
+      return <CaptionText key={field+"@"+captionEditing.language} field={field} label={label} value={value??""} mixed={value===null}
+        stored={value!==null && (!isTranslationField(field) || captions.every(item=>Object.hasOwn(item.stored,field)))}
+        disabled={disabled || !captionEditing.available} partial={drafts[field]} remember={value=>remember(field,value)}
+        validate={value=>captionEditing.validate(field,value)} preview={value=>captionEditing.preview(field,value)}
+        commit={value=>captionEditing.change(field,value)} origin={selectionOrigin(field)} reset={resetCaption(field,label)}/>
+    }
+    const pending=Object.values(contentFields).some(({field})=>drafts[field]!==undefined) || drafts["text.fallback"]!==undefined
+    return <InspectorSection label="Content" search={query.trim()}>
+      {includesMode && <PropertyChoice field="text.mode" label="Text Mode" value={mode} mixed={mode===null} origin={selectionOrigin("text.mode")}
+        disabled={disabled || !captionEditing.available} help={captionEditing.available?undefined:"Choose an available Language in Game properties to edit this caption."}
+        options={captionModes.map(option=>{
+          const reason=option.value===mode?undefined:pending?"Save or discard the text draft before switching Text Mode.":captionEditing.validate("text.mode",option.value)??undefined
+          return {...option,disabled:!!reason,reason}
+        })} commit={value=>void captionEditing.change("text.mode",value)} reset={resetCaption("text.mode","Text Mode")}/>}
+      {includesWording && (active.field==="text.key"?<CaptionResource value={reading("text.key")??""} mixed={reading("text.key")===null}
+        unavailable={captions.some(item=>item.resolved.unavailable)} resources={captionEditing.resources} disabled={disabled || !captionEditing.available}
+        origin={selectionOrigin("text.key")} validate={value=>captionEditing.validate("text.key",value)} commit={value=>void captionEditing.change("text.key",value)}
+        reset={resetCaption("text.key",active.label)}/>:text(active.field,active.label))}
+      {includesFallback && text("text.fallback",fallbackLabel)}
+      {includesResolved && <dl className="property-row" data-property-id="source.resolvedCaption"><dt>Resolved Caption</dt>
+        <dd className="whitespace-pre-wrap">{commonReading(captions.map(item=>item.resolved.text || (item.resolved.unavailable?"Unavailable":"Empty")))??"Mixed"}</dd></dl>}
+      {includesKey && <dl className="property-row" data-property-id="source.authoredCaptionKey"><dt>Caption Key</dt>
+        <dd>{commonReading(captions.map(item=>item.key??""))??"Mixed"}</dd></dl>}
+    </InspectorSection>
+  }
+  const content=captionContentControls()
   const colourOwners=layouts.flatMap(item=>item.captionColours?[item.captionColours]:[])
   const buttonStates=common && layouts.every(item=>item.hit)
   const sample=buttonStates?appearanceState:"normal"
@@ -1927,6 +2095,59 @@ export function SelectionProperties({paint,count,layouts,installation,fonts,assi
       buttonLayoutError(layouts[i].effective,buttonReferences({...owner.values,[field]:item.value},owner.original))).find(Boolean)}))
     return <ImageResourcePicker identity={installation} field={field} label={statePrefix+name} value={values[0]} mixed={values.some(value=>value!==values[0])}
       items={items} disabled={disabled} preview={value=>previewSurface(field,value)} commit={value=>void change(field,value)} reset={reset(field,statePrefix+name)}/>
+  }
+  const selectionButtons=common && layouts.every(item=>!!item.specs["button.treatment"])
+  const showTreatment=selectionButtons && matches("Appearance","Button Style","button.treatment",...buttonAppearance.options["button.treatment"])
+  const showTransition=selectionButtons && matches("Appearance States","Transition","state.transition",...buttonAppearance.options["state.transition"])
+  const animated=selectionButtons && layouts.every(item=>item.effective["state.transition"]!==ButtonTransition.Immediate)
+  const showDuration=animated && matches("Appearance States","Duration","state.time")
+  const showEasing=animated && matches("Appearance States","Easing","state.easing",...buttonAppearance.options["state.easing"])
+  const showPressScale=animated && layouts.every(item=>item.effective["state.transition"]===ButtonTransition.Scale) &&
+    matches("Appearance States","Pressed Scale","state.pressScale")
+  function buttonChoice(field:"button.treatment"|"state.transition"|"state.easing",label:string){
+    const value=commonValue(field)
+    return <PropertyChoice field={field} label={label} value={value} mixed={value===null} options={buttonOptions(field)}
+      disabled={disabled} origin={selectionOrigin(field)} commit={next=>void change(field,next)} reset={reset(field,label)}/>
+  }
+  const buttonSurfaces=selectionButtons && layouts.every(item=>item.effective["button.treatment"]!==ButtonTreatment.Transparent)
+  const fillField=sample==="normal"?"surface.fill":stateField(sample,"surface.fill")
+  const backgroundField=sample==="normal"?frameTexture:stateField(sample,frameTexture)
+  const backgroundColourField=sample==="normal"?"surface.color":stateField(sample,"surface.color")
+  const fillName=statePrefix+"Fill Style",backgroundName=statePrefix+"Background Image",backgroundColourName=statePrefix+"Background Colour"
+  function fillAt(item:SelectedLayout,sample:AppearanceSample){
+    return resolveSampleField<number>(Number(item.effective["button.treatment"]===ButtonTreatment.Filled),"surface.fill",item.effective,sample,item.original)
+  }
+  const fills=buttonSurfaces?layouts.map(item=>fillAt(item,sample)):[]
+  const backgrounds=buttonSurfaces?selectionResources.map(owner=>resolveSampleField<ResourceValue>(null,frameTexture,owner.values,sample,owner.original)):[]
+  const showFill=buttonSurfaces && matches("Appearance","Fill Style",fillName,fillField,"Transparent","Solid","Image")
+  const showBackground=buttonSurfaces && selectionArt && matches("Appearance","Background Image",backgroundName,backgroundField)
+  const showBackgroundColour=buttonSurfaces && fills.every(Boolean) && colourOwners.length===count && colourOwners.every(owner=>!!owner.original["surface.color"]) &&
+    matches("Appearance","Background Colour",backgroundColourName,backgroundColourField)
+  function canReplaceButtonBackground(item:SelectedLayout,field:typeof backgroundField,target:"remove"|"baseline"|"shared"){
+    const owner=item.artworkResources
+    if(!owner)return true
+    const fields={...owner.values}
+    const replacement=target==="remove"?null:target==="shared"?owner.shared?.[field]:owner.original?.[field]
+    if(replacement===undefined)delete fields[field]
+    else fields[field]=replacement
+    return appearanceSamples.every(({id})=>fillAt(item,id)!==2 ||
+      !!resolveSampleField<ResourceValue>(null,frameTexture,fields,id,owner.original))
+  }
+  function backgroundPicker(){
+    const canReplace=(target:"remove"|"baseline"|"shared")=>layouts.every(item=>canReplaceButtonBackground(item,backgroundField,target))
+    const removalBlocked=!canReplace("remove")
+    return <ImageResourcePicker identity={installation} field={backgroundField} label={backgroundName} value={backgrounds[0]}
+      mixed={backgrounds.some(value=>value!==backgrounds[0])} disabled={disabled}
+      items={buttonImageOptions().map(item=>removalBlocked && item.value===null?{...item,error:"Choose another Fill Style before removing this Background Image."}:item)}
+      preview={value=>previewSurface(backgroundField,value)} commit={value=>void change(backgroundField,value)}
+      reset={reset(backgroundField,backgroundName,true,undefined,canReplace)}/>
+  }
+  function backgroundColour(){
+    const values=colourOwners.map(owner=>resolveSampleField<Rgba8>(owner.original["surface.color"]!,"surface.color",owner.values,sample,owner.original))
+    return <PropertyColour field={backgroundColourField} label={backgroundColourName} value={values[0]}
+      mixed={values.some(value=>colourHex(value)!==colourHex(values[0]))} disabled={disabled} drafts={drafts} setDraft={remember}
+      origin={selectionOrigin(backgroundColourField)} reset={reset(backgroundColourField,backgroundColourName)}
+      preview={value=>previewSurface(backgroundColourField,value??undefined)} commit={value=>void change(backgroundColourField,value)}/>
   }
   const artControl=artworkControl("button.art","Button Image"),maskControl=artworkControl(maskField,"Mask")
   const paired=selectionArt && selectionResources.every(item=>buttonReferences(item.values,item.original).some(ref=>ref.image))
@@ -2003,11 +2224,13 @@ export function SelectionProperties({paint,count,layouts,installation,fonts,assi
   const showBlend=common && matches("Appearance",...blendLabels) && layouts.every(item=>
     item.container?!!item.effective["surface.fill"] || !!item.effective["surface.border"]:
     !!item.specs["button.treatment"] || !!imageOwner(item.id) || frameOwners.includes(item.id) || item.created && !!item.specs[imageFit])
-  const surfaces=layouts.flatMap(item=>item.surface?[item.surface]:[])
+  const surfaces=layouts.flatMap(item=>item.surface?[item.surface.button?
+    {...item.surface,requiresBackground:!canReplaceButtonBackground(item,frameTexture,"remove")}:item.surface]:[])
   const eligibleSurfaceFields=common && surfaces.length===count?Object.keys(sharedImageProperties).filter(isImageSurfaceField)
     .filter(field=>surfaces.every(item=>{
       if(item.button && (!Object.hasOwn(item.fields,field) || sharedImageSection(field)!=="Stroke" &&
-          field!==surfaceCorner && field!==surfaceRadius && !isCornerRadius(field)))return false
+          field!==surfaceCorner && field!==surfaceRadius && !isCornerRadius(field) &&
+          (selectionButtons || sharedImageSection(field)!=="Fill")))return false
       if(item.polygon && !Object.hasOwn(item.fields,field))return false
       if(field==="surface.color")return !!item.fields["surface.fill"]
       if(field===surfaceRadius || isCornerRadius(field))return !!item.fields[surfaceCorner]
@@ -2028,7 +2251,8 @@ export function SelectionProperties({paint,count,layouts,installation,fonts,assi
     const resettable=field!==frameTexture || surfaces.every(({polygon,fields})=>
       !polygon || fields["surface.fill"]!==2 && fields[textureAddress]!==TextureAddress.Wrap)
     return <SurfaceProperty key={field} field={field} items={surfaces} installation={installation}
-      origin={selectionOrigin(field)} disabled={disabled} reset={reset(field,sharedImageProperties[field],resettable)}
+      origin={selectionOrigin(field)} disabled={disabled} reset={reset(field,sharedImageProperties[field],resettable,undefined,
+        target=>field!==frameTexture || layouts.every(item=>canReplaceButtonBackground(item,frameTexture,target)))}
       drafts={drafts} remember={remember} preview={value=>previewSurface(field,value)}
       commit={value=>void change(field,value)}/>
   }
@@ -2135,7 +2359,8 @@ export function SelectionProperties({paint,count,layouts,installation,fonts,assi
       <div className="property-owner"><h2>{count} Elements Selected</h2></div></div>
     <ScrollArea className="min-h-0 flex-1"><div className="property-fields">
       {locked && common && position && <p role="status">Unlock the selected elements and their protected hierarchy to edit position.</p>}
-      {showArrangement || showGap || tints.length>0 || artControl || maskControl || showArtworkSize || artworkStates || grouped.length>0 || commonAlignment || showFont || allArranged && matchesContainerLayout(query) || position || sizing || padding || hit || overflow || lockAspect || permissions.length>0 || showCondition || showBlend || anchors.length>0 || limits.length>0 || transforms.length>0 || sampleChoices.length>0 || surfaceFields.length>0 || metrics.length>0 || layoutChoices.length>0 || switches.length>0 || effectDimensions.length>0 || selectionColours.length>0 || colours.length>0 || opacities.length>0 || vertexCorners.length>0 || colourCorners.length>0 || uvCorners.length>0 || cropGroups.length>0 || showEye || showLock?<FieldGroup>
+      {content || showTreatment || showTransition || showDuration || showEasing || showPressScale || showFill || showBackground || showBackgroundColour || showFocusRank || directions.length>0 || showParent || showOrder || showArrangement || showGap || tints.length>0 || artControl || maskControl || showArtworkSize || artworkStates || grouped.length>0 || commonAlignment || showFont || allArranged && matchesContainerLayout(query) || position || sizing || padding || hit || overflow || lockAspect || permissions.length>0 || showCondition || showBlend || anchors.length>0 || limits.length>0 || transforms.length>0 || sampleChoices.length>0 || surfaceFields.length>0 || metrics.length>0 || layoutChoices.length>0 || switches.length>0 || effectDimensions.length>0 || selectionColours.length>0 || colours.length>0 || opacities.length>0 || vertexCorners.length>0 || colourCorners.length>0 || uvCorners.length>0 || cropGroups.length>0 || showEye || showLock?<FieldGroup>
+        {content}
         <InspectorSection label="Position" search={query.trim()}>
         {anchors.length>0 && <div className="property-anchor-strips">{anchors.map(field=>{
           const label=field===layoutAnchorX?"Horizontal Anchor":"Vertical Anchor"
@@ -2185,7 +2410,7 @@ export function SelectionProperties({paint,count,layouts,installation,fonts,assi
           options={overflowChoices}
           disabled={disabled} commit={value=>void change(imageOverflow,value)} reset={reset(imageOverflow,"Overflow")}/>}
         </InspectorSection>
-        {buttonStates && (artControl || tints.length>0 || artworkStates || showFont || colours.length>0 || opacities.length>0 || selectionColours.length>0 || grouped.length>0 || surfaceFields.includes("surface.borderColor")) && <PropertyChoice field="inspection.selectionAppearanceState" label="State" value={appearanceState}
+        {buttonStates && (showFill || showBackground || showBackgroundColour || artControl || tints.length>0 || artworkStates || showFont || colours.length>0 || opacities.length>0 || selectionColours.length>0 || grouped.length>0 || surfaceFields.includes("surface.borderColor")) && <PropertyChoice field="inspection.selectionAppearanceState" label="State" value={appearanceState}
           options={appearanceSamples.map(({id,label})=>({value:id,label}))} commit={setAppearanceState} disabled={disabled} reset={null}/>}
         <InspectorSection label="Typography" search={query.trim()}>
         {showFont && <SelectionFontProperty layouts={layouts} faces={fonts} installation={installation} sample={sample}
@@ -2211,7 +2436,15 @@ export function SelectionProperties({paint,count,layouts,installation,fonts,assi
         })])}
         </InspectorSection>
         <InspectorSection label="Appearance" search={query.trim()}>
+        {showTreatment && buttonChoice("button.treatment","Button Style")}
         {artControl}{maskControl}
+        {showFill && <PropertyChoice field={fillField} label={fillName} value={fills.every(value=>value===fills[0])?fills[0]:null}
+          mixed={fills.some(value=>value!==fills[0])} disabled={disabled} origin={selectionOrigin(fillField)}
+          options={[{value:0,label:"Transparent"},{value:1,label:"Solid"},{value:2,label:"Image",disabled:backgrounds.some(value=>!value),
+            reason:backgrounds.some(value=>!value)?"Assign a Background Image to every selected Button first.":undefined}]}
+          commit={value=>void change(fillField,value)} reset={reset(fillField,fillName)}/>}
+        {showBackgroundColour && backgroundColour()}
+        {showBackground && backgroundPicker()}
         {showArrangement && <PropertyChoice field="button.arrange" label="Text and Image Layout" value={commonValue("button.arrange")} mixed={commonValue("button.arrange")===null}
           options={buttonOptions("button.arrange")} disabled={disabled} origin={selectionOrigin("button.arrange")}
           commit={value=>void change("button.arrange",value)} reset={reset("button.arrange","Text and Image Layout")}/>}
@@ -2238,6 +2471,15 @@ export function SelectionProperties({paint,count,layouts,installation,fonts,assi
             preview={value=>previewSurface(colourField,value??undefined)} commit={value=>void change(colourField,value)}/>}
 
         </InspectorSection>
+        {(showTransition || showDuration || showEasing || showPressScale) && <InspectorSection label="Appearance States" search={query.trim()}>
+          {showTransition && buttonChoice("state.transition","Transition")}
+          {showDuration && <PropertyNumberField field="state.time" label="Duration" value={commonValue("state.time")} mixed={commonValue("state.time")===null}
+            spec={buttonNumbers["state.time"]} presentation={{scale:1,suffix:"ms",description:"Milliseconds"}} step={1} disabled={disabled}
+            origin={selectionOrigin("state.time")} partial={drafts["state.time"]} remember={text=>remember("state.time",text)}
+            preview={value=>preview("state.time",value)} commit={value=>void change("state.time",value)} resetControl={reset("state.time","Duration")}/>}
+          {showEasing && buttonChoice("state.easing","Easing")}
+          {showPressScale && <dl className="property-row" data-property-id="state.pressScale"><dt>Pressed Scale</dt><dd>{formatStudioNumber(buttonAppearance.pressedScale*100)}%</dd></dl>}
+        </InspectorSection>}
         {grouped.length>0 && <InspectorSection label="Selection Colours" search={query.trim()}>
           <SelectionColourRows groups={grouped} paint={paint} sample={sample} disabled={disabled}/>
         </InspectorSection>}
@@ -2316,6 +2558,14 @@ export function SelectionProperties({paint,count,layouts,installation,fonts,assi
             problem={unbound?"Assign an Action to each selected element before editing interaction.":undefined}
             commit={value=>void change(field,value)} reset={reset(field,label,!unbound)}/>
         })}
+        {showFocusRank && navigation && <PropertyNumberField field={focusOrder} label="Focus Order" value={null}
+          mixed={navigation.members.some(member=>navigation.order.includes(member.id))} disabled={disabled||!!navigationBlocked}
+          spec={{min:0,max:Math.max(0,navigation.order.length-count),integer:true}}
+          help={focusHelp??"Selected elements move together, starting at this position in the focus order."}
+          partial={drafts[focusOrder]} remember={text=>remember(focusOrder,text)} preview={previewFocus}
+          commit={value=>void hierarchyInspector.edit({command:"set",field:focusOrder,value,elements:hierarchyInspector.ids,expectedRevision:hierarchyInspector.revision})}
+          resetControl={resetNavigation(focusOrder,"Focus Order",navigation.members.some(member=>member.ordered))}/>}
+        {directions.map(directionField)}
         {showCondition && <PropertyChoice field={runtimeCondition} label="Condition" options={conditionOptions}
           value={mixedCondition?null:conditions[0]} mixed={mixedCondition} disabled={disabled||conditionBlocked}
           help={conditionBlocked?"Assign an Action to each selected Button to configure interaction.":undefined}
@@ -2325,6 +2575,11 @@ export function SelectionProperties({paint,count,layouts,installation,fonts,assi
         {showEye && flag(editorVisibility)}
         {showLock && flag("editor.lock")}
         </InspectorSection>
+        {(showParent || showOrder) && <InspectorSection label="Identity" search={query.trim()}>
+          {showParent && <HierarchyParentProperty {...hierarchyInspector} disabled={disabled}/>}
+          {showOrder && <SelectionVisualOrder {...hierarchyInspector} disabled={disabled} partial={drafts["core.order"]}
+            remember={text=>remember("core.order",text)} preview={previewOrder}/>}
+        </InspectorSection>}
         </FieldGroup>:<p role="status">No matching properties</p>}
     </div></ScrollArea>
   </section></ModifiedProperties.Provider>
@@ -3125,7 +3380,7 @@ function InstanceName({owner,alias,disabled,edit,draft,remember}:{owner:BrowserR
       {alias!==undefined && <Button size="icon-xs" variant="ghost"
         aria-label={owner.instance?"Reset Name to Creation Defaults":"Restore Original Name"} disabled={disabled}
         onMouseDown={e=>e.preventDefault()} onClick={()=>{remember(undefined);edit({command:"rename",element:owner.id,value:null})}}><RotateCcw/></Button>}
-    </div>{invalid && <FieldError id={id+"-error"}>Enter a name with 1 to 128 characters and no control characters.</FieldError>}
+    </div>{invalid && <FieldError id={id+"-error"}>{nameValidationMessage}</FieldError>}
   </Field>
 }
 
@@ -3169,7 +3424,7 @@ export function ElementProperties({localFields,paint,arrangement,installation,ow
   const lockedBackdropPart=id===mainBackdrop && !locked && !!hierarchy && !hierarchy.available.includes(id)
   const protectedBackdropReset=lockedBackdropPart && [imageOverflow,...Object.values(paddingFields),"layout.x","layout.y","layout.sizing","layout.width","layout.height",...Object.keys(imageSizeLimits),layoutAnchorX,layoutAnchorY,imageRotation,imageFlipX,imageFlipY].some(field=>Object.hasOwn(values,field))
   const baseline=owner.instance?"Creation Defaults":"Original"
-  const identity=sourceProperties(owner)
+  const identity=sourceProperties(owner,hierarchyEditor)
   const captionKey=sourcePrompt?.key??owner.hudCaption?.key??(id===mainHeading || standardMenuTextRole(id)==="heading"?owner.screen?.titleKey:owner.entry?.captionKey)
   const caption=sourcePrompt?.text??hudSample?.text??(id===mainHeading || standardMenuTextRole(id)==="heading"?owner.screen?.titleCaption:owner.entry?.caption)
   const authoredImage=owner.instance?.preset==="image"
@@ -3507,16 +3762,9 @@ export function ElementProperties({localFields,paint,arrangement,installation,ow
     hierarchy?.parts[owner.parent]?.indexOf(id)??-1:order
   const editableOrder=hierarchy?.movable.includes(id)??false
   const showOrder=siblingOrder>=0 && matches("Identity","Visual Order",String(siblingOrder))
-  const parentOptions=hierarchy && editableOrder?Object.keys(hierarchy.children).filter(target=>target===parent ||
-    eligibleHierarchyParent(hierarchy,[id],target,hierarchyEditor)).map(target=>{
-      const trail=[...hierarchyAncestors(target,hierarchy.parents).reverse(),target]
-      const labels=trail.map(owner=>hierarchyRows.get(owner)?.label??owner)
-      const sameName=Object.keys(hierarchy.children).some(other=>other!==target &&
-        hierarchy.parents[other]===hierarchy.parents[target] && hierarchyRows.get(other)?.label===hierarchyRows.get(target)?.label)
-      return {value:target,label:labels.join(" / ")+(sameName?" · "+target.split("/").at(-1)!.slice(0,8):""),filename:target}
-    }):[]
-  const showParent=editableOrder && matches("Identity","Parent",owner.screen?.name??"")
-  const visibleIdentity=identity.filter(field=>(!frame && !editableOrder || field.id!=="core.parent") && matches("Identity",field.label,field.value))
+  const showParent=editableOrder && matches("Identity","Parent","core.parent",owner.screen?.name??"")
+  const visibleIdentity=identity.filter(field=>(!frame && !editableOrder || field.id!=="core.parent") &&
+    matches("Identity",field.label,field.value,field.displayName??""))
   const showEditorLock=owner.screen?.id==="MENUPAGE_START_MENU" && owner.kind!=="screen" && matches("Visibility","Editor Locked","Editor Locking")
   const showEditorVisibility=owner.screen?.id===mainMenu && owner.kind!=="screen" && matches("Visibility","Editor Visibility")
   const showRuntimeVisibility=!cursorOwner && !!original?.[runtimeVisibility] && matches("Visibility","Runtime Visible")
@@ -3810,15 +4058,7 @@ export function ElementProperties({localFields,paint,arrangement,installation,ow
     if(!interaction)return null
     const current=interaction.values[field]??"automatic"
     const label=focusLabels[field]
-    const inactive="Choose a visible, enabled and focusable element."
-    const options:Choice<string>[]=[
-      {value:"automatic",label:field===focusInitial?"Source Selected":"Automatic"},
-      ...interaction.choices.filter(choice=>choice.id!==id).map(choice=>({
-        value:choice.id,label:choice.eligible?choice.label:choice.label+" (Unavailable)",
-        disabled:!choice.eligible,reason:choice.eligible?undefined:inactive,
-      })),
-    ]
-    if(!options.some(option=>option.value===current))options.push({value:current,label:"Unavailable element",disabled:true})
+    const options=focusTargetOptions(interaction.choices,[id],field,current)
     return <PropertyChoice key={field} field={field} label={label} value={current} options={options}
       disabled={readOnly || field!==focusInitial && focusIndex<0}
       commit={value=>{
@@ -4453,11 +4693,8 @@ export function ElementProperties({localFields,paint,arrangement,installation,ow
             </>}
             {category==="Identity" && showName && <InstanceName owner={owner} alias={alias} disabled={readOnly} edit={edit}
               draft={drafts["core.name"]} remember={text=>setDraft("core.name",text)}/>}
-            {category==="Identity" && showParent && hierarchy && parent && <PropertyChoice field="core.parent" label="Parent"
-              value={parent} options={parentOptions}
-              origin={parent} disabled={readOnly || !hierarchy.available.includes(id)}
-              reset={resetField("core.parent","Parent",parent!==hierarchy.creationParents[id] && parentOptions.some(option=>option.value===hierarchy.creationParents[id]))}
-              commit={target=>void edit({command:"hierarchy",elements:[id],parent:target,index:hierarchy.children[target].length,expectedRevision:revision})}/>}
+            {category==="Identity" && showParent && hierarchy && <HierarchyParentProperty hierarchy={hierarchy}
+              ids={[id]} owners={hierarchyRows} editor={hierarchyEditor} revision={revision} edit={edit} disabled={readOnly}/>}
             {category==="Identity" && showOrder && (editableOrder && hierarchy && parent && siblings?
               <PropertyNumberField field="core.order" label="Visual Order" value={order}
                 spec={{min:0,max:siblings.length-1,integer:true}} disabled={readOnly || !hierarchy.available.includes(id)}
@@ -4476,7 +4713,8 @@ export function ElementProperties({localFields,paint,arrangement,installation,ow
               <div className="contents" key={field.id} data-property-id={field.id}><dt>{field.label}</dt><dd>{field.value}</dd></div>)}</dl>}
             {category==="Identity" && <dl className="property-row">
               {visibleIdentity.map(field=><div className="contents" key={field.id} data-property-id={field.id}>
-                <dt>{field.label}</dt><dd>{field.value}</dd>
+                <dt>{field.label}</dt><dd>{field.displayName && <span className="block">{field.displayName}</span>}
+                  <span className={field.displayName?"block break-all text-xs text-muted-foreground":undefined}>{field.value}</span></dd>
               </div>)}</dl>}
             {category==="Game" && <GameLanguageProperty game={game} readOnly={modeReadOnly} edit={edit}/>}
             {category==="Original Settings" && <dl className="property-row">

@@ -128,10 +128,15 @@ async function clickedRouteObservations(page,graph,node,source,edge){
   const point=await revealPointerTarget(page,graph,node(source))
   await page.mouse.move(point.x,point.y)
   assert.equal(await details.count(),0)
+  const paths=graph.locator(".react-flow__edge[data-id]")
+  const originalPaths=await paths.elementHandles()
+  assert.ok(originalPaths.length>0)
   await page.mouse.click(point.x,point.y)
   await until(async()=>await node(source).getAttribute("aria-pressed")==="true","Click inspects the requested node")
   await details.getByText("Options",{exact:true}).waitFor()
-  const selected=await graph.locator(".react-flow__edge[data-id]").evaluateAll(elements=>elements.map(el=>({
+  const mounted=await page.evaluate(nodes=>nodes.every(node=>node.isConnected),originalPaths)
+  assert.ok(mounted,"Inspecting a node preserves every mounted route and its accessible identity")
+  const selected=await paths.evaluateAll(elements=>elements.map(el=>({
     id:el.dataset.id,width:parseFloat(getComputedStyle(el.querySelector(".react-flow__edge-path")).strokeWidth)
   })))
   const emphasized=[]
@@ -152,7 +157,7 @@ async function clickedRouteObservations(page,graph,node,source,edge){
   await page.mouse.click(blank.x,blank.y)
   await details.waitFor({state:"detached"})
   assert.equal(await node(source).getAttribute("aria-pressed"),"false")
-  return {source,inspectedPaths:emphasized}
+  return {source,mountedRoutes:originalPaths.length,inspectedPaths:emphasized}
 }
 
 const output=process.argv[2],dir=path.dirname(output),main="MENUPAGE_START_MENU",options="MENUPAGE_OPTIONS"

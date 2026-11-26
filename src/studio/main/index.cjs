@@ -27,6 +27,32 @@ const shellFile = path.join(workspace, "out/studio-build/renderer/index.html")
 const developmentDesktop = process.platform === "win32" && !app.isPackaged
 const studioIcon = path.join(workspace, "build/icon.ico")
 const developmentAppId = "com.electron.vice-city-studio.development"
+async function developmentTaskbarIcon() {
+  // Explorer caches relaunch icons by path and index, even after an ICO is replaced.
+  try {
+    const bytes = await fs.readFile(studioIcon)
+    const digest = createHash("sha256").update(bytes).digest("hex")
+    const directory = path.join(process.env.LOCALAPPDATA || app.getPath("appData"), "Vice City Studio", "ShellIcons")
+    const target = path.join(directory, `studio-${digest}.ico`)
+    try {
+      if ((await fs.readFile(target)).equals(bytes)) return target
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error
+    }
+    await fs.mkdir(directory, {recursive:true})
+    const temporary = path.join(directory, `${randomUUID()}.tmp`)
+    try {
+      await fs.writeFile(temporary, bytes, {flag:"wx"})
+      await fs.rename(temporary, target)
+    } finally {
+      await fs.rm(temporary, {force:true})
+    }
+    return target
+  } catch (err) {
+    log.warn({err}, "Could not prepare the Windows taskbar icon")
+    return studioIcon
+  }
+}
 if (process.platform === "win32") {
   app.setAppUserModelId(app.isPackaged ? "com.electron.vice-city-studio" : developmentAppId)
 }
@@ -893,7 +919,7 @@ app.whenReady().then(async () => {
     backgroundColor: overlay().color, webPreferences: { ...locked, preload: path.join(__dirname, "../preload/bridge.cjs") } })
   restrict(win.webContents)
   if (developmentDesktop) {
-    win.setAppDetails({appId:developmentAppId, appIconPath:studioIcon, appIconIndex:0,
+    win.setAppDetails({appId:developmentAppId, appIconPath:await developmentTaskbarIcon(), appIconIndex:0,
       relaunchCommand:`"${process.execPath}" "${workspace}"`, relaunchDisplayName:"Vice City Studio"})
     // Explorer registers visible top-level windows. Keep this one transparent
     // and click-through until Windows confirms its Task View desktop.

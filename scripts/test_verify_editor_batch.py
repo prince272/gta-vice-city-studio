@@ -36,11 +36,92 @@ class DependencyTests(unittest.TestCase):
                     inventory = main_menu_inventory.inventory()
                     self.assertGreater(inventory["counts"]["bindings"], 0)
                     self.assertEqual(inventory["counts"]["observedWithValidEvidence"], 0)
+                    self.assertEqual(inventory["readoutEvidence"], {"current": False, "receipts": []})
                     self.assertFalse(inventory["numericEvidence"]["currentStudioBuild"])
                 output = io.StringIO()
                 with patch.object(workflow.studio, "current", return_value=built), redirect_stdout(output):
                     workflow.studio.editor_status("A/section/start-menu")
                 self.assertEqual(json.loads(output.getvalue())["editorVerification"], "Unverified")
+
+    def test_identity_readouts_cite_each_observing_area_and_its_original_candidate(self):
+        with tempfile.TemporaryDirectory() as location, ExitStack() as stack:
+            root = Path(location)
+            state = root / "docs/local-state"
+            state.mkdir(parents=True)
+            for name in ("Prompt.md", "docs/coverage.json"):
+                shutil.copyfile(workflow.studio.ROOT / name, root / name)
+            (state / "studio-build.json").write_text('{"renderer":{}}', encoding="utf8")
+            main = main_menu_inventory.SCREEN
+            accepted = {}
+            expected = []
+            for area, candidate_id, owner in (("main-menu-source", "first", main),
+                                             ("main-menu-screen-journey", "second", main + "/entry/1")):
+                path = area + ".json"
+                observation = {"checks": [{"id": "main-menu-owners", "owners": [{"id": owner}]}]}
+                (root / path).write_text(json.dumps(observation), encoding="utf8")
+                sha = workflow.studio.digest(root / path)
+                accepted[area] = {"candidate": candidate_id, "evidence": path, "sha256": sha}
+                expected.append({"candidate": candidate_id, "path": path, "sha256": sha, "current": True, "owners": [owner]})
+            for key, value in (("ROOT", root), ("STATE", state), ("current", lambda *_: True),
+                               ("latest_editor_checks", lambda **_: accepted), ("editor_dependencies", lambda: {}),
+                               ("accepted_editor_checks", lambda *_: accepted)):
+                stack.enter_context(patch.object(main_menu_inventory, key, value))
+            report = main_menu_inventory.inventory()
+            self.assertEqual(report["readoutEvidence"], {"current": True, "receipts": expected})
+            proven = {row["owner"] for row in report["bindings"] if row["field"] == "core.id" and row["readoutProven"]}
+            self.assertEqual(proven, {main, main + "/entry/1"})
+
+    def test_owner_metadata_uses_only_matching_native_observations(self):
+        with tempfile.TemporaryDirectory() as location, ExitStack() as stack:
+            root = Path(location)
+            state = root / "docs/local-state"
+            state.mkdir(parents=True)
+            for name in ("Prompt.md", "docs/coverage.json"):
+                shutil.copyfile(workflow.studio.ROOT / name, root / name)
+            (state / "studio-build.json").write_text('{"renderer":{}}', encoding="utf8")
+            main = main_menu_inventory.SCREEN
+            entry = main + "/entry/0"
+            created = main + "/instance/example"
+            engine = root / "out/test-runs/embedded-engine"
+            engine.mkdir(parents=True)
+            (engine / "observations.json").write_text(json.dumps({
+                "outcome": "Passed", "checks": [{"id": "embedded-logo"}],
+            }), encoding="utf8")
+            accepted = {}
+            for area, field, event, candidate_id in (
+                ("main-menu-editor-names", "core.name", "owner-name-recovery", "name-build"),
+                ("main-menu-editor-locks", "editor.lock", "owner-lock-recovery", "lock-build"),
+                ("main-menu-editor-visibility", "editor.visible", "owner-visibility-recovery", "visibility-build"),
+                ("main-menu-inherited-locks", "editor.lock", "inherited-lock", "ancestor-build"),
+            ):
+                check = dict(id=event, field=field, state="normal", scope="editor", verified=["reconnect"])
+                proof = root / (area + ".json")
+                proof.write_text(json.dumps({"checks": [dict(check, owner=entry),
+                    dict(check, owner=created, preset="text"), dict(check, owner=main, scope="instance")]}), encoding="utf8")
+                accepted[area] = dict(candidate=candidate_id, evidence=proof.name, sha256=workflow.studio.digest(proof))
+            for key, value in (("ROOT", root), ("STATE", state), ("current", lambda *_: True),
+                               ("latest_editor_checks", lambda **_: accepted), ("editor_dependencies", lambda: {}),
+                               ("accepted_editor_checks", lambda *_: accepted)):
+                stack.enter_context(patch.object(main_menu_inventory, key, value))
+            report = main_menu_inventory.inventory()
+            by_owner = {(row["field"], row["owner"]): row for row in report["bindings"] if row["scope"] == "editor"}
+            logo_x = next(row for row in report["bindings"] if row["owner"] == main + "/image/vc_logo"
+                         and row["scope"] == "instance" and row["field"] == "layout.x")
+            self.assertEqual(logo_x["observedEdit"], "embedded-logo")
+            self.assertEqual(logo_x["runtimeVerification"], "Pending")
+            name = by_owner["core.name", entry]
+            self.assertEqual((name["contract"]["default"], name["editorVerification"]), ("Start Game", "Passed"))
+            self.assertEqual(name["editorJourney"]["receipts"][0]["candidate"], "name-build")
+            lock = by_owner["editor.lock", entry]
+            self.assertEqual(lock["editorVerification"], "Partial")
+            self.assertEqual([r["candidate"] for r in lock["editorJourney"]["receipts"]], ["lock-build", "ancestor-build"])
+            eye = by_owner["editor.visible", entry]
+            self.assertEqual(eye["editorVerification"], "Partial")
+            self.assertEqual(eye["editorJourney"]["receipts"][0]["candidate"], "visibility-build")
+            self.assertEqual(by_owner["core.name", main]["editorVerification"], "Pending")
+            observed = report["editorMetadataEvidence"]["createdOwners"]
+            self.assertEqual({(row["owner"], row["receipt"]["candidate"]) for row in observed},
+                             {(created, "name-build"), (created, "lock-build"), (created, "visibility-build")})
 
     def test_status_does_not_count_feedback_as_formal_candidate_acceptance(self):
         with tempfile.TemporaryDirectory() as location:

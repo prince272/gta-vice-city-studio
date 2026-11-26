@@ -532,6 +532,66 @@ class AuthoringTransactions(unittest.TestCase):
         with self.assertRaises(ValueError):edit("duplicate",elements=[panel,peer])
         self.assertEqual(journal.read_bytes(),unchanged)
 
+    def test_selection_parent_reset_restores_different_destinations_in_one_revision(self):
+        from authoring import LOGO
+        from visual_hierarchy import IDENTITY, multiply
+        folder, edit = self.journal_fixture("selection-parents")
+        journal = folder / "installation.json"
+
+        def insert(preset, parent):
+            return edit("insert", preset=preset, parent=parent)["history"][-1]["element"]
+
+        group = insert("container", MAIN)
+        child = insert("image", group)
+        target = insert("container", MAIN)
+        edit("set", element=group, field="transform.rotation", value=17.25)
+        edit("set", element=target, field="layout.x", value=105.32)
+        moved = edit("hierarchy", elements=[LOGO, child], parent=target, index=0)
+        move_record = json.loads(journal.read_bytes())
+        reset = dict(elements=[LOGO, child], field="core.parent")
+        edit("lock", element=group, value=True)
+        locked = journal.read_bytes()
+        with self.assertRaisesRegex(ValueError, "Unlock"):
+            edit("reset", **reset)
+        self.assertEqual(journal.read_bytes(), locked)
+        edit("lock", element=group, value=False)
+        revision = json.loads(journal.read_bytes())["revision"]
+        after = edit("reset", **reset)
+        saved = json.loads(journal.read_bytes())
+        self.assertEqual((saved["revision"], saved["history"][-1]["scope"]), (revision + 1, "hierarchy"))
+        for owner, parent in ((LOGO, MAIN), (child, group)):
+            self.assertEqual(after["hierarchy"]["parents"][owner], parent)
+            def frame(state):
+                view = state["hierarchy"]
+                return multiply(view["containerWorld"][view["parents"][owner]], view["frames"].get(owner, IDENTITY))
+            for actual, expected in zip(frame(after), frame(moved)):
+                self.assertAlmostEqual(actual, expected)
+        self.assertEqual(after["focusOrder"], moved["focusOrder"])
+        unchanged = journal.read_bytes()
+        self.assertEqual(edit("reset", **reset)["revision"], revision + 1)
+        self.assertEqual(journal.read_bytes(), unchanged)
+        self.assertEqual(edit("undo")["hierarchy"], moved["hierarchy"])
+        self.assertEqual(json.loads(journal.read_bytes())["overrides"], move_record["overrides"])
+        self.assertEqual(edit("redo")["hierarchy"], after["hierarchy"])
+        self.assertEqual(open_record(folder, "selection-parents")["overrides"], saved["overrides"])
+
+    def test_selection_parent_reset_checks_cycles_in_the_resulting_tree(self):
+        folder, edit = self.journal_fixture("parent-cycle")
+        journal = folder / "installation.json"
+        outer = edit("insert", preset="container", parent=MAIN)["history"][-1]["element"]
+        original = edit("insert", preset="container", parent=outer)
+        inner = original["history"][-1]["element"]
+        edit("hierarchy", elements=[inner], parent=MAIN, index=0)
+        inverted = edit("hierarchy", elements=[outer], parent=inner, index=0)
+        before = journal.read_bytes()
+        with self.assertRaisesRegex(ValueError, "descendants"):
+            edit("reset", elements=[inner], field="core.parent")
+        self.assertEqual(journal.read_bytes(), before)
+        restored = edit("reset", elements=[inner, outer], field="core.parent")
+        self.assertEqual(restored["hierarchy"], original["hierarchy"])
+        self.assertEqual(edit("undo")["hierarchy"], inverted["hierarchy"])
+        self.assertEqual(edit("redo")["hierarchy"], original["hierarchy"])
+
     def test_selection_stacking_edges_preserve_each_sibling_group_and_pose(self):
         from authoring import LOGO, HEADING
         folder,edit=self.journal_fixture("stacking")
@@ -562,6 +622,38 @@ class AuthoringTransactions(unittest.TestCase):
         locked=journal.read_bytes()
         with self.assertRaises(ValueError):edit("order-selection",elements=[panel,HEADING],edge="front")
         self.assertEqual(journal.read_bytes(),locked)
+
+    def test_selection_sibling_index_edits_and_resets_each_parent_atomically(self):
+        from authoring import HEADING, LOGO
+        folder, edit = self.journal_fixture("selection-rank")
+        journal = folder / "installation.json"
+        group = edit("insert", parent=MAIN, preset="container")["history"][-1]["element"]
+        first, second, third = [edit("insert", parent=group, preset=preset)["history"][-1]["element"]
+                                for preset in ("image", "text", "button")]
+        chosen = [third, LOGO, first, HEADING]
+        initial = hierarchy_projection(open_record(folder, "selection-rank"))
+        revision = json.loads(journal.read_bytes())["revision"]
+        moved = edit("order-selection", elements=chosen, index=1)
+        self.assertEqual(moved["revision"], revision + 1)
+        self.assertEqual(moved["hierarchy"]["order"][1:3], [HEADING, LOGO])
+        self.assertEqual(moved["hierarchy"]["children"][group], [second, first, third])
+        self.assertEqual(moved["hierarchy"]["frames"], initial["frames"])
+        self.assertEqual(moved["hierarchy"]["parents"], initial["parents"])
+        unchanged = journal.read_bytes()
+        for invalid in (dict(index=2), dict(index=1.24), dict(index=True), dict(index=1, edge="front")):
+            with self.assertRaises(ValueError):
+                edit("order-selection", elements=chosen, **invalid)
+            self.assertEqual(journal.read_bytes(), unchanged)
+        self.assertEqual(edit("order-selection", elements=chosen, index=1)["revision"], revision + 1)
+        self.assertEqual(journal.read_bytes(), unchanged)
+        self.assertEqual(edit("undo")["hierarchy"], initial)
+        self.assertEqual(edit("redo")["hierarchy"], moved["hierarchy"])
+        restored = edit("reset", elements=chosen, field="core.order")
+        self.assertEqual(restored["hierarchy"]["children"][group], [first, second, third])
+        for source in (HEADING, LOGO):
+            self.assertEqual(restored["hierarchy"]["order"].index(source), initial["baseline"][source])
+        self.assertEqual(edit("undo")["hierarchy"], moved["hierarchy"])
+        self.assertEqual(edit("redo")["hierarchy"], restored["hierarchy"])
 
     def test_delete_selected_subtrees_repairs_focus_and_preserves_reparented_survivors(self):
         from authoring import LOGO, INSTANCE, DEFAULT_FOCUS, FOCUS_DIRECTIONS, BACKGROUND_IMAGE
@@ -3978,6 +4070,269 @@ class AuthoringTransactions(unittest.TestCase):
             edit("reset", element=owner, field="surface.corner")
             edit("reset", element=owner, field="button.treatment")
 
+    def test_mixed_button_image_container_fill_keeps_each_owner_valid(self):
+        from authoring import BUTTON_TREATMENT, LOGO
+        folder,edit=self.journal_fixture("mixed-button-fill")
+        button=ROW_IDS[0]
+        container=edit("insert",parent=MAIN,preset="container")["history"][-1]["element"]
+        image=edit("insert",parent=container,preset="image")["history"][-1]["element"]
+        owners=[button,LOGO,container,image]
+        edit("set",element=button,field=BUTTON_TREATMENT,value=2)
+        for field,value in (("surface.fill",1),("surface.color",[20,40,75,125])):
+            state=edit("set",elements=owners,field=field,value=value)
+            self.assertEqual(set(state["history"][-1]["owners"]),set(owners))
+        journal=folder/"installation.json"
+        before=journal.read_bytes()
+        with self.assertRaises(ValueError):
+            edit("set",elements=owners,field="surface.fill",value=2)
+        self.assertEqual(journal.read_bytes(),before)
+        for field in ("surface.color","surface.fill"):
+            prior=open_record(folder,"mixed-button-fill")["overrides"]
+            edit("reset",elements=owners,field=field)
+            cursor=open_record(folder,"mixed-button-fill")["cursor"]
+            edit("undo")
+            undone=open_record(folder,"mixed-button-fill")
+            self.assertEqual(undone["cursor"],cursor-1)
+            self.assertEqual(undone["overrides"],prior)
+            edit("redo")
+
+    def test_selected_captions_keep_independent_keys_and_language_mode_baselines(self):
+        folder,edit=self.journal_fixture("caption-selection")
+        stock=(folder.parent/"TEXT"/"american.gxt").read_bytes()
+        self.enterContext(patch("installation.ENGLISH_GXT",hashlib.sha256(stock).hexdigest()))
+        (folder.parent/"TEXT"/"french.gxt").write_bytes(authored_main({"FEP_STG":"Jouer","FEP_OPT":"Options"}))
+        created=edit("insert",parent=MAIN,preset="text")["history"][-1]["element"]
+        owners=[ROW_IDS[0],ROW_IDS[1],created]
+        def change(field,value,language):
+            return edit("set",elements=owners,field=field,value=value,language=language)
+        def reset(field,language):
+            return edit("reset",elements=owners,field=field,resetTarget="baseline",language=language)
+        def translated(state,language,field):
+            return [state["localizedCaptions"][owner]["translations"][language]["values"][field] for owner in owners]
+        change("text.mode","literal","american")
+        for boundary in ("","é"*2048):
+            value=change("text.literal",boundary,"american")
+            self.assertEqual(translated(value,"american","text.literal"),[boundary]*len(owners))
+        english=change("text.literal","Start ~ menu","american")
+        self.assertEqual(translated(english,"american","text.literal"),["Start ~ menu"]*len(owners))
+        keys=[english["localizedCaptions"][owner]["key"] for owner in owners]
+        self.assertEqual(len(set(keys)),len(owners))
+        edit("language",value="french")
+        change("text.mode","formatted","french")
+        french=change("text.formatted","~b~Démarrer~s~","french")
+        self.assertEqual(translated(french,"french","text.formatted"),["~b~Démarrer~s~"]*len(owners))
+        journal=folder/"installation.json"
+        before=journal.read_bytes()
+        corrupt=json.loads(before)
+        event=corrupt["history"][-1]
+        peer,next_pair=next(iter(event["placements"].items()))
+        next_pair["after"]["text.caption"]["translations"]["american"]["values"]["text.literal"]="Unrelated"
+        corrupt["overrides"][peer]=next_pair["after"]
+        with self.assertRaisesRegex(ValueError,"another caption translation"):
+            verify_record(corrupt,"caption-selection")
+        for field,value in (("text.formatted","é"*2050),("text.literal","Wrong mode")):
+            with self.assertRaises(ValueError):
+                change(field,value,"french")
+            self.assertEqual(journal.read_bytes(),before)
+        with self.assertRaisesRegex(ValueError,"Language"):
+            change("text.formatted","Stale draft","american")
+        self.assertEqual(journal.read_bytes(),before)
+        reset("text.formatted","french")
+        self.assertEqual(translated(edit("undo"),"french","text.formatted"),translated(french,"french","text.formatted"))
+        edit("redo")
+        reset("text.mode","french")
+        changed=change("text.mode","gxt","french")
+        self.assertEqual(translated(changed,"american","text.literal"),translated(english,"american","text.literal"))
+        change("text.key","FEP_OPT","french")
+        reset("text.key","french")
+        stored=open_record(folder,"caption-selection")
+        self.assertEqual(stored["history"][-1]["field"],"text.key")
+
+    def test_stock_captions_can_reference_a_studio_key_in_each_language(self):
+        folder,edit=self.journal_fixture("referenced-studio-key")
+        dictionary=(folder.parent/"TEXT"/"american.gxt").read_bytes()
+        self.enterContext(patch("installation.ENGLISH_GXT",hashlib.sha256(dictionary).hexdigest()))
+        (folder.parent/"TEXT"/"french.gxt").write_bytes(authored_main({"FEP_OPT":"Options"}))
+        source=edit("insert",parent=MAIN,preset="text")["history"][-1]["element"]
+        english=edit("set",element=source,field="text.literal",value="Look ~ here")
+        key=english["localizedCaptions"][source]["key"]
+        owners=list(ROW_IDS[:2])
+        edit("set",element=owners[0],field="text.key",value=key)
+        edit("language",value="french")
+        grouped=edit("set",elements=owners,field="text.key",value=key,language="french")
+        self.assertEqual([grouped["captionOverrides"][id]["text.key"] for id in owners],[key,key])
+        edit("set",element=source,field="text.mode",value="formatted",language="french")
+        translated=edit("set",element=source,field="text.formatted",value="~b~Ici~s~",language="french")
+        self.assertEqual(translated["localizedCaptions"][source]["key"],key)
+        design,=edit("shared-create",element=owners[0],value="Reusable key")["sharedDesigns"]
+        shared=edit("shared-set",design=design,field="text.key",value=key,language="french")
+        self.assertEqual(shared["sharedDesigns"][design]["fields"]["text.key"],key)
+        before=(folder/"installation.json").read_bytes()
+        with self.assertRaisesRegex(ValueError,"connected game text"):
+            edit("set",elements=owners,field="text.key",value="NO_KEY")
+        self.assertEqual((folder/"installation.json").read_bytes(),before)
+
+    def test_selected_caption_key_collision_survives_undo_and_reversed_selection(self):
+        from uuid import UUID
+        folder,edit=self.journal_fixture("caption-key-collision")
+        dictionary=(folder.parent/"TEXT"/"american.gxt").read_bytes()
+        self.enterContext(patch("installation.ENGLISH_GXT",hashlib.sha256(dictionary).hexdigest()))
+        # These two real instance IDs have the same six-digit first GXT key candidate.
+        with patch("authoring.uuid4",side_effect=[UUID(int=0x72e),UUID(int=0x865)]):
+            owners=[edit("insert",parent=MAIN,preset="text")["history"][-1]["element"] for _ in range(2)]
+        def keys(state):
+            return [state["localizedCaptions"][owner]["key"] for owner in owners]
+        state=edit("set",elements=owners,field="text.literal",value="First",language="american")
+        self.assertEqual(len(set(keys(state))),2)
+        self.assertIn("S952874",keys(state))
+        edit("undo")
+        resumed=edit("set",elements=owners[::-1],field="text.literal",value="Replacement",language="american")
+        self.assertEqual(keys(resumed),keys(state))
+
+    def test_selected_linked_caption_wording_resets_to_each_scope(self):
+        folder,edit=self.journal_fixture("linked-caption-selection")
+        dictionary=(folder.parent/"TEXT"/"american.gxt").read_bytes()
+        self.enterContext(patch("installation.ENGLISH_GXT",hashlib.sha256(dictionary).hexdigest()))
+        inserted=edit("insert",parent=MAIN,preset="menu-text-button")
+        created=inserted["history"][-1]["element"]
+        owners=[ROW_IDS[0],created]
+        defaults=inserted["originals"][created]
+        box=dict(width=150,height=24,scale=defaults["text.scaleX"],size=defaults["text.size"],face=inserted["fontOriginals"].get(created))
+        for owner in owners:edit("set",element=owner,field="text.mode",value="literal",measurement=box)
+        sizes={owner:box for owner in owners}
+        design,=edit("shared-create",element=owners[0],value="Linked captions")["sharedDesigns"]
+        edit("shared-set",design=design,field="text.literal",value="Shared words")
+        samples={created:{sample:box for sample in ("normal","selected","hovered","focused","pressed","disabled")}}
+        for owner in owners:edit("shared-apply",element=owner,design=design,measurements=sizes,sampleMeasurements=samples)
+        field="text.literal"
+        def visible(state):
+            return [state["localizedCaptions"][id]["translations"]["american"]["values"][field] for id in owners]
+        own=edit("set",elements=owners,field=field,value="Local words",measurements=sizes,sampleMeasurements=samples)
+        self.assertEqual(visible(own),["Local words"]*2)
+        def restore(target):
+            return edit("reset",elements=owners,field=field,resetTarget=target,measurements=sizes,sampleMeasurements=samples)
+        shared=restore("shared")
+        self.assertEqual(visible(shared),["Shared words"]*2)
+        self.assertEqual(visible(edit("undo")),visible(own))
+        self.assertEqual(visible(edit("redo")),visible(shared))
+        restored=restore("baseline")
+        self.assertNotIn("Shared words",visible(restored))
+        journal=folder/"installation.json"
+        before=journal.read_bytes()
+        with self.assertRaisesRegex(ValueError,"own baseline|creation mode"):
+            edit("reset",elements=owners,field="text.mode",resetTarget="shared")
+        self.assertEqual(journal.read_bytes(),before)
+        self.assertEqual(visible(restore("shared")),visible(shared))
+
+    def test_shared_background_change_checks_every_linked_button_fill(self):
+        from authoring import BUTTON_TREATMENT, FRAME_TEXTURE
+        folder,edit=self.journal_fixture("linked-fill-texture")
+        owners=[ROW_IDS[0],edit("insert",parent=MAIN,preset="button")["history"][-1]["element"]]
+        design,=edit("shared-create",element=owners[0],value="Linked fills")["sharedDesigns"]
+        edit("shared-set",design=design,field=BUTTON_TREATMENT,value=2)
+        edit("shared-set",design=design,field=FRAME_TEXTURE,value="FRONTEN1/mouse")
+        for owner in owners:edit("shared-apply",element=owner,design=design)
+        edit("set",elements=owners,field="state.hovered.surface.fill",value=2)
+        journal=folder/"installation.json"
+        for owner in owners:
+            before=journal.read_bytes()
+            for command in ("shared-set","shared-reset"):
+                with self.assertRaisesRegex(ValueError,"Background Image"):
+                    edit(command,design=design,field=FRAME_TEXTURE,value=None)
+                self.assertEqual(journal.read_bytes(),before)
+            edit("reset",element=owner,field="state.hovered.surface.fill")
+        edit("shared-set",design=design,field=FRAME_TEXTURE,value=None)
+
+    def test_group_button_style_reset_uses_each_linked_or_creation_baseline(self):
+        from authoring import BUTTON_TREATMENT, SHARED_BASELINE, TRANSITION
+        folder,edit=self.journal_fixture("group-linked-style")
+        first=ROW_IDS[0]
+        copy=edit("insert",parent=MAIN,preset="menu-text-button")["history"][-1]["element"]
+        owners=[first,copy]
+        design,=edit("shared-create",element=first,value="Linked treatments")["sharedDesigns"]
+        edit("shared-set",design=design,field=BUTTON_TREATMENT,value=2)
+        edit("shared-set",design=design,field=TRANSITION,value=2)
+        for owner in owners:edit("shared-apply",element=owner,design=design)
+        for field in (BUTTON_TREATMENT,TRANSITION):
+            local=edit("set",elements=owners,field=field,value=1)
+            for owner in owners:self.assertEqual(local["overrides"][owner][field],1)
+            shared=edit("reset",elements=owners,field=field,resetTarget="shared")
+            for owner in owners:
+                self.assertNotIn(field,shared["overrides"].get(owner,{}))
+                self.assertEqual(shared["sharedInherited"][owner][field],2)
+            baseline=edit("reset",elements=owners,field=field,resetTarget="baseline")
+            for owner in owners:
+                self.assertEqual(baseline["overrides"][owner][field],baseline["originals"][owner][field])
+            self.assertEqual(edit("undo")["sharedInherited"],shared["sharedInherited"])
+            self.assertEqual(edit("redo")["overrides"],baseline["overrides"])
+            edit("reset",elements=owners,field=field,resetTarget="shared")
+        stored=open_record(folder,"group-linked-style")
+        for owner in owners:self.assertNotIn(SHARED_BASELINE,stored["overrides"][owner])
+
+    def test_group_button_styles_transitions_and_dependent_surfaces(self):
+        from authoring import BUTTON_TREATMENT, TRANSITION, DURATION, EASING, FRAME_TEXTURE, BUTTON_STATES
+        folder, edit = self.journal_fixture("group-button-styles")
+        journal = folder / "installation.json"
+        start = ROW_IDS[0]
+        created = edit("insert", parent=MAIN, preset="button")["history"][-1]["element"]
+        owners = [created,start]
+        binding = edit("behavior", element=created, target="MENUPAGE_OPTIONS")["bindings"]
+        def set_field(field,value):
+            return edit("set", elements=owners, field=field, value=value)
+        def rejects(field,value):
+            before=journal.read_bytes()
+            with self.assertRaises(ValueError):
+                set_field(field,value)
+            self.assertEqual(journal.read_bytes(),before)
+        edit("set", element=start, field=BUTTON_TREATMENT, value=1)
+        rejects("surface.fill",1)
+        filled=set_field(BUTTON_TREATMENT,2)
+        for owner in owners:
+            self.assertEqual(filled["overrides"][owner][BUTTON_TREATMENT],2)
+        self.assertEqual(filled["bindings"],binding)
+        self.assertEqual(edit("undo")["overrides"][start][BUTTON_TREATMENT],1)
+        self.assertEqual(edit("redo")["overrides"],filled["overrides"])
+        texture="FRONTEN1/mouse"
+        colour=[12,35,67,180]
+        for state in ("normal",*BUTTON_STATES):
+            prefix="" if state=="normal" else "state."+state+"."
+            image, fill, paint = (prefix+name for name in (FRAME_TEXTURE,"surface.fill","surface.color"))
+            set_field(fill,0)
+            rejects(paint,colour)
+            if state=="normal":
+                rejects(fill,2)
+            set_field(image,texture)
+            set_field(fill,2)
+            result=set_field(paint,colour)
+            for owner in owners:
+                self.assertEqual(result["appearanceOverrides"][owner][paint],colour)
+            rejects(image,None)
+            unchanged=journal.read_bytes()
+            with self.assertRaisesRegex(ValueError,"Background Image"):
+                edit("reset",elements=owners,field=image)
+            self.assertEqual(journal.read_bytes(),unchanged)
+            edit("reset",elements=owners,field=paint)
+            edit("reset",elements=owners,field=fill)
+            edit("reset",elements=owners,field=image)
+        rejects(DURATION,12)
+        rejects(EASING,0)
+        for transition in (1,2):
+            set_field(TRANSITION,transition)
+            for invalid in (-1,1001,32.25):
+                rejects(DURATION,invalid)
+            for duration in (0,507,1000):set_field(DURATION,duration)
+            for ease in (0,1):set_field(EASING,ease)
+        rejects("state.pressScale",0.5)
+        reset=edit("reset",elements=owners,field=BUTTON_TREATMENT)
+        self.assertEqual(reset["bindings"],binding)
+        self.assertEqual(open_record(folder,"group-button-styles")["revision"],reset["revision"])
+        container=edit("insert",parent=MAIN,preset="container")["history"][-1]["element"]
+        before=journal.read_bytes()
+        for field in (BUTTON_TREATMENT,TRANSITION,DURATION,EASING):
+            with self.assertRaises(ValueError):
+                edit("set",elements=[start,container],field=field,value=1)
+            self.assertEqual(journal.read_bytes(),before)
+
     def test_button_treatment_artwork_and_state_round_trip(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -4079,6 +4434,122 @@ class AuthoringTransactions(unittest.TestCase):
             self.assertEqual(state["overrides"][MAIN], {"menu.lineHeight":35, "menu.startY":65465})
             self.assertEqual(edit("undo")["overrides"][MAIN]["menu.startX"], 0)
             self.assertNotIn("menu.startX", edit("redo")["overrides"][MAIN])
+
+    def test_selection_direction_reset_restores_copied_neighbor_baselines(self):
+        folder, edit = self.journal_fixture("copied-focus-baselines")
+        start, options, quit = ROW_IDS
+        sources = []
+        for preset, neighbor in (("image",options),("text",quit)):
+            owner = edit("insert", parent=MAIN, preset=preset)["history"][-1]["element"]
+            edit("behavior", element=owner, target="MENUPAGE_OPTIONS")
+            edit("set", element=owner, field="focus.right", value=neighbor)
+            sources.append(owner)
+        copied = edit("duplicate", elements=sources)
+        copies = [id for id in copied["instances"] if id not in sources]
+        baselines = {id: copied["interactionOriginals"][id]["focus.right"] for id in copies}
+        self.assertEqual(set(baselines.values()), {options,quit})
+        automatic = edit("set", elements=copies, field="focus.right", value=None)
+        for id in copies:
+            self.assertIsNone(automatic["interactionOverrides"][id]["focus.right"])
+        assigned = edit("set", elements=copies, field="focus.right", value=start)
+        restored = edit("reset", elements=copies, field="focus.right")
+        self.assertEqual(restored["revision"], assigned["revision"] + 1)
+        for id,base in baselines.items():
+            self.assertEqual(restored["interactionOriginals"][id]["focus.right"],base)
+            self.assertNotIn("focus.right", restored["interactionOverrides"].get(id,{}))
+        self.assertEqual(edit("undo")["interactionOverrides"], assigned["interactionOverrides"])
+        self.assertEqual(edit("redo")["interactionOverrides"], restored["interactionOverrides"])
+        self.assertEqual(open_record(folder,"copied-focus-baselines")["revision"], restored["revision"]+2)
+
+    def test_hidden_visual_ancestor_restricts_focus_choices_and_preserves_links(self):
+        from authoring import DEFAULT_FOCUS, FOCUS_ORDER, RUNTIME_VISIBLE, focus_candidates
+        folder, edit = self.journal_fixture("focus-ancestors")
+        journal = folder / "installation.json"
+        first, second, third = ROW_IDS
+        outer = edit("insert", parent=MAIN, preset="container")["history"][-1]["element"]
+        inner = edit("insert", parent=outer, preset="container")["history"][-1]["element"]
+        edit("hierarchy", elements=[second], parent=inner, index=0)
+        edit("set", element=first, field="focus.down", value=second)
+        edit("set", element=MAIN, field=DEFAULT_FOCUS, value=second)
+        def eligible():
+            record = open_record(folder, "focus-ancestors")
+            return focus_candidates(record, hierarchy_projection(record)["parents"])
+        hidden = edit("set", element=outer, field=RUNTIME_VISIBLE, value=0)
+        self.assertEqual(eligible(), [first, third])
+        self.assertEqual(hidden["interactionOverrides"][first]["focus.down"], second)
+        self.assertEqual(hidden["interactionOverrides"][MAIN][DEFAULT_FOCUS], second)
+        before = journal.read_bytes()
+        for owner, field, value in ((third,"focus.left",second),(MAIN,DEFAULT_FOCUS,second),(second,FOCUS_ORDER,0)):
+            with self.assertRaises(ValueError):
+                edit("set", element=owner, field=field, value=value)
+            self.assertEqual(journal.read_bytes(), before)
+        with self.assertRaises(ValueError):
+            edit("set", elements=[first,second], field=FOCUS_ORDER, value=0)
+        self.assertEqual(journal.read_bytes(), before)
+        edit("undo")
+        self.assertEqual(eligible(), list(ROW_IDS))
+        edit("set", element=outer, field="editor.visible", value=0)
+        self.assertEqual(eligible(), list(ROW_IDS))
+
+    def test_selection_focus_order_and_directions_recover_one_revision(self):
+        from authoring import FOCUS_ORDER, FOCUS_DIRECTIONS, RUNTIME_ENABLED
+        folder, edit = self.journal_fixture("group-navigation")
+        journal = folder / "installation.json"
+        start, options, quit = ROW_IDS
+        target = edit("insert", parent=MAIN, preset="button")["history"][-1]["element"]
+        edit("behavior", element=target, target="MENUPAGE_OPTIONS")
+        second = edit("insert", parent=MAIN, preset="menu-text-button")["history"][-1]["element"]
+        original = edit("behavior", element=second, target="MENUPAGE_NEW_GAME")
+        selected = [second, start]
+        def set_field(field, value):
+            return edit("set", elements=selected, field=field, value=value)
+        def rejects(field, value):
+            before = journal.read_bytes()
+            with self.assertRaises(ValueError):
+                set_field(field, value)
+            self.assertEqual(journal.read_bytes(), before)
+        for invalid in (-1, 4, 1.5, True):
+            rejects(FOCUS_ORDER, invalid)
+        expected = [options, quit, start, second, target]
+        moved = set_field(FOCUS_ORDER, 2)
+        self.assertEqual(moved["revision"], original["revision"] + 1)
+        self.assertEqual(moved["focusOrder"], expected)
+        self.assertEqual(moved["hierarchy"], original["hierarchy"])
+        self.assertEqual(moved["bindings"], original["bindings"])
+        self.assertEqual(set(moved["focusOrderOverrides"]), set(selected))
+        saved = journal.read_bytes()
+        self.assertEqual(set_field(FOCUS_ORDER, 2)["revision"], moved["revision"])
+        self.assertEqual(journal.read_bytes(), saved)
+        self.assertEqual(edit("undo")["focusOrder"], original["focusOrder"])
+        self.assertEqual(edit("redo")["focusOrder"], expected)
+        self.assertEqual(open_record(folder, "group-navigation")["revision"], moved["revision"] + 2)
+        restored = edit("reset", elements=selected, field=FOCUS_ORDER)
+        self.assertEqual(restored["focusOrder"], original["focusOrder"])
+        self.assertEqual(restored["focusOrderOverrides"], [])
+        for field in sorted(FOCUS_DIRECTIONS):
+            edit("set", element=start, field=field, value=quit)
+            assigned = set_field(field, target)
+            for owner in selected:
+                self.assertEqual(assigned["interactionOverrides"][owner][field], target)
+            for bad in selected:
+                rejects(field, bad)
+            self.assertEqual(edit("undo")["interactionOverrides"][start][field], quit)
+            self.assertEqual(edit("redo")["interactionOverrides"][second][field], target)
+            reset = edit("reset", elements=selected, field=field)
+            for owner in selected:
+                self.assertNotIn(field, reset["interactionOverrides"].get(owner, {}))
+        edit("set", element=target, field=RUNTIME_ENABLED, value=0)
+        rejects("focus.up", target)
+        moved = set_field(FOCUS_ORDER, 1)
+        self.assertEqual([id for id in moved["focusOrder"] if id != target], [options, start, second, quit])
+        edit("set", element=second, field=RUNTIME_ENABLED, value=0)
+        rejects(FOCUS_ORDER, 0)
+        rejects("focus.down", quit)
+        edit("lock", element=start, value=True)
+        rejects("focus.down", None)
+        edit("lock", element=start, value=False)
+        reset = edit("reset", elements=selected, field=FOCUS_ORDER)
+        self.assertEqual(reset["focusOrder"], original["focusOrder"])
 
     def test_main_menu_focus_resolves_unique_ranks_and_preserves_restricted_targets(self):
         with tempfile.TemporaryDirectory() as tmp:
