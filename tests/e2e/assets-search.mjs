@@ -73,9 +73,26 @@ try{
   await viewport.hover();await page.mouse.wheel(0,780)
   await until(async()=>await viewport.evaluate(el=>el.scrollTop>0),"Only asset results scroll")
   const scrolled=await groupBox(assets);assert.deepEqual(scrolled,fixed)
+  // Capture the settled offset so the switch measures tab-local restoration.
+  const offset=await viewport.evaluate(el=>new Promise(resolve=>{
+    let previous=el.scrollTop,stable=0
+    function frame(){
+      const current=el.scrollTop
+      stable=current===previous?stable+1:0
+      previous=current
+      if(stable===3)resolve(current);else requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
+  }))
+  await tab("Elements").click()
+  assert.equal(await elements.inputValue(),"")
+  await tab("Assets").click()
+  assert.equal(await assets.inputValue(),"")
+  const restoredOffset=await viewport.evaluate(el=>el.scrollTop)
+  assert.ok(offset>0 && Math.abs(restoredOffset-offset)<=1,JSON.stringify({offset,restoredOffset}))
   assert.equal(await designRaster(page),stock);assert.deepEqual(await lease.journal(),snapshot)
   assert.equal(await page.locator('[data-instance-id="'+main+'"]').count(),1)
-  evidence.checks.push({action:"One query filters source images, native masks and bundled fonts, preserves each tab’s query and stays fixed during scrolling",before,after,fullSize,bounds,fixed,scrolled})
+  evidence.checks.push({action:"One query filters source images, native masks and bundled fonts, preserves each tab’s query and stays fixed during scrolling",before,after,fullSize,bounds,fixed,scrolled,offset,restoredOffset})
   evidence.outcome="Passed";delete evidence.step
 }catch(error){
   evidence.failure=String(error.stack??error)

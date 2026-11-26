@@ -600,10 +600,10 @@ canvas[data-preview-kind=mask] {
 .element-row { width:100%; min-width:0; min-height: 28px; gap: 6px; padding-inline-end: 6px; }
 .element-name { flex:1; min-width:0; }
 .elements-browser [data-search-match=true] .element-name { text-decoration: underline; text-underline-offset: .15em; }
-.element-descriptor { flex:none; color:var(--muted-foreground); font-size:12px; }
-@container (max-width:235px) { .element-descriptor { display:none; } }
+.element-descriptor { flex:none; max-width:35%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted-foreground); font-size:12px; }
+.element-glyph { display:grid; place-items:center; flex:0 0 20px; height:20px; }
 .element-row svg { width: 16px; height: 16px; flex: none; }
-.disclosure { width: 18px; align-self: stretch; justify-content: center; flex: none; }
+.disclosure { width: 20px; align-self: stretch; justify-content: center; flex: none; }
 /* The row's inline size excludes its eye and lock buttons. Reserve two icons,
    their gaps and eight characters of name before allocating visual depth. */
 .elements-browser [role=treeitem] {
@@ -612,7 +612,7 @@ canvas[data-preview-kind=mask] {
   padding-inline-start:0;
 }
 .element-row, .element-insertion-line {
-  --indent-budget:max(0px,round(down,calc(100cqi - 8ch - 54px),var(--tree-indent)));
+  --indent-budget:max(0px,round(down,calc(100cqi - 8ch - 58px),var(--tree-indent)));
   --display-indent:min(var(--tree-padding),var(--indent-budget));
 }
 .element-insertion-line { inset-inline-start:var(--display-indent); }

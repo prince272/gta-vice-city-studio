@@ -158,7 +158,7 @@ def area_test_files(areas):
     known_scripts = ("embedded-engine.mjs", "window-caption.mjs", "window-layout.mjs",
                      "geometry-field-journeys.mjs", "resource-typography-fixture.mjs", "authored-dictionary.mjs",
                      "main-menu-owners.mjs", "main-menu-rows.mjs", "main-menu-names.mjs",
-                     "main-menu-locks.mjs", "document-close.mjs", "element-search.mjs",
+                     "main-menu-locks.mjs", "document-close.mjs", "element-search.mjs", "element-row-geometry.mjs",
                      "clipboard-lease.py", "native_caption.py", "warm_inputs.py", "folder_picker.py",
                      "hold-dictionary.py")
     entries.update(p for name in known_scripts if (p := ROOT / "tests/e2e" / name).is_file())

@@ -834,7 +834,7 @@ export interface BrowserRow {
   parent?: string
 }
 function rowPreset(row:BrowserRow){
-  return row.instance?.preset??(row.kind==="entry" && mainMenuInteractionOwner(row.id)?"menu-text-button":undefined)
+  return row.instance?.preset??(row.entry?.action===changeMenuAction?"menu-text-button":undefined)
 }
 export function rowDescriptor(row:BrowserRow) {
   if(rowPreset(row)==="menu-text-button")return presets["menu-text-button"].visualDescriptor
@@ -843,7 +843,7 @@ export function rowDescriptor(row:BrowserRow) {
   if(row.part) return row.part.type
   if(row.kind==="screen") return "Screen"
   if(row.kind==="image") return "Image"
-  if(row.kind==="entry") return row.entry?.action==="MENUACTION_CHANGEMENU" ? "Menu Text Button" : "Menu Entry"
+  if(row.kind==="entry") return "Menu Entry"
   return ""
 }
 

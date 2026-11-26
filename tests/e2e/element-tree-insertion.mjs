@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import {measureElementRow} from "./element-row-geometry.mjs"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {button,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
@@ -58,6 +59,11 @@ try{
     evidence.checks.push({action,...metrics})
     return metrics
   }
+  const ownerRows=[
+    await measureElementRow(row(containers.at(-1).element),"Container","folder"),
+    await measureElementRow(row(first),"Button","mouse-pointer-click"),
+  ]
+  evidence.checks.push({action:"Authored Container and Button row geometry",rows:ownerRows})
   const initial=await inspectLine(false,"Nested sibling insertion")
   const separator=page.getByRole("separator",{name:"Resize Elements pane"})
   async function resizePane(offset){

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, t
 import { dragAndDropFeature, keyboardDragAndDropFeature, isOrderedDragTarget, type DragTarget, type ItemInstance, hotkeysCoreFeature, renamingFeature, selectionFeature, searchFeature, syncDataLoaderFeature } from "@headless-tree/core"
 import { useVirtualRows } from "@/lib/virtual-rows"
 import { AssistiveTreeDescription, useTree } from "@headless-tree/react"
-import { AppWindow, ChevronDown, ChevronRight, Copy, Trash2, ClipboardPaste, CopyPlus, Eye, EyeOff, Folder, Image, Plus, Search, Type, X, LocateFixed, MousePointer2, Layers, Pentagon, Focus, MousePointerClick, LockKeyhole, LockKeyholeOpen, Link2 } from "lucide-react"
+import { AppWindow, ChevronDown, ChevronRight, Copy, Trash2, ClipboardPaste, CopyPlus, Eye, EyeOff, Folder, Image, Plus, Search, Type, X, LocateFixed, MousePointer2, Layers, Pentagon, Focus, MousePointerClick, LockKeyhole, LockKeyholeOpen, Link2, List, Square } from "lucide-react"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Input } from "@/components/ui/input"
@@ -13,12 +13,16 @@ import { createPortal } from "react-dom"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { FieldError, FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { eligibleHierarchyParent,hierarchyMoveRoots,authoredInstance, changeMenuAction, resolveDesignNavigationTarget, documentRows, editorVisibility, elementPresets, eligiblePresets, isMenuTextButton, lockingOwner, rowDescriptor, validInstanceName,
+import { eligibleHierarchyParent,hierarchyMoveRoots,authoredInstance, resolveDesignNavigationTarget, documentRows, editorVisibility, elementPresets, eligiblePresets, lockingOwner, rowDescriptor, validInstanceName,
   PlacementMode,type EditCommand,type SharedDesign,type MenuHierarchy,type AuthoredInstances, type BrowserRow, type ElementPresetId, type MenuDocument, type EditorProperties, type NavigationBindings } from "../../../../../core/menu-document"
 
 type RevealRow=(id:string,focus:boolean)=>void
 type Expansion = {expanded:string[];setExpanded:Dispatch<SetStateAction<string[]>>}
-const partIcons:Record<string,typeof Type>={Group:Folder,Backdrop:Layers,Image,Polygon:Pentagon,Text:Type,Highlight:Focus,Shadow:Layers,Cursor:MousePointer2}
+const rowIcons:Record<string,typeof Type>={
+  Screen:AppWindow, Container:Folder, Backdrop:Layers, Image, Polygon:Pentagon, Text:Type,
+  "Menu Text":Type, Button:MousePointerClick, Highlight:Focus, Shadow:Layers, Cursor:MousePointer2,
+  Panel:Square, "Menu Entry":List,
+}
 type Rename={
   draft:(owner:string)=>string|undefined
   remember:(owner:string,value?:string)=>void
@@ -194,8 +198,7 @@ function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, se
   function renderRow(item:ItemInstance<BrowserRow>){
       const row = item.getItemData()
       const descriptor=rowDescriptor(row)
-      const Icon = row.kind === "workflow" || row.instance?.preset==="container" ? Folder : row.kind === "screen" ? AppWindow :
-        row.entry?.action===changeMenuAction || isMenuTextButton(row.instance) ? MousePointerClick : partIcons[descriptor]??Type
+      const Icon = row.kind==="workflow" ? Folder : rowIcons[descriptor]??List
       const toggle = () => item.isExpanded() ? item.collapse() : item.expand()
       const assigned=navigate && resolveDesignNavigationTarget(screens,row,bindings?.[row.id]).status==="ready"
       const canManage=manageShared && row.screen
@@ -237,7 +240,7 @@ function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, se
             className="disclosure rounded-sm focus-visible:outline-1 focus-visible:outline-ring" onKeyDownCapture={e=>e.stopPropagation()} onClick={e=>{ e.stopPropagation(); toggle() }} onDoubleClick={e=>e.stopPropagation()}>
             {item.isExpanded() ? <ChevronDown/> : <ChevronRight/>}
           </button> : <span className="disclosure"/>}
-          <Icon aria-hidden="true"/>{item.isRenaming()?<Input {...item.getRenameInputProps()} aria-label={"Rename "+row.label}
+          <span className="element-glyph" aria-hidden="true"><Icon/></span>{item.isRenaming()?<Input {...item.getRenameInputProps()} aria-label={"Rename "+row.label}
             aria-invalid={!validInstanceName(tree.getRenamingValue())} className="h-6 min-w-0"
             onChange={e=>{
               tree.applySubStateUpdate("renamingValue",e.target.value)
@@ -349,8 +352,8 @@ function ElementPicker({parent,instances,insert,reusable}:{parent:string;instanc
           <InputGroupAddon><Search aria-hidden="true"/></InputGroupAddon></InputGroup>
         {groups.map(group=><FieldSet key={group}><FieldLegend>{group}</FieldLegend>
           {filtered.filter(id=>elementPresets[id].group===group).map(id=>{
-            const type=elementPresets[id].type
-            const Icon=type==="ContainerElement"?Folder:type==="ButtonElement"?MousePointerClick:type==="ImageElement"?Image:Type
+            const preset=elementPresets[id]
+            const Icon=rowIcons["visualDescriptor" in preset?preset.visualDescriptor:preset.label]
             return <Button key={id} variant="ghost"
             className="justify-start" disabled={!insert || saving} onClick={()=>void add(id)}>
               <Icon data-icon="inline-start"/>{elementPresets[id].label}</Button>

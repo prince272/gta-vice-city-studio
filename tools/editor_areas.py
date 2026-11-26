@@ -91,7 +91,7 @@ EDITOR_AREAS = {
     "navigation-map": ("tests/e2e/navigation-map.mjs", (
         "case/NAV-01", "case/NAV-02", "case/NAV-03", "case/NAV-04", "case/NAV-05",
         "case/NAV-06", "case/NAV-07", "case/NAV-08", "case/NAV-09")),
-    "assets-search": ("tests/e2e/assets-search.mjs", ("case/ASSET-UX-01", "case/ASSET-01")),
+    "assets-search": ("tests/e2e/assets-search.mjs", ("case/ELTREE-01", "case/ASSET-UX-01", "case/ASSET-01")),
     "main-menu-screen-journey": ("tests/e2e/main-menu-screen-journey.mjs", ("section/start-menu", "field/layout.y", "field/text.size", "field/surface.opacity", "case/THMB-03", "case/PROP-UX-06")),
     "main-menu-source": ("tests/e2e/main-menu-source.mjs", ("case/PROP-UX-01", "case/PROP-UX-06")),
     "main-menu-heading": ("tests/e2e/main-menu-heading.mjs", (
@@ -135,9 +135,9 @@ EDITOR_AREAS = {
                              ("field/text.color", "case/APPEAR-01", "case/PROP-UX-04", "case/PROP-UX-05",
                               "case/PROP-UX-08", "case/PROP-UX-10")),
     "main-menu-preview-state": ("tests/e2e/main-menu-preview-state.mjs", ("case/MENU-UX-07", "case/MENU-UX-10")),
-    "element-tree-insertion": ("tests/e2e/element-tree-insertion.mjs", ("case/ELTREE-04", "case/ELTREE-05", "case/ELTREE-06", "case/THMB-11")),
+    "element-tree-insertion": ("tests/e2e/element-tree-insertion.mjs", ("case/ELTREE-03", "case/ELTREE-04", "case/ELTREE-05", "case/ELTREE-06", "case/THMB-11")),
     "element-search": ("tests/e2e/element-search.mjs", (
-        "case/ELTREE-02", "case/ELTREE-05", "case/ELTREE-06", "case/ELTREE-07", "case/THMB-03", "case/THMB-11", "case/THMB-12")),
+        "case/ELTREE-01", "case/ELTREE-02", "case/ELTREE-03", "case/ELTREE-05", "case/ELTREE-06", "case/ELTREE-07", "case/THMB-03", "case/THMB-11", "case/THMB-12")),
     "main-menu-selection-transforms": ("tests/e2e/selection-transforms.mjs", (
         "field/core.parent", "field/layout.x", "field/layout.y", "field/layout.width", "field/layout.height",
         "case/MENU-07", "case/THMB-10", "case/ELTREE-06", "case/KBD-07")),

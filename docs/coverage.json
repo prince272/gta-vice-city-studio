@@ -5516,11 +5516,29 @@
       "section": "Phase 12 — Verify Gate A First, Then Gate B and Whole-Product Completion",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/studio/renderer/features/interface-tool/elements/elements.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/assets-browser.tsx",
+        "src/studio/renderer/components/ui/input-group.tsx"
+      ],
+      "tests": [
+        "tests/e2e/element-search.mjs",
+        "tests/e2e/assets-search.mjs",
+        "tests/e2e/reusable-insertion.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Verify the header on the stopped candidate and check the selected indicator in each supported theme.",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "element-search",
+          "assets-search",
+          "reusable-insertion"
+        ],
+        "scope": "Measure the single Elements/Assets header, default Elements tab, named far-right plus outside TabsList, leading search icon and stationary full-width search over tree scroll. Verify tab-local search and settled Assets scroll after switching in compact Studio. Exercise insertion from the same anchored picker."
+      }
     },
     "A/case/ELTREE-02": {
       "gate": "A",
@@ -5531,11 +5549,25 @@
       "section": "Phase 12 — Verify Gate A First, Then Gate B and Whole-Product Completion",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/studio/renderer/features/interface-tool/elements/elements.tsx",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/styles/studio.css"
+      ],
+      "tests": [
+        "tests/e2e/element-search.mjs",
+        "tests/e2e/element-row-geometry.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Instrument browsing for tree-triggered render and capture jobs before closing the requirement.",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "element-search"
+        ],
+        "scope": "Measure two collapsed and expanded source Screens, aligned 20 px disclosure and glyph slots, full row, accessible ellipsis, right descriptor, fixed row height, visible focus independent of selection, and absence of preview nodes."
+      }
     },
     "A/case/ELTREE-03": {
       "gate": "A",
@@ -5548,20 +5580,27 @@
       "prerequisite": "See ordered delivery phase and source references",
       "implementation": [
         "src/studio/renderer/features/interface-tool/elements/elements.tsx",
-        "src/studio/renderer/documents.tsx"
+        "src/studio/renderer/documents.tsx",
+        "src/core/menu-document.ts",
+        "src/studio/renderer/styles/studio.css"
       ],
       "tests": [
-        "tests/e2e/source-names.mjs"
+        "tests/e2e/source-names.mjs",
+        "tests/e2e/element-search.mjs",
+        "tests/e2e/element-tree-insertion.mjs",
+        "tests/e2e/element-row-geometry.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Verify keyboard dispatch and persistence for each supported accessory and extend row observations to remaining source families.",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
-          "source-names"
+          "source-names",
+          "element-search",
+          "element-tree-insertion"
         ],
-        "scope": "Verify invalid tree Rename recovery through filter and reconnect, explicit cancellation, and a single commit on the intended owner."
+        "scope": "Verify invalid tree Rename recovery through filter and reconnect, explicit cancellation, and a single commit on the intended owner. Measure source Main Menu and authored Container/Button visual glyphs, descriptor placement, name, uniform row rhythm and separate trailing controls. Compare the commands reached with Shift+F10 and right-click on the source Start Game Button."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"

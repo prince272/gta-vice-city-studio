@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import {measureElementRow} from "./element-row-geometry.mjs"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {editorFailure,privateAuthoringLease,stoppedEditor} from "./stopped-editor.mjs"
@@ -24,6 +25,9 @@ export async function findMenuEntry(page) {
   const geometry=[]
   for(const [id,title] of layouts){
     const screen=row(id)
+    if(await screen.getAttribute("aria-expanded")==="true") await screen.locator(".disclosure").click()
+    const collapsed=await measureElementRow(screen,"Screen","app-window")
+    assert.equal(await screen.getAttribute("aria-expanded"),"false")
     await screen.click()
     assert.equal(await tabs.getByRole("tab",{name:title,exact:true}).getAttribute("aria-selected"),"true")
     if(await screen.getAttribute("aria-expanded")!=="true") await screen.locator(".disclosure").click()
@@ -39,7 +43,9 @@ export async function findMenuEntry(page) {
         previews:el.querySelectorAll("canvas,img").length}
     })
     assert.ok(metrics.ordered && metrics.centered && metrics.fullWidth && metrics.type==="Screen" && !metrics.previews,JSON.stringify(metrics))
-    geometry.push(metrics)
+    const expanded=await measureElementRow(screen,"Screen","app-window")
+    assert.equal(expanded.row.height,collapsed.row.height)
+    geometry.push({...metrics,collapsed,expanded})
   }
   await logo.click()
   const header=page.getByRole("tab",{name:"Elements",exact:true})
@@ -280,11 +286,66 @@ export async function checkTreeKeyboard(page) {
   return {action:"Keyboard typeahead, named tree and independent disclosure",selected:before.selected,matching:candidates.slice(0,2),visible}
 }
 
+async function checkStockRowGeometry(page) {
+  const browser = page.locator(".elements-browser"), main = "MENUPAGE_START_MENU"
+  const row = id => browser.locator('[data-instance-id="'+id+'"]')
+  const branches = [main, ...["backdrop","highlight","cursor"].map(suffix => main+"/"+suffix)]
+  const expanded = []
+  const selected = await browser.getByRole("treeitem",{selected:true}).getAttribute("data-instance-id")
+  try {
+    for (const id of branches) {
+      if (await row(id).getAttribute("aria-expanded") === "false") {
+        await row(id).locator(".disclosure").click()
+        expanded.push(id)
+      }
+    }
+    const rows = []
+    for (const [suffix, descriptor, glyph] of [
+      ["","Screen","app-window"], ["/entry/0","Menu Text","type"], ["/heading","Text","type"],
+      ["/image/vc_logo","Image","image"], ["/backdrop","Backdrop","layers"],
+      ["/backdrop/frame/left","Polygon","pentagon"], ["/highlight","Highlight","focus"],
+      ["/highlight/shadow","Shadow","layers"], ["/cursor","Cursor","mouse-pointer-2"], ["/cursor/sprite","Image","image"],
+    ]) {
+      rows.push(await measureElementRow(row(main+suffix), descriptor, glyph))
+    }
+    const entry = row(main+"/entry/0")
+    const menu = page.getByRole("menu",{name:"Start Game",exact:true})
+    await entry.press("Shift+F10")
+    await menu.waitFor()
+    const commands = await menu.getByRole("menuitem").allTextContents()
+    assert.ok(commands.includes("Open Assigned Screen"))
+    await page.keyboard.press("Escape")
+    await entry.click({button:"right"})
+    await menu.waitFor()
+    assert.deepEqual(await menu.getByRole("menuitem").allTextContents(), commands)
+    await page.keyboard.press("Escape")
+    assert.equal(await browser.getByRole("treeitem",{selected:true}).getAttribute("data-instance-id"),selected)
+    return {action:"Source row glyphs, geometry and contextual commands", rows, commands}
+  } finally {
+    for (const id of expanded.reverse()) await row(id).locator(".disclosure").click()
+  }
+}
+
 export async function checkElementsHeader(page) {
   const tabs=page.getByRole("tablist",{name:"Interface Browser",exact:true})
   const add=page.getByRole("button",{name:"Add Element",exact:true})
   const query=page.getByRole("textbox",{name:"Search Elements"})
   const box=async locator=>{const rect=await locator.boundingBox();assert.ok(rect);return rect}
+  const tabOrder=await tabs.getByRole("tab").allTextContents()
+  assert.deepEqual(tabOrder,["Elements","Assets"])
+  assert.equal(await tabs.getByRole("tab",{selected:true}).innerText(),"Elements")
+  assert.equal(await tabs.getAttribute("data-slot"),"tabs-list")
+  assert.equal(await add.count(),1)
+  assert.equal(await add.locator("svg.lucide-plus").count(),1)
+  assert.equal(await page.getByRole("tab",{name:"Layers",exact:true}).count(),0)
+  assert.equal(await page.locator(".elements-browser [data-slot=card]").count(),0)
+  assert.equal(await query.getAttribute("data-slot"),"input-group-control")
+  const leadingSearchIcon=await query.evaluate(input=>{
+    const addon=input.nextElementSibling
+    return addon?.matches('[data-slot="input-group-addon"][data-align="inline-start"]') &&
+      !!addon.querySelector("svg.lucide-search") && addon.getBoundingClientRect().right<=input.getBoundingClientRect().left+1
+  })
+  assert.equal(leadingSearchIcon,true)
   const [strip,trigger,search,pane]=await Promise.all([box(tabs),box(add),box(query.locator('..')),box(page.locator(".elements-browser"))])
   const center=r=>r.y+r.height/2
   const geometry={offset:center(trigger)-center(strip),rightGap:pane.x+pane.width-trigger.x-trigger.width,
@@ -309,7 +370,7 @@ export async function checkElementsHeader(page) {
   assert.equal(await add.count(),0)
   await tabs.getByRole("tab",{name:"Elements",exact:true}).click()
   assert.equal(await add.count(),1)
-  return {action:"Elements header, full-width search and anchored insertion",geometry}
+  return {action:"Elements header, full-width search and anchored insertion",geometry,tabOrder,leadingSearchIcon}
 }
 
 if(import.meta.main){
@@ -324,7 +385,7 @@ if(import.meta.main){
     if(await main.getAttribute("aria-expanded")==="false")await main.locator(".disclosure").click()
     const before=await lease.journal()
     const errors=[]
-    for(const check of [checkTreeKeyboard,checkElementsHeader,checkWorkflowHeadings,checkVirtualHierarchy]){
+    for(const check of [checkTreeKeyboard,checkElementsHeader,checkStockRowGeometry,checkWorkflowHeadings,checkVirtualHierarchy]){
       try{evidence.checks.push(await check(page))}
       catch(error){errors.push(String(error.stack??error))}
     }
