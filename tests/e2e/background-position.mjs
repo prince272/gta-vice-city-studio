@@ -5,7 +5,8 @@ import {button,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stock
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
-const editor=stoppedEditor(evidence),lease=privateAuthoringLease(output,"main-menu-placement")
+const precision=path.basename(output,".json")==="linked-image-precision"
+const editor=stoppedEditor(evidence),lease=privateAuthoringLease(output,precision?"linked-image-precision":"main-menu-placement")
 const main="MENUPAGE_START_MENU",backdrop=main+"/backdrop",image=backdrop+"/image",logo=main+"/image/vc_logo"
 let page
 const tree=id=>page.locator('[data-instance-id="'+id+'"]')
@@ -87,7 +88,56 @@ async function applyDesign(owner,name){
 function observe(owner,field,scope,steps,options=[]){
   evidence.checks.push({id:"property-observations",owner,field,scope,state:"normal",verified:steps,options,listedOptions:options})
 }
-try{
+async function historicalGeometry(){
+  await open();await inspect(image)
+  const before=await lease.store(),definition=before.overrides[image]["core.shared"],initial=await designRaster(page)
+  const stored=before.sharedDesigns[definition].fields
+  assert.equal(stored["layout.y"],14.25467)
+  assert.equal(stored["layout.height"],312.34567)
+  const bytes=await lease.journal()
+  assert.equal(await ctrl("y").inputValue(),"14.25")
+  await ctrl("y").focus();await ctrl("y").press("Tab")
+  assert.deepEqual(await lease.journal(),bytes)
+  const outline=page.locator('.design-selection[data-owner="'+image+'"]')
+  const rect=await outline.boundingBox(),x=rect.x+rect.width*.82,y=rect.y+rect.height*.18
+  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+16,y,{steps:5})
+  const preview=await until(async()=>{const p=await designRaster(page);return p!==initial && p},"Horizontal drag preview")
+  assert.deepEqual(await lease.journal(),bytes)
+  const moved=await commit("Move the linked background horizontally","move",()=>page.mouse.up())
+  assert.equal(moved.history.at(-1).element,image)
+  const local=moved.overrides[image],movedX=local["layout.x"]
+  assert.ok(movedX>0);assert.deepEqual(local,{...before.overrides[image],"layout.x":movedX})
+  await same(preview,"Commit the drag preview")
+  await commit("Undo the horizontal drag","move",()=>button(page,"Undo").click(),-1);await same(initial,"Undo drag pixels")
+  await commit("Redo the horizontal drag","move",()=>button(page,"Redo").click());await same(preview,"Redo drag pixels")
+  const nudged=await commit("Nudge only X","move",()=>canvas().press("ArrowRight"))
+  assert.deepEqual(nudged.overrides[image],{...local,"layout.x":Number((movedX+1).toFixed(2))})
+  const handle=await outline.locator('[data-resize-handle="1,0"]').boundingBox()
+  const right=handle.x+handle.width/2,mid=handle.y+handle.height/2
+  await page.mouse.move(right,mid);await page.mouse.down();await page.mouse.move(right-18,mid,{steps:5})
+  const resized=await commit("Resize only the right edge","resize-selection",()=>page.mouse.up())
+  const width=resized.overrides[image]["layout.width"]
+  assert.ok(width>0 && width<stored["layout.width"])
+  assert.deepEqual(resized.overrides[image],{...nudged.overrides[image],"layout.width":width})
+  const resizedPixels=await designRaster(page),saved=await lease.journal()
+  await editor.close();await open();await inspect(image)
+  assert.deepEqual(await lease.journal(),saved);await same(resizedPixels,"Reopen linked gesture geometry")
+  assert.equal(await ctrl("y").inputValue(),"14.25")
+  await search("");await button(page,"Edit Shared").click();await search("Location")
+  const propagated=await set("y",20.555,"shared-set")
+  assert.equal(propagated.sharedDesigns[definition].fields["layout.y"],20.56)
+  assert.deepEqual(propagated.overrides[image],resized.overrides[image])
+  await button(page,"Editing Scope").click();await page.getByRole("menuitemradio",{name:"This Screen",exact:true}).click()
+  await inspect(image);assert.equal(await ctrl("y").inputValue(),"20.56")
+  await button(field(key("x")),"Reset Location X").click()
+  const reset=await commit("Reset only X to Shared","reset",()=>page.getByRole("menuitem",{name:"Reset to Shared",exact:true}).click())
+  assert.deepEqual(reset.overrides[image],{...before.overrides[image],"layout.width":width})
+  assert.deepEqual(reset.history.slice(0,before.cursor),before.history)
+  assert.equal(reset.sharedDesigns[definition].fields["layout.height"],stored["layout.height"])
+  evidence.checks.push({id:"linked-image-precision",owner:image,sourceY:stored["layout.y"],sourceHeight:stored["layout.height"],
+    movedX,resizedWidth:width,sharedY:20.56,initialPixels:initial,dragPixels:preview,reopenedPixels:resizedPixels})
+}
+async function backgroundPosition(){
   await open(true);await size(1280,720);await chooseZoom(page,25);await inspect(image);await fixedPlacement()
   const baseline=await lease.store(),stock=await designRaster(page),original={}
   for(const id of peers)original[id]=await box(id)
@@ -212,6 +262,10 @@ try{
   }
   observe(image,"layout.placement","instance",["control","effective-value","derived"],["Explicit"])
   observe(image,"layout.placement","shared-definition",["control","effective-value","derived"],["Explicit"])
+}
+try{
+  if(precision)await historicalGeometry()
+  else await backgroundPosition()
   evidence.outcome="Passed";delete evidence.step
 }catch(error){
   evidence.failure=String(error.stack??error)

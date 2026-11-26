@@ -365,10 +365,16 @@ try {
       assert.deepEqual(await lease.store(),fixedRow)
       check("Alignment guide follows the live caption edge or centre and clears on cancel",true,{guide,box},"same screen-space coordinate")
       const corner=page.locator('[data-resize-handle="1,1"]:visible')
-      await dragHandle(corner,19,11)
+      const outline=outlines().and(page.locator('[data-owner="'+start+'"]'))
+      const restored=await until(async()=>{
+        const box=await outline.boundingBox()
+        return matches(box,before) && box
+      },"Restore the fixed row after cancelling the bottom-edge drag")
+      const trace=evidence.fixedRowResize={owner:start,revision:fixedRow.revision,before,restored}
+      trace.pointer=await dragHandle(corner,19,11)
       const draft=await until(async()=>{
-        const box=await outlines().boundingBox()
-        return box.width>before.width+8 && box
+        trace.preview=await outline.boundingBox()
+        return trace.preview && trace.preview.width>before.width+8 && trace.preview
       },"row visual resize")
       assert.ok(Math.abs(draft.x-before.x)<0.25 && Math.abs(draft.y-before.y)<0.25)
       assert.deepEqual(await lease.store(),fixedRow)

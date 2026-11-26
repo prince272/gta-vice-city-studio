@@ -1615,6 +1615,74 @@ class AuthoringTransactions(unittest.TestCase):
         edit("undo")
         self.assertEqual(edit("redo")["overrides"], detached["overrides"])
 
+    def test_linked_image_and_backdrop_gestures_preserve_historical_axes(self):
+        from authoring import BACKDROP_OWNER, BACKGROUND_IMAGE, LOGO, state_for_ui
+        for source in (LOGO, BACKDROP_OWNER, BACKGROUND_IMAGE):
+            with self.subTest(source=source):
+                key = "legacy-linked-geometry"
+                folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve() / ".vice-city-studio"
+                folder.mkdir()
+                text = folder.parent / "TEXT"
+                text.mkdir()
+                (text / "american.gxt").write_bytes(authored_main({"FEP_STG": "Start Game"}))
+                path = folder / "installation.json"
+                # An older Studio saved these exact values before numeric input was rounded.
+                old = {X: 42.12345, Y: 14.25467, WIDTH: 187.98765, HEIGHT: 112.34567, SIZING: FIXED}
+                event = dict(element=source, before={}, after=old, command="set")
+                path.write_text(json.dumps(dict(schema=1, base=key, revision=1, cursor=1,
+                                                history=[event], overrides={source: old})))
+                revision = 1
+                def edit(command, **fields):
+                    nonlocal revision
+                    state = apply(folder.parent, dict(identity=key, revision=revision, expectedRevision=revision,
+                                                      command=command, **fields))
+                    revision = state["revision"]
+                    return state
+
+                design, = edit("shared-create", element=source, value="Historical geometry")["sharedDesigns"]
+                owners = [source]
+                if source == LOGO:
+                    owners.append(edit("insert", parent=MAIN, preset="image")["history"][-1]["element"])
+                for owner in owners:
+                    state = edit("shared-apply", element=owner, design=design)
+                    for field in old:
+                        if field in state["overrides"].get(owner, {}):
+                            state = edit("reset", element=owner, field=field, resetTarget="shared")
+                    self.assertEqual(state["sharedInherited"][owner][Y], old[Y])
+
+                box = dict(x=old[X], y=old[Y], width=old[WIDTH], height=old[HEIGHT])
+                before = path.read_bytes()
+                for owner in owners:
+                    edit("move", element=owner, position=dict(x=old[X], y=old[Y]))
+                    edit("resize", element=owner, box=box)
+                self.assertEqual(path.read_bytes(), before)
+                moves = {owner: {"position": dict(x=-2.675, y=old[Y])} for owner in owners}
+                if len(owners) > 1:
+                    moved = edit("move", elements=owners, moves=moves)
+                else:
+                    moved = edit("move", element=source, **moves[source])
+                for owner in owners:
+                    self.assertEqual(moved["overrides"][owner][X], -2.68)
+                    self.assertNotIn(Y, moved["overrides"][owner])
+                resized = edit("resize-selection", elements=owners,
+                               transforms={owner: {**box, "x": -2.68, "width": 235.125} for owner in owners})
+                for owner in owners:
+                    local = resized["overrides"][owner]
+                    self.assertEqual((local[X], local[WIDTH]), (-2.68, 235.13))
+                    self.assertNotIn(Y, local)
+                    self.assertNotIn(HEIGHT, local)
+                self.assertEqual(edit("undo")["overrides"], moved["overrides"])
+                self.assertEqual(edit("redo")["overrides"], resized["overrides"])
+                propagated = edit("shared-set", design=design, field=Y, value=20.555)
+                for owner in owners:
+                    self.assertEqual(propagated["sharedInherited"][owner][Y], 20.56)
+                    reset = edit("reset", element=owner, field=WIDTH, resetTarget="shared")
+                    self.assertEqual(reset["sharedInherited"][owner][WIDTH], old[WIDTH])
+                reopened = open_record(folder, key)
+                self.assertEqual(reopened["history"][0], event)
+                self.assertEqual(reopened["sharedDesigns"][design]["fields"][HEIGHT], old[HEIGHT])
+                self.assertEqual(state_for_ui(reopened)["overrides"], reset["overrides"])
+
     def test_backdrop_clip_visible_and_locked_child_reset(self):
         from authoring import BACKDROP_OWNER, LOGO
         folder, edit = self.journal_fixture("backdrop-overflow")

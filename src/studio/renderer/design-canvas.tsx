@@ -1107,7 +1107,7 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
     if(id===mainBackground){
       if(!changed || !paintsBackdrop)return {x,y}
       const deltaInParent=linear(contentFrame?.inverse()??new DOMMatrix()).transformPoint({x:delta.dx/zoom,y:delta.dy/zoom})
-      return {x:limit(x+deltaInParent.x/childUnit.x),y:limit(y+deltaInParent.y/childUnit.y)}
+      return offsetPosition(id,{x,y},{x:deltaInParent.x/childUnit.x,y:deltaInParent.y/childUnit.y})
     }
     const projection=image?projectionFor(image):id===mainLogo?logoProjection:id===mainBackdrop?backdropProjection:captionProjection(id)
     const xScale=projection.x.scale,yScale=projection.y.scale

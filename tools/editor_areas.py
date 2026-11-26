@@ -197,6 +197,9 @@ EDITOR_AREAS = {
     "shared-caption-position": ("tests/e2e/shared-caption-position.mjs", (
         "field/layout.x", "field/layout.y", "field/layout.placement", "field/core.shared",
         "case/PROP-UX-04", "case/PROP-UX-05", "case/SHARED-02")),
+    "linked-image-precision": ("tests/e2e/background-position.mjs", (
+        "section/compound-properties-in-the-properties-inspector", "field/layout.x", "field/layout.y",
+        "field/layout.width", "field/layout.height", "field/core.shared", "case/PROP-UX-04", "case/SHARED-02", "case/KBD-07")),
     "background-position": ("tests/e2e/background-position.mjs", (
         "field/layout.x", "field/layout.y", "field/layout.placement", "field/core.shared",
         "case/PROP-UX-04", "case/PROP-UX-05", "case/SHARED-02", "case/KBD-07")),

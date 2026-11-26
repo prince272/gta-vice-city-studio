@@ -75,6 +75,12 @@ def seed_language():
     return {logo: values}, [dict(element=logo, before={}, after=values, command="set", revision=1)]
 
 
+def seed_image_precision():
+    owner = MAIN + "/backdrop/image"
+    values = {"layout.x": 22.12345, "layout.y": 14.25467, "layout.width": 520.98765, "layout.height": 312.34567, "layout.sizing": 1}
+    return {owner: values}, [dict(element=owner, before={}, after=values, command="set", revision=1)]
+
+
 def seed_preview_state():
     owner = MAIN + "/entry/1"
     values = {"state.selected.text.color": [8, 236, 90, 255]}
@@ -140,6 +146,7 @@ def lease(parent, scenario):
                                   "main-menu-image-geometry": lambda: ({}, []),
                                   "main-menu-appearance": lambda: ({}, []),
                                   "main-menu-placement": lambda: ({}, []),
+                                  "linked-image-precision": seed_image_precision,
                                   "splash-assets": lambda: ({}, []),
                                   "main-menu-layout": lambda: ({}, []),
                                   "main-menu-button": lambda: ({}, []),
@@ -277,10 +284,18 @@ def lease(parent, scenario):
                     for command in (dict(command="move", position=dict(x=320, y=160)),
                                     dict(command="set", field="text.color", value=colour)):
                         revision = apply(root, dict(identity=base, revision=revision, element=owner, **command))["revision"]
-            if scenario in {"element-tree-insertion", "selection-nudge", "parent-reset", "shared-image-layout", "stroke-reset", "selection-typography"}:
+            if scenario in {"linked-image-precision", "element-tree-insertion", "selection-nudge", "parent-reset", "shared-image-layout", "stroke-reset", "selection-typography"}:
                 def change(command, **fields):
                     return apply(root, dict(command=command, identity=base, revision=current["revision"], **fields))
                 current = state
+            if scenario == "linked-image-precision":
+                owner = MAIN + "/backdrop/image"
+                current = change("shared-create", element=owner, value="Historical image geometry")
+                design, = current["sharedDesigns"]
+                current = change("shared-apply", element=owner, design=design)
+                for field in overrides[owner]:
+                    if field in current["overrides"].get(owner, {}):
+                        current = change("reset", element=owner, field=field, resetTarget="shared")
             if scenario == "element-tree-insertion":
                 parent = MAIN
                 for _ in range(15):

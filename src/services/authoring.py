@@ -5098,8 +5098,10 @@ def edit_element(request, state, root, dictionaries):
         for axis, name in axes:
             if axis not in original:
                 continue
-            target = authored_number(element, axis, destination[name], instance and instance["preset"])
+            entered = destination[name]
+            validate_number(element, axis, entered, instance and instance["preset"])
             current = before.get(axis, inherited.get(axis, original[axis]))
+            target = current if entered == current else round_authored_number(entered)
             if target != current:
                 values[axis] = target
             elif axis not in before:

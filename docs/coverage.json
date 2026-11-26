@@ -1470,11 +1470,24 @@
       "section": "Phase 5 — Build the Desktop Shell and Shared Tool Navigation",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/studio/renderer/design-canvas.tsx"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/background-position.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Verify the remaining compound property controls, units and source precision across the applicable owners, scopes and hosts.",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "linked-image-precision"
+        ],
+        "scope": "A Main Menu Background Image linked to a historical Image definition retains exact untouched coordinates and dimensions through drag, nudge, resize, Undo/Redo, reopen, a shared edit and contextual Reset. Service cases also cover the source logo, an authored Image and the Menu Backdrop."
+      }
     },
     "A/section/8-bottom-dock-and-status-bar": {
       "gate": "A",
@@ -5135,17 +5148,24 @@
       "section": "Phase 12 — Verify Gate A First, Then Gate B and Whole-Product Completion",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/studio/renderer/design-canvas.tsx"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/background-position.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test.",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
-          "visual-actions"
+          "visual-actions",
+          "linked-image-precision"
         ],
-        "scope": "Escape closes the Target Screen picker first. A second Escape cancels the unfinished Change Menu assignment, returns focus to Action and preserves the prior binding, Design pixels, focus order and journal. Exercise unassigned, command and mixed visual owners in visual-actions."
+        "scope": "Escape closes the Target Screen picker first. A second Escape cancels the unfinished Change Menu assignment, returns focus to Action and preserves the prior binding, Design pixels, focus order and journal. Exercise unassigned, command and mixed visual owners in visual-actions. A Main Menu Background Image linked to a historical Image definition retains exact untouched coordinates and dimensions through drag, nudge, resize, Undo/Redo, reopen, a shared edit and contextual Reset. Service cases also cover the source logo, an authored Image and the Menu Backdrop."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -5917,7 +5937,8 @@
         "tests/e2e/button-artwork-uv.mjs",
         "tests/e2e/button-artwork-sampling.mjs",
         "tests/e2e/button-artwork-size.mjs",
-        "tests/e2e/previous-screen-typography.mjs"
+        "tests/e2e/previous-screen-typography.mjs",
+        "tests/e2e/background-position.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -5940,9 +5961,10 @@
           "button-artwork-uv",
           "button-artwork-sampling",
           "button-artwork-size",
-          "previous-screen-typography"
+          "previous-screen-typography",
+          "linked-image-precision"
         ],
-        "scope": "Main Menu caption Shared Designs, compatible treatment propagation, independent overrides, scoped Reset and history. Cross-screen and runtime parity remain pending. Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. Two linked Main Menu captions keep their own Text Mode per language while sharing wording and style. Check a local mode edit, surviving shared font propagation, Undo/Redo, reopen and Original or Creation Defaults. Exercise an optional image on linked stock and inserted Menu Text Buttons. Verify shared propagation, an instance override, Original or Creation and Shared resets, and rejection when image removal makes a linked hit inset invalid. Check the linked French wording Reset against each caption’s own mode, hit width and source or creation values. A prompt-level association applies to both conditional Quit Game resources in one recoverable transaction. Their Text Mode remains local to each caption and language."
+        "scope": "Main Menu caption Shared Designs, compatible treatment propagation, independent overrides, scoped Reset and history. Cross-screen and runtime parity remain pending. Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. Two linked Main Menu captions keep their own Text Mode per language while sharing wording and style. Check a local mode edit, surviving shared font propagation, Undo/Redo, reopen and Original or Creation Defaults. Exercise an optional image on linked stock and inserted Menu Text Buttons. Verify shared propagation, an instance override, Original or Creation and Shared resets, and rejection when image removal makes a linked hit inset invalid. Check the linked French wording Reset against each caption’s own mode, hit width and source or creation values. A prompt-level association applies to both conditional Quit Game resources in one recoverable transaction. Their Text Mode remains local to each caption and language. A Main Menu Background Image linked to a historical Image definition retains exact untouched coordinates and dimensions through drag, nudge, resize, Undo/Redo, reopen, a shared edit and contextual Reset. Service cases also cover the source logo, an authored Image and the Menu Backdrop."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -7103,7 +7125,8 @@
         "src/core/number-format.ts",
         "src/studio/renderer/components/ui/color-picker.tsx",
         "src/studio/renderer/property-colour.tsx",
-        "src/core/menu-button.ts"
+        "src/core/menu-button.ts",
+        "src/studio/renderer/design-canvas.tsx"
       ],
       "tests": [
         "tests/integration/test_requirement_discovery.py",
@@ -7122,7 +7145,8 @@
         "tests/e2e/button-artwork-layout.mjs",
         "tests/e2e/button-artwork-uv.mjs",
         "tests/e2e/button-artwork-sampling.mjs",
-        "tests/e2e/button-artwork-size.mjs"
+        "tests/e2e/button-artwork-size.mjs",
+        "tests/e2e/background-position.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -7150,9 +7174,10 @@
           "button-artwork-uv",
           "button-artwork-sampling",
           "button-artwork-size",
-          "visual-actions"
+          "visual-actions",
+          "linked-image-precision"
         ],
-        "scope": "Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. L01/8 visual picker and section checks on stopped Main Menu. Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs. Tonal groups, compact labels and selected font name in Studio lettering on the stopped Main Menu. Main Menu text colour channels, including the opacity and hue slider announcements for the committed RGBA bytes. Verify Main Menu Button artwork edits, scoped Reset and history through the stock, inserted and linked Menu Text owners. A rejected shared image removal must retain the linked row geometry and saved revision. Escape closes the Target Screen picker first. A second Escape cancels the unfinished Change Menu assignment, returns focus to Action and preserves the prior binding, Design pixels, focus order and journal. Exercise unassigned, command and mixed visual owners in visual-actions."
+        "scope": "Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. L01/8 visual picker and section checks on stopped Main Menu. Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs. Tonal groups, compact labels and selected font name in Studio lettering on the stopped Main Menu. Main Menu text colour channels, including the opacity and hue slider announcements for the committed RGBA bytes. Verify Main Menu Button artwork edits, scoped Reset and history through the stock, inserted and linked Menu Text owners. A rejected shared image removal must retain the linked row geometry and saved revision. Escape closes the Target Screen picker first. A second Escape cancels the unfinished Change Menu assignment, returns focus to Action and preserves the prior binding, Design pixels, focus order and journal. Exercise unassigned, command and mixed visual owners in visual-actions. A Main Menu Background Image linked to a historical Image definition retains exact untouched coordinates and dimensions through drag, nudge, resize, Undo/Redo, reopen, a shared edit and contextual Reset. Service cases also cover the source logo, an authored Image and the Menu Backdrop."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -9885,7 +9910,8 @@
         "src/studio/renderer/studio.tsx",
         "resources/catalogue/main-menu-appearance.json",
         "src/core/menu-cursor.ts",
-        "src/core/menu-button.ts"
+        "src/core/menu-button.ts",
+        "src/studio/renderer/design-canvas.tsx"
       ],
       "tests": [
         "tests/integration/test_authoring.py",
@@ -9896,7 +9922,8 @@
         "tests/e2e/button-artwork-mask.mjs",
         "tests/e2e/button-artwork-layout.mjs",
         "tests/e2e/button-artwork-uv.mjs",
-        "tests/e2e/button-artwork-sampling.mjs"
+        "tests/e2e/button-artwork-sampling.mjs",
+        "tests/e2e/background-position.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -9915,9 +9942,10 @@
           "button-artwork-mask",
           "button-artwork-layout",
           "button-artwork-uv",
-          "button-artwork-sampling"
+          "button-artwork-sampling",
+          "linked-image-precision"
         ],
-        "scope": "Main Menu caption Shared Designs, compatible treatment propagation, independent overrides, scoped Reset and history. Cross-screen and runtime parity remain pending. Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. Exercise an optional image on linked stock and inserted Menu Text Buttons. Verify shared propagation, an instance override, Original or Creation and Shared resets, and rejection when image removal makes a linked hit inset invalid."
+        "scope": "Main Menu caption Shared Designs, compatible treatment propagation, independent overrides, scoped Reset and history. Cross-screen and runtime parity remain pending. Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. Exercise an optional image on linked stock and inserted Menu Text Buttons. Verify shared propagation, an instance override, Original or Creation and Shared resets, and rejection when image removal makes a linked hit inset invalid. A Main Menu Background Image linked to a historical Image definition retains exact untouched coordinates and dimensions through drag, nudge, resize, Undo/Redo, reopen, a shared edit and contextual Reset. Service cases also cover the source logo, an authored Image and the Menu Backdrop."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -10177,13 +10205,23 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/studio/renderer/design-canvas.tsx"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/background-position.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "linked-image-precision"
+        ],
+        "scope": "A Main Menu Background Image linked to a historical Image definition retains exact untouched coordinates and dimensions through drag, nudge, resize, Undo/Redo, reopen, a shared edit and contextual Reset. Service cases also cover the source logo, an authored Image and the Menu Backdrop."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -10213,13 +10251,23 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/services/authoring.py",
+        "src/studio/renderer/design-canvas.tsx"
+      ],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/background-position.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "linked-image-precision"
+        ],
+        "scope": "A Main Menu Background Image linked to a historical Image definition retains exact untouched coordinates and dimensions through drag, nudge, resize, Undo/Redo, reopen, a shared edit and contextual Reset. Service cases also cover the source logo, an authored Image and the Menu Backdrop."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -10255,12 +10303,19 @@
         "src/studio/renderer/design-canvas.tsx",
         "src/studio/renderer/element-properties.tsx"
       ],
-      "tests": [],
+      "tests": [
+        "tests/integration/test_authoring.py",
+        "tests/e2e/background-position.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
       "next": "Exercise the remaining applicable owners, controls and edit scopes, and verify embedded behavior and Design/Play parity.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "linked-image-precision"
+        ],
+        "scope": "A Main Menu Background Image linked to a historical Image definition retains exact untouched coordinates and dimensions through drag, nudge, resize, Undo/Redo, reopen, a shared edit and contextual Reset. Service cases also cover the source logo, an authored Image and the Menu Backdrop."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -10301,14 +10356,18 @@
       "tests": [
         "tests/integration/test_authoring.py",
         "tests/e2e/main-menu-padding.mjs",
-        "tests/e2e/shared-caption-padding.mjs"
+        "tests/e2e/shared-caption-padding.mjs",
+        "tests/e2e/background-position.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
       "next": "Run stopped Main Menu Padding and linked caption regressions on one Windows candidate. Verify remaining eligible owners, scopes, embedded behavior and Design/Play parity.",
       "editorAcceptance": {
         "mapping": "Partial",
-        "scope": "Main Menu Content sizing and padding with state-specific caption measurements, hit insets and corner radius in applicable instance, selection and shared edits."
+        "scope": "Main Menu Content sizing and padding with state-specific caption measurements, hit insets and corner radius in applicable instance, selection and shared edits. A Main Menu Background Image linked to a historical Image definition retains exact untouched coordinates and dimensions through drag, nudge, resize, Undo/Redo, reopen, a shared edit and contextual Reset. Service cases also cover the source logo, an authored Image and the Menu Backdrop.",
+        "requiredAreas": [
+          "linked-image-precision"
+        ]
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -30886,8 +30945,8 @@
           "game-language"
         ],
         "mapping": "Complete",
-        "assertions": "8bf524ca2b0b5d8a5759c9cf763bfcf83b527192a473c4569b85a2db6330e816",
-        "reason": "The game-language journey checks Connect and reconnect, the English display name, exact mixed-case filenames, named diagnostics and exclusion for both truncated and exclusively held copies, discovery and selection after validation, replacement, rename and removal."
+        "assertions": "10daf6f2a46627ac5fcb81d5a8d56d5ea522ccbd028348d5dae66eb128a0a5ed",
+        "reason": "Prompt line 3433 matches the original discovery case in ca2a336. The game-language journey checks ordinary Connect and reconnect, English and exact mixed-case filenames, the truncated and exclusively held file diagnostics, automatic discovery, locale-independent selection, verified replacement, rename and removal."
       },
       "runtimeAcceptance": {
         "outcome": "Not Applicable",
