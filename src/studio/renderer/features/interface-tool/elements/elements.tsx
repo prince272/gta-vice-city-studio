@@ -137,7 +137,11 @@ function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, se
   const items=useMemo(()=>visibleItems.filter(item=>rows.has(item.getId())),[visibleItems,rows])
   const rowKeys=useMemo(()=>items.map(item=>item.getId()),[items])
   const positions=useMemo(()=>new Map(rowKeys.map((id,index)=>[id,index])),[rowKeys])
-  const state=tree.getState(),dragTarget=state.dnd?.dragTarget
+  const state=tree.getState(),dnd=state.dnd,dragTarget=dnd?.dragTarget
+  useLayoutEffect(()=>{
+    // A delayed Headless Tree dragleave can recreate an empty drag after dragend.
+    if(dnd && !dnd.draggedItems && !dnd.draggingOverItem && !dragTarget)tree.applySubStateUpdate("dnd",null)
+  },[tree,dnd,dragTarget])
   const lineIndex=dragTarget && isOrderedDragTarget(dragTarget)?Math.min(dragTarget.dragLineIndex,items.length-1):undefined
   const retained=[positions.get(state.focusedItem??rowKeys[0]),positions.get(state.renamingItem??""),lineIndex,
     dragTarget?positions.get(dragTarget.item.getId()):undefined]

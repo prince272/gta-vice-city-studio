@@ -135,7 +135,8 @@ EDITOR_AREAS = {
                              ("field/text.color", "case/APPEAR-01", "case/PROP-UX-04", "case/PROP-UX-05",
                               "case/PROP-UX-08", "case/PROP-UX-10")),
     "main-menu-preview-state": ("tests/e2e/main-menu-preview-state.mjs", ("case/MENU-UX-07", "case/MENU-UX-10")),
-    "element-tree-insertion": ("tests/e2e/element-tree-insertion.mjs", ("case/ELTREE-03", "case/ELTREE-04", "case/ELTREE-05", "case/ELTREE-06", "case/THMB-11")),
+    "element-accessibility": ("tests/e2e/element-accessibility.mjs", ("case/ELTREE-03", "case/ELTREE-05", "case/THMB-12")),
+    "element-tree-insertion": ("tests/e2e/element-tree-insertion.mjs", ("case/ELTREE-03", "case/ELTREE-04", "case/ELTREE-05", "case/ELTREE-06", "case/THMB-11", "case/THMB-12")),
     "element-search": ("tests/e2e/element-search.mjs", (
         "case/ELTREE-01", "case/ELTREE-02", "case/ELTREE-03", "case/ELTREE-05", "case/ELTREE-06", "case/ELTREE-07", "case/THMB-03", "case/THMB-11", "case/THMB-12")),
     "main-menu-selection-transforms": ("tests/e2e/selection-transforms.mjs", (
@@ -211,7 +212,7 @@ EDITOR_AREAS = {
     "reusable-insertion": ("tests/e2e/reusable-insertion.mjs", ("field/core.shared", "case/SHARED-02", "case/ELTREE-01")),
     "document-transition": ("tests/e2e/document-transition.mjs", ("case/THMB-03", "case/ELTREE-06", "case/TAB-03", "field/layout.y")),
     "tree-commands": ("tests/e2e/tree-commands.mjs", (
-        "case/ELTREE-03", "case/ELTREE-04", "field/editor.visible", "field/editor.lock")),
+        "case/ELTREE-03", "case/ELTREE-04", "case/THMB-12", "field/editor.visible", "field/editor.lock")),
     "clipped-visual-focus": ("tests/e2e/clipped-visual-focus.mjs", (
         "field/layout.overflow", "field/focus.eligible", "field/focus.order", "field/behavior.target")),
     "canvas-selection": ("tests/e2e/canvas-selection.mjs", (
@@ -236,6 +237,8 @@ EDITOR_AREAS = {
         "case/ASSET-01", "case/ASSET-02", "case/ASSET-04", "case/GXT-01")),
     "font-uses": ("tests/e2e/font-uses.mjs", (
         "case/ASSET-02", "case/ASSET-04", "field/text.face")),
+    "previous-screen-language": ("tests/e2e/previous-screen-language.mjs", (
+        "case/GXT-02", "field/game.language", "field/sp.message.binding", "section/exit", "section/start-menu")),
     "previous-screen-typography": ("tests/e2e/previous-screen-typography.mjs", (
         "field/text.size", "case/PROP-UX-06", "field/sp.message.binding", "field/sp.helper.key",
         "field/sp.backdrop.phase", "section/exit", "section/options", "section/start-menu",

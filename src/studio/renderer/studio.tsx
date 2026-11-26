@@ -7,7 +7,8 @@ import {hierarchyAncestors,hierarchyMoveRoots,hierarchyPaintOrder,isContainerPre
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import {usePanelRef,type Layout,type LayoutChangedMeta} from "react-resizable-panels"
-import { AppWindow, ChevronDown,ChevronUp, CircleAlert, CopyPlus, File, FolderOpen, Info, LayoutPanelLeft, Map as MapIcon, Monitor,Moon,Sun,
+import studioMark from "./brand/studio.svg"
+import { AppWindow, ChevronDown,ChevronUp, CircleAlert, CopyPlus, File, FolderOpen, LayoutPanelLeft, Map as MapIcon, Monitor,Moon,Sun,
   Pencil, Play, Plug, Redo2, SlidersHorizontal, Square, Undo2, Unplug, X,Scan,ZoomIn } from "lucide-react"
 import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -2319,7 +2320,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     <Icon/>{label}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup>
   return <>
     <PersistDocumentWorkspace docs={docs}/>
-    <header className="caption"><strong>Vice City Studio</strong>
+    <header className="caption"><strong><img src={studioMark} width="24" height="24" alt="" />Vice City Studio</strong>
       <Menu label="File">{connectionItems}
         <DropdownMenuItem onClick={() => window.studio.exit()}><X/>Exit</DropdownMenuItem></Menu>
       <Menu label="Edit"><DropdownMenuItem disabled={!authored?.canUndo||playing} onClick={()=>edit({command:"undo"})}><Undo2/>Undo</DropdownMenuItem>
@@ -2757,8 +2758,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         </Tabs>
       </ResizablePanel>
     </ResizablePanelGroup>}</main>
-    {info && <Alert role="status" className="about"><Info aria-hidden="true" />
-      <AlertDescription className="text-xs">{info}</AlertDescription>
+    {info && <Alert role="status" className="about">
+      <AlertDescription className="flex items-center gap-2 text-xs"><img src={studioMark} width="40" height="40" alt="" />{info}</AlertDescription>
       <AlertAction><Button variant="ghost" size="icon-xs" aria-label="Dismiss" onClick={() => setInfo("")}><X/></Button></AlertAction>
     </Alert>}
     <ConnectDialog open={open} setOpen={setOpen} folder={folder} setFolder={setFolder} closed={dialogClosed}

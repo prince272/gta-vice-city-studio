@@ -1,5 +1,6 @@
 """Lease read-only QA stock inputs with an independent seeded authoring journal."""
 import ctypes
+import hashlib
 from ctypes import wintypes
 from contextlib import ExitStack
 import json
@@ -12,8 +13,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src/services"))
-from authoring import apply, BACKDROP_MOTION, CAPTION_KEYS, HEADING, HEADING_SHADOW_COLOUR, MAIN, PROJECT_SCHEMA, source_originals, verify_record
-from gxt import authored_main
+from authoring import apply, BACKDROP_MOTION, CAPTION_KEYS, HEADING, HEADING_SHADOW_COLOUR, MAIN, PROJECT_SCHEMA, hierarchy_projection, source_originals, verify_record
+from gxt import authored_main, main_strings
 from installation import digest, direct_dictionary, resource_fingerprint, verified_english
 from storage import linked, save, windows_io_path
 
@@ -146,6 +147,7 @@ def lease(parent, scenario):
                                   "main-menu-image-geometry": lambda: ({}, []),
                                   "main-menu-appearance": lambda: ({}, []),
                                   "main-menu-placement": lambda: ({}, []),
+                                  "previous-screen-language": lambda: ({}, []),
                                   "linked-image-precision": seed_image_precision,
                                   "splash-assets": lambda: ({}, []),
                                   "main-menu-layout": lambda: ({}, []),
@@ -297,13 +299,17 @@ def lease(parent, scenario):
                     if field in current["overrides"].get(owner, {}):
                         current = change("reset", element=owner, field=field, resetTarget="shared")
             if scenario == "element-tree-insertion":
-                parent = MAIN
+                container = MAIN
                 for _ in range(15):
-                    current = change("insert", parent=parent, preset="container")
-                    parent = current["history"][-1]["element"]
+                    current = change("insert", parent=container, preset="container")
+                    container = current["history"][-1]["element"]
                 for name in ("Screen upper sibling", "Screen lower sibling"):
-                    current = change("insert", parent=parent, preset="button")
+                    current = change("insert", parent=container, preset="button")
                     current = change("rename", element=current["history"][-1]["element"], value=name)
+                journal = json.loads((root / ".vice-city-studio/installation.json").read_bytes())
+                hierarchy = hierarchy_projection(journal)
+                save(parent / "expected-hierarchy.json", dict(revision=journal["revision"],
+                                                              children={**hierarchy["children"], **hierarchy["parts"]}))
             if scenario == "selection-typography":
                 current = change("insert", parent=MAIN, preset="menu-text-button")
                 first, = current["instances"]
@@ -353,6 +359,13 @@ def lease(parent, scenario):
                                  index=0, expectedRevision=current["revision"])
             if scenario == "main-menu-imported-images":
                 prepare_linked_reset(root,state)
+            if scenario == "previous-screen-language":
+                expected = {}
+                for locale in ("american", "french"):
+                    _, strings = main_strings((root / "TEXT" / (locale + ".gxt")).read_bytes())
+                    expected[locale] = {key: hashlib.sha256(strings[key].encode()).hexdigest()
+                                        for key in ("FEQ_SRW", "FEQ_SRE")}
+                save(parent / "expected-prompts.json", expected)
             print(json.dumps(dict(path=str(root), overrides=overrides)), flush=True)
             sys.stdin.read()
         finally:

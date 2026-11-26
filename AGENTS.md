@@ -1,6 +1,8 @@
 # Vice City Studio
 
-On a new machine, follow the [Windows setup](README.md#run-the-development-build) and [developer guide](docs/development.md). Maintain setup steps, dependencies, requirement mappings, document links and the current handoff alongside each change. Verify a fresh setup after changing bootstrap or release inputs. Keep machine-generated state and protected inputs local. Retain reproducible commands, decisions and evidence identities in Git.
+The user controls Git staging, commits and pushes. Leave changes in the working tree for review. Project goals, verification runs, checkpoints and handoffs grant no permission to stage, commit or push.
+
+On a new machine, follow the [Windows setup](README.md#run-the-development-build) and [developer guide](docs/development.md). Maintain setup steps, dependencies, requirement mappings, document links and the current handoff alongside each change. Verify a fresh setup after changing bootstrap or release inputs. Keep machine-generated state and protected inputs local. Record reproducible commands, decisions and evidence identities in the project documentation.
 
 Resume from [the current handoff](docs/continuation.md). Inspect the working tree, the active batch’s original IDs in Prompt.md and the relevant source, installation, patch, build and observation identities. Use the requirement and area commands in README.md for current evidence. Read historical records only to resolve a specific question. The twelve delivery phases in Prompt.md govern order and acceptance.
 

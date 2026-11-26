@@ -4,6 +4,8 @@ Vice City Studio is a Windows Electron editor for a connected classic PC install
 
 ## Run the development build
 
+The [accepted Studio icon set](branding/README.md) includes the dark artwork and platform exports. The [icon guide](docs/studio-brand.md) records their source colours and verification.
+
 If you are updating a checkout that still tracks `docs/local-state`, back up that directory and the runs it references before pulling. The [migration instructions](docs/development.md#moving-to-another-machine) explain how to retain the old receipts.
 
 Use an interactive Windows 10 version 2004 or newer or Windows 11 session with Git, Python 3.12+, Node.js 22.12+, npm, CMake and Ninja. The build can also locate CMake and Ninja installed with Visual Studio. Use an NTFS working directory with at least 24 GiB free for the build preflight. The first setup needs internet access for locked npm packages, Electron, pinned upstream checkouts and the Emscripten SDK. The Python tools use the standard library.

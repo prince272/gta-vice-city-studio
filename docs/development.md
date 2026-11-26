@@ -1,5 +1,7 @@
 # Developing Vice City Studio
 
+The [accepted icon set](../branding/README.md) includes the platform exports and their checksum list. The [application icon guide](studio-brand.md) covers the SVG master, reproducible Windows resource, palette extraction and shell verification.
+
 Start a new Windows checkout with the [setup commands](../README.md#run-the-development-build). The [fresh-setup verification record](setup-verification.md) includes two checkout tests and the failures they exposed. To resume development, read the [current handoff](continuation.md), inspect `git status --short --branch`, and look up the batch's original IDs in [Prompt.md](../Prompt.md). The handoff records which host actually observed each result. The [history index](history/README.md) explains how to find earlier decisions.
 
 A read-only Studio journey can still migrate an older installation journal during Connect. The tab, source-readout and Design text-density runners use independent stock QA fixtures for both first connect and relaunch. They verify the fixture and parent journals independently.
@@ -105,6 +107,8 @@ Before a release or a setup change, exercise the README commands in a fresh chec
 The Elements tree and Add Element picker use each visual descriptor for its Lucide glyph. Menu Text keeps its text glyph and original Button behavior. An authored Button uses the Button glyph. Structural Screens, Containers and source parts use the same 20 px glyph slot. The row reserves room for its name and drops the visible descriptor on narrow rows. The accessible description retains the descriptor and ancestor path. The stopped `element-search`, `element-tree-insertion` and `assets-search` areas exercise the header, row geometry, keyboard context menu, compressed hierarchy and tab-local browsing state.
 
 The Elements tree and document workspace persistence subscribe to disclosure changes. Opening a branch leaves the active Design canvas and its resources idle. The stopped `element-search` journey checks the usable Screen row up to the scrollbar, independent keyboard focus, drawing and capture calls, and expansion restored after reconnect.
+
+The `element-tree-insertion` journey compares all 34 rows of its seeded Main Menu branch with the canonical child and part records. It rejects invalid moves, then uses Enter and keyboard drag on the same tree. The `element-accessibility` journey measures scrollbar clearance, selection and focus at the current Windows scale and process scales of 1, 1.25 and 1.5. It records UI Automation, forced colors, reduced motion and content zoom separately. The `previous-screen-language` journey uses the connected English and French GXT files to compare both Quit Game prompt keys and glyph positions in ordinary Design and the Main Menu transition.
 
 Elements and Properties share each owner’s `core.name` draft. An invalid inline Rename survives filtering and reconnect. Enter or blur commits a valid name, and Escape discards the draft. The `source-names` journey checks the tree, inspector and saved journal together.
 

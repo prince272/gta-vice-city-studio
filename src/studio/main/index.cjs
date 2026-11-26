@@ -25,6 +25,11 @@ const log = require("pino")({ name: "vice-city-studio" })
 const workspace = path.resolve(__dirname, "../../..")
 const shellFile = path.join(workspace, "out/studio-build/renderer/index.html")
 const developmentDesktop = process.platform === "win32" && !app.isPackaged
+const studioIcon = path.join(workspace, "build/icon.ico")
+const developmentAppId = "com.electron.vice-city-studio.development"
+if (process.platform === "win32") {
+  app.setAppUserModelId(app.isPackaged ? "com.electron.vice-city-studio" : developmentAppId)
+}
 const locked = { nodeIntegration: false, contextIsolation: true, sandbox: true }
 crashReporter.start({uploadToServer:false})
 let win, connection, guest, host, connecting, starting = false
@@ -883,10 +888,13 @@ app.whenReady().then(async () => {
   nativeTheme.themeSource = prefs.theme
   Menu.setApplicationMenu(null)
   win = new BrowserWindow({ show:false,opacity:developmentDesktop ? 0 : 1,width: prefs.width, height: prefs.height, x:prefs.x,y:prefs.y,minWidth: 780, minHeight: 480,
+    icon: app.isPackaged ? await app.getFileIcon(process.execPath, {size:"large"}) : studioIcon,
     title: "Vice City Studio", titleBarStyle: "hidden", titleBarOverlay: overlay(),
     backgroundColor: overlay().color, webPreferences: { ...locked, preload: path.join(__dirname, "../preload/bridge.cjs") } })
   restrict(win.webContents)
   if (developmentDesktop) {
+    win.setAppDetails({appId:developmentAppId, appIconPath:studioIcon, appIconIndex:0,
+      relaunchCommand:`"${process.execPath}" "${workspace}"`, relaunchDisplayName:"Vice City Studio"})
     // Explorer registers visible top-level windows. Keep this one transparent
     // and click-through until Windows confirms its Task View desktop.
     win.setIgnoreMouseEvents(true)

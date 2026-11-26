@@ -5506,11 +5506,31 @@
       "section": "Phase 12 — Verify Gate A First, Then Gate B and Whole-Product Completion",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/studio/renderer/features/interface-tool/elements/elements.tsx",
+        "src/studio/renderer/components/ui/tree.tsx",
+        "src/studio/renderer/styles/studio.css"
+      ],
+      "tests": [
+        "tests/e2e/element-accessibility.mjs",
+        "tests/e2e/element-accessibility.ps1",
+        "tests/e2e/element-search.mjs",
+        "tests/e2e/element-tree-insertion.mjs",
+        "tests/e2e/tree-commands.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Retain explicit OS DPI/text settings, complete UI Automation assertions and full control inventory alongside the measured Windows journeys.",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": [
+          "element-accessibility",
+          "element-search",
+          "element-tree-insertion",
+          "tree-commands"
+        ],
+        "scope": "Read the labelled tree, selected Start Game row, focused Options row and expanded Main Menu through Windows UI Automation. Measure responsive geometry, tab/search focus, mouse and keyboard disclosure, hierarchy moves, keyboard actions and context menus."
+      }
     },
     "A/section/elements-browser-layout-and-hierarchy-measured-ui-acceptance-eltree": {
       "gate": "A",
@@ -5616,19 +5636,24 @@
         "tests/e2e/source-names.mjs",
         "tests/e2e/element-search.mjs",
         "tests/e2e/element-tree-insertion.mjs",
-        "tests/e2e/element-row-geometry.mjs"
+        "tests/e2e/element-row-geometry.mjs",
+        "tests/e2e/element-accessibility.mjs",
+        "tests/e2e/tree-commands.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Verify keyboard dispatch and persistence for each supported accessory and extend row observations to remaining source families.",
+      "next": "Run the mapped row geometry, specialized types and contextual action journeys on the stable stopped candidate.",
       "editorAcceptance": {
-        "mapping": "Partial",
+        "mapping": "Complete",
         "requiredAreas": [
           "source-names",
           "element-search",
-          "element-tree-insertion"
+          "element-tree-insertion",
+          "element-accessibility",
+          "tree-commands"
         ],
-        "scope": "Verify invalid tree Rename recovery through filter and reconnect, explicit cancellation, and a single commit on the intended owner. Measure source Main Menu and authored Container/Button visual glyphs, descriptor placement, name, uniform row rhythm and separate trailing controls. Compare the commands reached with Shift+F10 and right-click on the source Start Game Button."
+        "scope": "Verify invalid tree Rename recovery through filter and reconnect, explicit cancellation, and a single commit on the intended owner. Measure source Main Menu and authored Container/Button visual glyphs, descriptor placement, name, uniform row rhythm and separate trailing controls. Compare the commands reached with Shift+F10 and right-click on the source Start Game Button. Compare Menu Text, Status Panel and Menu Entry glyphs with their source technical types and roles. Check the action lane before and during hover, tab-accessible eye/lock dispatch, inherited lock and once-only journal changes.",
+        "assertions": "10daf6f2a46627ac5fcb81d5a8d56d5ea522ccbd028348d5dae66eb128a0a5ed"
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -5649,20 +5674,26 @@
         "src/studio/renderer/styles/studio.css"
       ],
       "tests": [
-        "tests/e2e/element-tree-insertion.mjs"
+        "tests/e2e/element-tree-insertion.mjs",
+        "tests/e2e/element-hierarchy.mjs",
+        "tests/e2e/caption-fallback-fixture.py",
+        "tests/e2e/main-menu-containers.mjs",
+        "tests/e2e/main-menu-container-surface.mjs",
+        "tests/e2e/tree-commands.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Run the stopped deep-hierarchy journey and retain the remaining source hierarchy, device, theme and accessibility obligations.",
+      "next": "Run the mapped hierarchy journeys on one stable stopped candidate.",
       "editorAcceptance": {
-        "mapping": "Partial",
-        "scope": "Measure level-17 sibling insertion and adaptive indentation at three pane widths, virtual search, journal-preserving Cancel, actual pointer reorder and intentional reparent, Undo/Redo, reopen and Reset to Creation Defaults.",
+        "mapping": "Complete",
+        "scope": "Measure level-17 sibling insertion and adaptive indentation at three pane widths, virtual search, journal-preserving Cancel, actual pointer reorder and intentional reparent, Undo/Redo, reopen and Reset to Creation Defaults. Compare the full rendered Main Menu branch with canonical child/part records, near-depth guide spacing, complete paths and sibling ARIA. Reject cycles, detachment of protected source parts, navigation targets as children and cross-Screen moves/selection. Expand an empty Container, insert its first Text child, undo both creations and compare the restored overrides.",
         "requiredAreas": [
           "element-tree-insertion",
           "main-menu-containers",
           "main-menu-container-surface",
           "tree-commands"
-        ]
+        ],
+        "assertions": "10daf6f2a46627ac5fcb81d5a8d56d5ea522ccbd028348d5dae66eb128a0a5ed"
       }
     },
     "A/case/ELTREE-05": {
@@ -5680,17 +5711,20 @@
         "src/studio/renderer/styles/studio.css"
       ],
       "tests": [
-        "tests/e2e/element-tree-insertion.mjs"
+        "tests/e2e/element-tree-insertion.mjs",
+        "tests/e2e/element-accessibility.mjs",
+        "tests/e2e/element-accessibility.ps1"
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Run the stopped deep-hierarchy journey and retain the remaining source hierarchy, device, theme and accessibility obligations.",
+      "next": "Verify the mapped Windows journeys and retain the distinct physical display and OS text-scale obligations.",
       "editorAcceptance": {
         "mapping": "Partial",
-        "scope": "Measure level-17 sibling insertion and adaptive indentation at three pane widths, virtual search, journal-preserving Cancel, actual pointer reorder and intentional reparent, Undo/Redo, reopen and Reset to Creation Defaults.",
+        "scope": "Measure level-17 sibling insertion and adaptive indentation at three pane widths, virtual search, journal-preserving Cancel, actual pointer reorder and intentional reparent, Undo/Redo, reopen and Reset to Creation Defaults. Measure minimum, normal and wide panes at measured system and forced process scales, both neutral themes, forced colors, reduced motion and Electron content enlargement. Inspect Windows selection/focus and scrollbar clearance on real rows while browsing, filtering and hovering.",
         "requiredAreas": [
           "element-tree-insertion",
-          "element-search"
+          "element-search",
+          "element-accessibility"
         ]
       }
     },
@@ -17863,7 +17897,8 @@
       ],
       "tests": [
         "tests/integration/test_gxt.py",
-        "tests/e2e/previous-screen-typography.mjs"
+        "tests/e2e/previous-screen-typography.mjs",
+        "tests/e2e/previous-screen-language.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -17872,9 +17907,10 @@
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
-          "previous-screen-typography"
+          "previous-screen-typography",
+          "previous-screen-language"
         ],
-        "scope": "Both source-selected Quit Game question keys are composed with complementary fade as Main Menu’s previous screen. Both conditional Quit Game captions retain their own authored keys, per-language interpretation, scoped wording, and grouped prompt Reset."
+        "scope": "Both source-selected Quit Game question keys are composed with complementary fade as Main Menu’s previous screen. Both conditional Quit Game captions retain their own authored keys, per-language interpretation, scoped wording, and grouped prompt Reset. Match English and French prompt glyph placement for both Quit Game contexts between ordinary Design and Main Menu's previous-screen pass, including live refresh, reconnect, Reset, Undo and Redo."
       }
     },
     "A/section/start-menu": {
@@ -17904,7 +17940,8 @@
         "tests/e2e/main-menu-backdrop-motion.mjs",
         "tests/e2e/main-menu-cursor.mjs",
         "tests/integration/test_gxt.py",
-        "tests/e2e/previous-screen-typography.mjs"
+        "tests/e2e/previous-screen-typography.mjs",
+        "tests/e2e/previous-screen-language.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -17919,10 +17956,11 @@
           "main-menu-logo-appearance",
           "main-menu-backdrop-motion",
           "main-menu-cursor",
-          "previous-screen-typography"
+          "previous-screen-typography",
+          "previous-screen-language"
         ],
         "reason": "Stock Design matches the source PNG. Check FEM_MM, the disabled previous page, three centred GXT captions, explicit and automatic placement, three Change Menu destinations, shared logo, randomized backdrop and conditional cursor. The pinned custom Main Menu declaration uses a null layout, so the default helper branch in Frontend.cpp cannot draw the left/right helper on this screen.",
-        "scope": "The Main Menu previous-screen pass draws independently edited Before a Game and Game Loaded Quit Game prompts and preserves the target-only result."
+        "scope": "The Main Menu previous-screen pass draws independently edited Before a Game and Game Loaded Quit Game prompts and preserves the target-only result. Match English and French prompt glyph placement for both Quit Game contexts between ordinary Design and Main Menu's previous-screen pass, including live refresh, reconnect, Reset, Undo and Redo."
       },
       "runtimeAcceptance": {
         "outcome": "Unverified",
@@ -26045,7 +26083,8 @@
       ],
       "tests": [
         "tests/e2e/previous-screen-typography.mjs",
-        "tests/integration/test_gxt.py"
+        "tests/integration/test_gxt.py",
+        "tests/e2e/previous-screen-language.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -26053,9 +26092,10 @@
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
-          "previous-screen-typography"
+          "previous-screen-typography",
+          "previous-screen-language"
         ],
-        "scope": "Quit Game’s Before a Game and Game Loaded samples resolve FEQ_SRW and FEQ_SRE through the active dictionary in its normal canvas and the Main Menu previous-screen pass. Before a Game and Game Loaded select independently editable wording while the displayed Message Text Source retains the real FEQ_SRW and FEQ_SRE keys."
+        "scope": "Quit Game’s Before a Game and Game Loaded samples resolve FEQ_SRW and FEQ_SRE through the active dictionary in its normal canvas and the Main Menu previous-screen pass. Before a Game and Game Loaded select independently editable wording while the displayed Message Text Source retains the real FEQ_SRW and FEQ_SRE keys. Match English and French prompt glyph placement for both Quit Game contexts between ordinary Design and Main Menu's previous-screen pass, including live refresh, reconnect, Reset, Undo and Redo."
       }
     },
     "B/field/sp.message.binding": {
@@ -31002,7 +31042,8 @@
       "tests": [
         "tests/e2e/game-language.mjs",
         "tests/e2e/hud-bank-font.mjs",
-        "tests/integration/test_gxt.py"
+        "tests/integration/test_gxt.py",
+        "tests/e2e/previous-screen-language.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -31011,9 +31052,10 @@
         "mapping": "Partial",
         "requiredAreas": [
           "game-language",
-          "hud-bank-font"
+          "hud-bank-font",
+          "previous-screen-language"
         ],
-        "scope": "Game Language changes the shared property in Main Menu and Options, checks already-open and newly opened Design documents, localized rows, heading, audio provider, measured widths, reopen and system-locale independence. HUD Bank selects French and Spanish in HUD Properties and checks the source-backed zone and vehicle samples and their measured widths."
+        "scope": "Game Language changes the shared property in Main Menu and Options, checks already-open and newly opened Design documents, localized rows, heading, audio provider, measured widths, reopen and system-locale independence. HUD Bank selects French and Spanish in HUD Properties and checks the source-backed zone and vehicle samples and their measured widths. Match English and French prompt glyph placement for both Quit Game contexts between ordinary Design and Main Menu's previous-screen pass, including live refresh, reconnect, Reset, Undo and Redo."
       },
       "runtimeAcceptance": {
         "outcome": "Not Applicable",
@@ -31146,7 +31188,8 @@
         "tests/e2e/hud-bank-font.mjs",
         "tests/e2e/caption-translations.mjs",
         "tests/e2e/shared-caption-content.mjs",
-        "tests/integration/test_gxt.py"
+        "tests/integration/test_gxt.py",
+        "tests/e2e/previous-screen-language.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -31157,9 +31200,10 @@
           "game-language",
           "hud-bank-font",
           "caption-translations",
-          "linked-caption-modes"
+          "linked-caption-modes",
+          "previous-screen-language"
         ],
-        "scope": "Game Language changes the shared property in Main Menu and Options, checks already-open and newly opened Design documents, localized rows, heading, audio provider, measured widths, reopen and system-locale independence. HUD Bank selects French and Spanish in HUD Properties and checks the source-backed zone and vehicle samples and their measured widths. Caption translations checks the exact authored GXT filenames for each selected language."
+        "scope": "Game Language changes the shared property in Main Menu and Options, checks already-open and newly opened Design documents, localized rows, heading, audio provider, measured widths, reopen and system-locale independence. HUD Bank selects French and Spanish in HUD Properties and checks the source-backed zone and vehicle samples and their measured widths. Caption translations checks the exact authored GXT filenames for each selected language. Match English and French prompt glyph placement for both Quit Game contexts between ordinary Design and Main Menu's previous-screen pass, including live refresh, reconnect, Reset, Undo and Redo."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"

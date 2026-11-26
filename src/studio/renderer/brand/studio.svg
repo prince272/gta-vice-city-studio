@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128">
+  <title>Vice City Studio</title>
+  <defs>
+    <linearGradient id="rose" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#FC99CC"/><stop offset=".25" stop-color="#FD60A3"/>
+      <stop offset=".5" stop-color="#FA4B8E"/><stop offset=".75" stop-color="#D93B63"/>
+      <stop offset="1" stop-color="#C52B45"/>
+    </linearGradient>
+    <linearGradient id="reverse" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#FFFFFF"/><stop offset=".5" stop-color="#FEF6FE"/>
+      <stop offset="1" stop-color="#FC99CC"/>
+    </linearGradient>
+    <path id="loop" d="
+    M24 24h16l17 29 17-29h17L65 67H50l-9-15
+    c-8 5-13 13-13 22 0 14 10 23 26 23h22l-8 13H54
+    c-24 0-41-15-41-36 0-15 8-28 21-35Z"/>
+    <path id="ribbon" d="
+    M106 41v14H84c-6 0-10 3-10 7 0 3 3 5 9 6l9 2
+    c13 3 20 9 20 20 0 13-11 21-27 21H69l9-14h8
+    c7 0 11-2 11-6 0-3-3-5-9-6l-9-2c-13-3-20-9-20-20
+    0-13 11-22 27-22Z"/>
+  </defs>
+  <rect id="tile" x="3" y="3" width="122" height="122" rx="27" fill="#000000"/>
+  <use href="#loop" transform="translate(0 2)" fill="#6E2232"/>
+  <use id="back" href="#loop" fill="url(#reverse)"/>
+  <use href="#ribbon" transform="translate(0 2)" fill="#6E2232"/>
+  <use href="#ribbon" fill="url(#rose)"/>
+</svg>

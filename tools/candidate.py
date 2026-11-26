@@ -30,7 +30,7 @@ def inputs(editor_only=False):
 
 
 def verification_identity():
-    files=[ROOT/p for p in ("Prompt.md","package-lock.json","vite.config.ts","vite.guest.config.ts",
+    files=[ROOT/p for p in ("Prompt.md","build/icon.ico","package-lock.json","vite.config.ts","vite.guest.config.ts",
                             "package.json","docs/local-state/engine-build.json","docs/local-state/studio-build.json")]
     for directory in ("src","tests","tools","scripts","resources","vendors/wasm-com-br/packages/runtime/src"):
         files.extend(p for p in (ROOT/directory).rglob("*") if "__pycache__" not in p.parts)

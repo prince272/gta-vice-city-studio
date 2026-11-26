@@ -5,6 +5,12 @@
 # Formal receipts bind the Windows specification bytes on every checkout.
 Prompt.md text eol=crlf
 tools/patches/*.patch text eol=lf
+# Preserve the verified byte digests of Studio artwork across checkouts.
+src/studio/renderer/brand/studio.svg text eol=crlf
+branding/**/*.json text eol=lf
+branding/**/*.svg text eol=lf
+branding/**/*.xml text eol=lf
+branding/SHA256SUMS text eol=lf
 
 ###############################################################################
 # Set default behavior for command prompt diff.

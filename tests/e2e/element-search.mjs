@@ -360,6 +360,63 @@ export async function checkTreeKeyboard(page) {
   return {action:"Keyboard typeahead, named tree and independent disclosure",selected:before.selected,matching:candidates.slice(0,2),visible}
 }
 
+async function checkSpecializedRows(page) {
+  const browser=page.locator(".elements-browser"), search=browser.getByRole("textbox",{name:"Search Elements"})
+  const selected=browser.locator('[role="treeitem"][aria-selected=true]')
+  const original=await selected.getAttribute("data-instance-id")
+  const row=id=>browser.locator('[data-instance-id="'+id+'"]')
+  const properties=page.getByRole("region",{name:"Selected properties"})
+  const filter=properties.getByLabel("Search Properties")
+  const originalFilter=await filter.inputValue()
+  const observations=[]
+  try {
+    for(const [id,name,descriptor,glyph,type,role] of [
+      ["MENUPAGE_START_MENU/entry/0","Start Game","Menu Text","type","ButtonElement","MENUACTION_CHANGEMENU"],
+      ["MENUPAGE_LOADING_IN_PROGRESS/small-message","Status Panel","Panel","square","PanelElement","File operation status"],
+      ["MENUPAGE_EXIT/entry/1","No","Menu Entry","list","MenuEntry","MENUACTION_DONTCANCEL"],
+    ]){
+      await search.fill(name)
+      const item=row(id)
+      await item.waitFor()
+      const geometry=await measureElementRow(item,descriptor,glyph)
+      await item.press("Enter")
+      const values={}
+      for(const [field,label,expected] of [["core.type","Technical Type",type],["core.role","Interaction Role",role]]){
+        await filter.fill(label)
+        const readout=properties.locator('[data-property-id="'+field+'"] dd')
+        await readout.waitFor()
+        values[field]=await readout.innerText()
+        assert.equal(values[field],expected)
+      }
+      observations.push({geometry,values})
+    }
+    await search.fill("")
+    const main=row("MENUPAGE_START_MENU")
+    if(await main.getAttribute("aria-expanded")==="false")await main.locator(".disclosure").click()
+    const backdrop=row("MENUPAGE_START_MENU/backdrop")
+    const expanded=await backdrop.getAttribute("aria-expanded")
+    await backdrop.locator(".element-name").click()
+    assert.equal(await backdrop.getAttribute("aria-expanded"),expanded)
+    const tabs=page.getByRole("tablist",{name:"Open documents"}).getByRole("tab")
+    const opened=await tabs.allTextContents()
+    for(const key of ["F2","Control+a"]){
+      await backdrop.press(key)
+      assert.equal(await backdrop.getByRole("textbox").count(),0)
+      assert.deepEqual(await selected.evaluateAll(nodes=>nodes.map(n=>n.dataset.instanceId)),["MENUPAGE_START_MENU/backdrop"])
+    }
+    await backdrop.locator(".element-name").dblclick()
+    assert.equal(await backdrop.getByRole("textbox").count(),0)
+    assert.equal(await backdrop.getAttribute("aria-expanded"),expanded)
+    assert.deepEqual(await tabs.allTextContents(),opened)
+    observations.push({owner:"MENUPAGE_START_MENU/backdrop",expanded,opened,keys:["F2","Control+a"],doubleClickRename:false})
+  } finally {
+    await filter.fill(originalFilter)
+    await search.fill("")
+    await row(original).press("Enter")
+  }
+  return {action:"Compare specialized row glyphs to their technical types and source roles",observations}
+}
+
 async function checkStockRowGeometry(page) {
   const browser = page.locator(".elements-browser"), main = "MENUPAGE_START_MENU"
   const row = id => browser.locator('[data-instance-id="'+id+'"]')
@@ -499,6 +556,8 @@ if(import.meta.main){
     }
     assert.deepEqual(await lease.journal(),before)
     evidence.checks.push({...browsing,expansionRestored:true})
+    evidence.checks.push(await checkSpecializedRows(page))
+    assert.deepEqual(await lease.journal(),before)
     evidence.outcome="Passed"
   }catch(error){
     evidence.error=String(error.stack??error)

@@ -89,7 +89,7 @@ def runtime_packages():
 # Connect Game, including reconnects. Unreviewed journeys use both journals.
 LEASED_AREAS = frozenset({
     "linked-caption-modes", "studio-tabs", "main-menu-source", "design-text-density",
-    "caption-upgrade", "game-language",
+    "caption-upgrade", "game-language", "element-accessibility", "previous-screen-language",
     "inspector-appearance-measures", "inspector-visual-pickers", "inspector-stroke", "main-menu-owned-parts", "inspector-selection-colours", "shared-frame-design",
     "shared-caption-typography", "shared-caption-metrics", "shared-caption-layout", "shared-caption-font-hit", "shared-caption-effects",
     "shared-heading-passes", "shared-caption-font-variants", "shared-image-design", "shared-image-cursor-parts", "shared-cursor-shadow-offsets", "main-menu-image-geometry", "cursor-flip-recovery", "image-visibility-recovery", "main-menu-image-layout",
@@ -140,7 +140,7 @@ def editor_environment():
 
 SHARED_DIRS = ("src", "tools", "scripts", "resources", "tests/fixtures", "out/studio-build/renderer")
 GUEST_DIR = "src/studio/runtime-host/guest"
-SHARED_FILES = ("Prompt.md", "package.json", "package-lock.json", "tsconfig.json", "components.json",
+SHARED_FILES = ("Prompt.md", "package.json", "package-lock.json", "tsconfig.json", "components.json", "build/icon.ico",
                 "vite.config.ts", "docs/local-state/installation.json", "docs/local-state/catalogue-build.json",
                 "out/game-builds/wasm-release/src/studio-design.wasm", "out/game-builds/wasm-release/src/studio-design.mjs")
 BANK_SAMPLER = "tools/bank_font_fixture.py"
@@ -159,6 +159,7 @@ def area_test_files(areas):
                      "geometry-field-journeys.mjs", "resource-typography-fixture.mjs", "authored-dictionary.mjs",
                      "main-menu-owners.mjs", "main-menu-rows.mjs", "main-menu-names.mjs",
                      "main-menu-locks.mjs", "document-close.mjs", "element-search.mjs", "element-row-geometry.mjs",
+                     "element-hierarchy.mjs", "element-accessibility.ps1",
                      "clipboard-lease.py", "native_caption.py", "warm_inputs.py", "folder_picker.py",
                      "hold-dictionary.py")
     entries.update(p for name in known_scripts if (p := ROOT / "tests/e2e" / name).is_file())

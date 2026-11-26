@@ -101,9 +101,12 @@ export function stoppedEditor(evidence) {
         return {before,requested:{width,height},actual:win.getBounds(),content:win.getContentBounds(),scaleFactor,zoomFactor}
       },zoomFactor)
     },
-    async launch(profile, studioRoot=".") {
+    async launch(profile, studioRoot=".", scaleFactor) {
       evidence.gameplaySessionsStarted = null
-      app = await _electron.launch({cwd:root, args:["--user-data-dir="+profile,studioRoot], chromiumSandbox:true})
+      const args=["--user-data-dir="+profile]
+      if(scaleFactor!==undefined)args.push("--force-device-scale-factor="+scaleFactor)
+      args.push(studioRoot)
+      app = await _electron.launch({cwd:root,args,chromiumSandbox:true})
       connectionId=undefined
       const logs=createInterface({input:app.process().stdout})
       logs.on("line",line=>{

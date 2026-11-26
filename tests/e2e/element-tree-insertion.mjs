@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import {measureElementRow} from "./element-row-geometry.mjs"
+import {checkCanonicalBranch,checkRejectedTreeMoves} from "./element-hierarchy.mjs"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {button,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
@@ -19,6 +20,11 @@ try{
   const [first,last]=buttons.map(entry=>entry.element)
   const browser=page.locator(".elements-browser"), tree=browser.getByRole("tree",{name:"Elements"})
   const row=id=>page.locator('.elements-browser [data-instance-id="'+id+'"]')
+  const normalized=JSON.parse(await fs.readFile(path.join(path.dirname(output),"expected-hierarchy.json"),"utf8"))
+  assert.equal(normalized.revision,original.revision)
+  evidence.checks.push(await checkCanonicalBranch(tree,normalized,main))
+  evidence.checks.push(...await checkRejectedTreeMoves(page,tree,lease,normalized,main))
+  assert.deepEqual(await lease.journal(),bytes)
   let parent=main
   for(const entry of [...containers,buttons[0]]){
     assert.equal(entry.after["core.instance"].parent,parent)
@@ -27,6 +33,7 @@ try{
   }
   assert.equal(buttons[1].after["core.instance"].parent,containers.at(-1).element)
   await row(last).press("Enter")
+  await row(last).and(tree.locator('[aria-selected="true"]')).waitFor({timeout:3000})
   const viewport=browser.locator('[data-slot="scroll-area-viewport"]')
   assert.equal(await viewport.count(),1)
   const fullPath=await row(last).getAttribute("title")
@@ -65,16 +72,17 @@ try{
   ]
   evidence.checks.push({action:"Authored Container and Button row geometry",rows:ownerRows})
   const initial=await inspectLine(false,"Nested sibling insertion")
-  const separator=page.getByRole("separator",{name:"Resize Elements pane"})
   async function resizePane(offset){
-    const bounds=await separator.boundingBox(), start=await viewport.evaluate(node=>node.clientWidth)
+    const pane=page.locator('.elements-browser [data-slot="scroll-area-viewport"]')
+    const separator=page.getByRole("separator",{name:"Resize Elements pane"})
+    const bounds=await separator.boundingBox(), start=await pane.evaluate(node=>node.clientWidth)
     assert.ok(bounds)
     const x=bounds.x+bounds.width/2, y=bounds.y+bounds.height/2
     await page.mouse.move(x,y)
     await page.mouse.down()
     await page.mouse.move(x+offset,y,{steps:8})
     await page.mouse.up()
-    await until(async()=>Math.abs(await viewport.evaluate(node=>node.clientWidth)-start)>20,"Elements pane resized")
+    await until(async()=>Math.abs(await pane.evaluate(node=>node.clientWidth)-start)>20,"Elements pane resized")
   }
   await resizePane(95)
   const wide=await inspectLine(false,"Wider Elements pane")
@@ -148,7 +156,8 @@ try{
     await row(first).dragTo(row(last),{targetPosition:{x,y:lastBounds.height-2}})
     const record=await until(async()=>{const value=await lease.store();return value.revision===before.revision+1 && value},label)
     await until(async()=>await page.locator("canvas.design-surface").getAttribute("data-design-revision")===String(record.revision),"Published "+label)
-    return record.history.at(-1).after.children
+    const snapshot=record.history.at(-1).after
+    return {...snapshot.children,[main]:snapshot["core.order"]}
   }
   const firstPath=await row(first).getAttribute("title")
   const peerDrop=await dropBelow(lastBounds.indent+20,"Drop below the last deep sibling")
@@ -156,18 +165,50 @@ try{
   assert.equal(await row(first).getAttribute("aria-level"),"17")
   await button(page,"Undo").click()
   await until(async()=>await row(first).getAttribute("aria-posinset")==="1","Undo the label drop")
-  // The third visible 18 px guide reparents the Button into the first Container.
-  const guideX=2.5*18
-  assert.ok(guideX<lastBounds.indent)
-  const ancestorDrop=await dropBelow(guideX,"Drop on a visible ancestor guide")
-  assert.ok(!ancestorDrop[containers.at(-1).element].includes(first))
-  assert.notEqual(await row(first).getAttribute("title"),firstPath)
-  const targetParent=Object.keys(ancestorDrop).find(parent=>ancestorDrop[parent].includes(first))
-  assert.equal(targetParent,containers[0].element)
-  await button(page,"Undo").click()
-  await until(async()=>await row(first).getAttribute("aria-level")==="17","Undo ancestor drop")
+  async function checkGuide(x,expectedParent){
+    const indent=await row(last).evaluate(node=>parseFloat(getComputedStyle(node.querySelector(".element-row")).paddingInlineStart))
+    assert.ok(x<indent,JSON.stringify({x,indent}))
+    const children=await dropBelow(x,"Drop on a visible ancestor guide")
+    assert.ok(!children[containers.at(-1).element].includes(first))
+    assert.notEqual(await row(first).getAttribute("title"),firstPath)
+    const parent=Object.keys(children).find(id=>children[id].includes(first))
+    assert.equal(parent,expectedParent)
+    await button(page,"Undo").click()
+    await until(async()=>await row(first).getAttribute("aria-level")==="17","Undo ancestor drop")
+    assert.deepEqual((await lease.store()).overrides,original.overrides)
+    evidence.checks.push({action:"Drop below a deep sibling on a visible ancestor guide",lastBounds,x,indent,parent})
+  }
+  // At the narrow width the scrollbar can leave only the Screen guide and its child guide.
+  if(lastBounds.indent<3*18){
+    await checkGuide(1.5*18,main)
+    await resizePane(2*18)
+  }
+  await checkGuide(2.5*18,containers[0].element)
+  async function insert(parent,preset){
+    await row(parent).click()
+    await button(page,"Add Element").click()
+    const before=await lease.store()
+    await button(page.getByRole("dialog",{name:"Add Element"}),preset).click()
+    return until(async()=>{
+      const state=await lease.store(),entry=state.history[state.cursor-1]
+      return state.revision===before.revision+1 && entry?.command==="insert" && entry.element
+    },"Insert "+preset+" in "+parent)
+  }
+  const empty=await insert(main,"Container")
+  const emptyBytes=await lease.journal()
+  const disclosure=row(empty).locator(".disclosure")
+  if(await row(empty).getAttribute("aria-expanded")==="true")await disclosure.click()
+  assert.equal(await row(empty).getAttribute("aria-expanded"),"false")
+  await disclosure.click()
+  assert.equal(await row(empty).getAttribute("aria-expanded"),"true")
+  assert.deepEqual(await lease.journal(),emptyBytes)
+  const child=await insert(empty,"Text")
+  assert.equal((await lease.store()).overrides[child]["core.instance"].parent,empty)
+  assert.equal(await row(child).getAttribute("aria-level"),"3")
+  await button(page,"Undo").click();await row(child).waitFor({state:"detached"})
+  await button(page,"Undo").click();await row(empty).waitFor({state:"detached"})
   assert.deepEqual((await lease.store()).overrides,original.overrides)
-  evidence.checks.push({action:"Distinguish the sibling label from its ancestor guides",lastBounds,guideX,targetParent})
+  evidence.checks.push({action:"Expand an empty Container, insert its first child and undo both creations",empty,child})
   evidence.outcome="Passed"
 }catch(error){
   evidence.failure=String(error.stack??error)
