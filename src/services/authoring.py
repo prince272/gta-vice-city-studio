@@ -62,6 +62,13 @@ HEADING = MAIN + "/heading"
 CONTENT_SIZED = {*ROW_IDS, HEADING}
 CAPTION_KEYS = {HEADING: MENU["titleKey"], **{entry["id"]: entry["captionKey"] for entry in MENU["entries"]}}
 FONT_OWNERS = CAPTION_KEYS.keys() | STYLE_ONLY_CAPTIONS
+# DrawStandardMenus draws first labels and save slots in Standard. Ordinary
+# menu options request Heading before CFont maps the legacy atlas coordinates.
+NUMBERED_SAVE_SLOTS = {f"SAVESLOT_{slot}" for slot in range(1, 9)}
+ENTRY_FONT_ROLES = {
+    entry["id"]: "Standard" if entry["action"] == "MENUACTION_LABEL" or entry["saveSlot"] in NUMBERED_SAVE_SLOTS else "Heading"
+    for screen in MENU_SCREENS for entry in screen["entries"] if entry["id"] in FONT_OWNERS
+}
 TEXT_MODE, TEXT_KEY, TEXT_LITERAL, TEXT_FORMATTED, TEXT_FALLBACK = (
     "text.mode", "text.key", "text.literal", "text.formatted", "text.fallback")
 TEXT_FIELDS = {TEXT_MODE, TEXT_KEY, TEXT_LITERAL, TEXT_FORMATTED, TEXT_FALLBACK}
@@ -78,6 +85,7 @@ RESOURCE_CAPTION_FIELDS = {TEXT_KEY, TEXT_FALLBACK}
 LOCALIZED_FIELDS = TRANSLATABLE_FIELDS | {TEXT_MODE}
 SHARED_CAPTION_KEY = "text.sharedCaptionKey"
 LOCAL_WORDING = "text.localWording"
+SHARED_MODE_LANGUAGES = "text.sharedModeLanguages"
 CAPTION_CONTENT = {"literal": TEXT_LITERAL, "formatted": TEXT_FORMATTED}
 APPEARANCE = json.loads((CATALOGUE / "main-menu-appearance.json").read_text())
 INTERACTION = APPEARANCE["interaction"]
@@ -1125,6 +1133,7 @@ def shared_edit(request, state, root, dictionaries):
                 detached.update(resolved_caption_content(state,owner,local))
                 detached.pop(SHARED_CAPTION_KEY,None)
                 detached.pop(LOCAL_WORDING,None)
+                detached.pop(SHARED_MODE_LANGUAGES,None)
             detached.pop(SHARED_LINK, None)
             detached.pop(SHARED_BASELINE, None)
             if owner in STANDARD_MENU_TEXT and TEXT_COLOUR not in local and detached.get(TEXT_COLOUR) == state["originals"][owner][TEXT_COLOUR]:
@@ -2814,20 +2823,60 @@ def verify_content_edit(before,after,language,field):
                 raise ValueError("The shared caption identity or original wording changed.")
 
 
+def reset_caption_mode(before, original, language, target):
+    values = dict(before)
+    modes = dict(before.get(TEXT_LANGUAGE_MODES, {}))
+    inherited = set(before.get(SHARED_MODE_LANGUAGES, ()))
+    linked = SHARED_LINK in before
+    created = before.get(INSTANCE, {}).get("modes", {})
+    baseline = created.get(language, original[TEXT_MODE])
+    if target == "shared":
+        modes.pop(language, None)
+        if language == DEFAULT_LANGUAGE:
+            values.pop(TEXT_MODE, None)
+        elif TEXT_MODE in before:
+            # A local English fallback must not mask this locale's shared mode.
+            inherited.add(language)
+    else:
+        inherited.discard(language)
+        if language == DEFAULT_LANGUAGE:
+            if linked:
+                values[TEXT_MODE] = baseline
+            else:
+                store_field(values, original, TEXT_MODE, baseline)
+        elif linked or language in created or before.get(TEXT_MODE, original[TEXT_MODE]) != baseline:
+            modes[language] = baseline
+        else:
+            modes.pop(language, None)
+    if modes:
+        values[TEXT_LANGUAGE_MODES] = modes
+    else:
+        values.pop(TEXT_LANGUAGE_MODES, None)
+    if inherited:
+        values[SHARED_MODE_LANGUAGES] = sorted(inherited)
+    else:
+        values.pop(SHARED_MODE_LANGUAGES, None)
+    return values
+
+
 def resolved_caption_content(state,owner,local):
     own = {field:local[field] for field in (TEXT_MODE,TEXT_LANGUAGE_MODES,TEXT_CAPTION) if field in local}
     shared = state.get("sharedDesigns",{}).get(local.get(SHARED_LINK),{}).get("content",{})
-    if not shared or owner in STYLE_ONLY_CAPTIONS:
+    if (not shared and not local.get(SHARED_MODE_LANGUAGES)) or owner in STYLE_ONLY_CAPTIONS:
         return own
     effective = {**shared,**own}
     modes = {**shared.get(TEXT_LANGUAGE_MODES,{}),**own.get(TEXT_LANGUAGE_MODES,{})}
+    if local.get(SHARED_MODE_LANGUAGES):
+        original = creation_defaults(local[INSTANCE]) if INSTANCE in local else state["originals"][owner]
+        for language in local[SHARED_MODE_LANGUAGES]:
+            modes[language] = shared.get(TEXT_LANGUAGE_MODES, {}).get(language, shared.get(TEXT_MODE, original[TEXT_MODE]))
     if modes:
         effective[TEXT_LANGUAGE_MODES] = modes
     shared_caption,local_caption = shared.get(TEXT_CAPTION),own.get(TEXT_CAPTION)
-    if not shared_caption:
+    if not shared_caption and not local_caption:
         return effective
     baseline = local.get(INSTANCE,{}).get("caption") or {}
-    variants = deepcopy(shared_caption["translations"])
+    variants = deepcopy((shared_caption or local_caption)["translations"])
     for language,variant in (local_caption or {}).get("translations",{}).items():
         original = baseline.get("translations",{}).get(language,{}).get("values",{})
         values = variants.setdefault(language,{"field":variant["field"],"values":{}})["values"]
@@ -2856,7 +2905,8 @@ def caption_origins(state,owner,local,language):
     mode = content.get(TEXT_LANGUAGE_MODES,{}).get(language,content.get(TEXT_MODE))
     if mode is not None:
         inherited[TEXT_MODE] = mode
-    if language in local.get(TEXT_LANGUAGE_MODES,{}) or TEXT_MODE in local and language not in content.get(TEXT_LANGUAGE_MODES,{}):
+    if language in local.get(TEXT_LANGUAGE_MODES,{}) or (TEXT_MODE in local and language not in content.get(TEXT_LANGUAGE_MODES,{})
+            and language not in local.get(SHARED_MODE_LANGUAGES,())):
         local_fields.add(TEXT_MODE)
     baseline = (local.get(INSTANCE,{}).get("caption") or {}).get("translations",{}).get(language,{}).get("values",{})
     variant = local.get(TEXT_CAPTION,{}).get("translations",{}).get(language,{}).get("values",{})
@@ -2896,7 +2946,9 @@ def caption_edit(request, before, original, english, state, dictionaries):
             if default == "gxt" and TEXT_MODE not in before and TEXT_CAPTION not in before:
                 store_field(values, original, TEXT_MODE, selected)
         return values
-    if field == TEXT_MODE and language != DEFAULT_LANGUAGE:
+    if field == TEXT_MODE and request["command"] == "reset":
+        values = reset_caption_mode(before, original, language, "baseline")
+    elif field == TEXT_MODE and language != DEFAULT_LANGUAGE:
         if value == selected:
             return values
         values[TEXT_LANGUAGE_MODES] = {**modes, language: value}
@@ -3556,6 +3608,8 @@ def runtime_edit(request, before, overrides, originals, aspect_locked=False, fra
 def saved_caption_mode(values, original, state):
     language = state.get("project", {}).get(GAME, {}).get(LANGUAGE, DEFAULT_LANGUAGE).casefold()
     shared = state.get("sharedDesigns",{}).get(values.get(SHARED_LINK),{}).get("content",{})
+    if language in values.get(SHARED_MODE_LANGUAGES, ()):
+        return shared.get(TEXT_LANGUAGE_MODES, {}).get(language, shared.get(TEXT_MODE, original[TEXT_MODE]))
     fallback = values.get(TEXT_MODE,shared.get(TEXT_MODE,original[TEXT_MODE]))
     return values.get(TEXT_LANGUAGE_MODES, {}).get(language,shared.get(TEXT_LANGUAGE_MODES,{}).get(language,fallback))
 
@@ -3799,7 +3853,7 @@ def asset_uses(state, include_fonts=False):
             elif owner == HEADING or STANDARD_MENU_TEXT.get(owner) == "heading" or instance:
                 role = "Heading"
             else:
-                role = "Standard"
+                role = ENTRY_FONT_ROLES.get(owner, "Standard")
             baseline = {**baseline, FONT_FACE: ROLE_FACES[role]}
         inherited = inherited_fields(definitions, local, owner)
         index(owner, local, "Instance")
@@ -3841,8 +3895,8 @@ def state_for_ui(state):
             changed = sorted({field for fields in event["colourFields"].values() for field in fields})
         if TEXT_CAPTION in changed and event.get("field") in (TEXT_MODE, TEXT_LITERAL, TEXT_FORMATTED):
             changed = sorted({*changed, event["field"]} - {TEXT_CAPTION})
-        if TEXT_LANGUAGE_MODES in changed:
-            changed = sorted({*changed, TEXT_MODE} - {TEXT_LANGUAGE_MODES})
+        if TEXT_LANGUAGE_MODES in changed or SHARED_MODE_LANGUAGES in changed:
+            changed = sorted({*changed, TEXT_MODE} - {TEXT_LANGUAGE_MODES, SHARED_MODE_LANGUAGES})
         owners = event.get("owners", [event["element"]])
         if len(owners) > 1 and event.get("scope") == "runtime" and event.get("field") in SELECTION_FIELDS | {ACTION}:
             changed = [event["field"]]
@@ -3863,14 +3917,25 @@ def state_for_ui(state):
     language = state.get("project",{}).get(GAME,{}).get(LANGUAGE,DEFAULT_LANGUAGE).casefold()
     origins = {owner:caption_origins(state,owner,local,language) for owner,local in state["overrides"].items()
                if owner in caption_originals}
+    mode_resets = {}
+    for owner, (local_fields, inherited_caption) in origins.items():
+        local = state["overrides"][owner]
+        if TEXT_MODE not in local_fields and TEXT_MODE not in inherited_caption:
+            continue
+        targets = ["baseline"]
+        if SHARED_LINK in local and TEXT_MODE in local_fields:
+            targets.append("shared")
+        mode_resets[owner] = [target for target in targets
+                              if reset_caption_mode(local, originals[owner], language, target) != local]
     caption_values = {owner:{**{k:v for k,v in inherited_fields(definitions,local,owner).items() if k in RESOURCE_CAPTION_FIELDS},
                               **{k:v for k,v in local.items() if k in TEXT_FIELDS},**resolved_caption_content(state,owner,local)}
                       for owner,local in state["overrides"].items() if owner in caption_originals}
     independent = {owner:{"values":{k:v for k,v in local.items() if k in TEXT_FIELDS or k == TEXT_LANGUAGE_MODES},
+                          **({"inheritsLanguageMode":True} if language in local.get(SHARED_MODE_LANGUAGES,()) else {}),
                           **({"caption":local[TEXT_CAPTION]} if TEXT_CAPTION in local else {})}
                    for owner,local in state["overrides"].items() if owner in caption_originals}
     reference_fields = FOCUS_REFERENCES | {RUNTIME_CONDITION}
-    geometry=lambda field: field not in TEXT_FIELDS and field not in (INSTANCE, LOCAL_WORDING, SHARED_CAPTION_KEY, TEXT_CAPTION, TEXT_LANGUAGE_MODES, FONT_FACE, SHARED_LINK, SHARED_BASELINE, SHARED_FIXED_SIZE, FOCUS_ORDER) and field not in reference_fields and field not in STATE_FONT_FACES and field not in APPEARANCE_FIELDS and field not in BEHAVIOR_FIELDS and field not in RESOURCE_FIELDS
+    geometry=lambda field: field not in TEXT_FIELDS and field not in (INSTANCE, LOCAL_WORDING, SHARED_MODE_LANGUAGES, SHARED_CAPTION_KEY, TEXT_CAPTION, TEXT_LANGUAGE_MODES, FONT_FACE, SHARED_LINK, SHARED_BASELINE, SHARED_FIXED_SIZE, FOCUS_ORDER) and field not in reference_fields and field not in STATE_FONT_FACES and field not in APPEARANCE_FIELDS and field not in BEHAVIOR_FIELDS and field not in RESOURCE_FIELDS
     hierarchy = hierarchy_projection(state)
     selection_paints = {}
     for owner in originals:
@@ -3895,7 +3960,7 @@ def state_for_ui(state):
                 sharedLinks=shared_links,
                 sharedInherited={element:{**inherited_fields(definitions,state["overrides"][element],element),
                                           **origins.get(element,([],{}))[1]} for element in shared_links},
-                captionLocalFields={element:local for element,(local,_) in origins.items()}, captionIndependent=independent,
+                captionModeResets=mode_resets, captionLocalFields={element:local for element,(local,_) in origins.items()}, captionIndependent=independent,
                 sharedFixedSizes={owner: local[SHARED_FIXED_SIZE] for owner,local in state["overrides"].items() if SHARED_FIXED_SIZE in local},
                 sharedBaseline={element: state["overrides"][element].get(SHARED_BASELINE, []) for element in shared_links},
                 instances={element: dict(parent=hierarchy["parents"][element],screen=MAIN,preset=item["preset"],name=item["name"],
@@ -4095,6 +4160,11 @@ def verify_catalogued_record(state, identity):
                     if (not isinstance(fields_,list) or not fields_ or any(not isinstance(k,str) or k not in variant for k in fields_)
                             or sorted(set(fields_)) != fields_):
                         raise ValueError("Invalid local caption language or field.")
+            elif key == SHARED_MODE_LANGUAGES and not snapshot:
+                if (not caption_owner or SHARED_LINK not in values or not isinstance(value,list) or not value or
+                        any(not valid_language(item) or item != item.casefold() or item == DEFAULT_LANGUAGE or
+                            item in values.get(TEXT_LANGUAGE_MODES,{}) for item in value) or value != sorted(set(value))):
+                    raise ValueError("Invalid inherited caption mode languages.")
             elif key == SHARED_CAPTION_KEY and not snapshot:
                 if SHARED_LINK not in values or not caption_owner or not valid_caption_key(value):
                     raise ValueError("Invalid shared caption resource key.")
@@ -4681,24 +4751,21 @@ def edit_element(request, state, root, dictionaries):
         active_mode = saved_caption_mode(content,original,state)
         shared_reset = command == "reset" and request.get("resetTarget") == "shared"
         if field == TEXT_MODE:
-            values = dict(before)
-            modes = dict(before.get(TEXT_LANGUAGE_MODES,{}))
-            if shared_reset:
-                if language == DEFAULT_LANGUAGE:
-                    values.pop(TEXT_MODE,None)
-                modes.pop(language,None)
+            if command == "reset":
+                values = reset_caption_mode(before, original, language, "shared" if shared_reset else "baseline")
             else:
-                baseline = before.get(INSTANCE,{}).get("modes",{}).get(language,original[TEXT_MODE])
-                chosen = request["value"] if command == "set" else baseline
+                values = dict(before)
+                chosen = request["value"]
                 validate_caption_field(field,chosen)
                 if language == DEFAULT_LANGUAGE:
                     values[TEXT_MODE] = chosen
                 else:
-                    modes[language] = chosen
-            if modes:
-                values[TEXT_LANGUAGE_MODES] = modes
-            else:
-                values.pop(TEXT_LANGUAGE_MODES,None)
+                    values[TEXT_LANGUAGE_MODES] = {**before.get(TEXT_LANGUAGE_MODES,{}),language:chosen}
+                    inherited_modes = [key for key in before.get(SHARED_MODE_LANGUAGES,()) if key != language]
+                    if inherited_modes:
+                        values[SHARED_MODE_LANGUAGES] = inherited_modes
+                    else:
+                        values.pop(SHARED_MODE_LANGUAGES,None)
         else:
             change = request
             if command == "set" and CAPTION_CONTENT.get(active_mode) != field:
@@ -5649,7 +5716,9 @@ def apply(root, request):
         caption_changed = (scope == "runtime" and resolved_caption_content(state,element,previous).get(TEXT_CAPTION) !=
                            resolved_caption_content(state,element,values).get(TEXT_CAPTION)
                            or scope == "shared" and previous.get("content") != values.get("content")
-                           and any(TEXT_CAPTION in edge.get("content",{}) for edge in (previous,values)))
+                           and (any(TEXT_CAPTION in edge.get("content",{}) for edge in (previous,values)) or
+                                any(local.get(SHARED_LINK) == element and TEXT_CAPTION in local
+                                    for local in state["overrides"].values())))
         state["runtimeRevision"]=state.get("runtimeRevision",state["revision"]) if scope=="editor" else state["revision"]+1
         if values:
             overrides[element] = values

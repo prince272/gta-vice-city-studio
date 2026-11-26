@@ -90,27 +90,45 @@ async function observeBindingAndLoadDetails(graph,node,missionReplay){
 }
 
 async function revealPointerTarget(page,graph,target){
-  // Pan the real graph so the node is clear of the fixed details and legend.
-  const pane=await graph.boundingBox()
+  // Bring the node into view with the graph's keyboard pan.
+  const goal=await graph.evaluate(el=>{
+    const b=el.getBoundingClientRect()
+    const left=Math.max(0,b.left),right=Math.min(innerWidth,b.right)
+    const top=Math.max(0,b.top),bottom=Math.min(innerHeight,b.bottom)
+    // The bottom-left details can grow on the first click of a double click.
+    const details=el.querySelector('[aria-label="Navigation details"]')
+    return {x:details?right-4:(left+right)/2,y:(top+bottom)/2,details:!!details}
+  })
   const box=await target.boundingBox()
-  assert.ok(box && pane)
+  assert.ok(box)
   await graph.focus()
   for(const [axis,size,negative,positive] of [["x","width","ArrowRight","ArrowLeft"],["y","height","ArrowDown","ArrowUp"]]){
-    const delta=pane[axis]+pane[size]/2-box[axis]-box[size]/2
+    const delta=goal[axis]-box[axis]-box[size]/2
     for(let i=0;i<Math.round(Math.abs(delta)/48);i++)await page.keyboard.press(delta<0?negative:positive)
   }
-  await until(()=>target.evaluate(el=>{
+  return until(()=>target.evaluate((el,inspecting)=>{
     const box=el.getBoundingClientRect()
-    return document.elementFromPoint(box.left+box.width/2,box.top+box.height/2)?.closest(".react-flow__node")===el
-  }),"Target node is visible for a real pointer gesture")
+    const graph=el.closest(".navigation-map").getBoundingClientRect()
+    const left=Math.max(0,graph.left,box.left),right=Math.min(innerWidth,graph.right,box.right)
+    const top=Math.max(0,graph.top,box.top),bottom=Math.min(innerHeight,graph.bottom,box.bottom)
+    const hits=(x,y)=>document.elementFromPoint(x,y)?.closest(".react-flow__node")===el
+    const cx=(left+right)/2,cy=(top+bottom)/2
+    if(right<=left || bottom<=top)return null
+    if(!inspecting && hits(cx,cy))return {x:cx,y:cy}
+    // Compact details can cover the centre while leaving the node's side visible.
+    for(let x=right-2;x>left;x-=3){
+      if(hits(x,cy))return {x,y:cy}
+      for(let y=top+1;y<bottom;y+=3)if(hits(x,y))return {x,y}
+    }
+  },goal.details),"Target node is visible for a real pointer gesture")
 }
 
 async function clickedRouteObservations(page,graph,node,source,edge){
   const details=graph.getByRole("region",{name:"Navigation details"})
-  await revealPointerTarget(page,graph,node(source))
-  await node(source).hover()
+  const point=await revealPointerTarget(page,graph,node(source))
+  await page.mouse.move(point.x,point.y)
   assert.equal(await details.count(),0)
-  await node(source).click()
+  await page.mouse.click(point.x,point.y)
   await until(async()=>await node(source).getAttribute("aria-pressed")==="true","Click inspects the requested node")
   await details.getByText("Options",{exact:true}).waitFor()
   const selected=await graph.locator(".react-flow__edge[data-id]").evaluateAll(elements=>elements.map(el=>({
@@ -375,10 +393,10 @@ try{
   evidence.checks.push({action:"Inspect, dismiss, reopen and deliberately open one source document",screen:options})
   for(const [target,gesture] of [["MENUPAGE_NEW_GAME","double click"],[options,"context menu"]]){
     await activateMap();await node(target).waitFor()
-    await revealPointerTarget(page,graph,node(target))
-    if(gesture==="double click")await node(target).dblclick()
+    const point=await revealPointerTarget(page,graph,node(target))
+    if(gesture==="double click")await page.mouse.dblclick(point.x,point.y)
     else{
-      await node(target).click({button:"right"})
+      await page.mouse.click(point.x,point.y,{button:"right"})
       await page.getByRole("menuitem",{name:"Open Screen",exact:true}).click()
     }
     await tabs.locator('[data-screen-id="'+target+'"][aria-selected=true]').waitFor()

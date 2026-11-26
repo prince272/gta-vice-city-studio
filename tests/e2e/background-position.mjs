@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -17,7 +17,7 @@ async function open(verifyStock=false){
   await lease.connect(page)
   await page.locator("canvas.design-surface[data-drawn=true]").waitFor()
   if(verifyStock){
-    const original="eee55ad5f490bbf53a0baa06ab772e8c6630b93b4808973555c15223825770d6"
+    const original=stockMainMenuRaster
     await same(original,"Original source raster before editing")
     evidence.stockRaster=original
   }

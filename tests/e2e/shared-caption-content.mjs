@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -200,6 +200,23 @@ async function linkedTranslations(name,design){
   await button(field("text.literal"),"Reset Text").click()
   await commit("Resume shared French","reset",()=>page.getByRole("menuitem",{name:"Reset to Shared",exact:true}).click())
   assert.equal(await area("text.literal").inputValue(),"Ouvrir")
+  await mode().click()
+  await commit("Set one French Text Mode","set",()=>option("Formatted Text").click())
+  const modeReset=button(field("text.mode"),"Reset Text Mode")
+  const baseline=page.getByRole("menuitem",{name:"Reset to Original",exact:true})
+  const inherited=page.getByRole("menuitem",{name:"Reset to Shared",exact:true})
+  await modeReset.click()
+  await commit("Restore original French Text Mode","reset",()=>baseline.click())
+  await until(async()=>await mode().innerText()==="Game Text Resource","French original Text Mode")
+  await modeReset.click()
+  assert.ok(await baseline.isDisabled())
+  await commit("Resume shared French Text Mode","reset",()=>inherited.click())
+  await until(async()=>await mode().innerText()==="Literal Text","French shared Text Mode")
+  await modeReset.click()
+  assert.ok(await inherited.isDisabled())
+  assert.ok(await baseline.isEnabled())
+  await page.keyboard.press("Escape")
+  assert.equal(await published("french",secondKey),"Ouvrir")
   await language("English");await search("Content")
   assert.equal(await area("text.literal").inputValue(),"Shared English")
   const state=await lease.store();assert.equal(state.overrides[rows[1]]["core.shared"],design)
@@ -225,7 +242,7 @@ async function missingResources(){
 }
 try{
   await open()
-  const stock="eee55ad5f490bbf53a0baa06ab772e8c6630b93b4808973555c15223825770d6"
+  const stock=stockMainMenuRaster
   await same(stock,"Verified original raster");evidence.stockRaster=stock
   const designs=[]
   for(const [index,owner] of [heading,...rows].entries())designs.push(await stockCaption(owner,index))

@@ -676,8 +676,9 @@ export interface AuthoredRevision {
   canRedo:boolean
   overrides:FieldValues
   originals:FieldValues
-  captionIndependent?:Record<string,{values:CaptionValues;caption?:LocalizedCaption}>
+  captionIndependent?:Record<string,{values:CaptionValues;caption?:LocalizedCaption;inheritsLanguageMode?:boolean}>
   captionLocalFields?:Record<string,CaptionField[]>
+  captionModeResets?:Record<string,("baseline"|"shared")[]>
   captionOverrides:Record<string,CaptionValues>
   captionOriginals:Record<string,CaptionValues>
   localizedCaptions:Record<string,LocalizedCaption>

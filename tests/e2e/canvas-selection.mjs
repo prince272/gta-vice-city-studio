@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {PNG} from "playwright-core/lib/utilsBundle"
-import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -51,7 +51,7 @@ async function clickAt(point,key){
   try{await page.mouse.click(point.x,point.y)}finally{await page.keyboard.up(key)}
 }
 try{
-  await open();const baseline="eee55ad5f490bbf53a0baa06ab772e8c6630b93b4808973555c15223825770d6"
+  await open();const baseline=stockMainMenuRaster
   await until(async()=>await designRaster(page)===baseline,"Original stock raster")
   await tree(logo).click();const before=await lease.store()
   evidence.step="Return to the original Logo while Duplicate is publishing"

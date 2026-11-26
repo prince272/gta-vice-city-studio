@@ -68,8 +68,8 @@ const rowStyle = {align:"center",heightScale:1,shadow:{colour:"#000000",x:2,y:2}
 const sourceHeadingShadow={colour:colourHex(sourceHeadingShadowColour),
   x:headingNumberFields[headingShadowX].original,y:headingNumberFields[headingShadowY].original}
 const textStyles = {
-  row: {...rowStyle,weight:600},
-  newCaption: {...rowStyle,weight:900},
+  row: {...rowStyle,weight:900},
+  saveRow: {...rowStyle,weight:600},
   heading: {align:"right",heightScale:headingNumberFields["text.scaleY"].original,shadow:sourceHeadingShadow,weight:900},
   helper: {align:"right",heightScale:0.7,shadow:null,weight:600},
   sample: {align:"center",heightScale:1,shadow:null,weight:600},

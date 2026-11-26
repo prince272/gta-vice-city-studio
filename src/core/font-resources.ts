@@ -1,4 +1,22 @@
 import sourceFaces from "../../resources/catalogue/font-roles.json" with {type:"json"}
+import type {BrowserRow,MenuEntry} from "./menu-document"
+
+export function menuEntryTextRole(entry:Pick<MenuEntry,"action"|"saveSlotValue">) {
+  if(entry.action==="MENUACTION_LABEL")return "prompt"
+  // SAVESLOT_NONE and SAVESLOT_0 precede the eight numbered file slots.
+  const slot=entry.saveSlotValue??0
+  return slot>=2 && slot<=9?"saveRow":"row"
+}
+
+export function sourceFontRole(owner:BrowserRow|undefined):FontRole|undefined {
+  if(!owner)return undefined
+  if(owner.hudCaption)return "Bank"
+  if(owner.id.endsWith("/heading") || owner.instance?.source?.endsWith("/heading"))return "Heading"
+  if(owner.instance)return undefined
+  if(owner.entry && menuEntryTextRole(owner.entry)==="row")return "Heading"
+  return "Standard"
+}
+
 export const textFace = "text.face"
 export type FontFaceId = `font:${string}:${number}`
 export type FontRole = "Standard" | "Heading" | "Bank"

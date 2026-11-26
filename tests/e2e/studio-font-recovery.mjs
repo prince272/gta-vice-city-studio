@@ -205,20 +205,20 @@ async function snapshot(missing){
   await screen(menu)
   const title=await observeOwner(heading,black,missing)
   const titleInk=await ink("heading")
-  const row=await observeOwner(start,semibold,missing)
-  const assigned=await observeOwner(options,black,missing,true)
+  const row=await observeOwner(start,black,missing)
+  const assigned=await observeOwner(options,semibold,missing,true)
   const glyphs=Number(await canvas().getAttribute("data-glyphs"))
   assert.equal(glyphs===0,missing)
   assert.equal(titleInk.count===0,missing)
   const main=await designRaster(page)
   const localState=await stateSample(options,missing)
-  const inherited=await observeOwner(linked,black,missing,true)
+  const inherited=await observeOwner(linked,semibold,missing,true)
   const sharedState=await stateSample(linked,missing)
   await screen(standard)
   await tree(standard+"/entry/0").click()
   if(missing){
     await tab("Diagnostics").click()
-    await page.getByRole("tabpanel",{name:"Diagnostics",exact:true}).getByText(guidance(semibold.roleLabel),{exact:true}).waitFor()
+    await page.getByRole("tabpanel",{name:"Diagnostics",exact:true}).getByText(guidance(black.label),{exact:true}).waitFor()
   }
   const optionsRaster=await designRaster(page)
   await screen("HUD")
@@ -237,13 +237,13 @@ try{
   page=await editor.launch(path.join(run,"font-recovery-profile"),studio)
   await lease.connect(page)
   await screen(menu)
-  await assign(options,defaults[0].label)
+  await assign(options,defaults[1].label)
   linked=await linkedCaption()
   await screen("HUD")
   await assign(vehicle,"Pricedown Regular")
   await screen(menu)
   const saved=await lease.journal()
-  assert.equal(JSON.parse(saved).overrides[options]["text.face"],defaults[0].id)
+  assert.equal(JSON.parse(saved).overrides[options]["text.face"],defaults[1].id)
   evidence.step="Measure role defaults and assigned face"
   const initial=await snapshot(false)
   evidence.checks.push({step:"Exact available face baselines",initial})
@@ -256,7 +256,7 @@ try{
     assert.ok(initial[owner].bounds.some(([w,h])=>w>0 && h>0),owner+" available metrics")
   }
   await assert.rejects(page.evaluate(request=>window.studio.edit(request),{
-    identity:editor.connectionId(),revision:JSON.parse(saved).revision,command:"set",element:options,field:"text.face",value:defaults[0].id,
+    identity:editor.connectionId(),revision:JSON.parse(saved).revision,command:"set",element:options,field:"text.face",value:defaults[1].id,
   }),/This font face is unavailable/)
   for(const key of ["main","optionsRaster","hudRaster"])assert.notEqual(missing[key],initial[key],key)
   assert.deepEqual(missing.vehicleInk,initial.vehicleInk)

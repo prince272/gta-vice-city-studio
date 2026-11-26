@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {createHash} from "node:crypto"
-import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
 import {inspectMainMenuOwners} from "./main-menu-owners.mjs"
 
 const output=process.argv[2],dir=path.dirname(output),main="MENUPAGE_START_MENU",option=main+"/entry/1",logo=main+"/image/vc_logo"
@@ -13,7 +13,7 @@ const row=id=>page.locator('[data-instance-id="'+id+'"]')
 const panel=()=>page.getByRole("region",{name:"Selected properties"})
 const input=label=>panel().getByLabel(label,{exact:true})
 const canvas=()=>page.locator("canvas.design-surface[data-drawn=true]")
-const stock="eee55ad5f490bbf53a0baa06ab772e8c6630b93b4808973555c15223825770d6"
+const stock=stockMainMenuRaster
 async function open(){
   page=await editor.launch(path.join(dir,"screen-journey-profile"))
   await lease.connect(page);await canvas().waitFor()

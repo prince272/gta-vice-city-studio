@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -65,7 +65,7 @@ const option=value=>page.getByRole("option",{name:value,exact:true})
 const number=id=>field(id).locator("input").first()
 const owner=main+"/highlight",name="Focus paint"
 const corners=[["topLeft","Top Left"],["topRight","Top Right"],["bottomLeft","Bottom Left"],["bottomRight","Bottom Right"]]
-const geometry="sp.highlight.geometry",baseline="eee55ad5f490bbf53a0baa06ab772e8c6630b93b4808973555c15223825770d6"
+const geometry="sp.highlight.geometry",baseline=stockMainMenuRaster
 const points=()=>until(async()=>JSON.parse(await canvas().getAttribute("data-highlight-corners")),"the four painted Selection Highlight corners")
 const observations=[]
 async function shared(){await select(owner);await button(page,"Edit Shared").click();await search("")}

@@ -573,6 +573,12 @@ def inventory():
     }.items()}
     menu = next(s for s in load(CATALOGUE / "wasm-menus.json")["screens"] if s["id"] == SCREEN)
     entries = {row["id"]: row for row in menu["entries"]}
+    face_ids = load(CATALOGUE / "font-roles.json")
+    # DrawStandardMenus requests Heading for the title and each ordinary option.
+    numbered_save_slots = {f"SAVESLOT_{slot}" for slot in range(1, 9)}
+    font_roles = {SCREEN+"/heading":"Heading", **{
+        owner:"Standard" if row["action"]=="MENUACTION_LABEL" or row["saveSlot"] in numbered_save_slots else "Heading"
+        for owner,row in entries.items()}}
     parts = load(CATALOGUE / "main-menu-parts.json")
     owners = [dict(path="", name=menu["name"], type="Screen", source=menu["titleKey"])]
     owners += parts
@@ -1408,12 +1414,14 @@ def inventory():
                                         editableWhen="Writable source owner in stopped Design",
                                         designEffect=effect)
                         journey = dict(contract=contract, editorJourney=property_journey(contract, tested_fields.get((id_, field), {})))
+                    if registered_role:
+                        journey = dict(contract=dict(control="Readout", scope=scope, default=font_roles[id_], reset=None,
+                            designEffect="Show the CFont role requested by the source owner."))
                     if registered_face or registered_state_font or field == "text.size" and supported:
                         verified = typography_checks.get((id_, field, state, scope), [])
-                        role = "Heading" if part == "heading" else "Standard"
                         face = field == "text.face"
                         default = "Inherit each field from the lower-priority active styles" if registered_state_font else (
-                            role if face else baseline_fields[id_][field]["original"])
+                            face_ids[font_roles[id_]] if face else baseline_fields[id_][field]["original"])
                         contract = dict(scope=scope, reset="Reset to Original at this instance, state and field",
                                         editableWhen=(f"Writable row with {state} selected in Appearance States" if registered_state_font
                                                       else "Writable caption owner in stopped Design"),

@@ -4,10 +4,30 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {navigationGraph,resolveDesignNavigationTarget} from "../../src/core/navigation-graph.ts"
 import {fileMessageKey,hasStandardMenuPreview,standardMenuTextRole} from "../../src/core/standard-menu-preview.ts"
+import {menuEntryTextRole,sourceFontRole} from "../../src/core/font-resources.ts"
 const catalogue=new URL("../../resources/catalogue/",import.meta.url)
 const menu=JSON.parse(fs.readFileSync(new URL("wasm-menus.json",catalogue)))
 const digest=bytes=>createHash("sha256").update(bytes).digest("hex")
 const {screens}=menu
+test("Menu font provenance follows the compiled entry and the CFont source role",()=>{
+  const entries=id=>screens.find(screen=>screen.id===id).entries
+  const options=entries("MENUPAGE_START_MENU")
+  assert.equal(options.length,3)
+  const cases=[
+    ...options.map(entry=>[entry,"row","Heading"]),
+    [entries("MENUPAGE_EXIT")[0],"prompt","Standard"],
+    ...entries("MENUPAGE_CHOOSE_LOAD_SLOT").filter(entry=>/^SAVESLOT_[1-8]$/.test(entry.saveSlot))
+      .map(entry=>[entry,"saveRow","Standard"]),
+  ]
+  assert.equal(cases.length,12)
+  for(const [entry,style,role] of cases){
+    assert.equal(menuEntryTextRole(entry),style)
+    assert.equal(sourceFontRole({id:entry.id,entry}),role)
+  }
+  assert.equal(sourceFontRole({id:"MENUPAGE_START_MENU/heading"}),"Heading")
+  assert.equal(sourceFontRole({id:"HUD/zone",hudCaption:{}}),"Bank")
+  assert.equal(sourceFontRole({id:"created",instance:{preset:"text"}}),undefined)
+})
 test("Every standard menu text owner has the role used by the stopped renderer",()=>{
   const expected={}
   for(const screen of screens.filter(hasStandardMenuPreview)){

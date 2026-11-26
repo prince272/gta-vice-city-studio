@@ -117,7 +117,9 @@ class AuthoringTransactions(unittest.TestCase):
         def usage(owner,field,scope):
             return dict(owner=owner,field=field,scope=scope)
         first=state_for_ui(original)["fontUses"]
-        for owner,role in [(source,"Standard"),(HEADING,"Heading"),(hud,"Bank"),("MENUPAGE_EXIT/heading","Heading")]:
+        for owner,role in [(row,"Heading") for row in ROW_IDS] + [(HEADING,"Heading"), (hud,"Bank"),
+                           ("MENUPAGE_EXIT/heading","Heading"), ("MENUPAGE_EXIT/entry/0","Standard"),
+                           ("MENUPAGE_EXIT/entry/1","Heading")]:
             self.assertIn(usage(owner,FONT_FACE,"Baseline"),first[ROLE_FACES[role]])
         self.assertEqual(3,len(set(ROLE_FACES.values())))
         font="font:" + hashlib.sha256(next((ROOT/"resources/fonts").rglob("BowlbyOne-Regular.ttf")).read_bytes()).hexdigest()+":0"
@@ -125,7 +127,7 @@ class AuthoringTransactions(unittest.TestCase):
         focused="state.focused.text.face"
         edit("set",element=source,field=FONT_FACE,value=font)
         assigned=edit("set",element=source,field=focused,value=missing)
-        self.assertIn(usage(source,FONT_FACE,"Reset baseline"),assigned["fontUses"][ROLE_FACES["Standard"]])
+        self.assertIn(usage(source,FONT_FACE,"Reset baseline"),assigned["fontUses"][ROLE_FACES["Heading"]])
         self.assertIn(usage(source,focused,"Instance"),assigned["fontUses"][missing])
         design=edit("shared-create",element=source,value="Source Caption Font")["history"][-1]["element"]
         linked=edit("shared-apply",element=ROW_IDS[2],design=design)

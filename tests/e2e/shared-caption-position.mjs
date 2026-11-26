@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -216,7 +216,7 @@ async function severalUses(design,name){
 }
 try{
   await open()
-  const stock="eee55ad5f490bbf53a0baa06ab772e8c6630b93b4808973555c15223825770d6"
+  const stock=stockMainMenuRaster
   await same(stock,"Verified original raster");evidence.stockRaster=stock
   const name="Linked row geometry",design=await create(rows[0],name)
   for(const index of [1,0,2,3])await stockOwner([heading,...rows][index],index)

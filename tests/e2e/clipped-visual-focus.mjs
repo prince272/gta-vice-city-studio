@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {PNG} from "playwright-core/lib/utilsBundle"
-import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -58,7 +58,7 @@ async function focusChild(){
 let group,child
 try{
   await open()
-  const stock="eee55ad5f490bbf53a0baa06ab772e8c6630b93b4808973555c15223825770d6"
+  const stock=stockMainMenuRaster
   await until(async()=>await designRaster(page)===stock,"Original Design")
   await tree(main).click();await button(page,"Add Element").click()
   group=(await edit("Insert Container",()=>button(page.getByRole("dialog"),"Container").click())).history.at(-1).element

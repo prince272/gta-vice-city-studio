@@ -124,12 +124,18 @@ try {
   installation=JSON.parse(ready).path
   await open(true)
   const role=properties().locator('[data-property-id="text.font"]')
-  assert.equal(await role.locator('[data-slot="field-label"]').innerText(),"Style Preset")
-  assert.equal(await role.locator('[data-property-readout][aria-label="Vice City Style Preset"]').innerText(),"Standard")
-  evidence.checks.push({id:"property-observations",owner:target,field:"text.font",scope:"source",state:"normal",
-    verified:["read-only Standard provenance"]})
-  const defaultFamily="Pricedown Semi Bold"
-  await checkBaselineFamily(defaultFamily)
+  const defaultFamily="Pricedown Black",beforeInspection=await saved()
+  for(const owner of [menu+"/heading",menu+"/entry/0",menu+"/entry/2",target]){
+    await tree(owner).click()
+    await properties().getByLabel("Search Properties").fill("Typography")
+    assert.equal(await role.locator('[data-slot="field-label"]').innerText(),"Style Preset")
+    assert.equal(await role.locator('[aria-label="Vice City Style Preset"]').innerText(),"Heading")
+    assert.equal(await role.locator("input,button,[contenteditable]").count(),0)
+    await checkBaselineFamily(defaultFamily)
+    evidence.checks.push({id:"property-observations",owner,field:"text.font",scope:"source",state:"normal",
+      verified:["read-only Heading provenance"],role:"Heading",defaultFace:defaultFamily})
+  }
+  assert.deepEqual(await saved(),beforeInspection)
   const size=properties().getByLabel("Font Size",{exact:true})
   assert.equal(await size.inputValue(),"21")
   const stock=await designRaster(page), stockBounds=await dimensions(), initial=await saved()
@@ -143,9 +149,9 @@ try {
   assert.deepEqual(await saved(),initial)
   await rasterMatching(hash=>hash===stock,"unchanged raster after cancelling search")
 
-  const projectBytes=await fs.readFile("resources/fonts/pricedown/Pricedown-Black.ttf")
+  const projectBytes=await fs.readFile("resources/fonts/pricedown/Pricedown-SemiBold.ttf")
   const reference=`font:${digest(projectBytes)}:0`
-  const choice="Pricedown Black"
+  const choice="Pricedown Semi Bold"
   await search(choice)
   const selected=await transaction("Assign exact Studio face",()=>option(choice).click())
   assert.equal(selected.overrides[target][field],reference)
@@ -206,14 +212,14 @@ try {
   await checkBaselineFamily(defaultFamily)
   evidence.checks.push({label:"Element Properties restored the Typography filter and expanded Font control",filter:inspectorFilter})
   await search(choice)
-  await transaction("Assign Pricedown Black for glyph coverage",()=>option(choice).click())
+  await transaction("Assign Pricedown Semi Bold for glyph coverage",()=>option(choice).click())
   await properties().getByLabel("Search Properties").fill("Content")
   await properties().getByRole("combobox",{name:"Text Mode",exact:true}).click()
   await transaction("Select literal caption",()=>option("Literal Text").click())
   await caption("Ȃ")
   const missingGlyphMessage="The selected face has no glyphs for Ȃ (U+0202)."
-  await until(async()=>await coverage().textContent()===missingGlyphMessage,"missing glyph in Pricedown Black")
-  await until(async()=>await targetGlyphs()===0,"unsupported glyph draws no ink in Pricedown Black")
+  await until(async()=>await coverage().textContent()===missingGlyphMessage,"missing glyph in Pricedown Semi Bold")
+  await until(async()=>await targetGlyphs()===0,"unsupported glyph draws no ink in Pricedown Semi Bold")
   const missingRaster=await designRaster(page)
   await search("Bowlby One")
   await transaction("Assign bundled Bowlby One",()=>chooseFace("Bowlby One Regular"))
@@ -222,15 +228,15 @@ try {
   const bowlbyBounds=await dimensions()
   const restoredFace=await transaction("Undo bundled face selection",()=>button(page,"Undo").click(),-1)
   assert.equal(restoredFace.overrides[target][field],reference)
-  await until(async()=>await input().inputValue()===choice,"Undo restores Pricedown Black")
+  await until(async()=>await input().inputValue()===choice,"Undo restores Pricedown Semi Bold")
   await until(async()=>await coverage().textContent()===missingGlyphMessage,"missing glyph after Undo")
-  await until(async()=>await targetGlyphs()===0,"no glyphs submitted for Pricedown Black Ȃ")
+  await until(async()=>await targetGlyphs()===0,"no glyphs submitted for Pricedown Semi Bold Ȃ")
   assert.equal(await captionInk(),null)
   await rasterMatching(hash=>hash===missingRaster,"Undo restores the unsupported glyph raster")
   assert.deepEqual(await dimensions(),[0,0])
   await caption("W")
-  await until(async()=>await targetGlyphs()===1,"one supported Pricedown Black glyph")
-  const peerInk=await until(captionInk,"Pricedown Black W remains visible")
+  await until(async()=>await targetGlyphs()===1,"one supported Pricedown Semi Bold glyph")
+  const peerInk=await until(captionInk,"Pricedown Semi Bold W remains visible")
   const peerRaster=await designRaster(page)
   await caption("WȂ漢")
   const unsupportedMessage="The selected face has no glyphs for Ȃ (U+0202), 漢 (U+6F22)."
@@ -296,7 +302,7 @@ try {
   assert.deepEqual(await saved(),seeded)
   await page.getByRole("tab",{name:"Elements",exact:true}).click()
   await search(choice)
-  await transaction("Replace unavailable assignment with Pricedown Black",()=>chooseFace(choice))
+  await transaction("Replace unavailable assignment with Pricedown Semi Bold",()=>chooseFace(choice))
   await rasterMatching(hash=>hash===exactMixed,"bundled face restores the expected glyph raster")
   evidence.checks.push({id:"font-coverage-and-recovery",owner:target,face:reference,missingGlyphMessage,unsupportedMessage,
     bowlbyBounds,bowlbyPixels:bowlbyInk.mask.length,bowlbyRaster,missingRaster,missingGlyphSubmissions:0,

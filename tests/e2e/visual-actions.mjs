@@ -1,13 +1,13 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
 const editor=stoppedEditor(evidence),lease=privateAuthoringLease(output,"main-menu-interaction")
 const main="MENUPAGE_START_MENU",logo=main+"/image/vc_logo",heading=main+"/heading",target="MENUPAGE_OPTIONS"
-const stock="eee55ad5f490bbf53a0baa06ab772e8c6630b93b4808973555c15223825770d6"
+const stock=stockMainMenuRaster
 let page
 const tree=id=>page.locator('[data-instance-id="'+id+'"]')
 const tab=id=>page.locator('[role="tab"][data-screen-id="'+id+'"]')

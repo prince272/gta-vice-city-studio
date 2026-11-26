@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -62,7 +62,7 @@ function newRoots(record,old,expected){
 }
 try{
   await open()
-  const stock="eee55ad5f490bbf53a0baa06ab772e8c6630b93b4808973555c15223825770d6"
+  const stock=stockMainMenuRaster
   await until(async()=>await designRaster(page)===stock,"Stock raster");evidence.stockRaster=stock
   const fast=await insert(main,"Menu Text Button")
   await select(fast);await search("Content")

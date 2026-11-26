@@ -315,6 +315,11 @@ try {
   assert.equal(await panel().getByRole("combobox",{name:"Text Mode",exact:true}).innerText(),"Game Text Resource")
   const stockCaption=await field("source.resolvedCaption").locator("dd").innerText()
   await chooseLanguage("French")
+  await command(()=>choose("Text Mode","Literal Text"))
+  const stockModeReset=button(panel(),"Reset Text Mode to Original")
+  const resetFrenchMode=await command(()=>stockModeReset.click())
+  assert.equal(resetFrenchMode.overrides[frenchFirstOwner]?.["text.languageModes"]?.french,undefined)
+  await stockModeReset.waitFor({state:"detached"})
   await command(()=>choose("Text Mode","Formatted Text"))
   const firstFrench="~g~Premier texte~s~~n~au Québec"
   const parsedFrench="Premier texte\nau Québec"
@@ -784,6 +789,15 @@ try {
     artwork,artworkKey,artworkCopy,artworkCopyKey,defaultButtonRaster,englishArtworkRaster,
     american:copiedEnglish.sha256,french:copiedFrench.sha256,revision})
 
+  await selectCaption(artwork)
+  const originalFrenchMode=button(panel(),"Reset Text Mode to Creation Defaults")
+  await command(()=>choose("Text Mode","Game Text Resource"))
+  const restoredArtworkMode=await command(()=>originalFrenchMode.click())
+  assert.equal(restoredArtworkMode.overrides[artwork]["text.languageModes"]?.french,undefined)
+  await originalFrenchMode.waitFor({state:"detached"})
+  await designCaption(frenchArtwork)
+  assert.deepEqual(await read("american.gxt"),copiedEnglish)
+  assert.deepEqual(await read("french.gxt"),copiedFrench)
   const final=await saved()
   assert.deepEqual(final.overrides[menu+"/image/vc_logo"],initial.overrides[menu+"/image/vc_logo"])
   for(const id of [owner,legacyOwner,frenchFirstOwner]){

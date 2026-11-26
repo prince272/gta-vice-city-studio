@@ -11603,17 +11603,43 @@
       "section": "Source-linked Control and property catalogue",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "resources/catalogue/menu-caption-format.json",
+        "resources/catalogue/element-presets.json",
+        "src/core/menu-caption.ts",
+        "src/core/menu-document.ts",
+        "src/services/authoring.py",
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/design-canvas.tsx"
+      ],
+      "tests": [
+        "tests/integration/test_gxt.py",
+        "tests/e2e/main-menu-text.mjs",
+        "tests/e2e/authored-caption-typography.mjs",
+        "tests/e2e/shared-caption-content.mjs",
+        "tests/e2e/caption-translations.mjs",
+        "tests/e2e/game-language.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Finish contextual Reset to the active language’s recorded original, creation or shared mode and verify each applicable owner on the stopped candidate. Trace provider-owned bindings and safe interpretation on the remaining surfaces. Verify measurement and draw against the same revision in embedded reVC.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "main-menu-text",
+          "main-menu-resource-typography",
+          "authored-row-typography",
+          "shared-caption-content",
+          "caption-translations",
+          "game-language"
+        ],
+        "scope": "Main Menu Literal Text, Game Text Resource and Formatted Text on stock captions and inserted Text, Button and Menu Text Button. The text and typography journeys check mode history, reopen, measured bounds and Design output. Shared content checks definition and linked-instance edits. Caption translations checks language capture and per-owner wording. Game Language checks that an unavailable saved dictionary disables the mode choice and that selecting an available language restores it."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/text.mode": {
       "gate": "B",
@@ -11787,22 +11813,34 @@
         "resources/catalogue/inspector-presentation.json",
         "src/core/inspector-presentation.ts",
         "src/studio/renderer/element-properties.tsx",
-        "src/studio/renderer/styles/studio.css"
+        "src/studio/renderer/styles/studio.css",
+        "src/core/font-resources.ts",
+        "src/designer/menu-text.ts",
+        "src/services/authoring.py",
+        "src/studio/renderer/design-canvas.tsx",
+        "src/studio/renderer/studio.tsx",
+        "tools/main_menu_inventory.py"
       ],
       "tests": [
         "tests/e2e/shared-caption-typography.mjs",
-        "tests/integration/test_requirement_discovery.py"
+        "tests/integration/test_requirement_discovery.py",
+        "tests/e2e/main-menu-font-family.mjs",
+        "tests/e2e/hud-bank-font.mjs",
+        "tests/integration/test_authoring.py",
+        "tests/integration/navigation-graph.test.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Verify read-only source roles in stopped Studio and their corresponding scalable face in embedded reVC.",
       "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
-          "inspector-visual-pickers"
+          "inspector-visual-pickers",
+          "main-menu-font-family",
+          "hud-bank-font"
         ],
-        "scope": "Tonal groups, compact labels and selected font name in Studio lettering on the stopped Main Menu."
+        "scope": "Tonal groups, compact labels and selected font name in Studio lettering on the stopped Main Menu. Inspect the Heading provenance and bundled Black default on the Main Menu title and three ordinary options, and Bank on the covered HUD captions."
       }
     },
     "B/field/text.font": {
@@ -11836,11 +11874,20 @@
         "src/studio/renderer/element-properties.tsx",
         "resources/catalogue/inspector-presentation.json",
         "src/core/inspector-presentation.ts",
-        "src/studio/renderer/styles/studio.css"
+        "src/studio/renderer/styles/studio.css",
+        "src/designer/menu-text.ts",
+        "src/studio/renderer/design-canvas.tsx",
+        "tools/main_menu_inventory.py"
       ],
       "tests": [
         "tests/e2e/shared-caption-typography.mjs",
-        "tests/integration/test_requirement_discovery.py"
+        "tests/integration/test_requirement_discovery.py",
+        "tests/e2e/main-menu-font-family.mjs",
+        "tests/e2e/main-menu-state-typography.mjs",
+        "tests/e2e/studio-font-recovery.mjs",
+        "tests/e2e/hud-bank-font.mjs",
+        "tests/integration/test_authoring.py",
+        "tests/integration/navigation-graph.test.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -11849,9 +11896,13 @@
         "mapping": "Partial",
         "requiredAreas": [
           "shared-caption-font-variants",
-          "inspector-visual-pickers"
+          "inspector-visual-pickers",
+          "main-menu-font-family",
+          "main-menu-state-typography",
+          "studio-font-recovery",
+          "hud-bank-font"
         ],
-        "scope": "L01/8 visual picker and section checks on stopped Main Menu. Tonal groups, compact labels and selected font name in Studio lettering on the stopped Main Menu."
+        "scope": "L01/8 visual picker and section checks on stopped Main Menu. Tonal groups, compact labels and selected font name in Studio lettering on the stopped Main Menu. Verify Main Menu stock faces, independent and state assignments, shared inheritance, scoped resets and recovery after a bundled face becomes unavailable."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -29956,21 +30007,30 @@
         "src/services/authoring.py",
         "src/studio/renderer/studio.tsx",
         "src/studio/renderer/element-properties.tsx",
-        "src/studio/renderer/documents.tsx"
+        "src/studio/renderer/documents.tsx",
+        "src/core/hud-bank-captions.ts",
+        "src/studio/renderer/design-canvas.tsx"
       ],
       "tests": [
-        "tests/e2e/game-language.mjs"
+        "tests/e2e/game-language.mjs",
+        "tests/e2e/hud-bank-font.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Extend the language-driven Design and preview refresh to all actual visual editors and live provider samples. Verify all applicable previews together with the project selection and locale assertions.",
+      "next": "Complete stopped refresh and reflow for the remaining visual editors and live provider samples. Run the open-document, new-document, reopen and zero-gameplay assertions together on the stable editor candidate.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "game-language",
+          "hud-bank-font"
+        ],
+        "scope": "Game Language changes the shared property in Main Menu and Options, checks already-open and newly opened Design documents, localized rows, heading, audio provider, measured widths, reopen and system-locale independence. HUD Bank selects French and Spanish in HUD Properties and checks the source-backed zone and vehicle samples and their measured widths."
       },
       "runtimeAcceptance": {
         "outcome": "Not Applicable",
         "reason": "This case executes in stopped Electron Studio. Runtime behavior is covered by GXT-04."
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "A/case/GXT-03": {
       "gate": "A",
@@ -29996,18 +30056,18 @@
         "tests/integration/test_gxt.py",
         "tests/e2e/caption-translations.mjs",
         "tests/e2e/caption-upgrade.mjs",
-          "tests/e2e/game-language.mjs",
+        "tests/e2e/game-language.mjs",
         "tests/e2e/shared-caption-content.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Expand insertion, duplication and caption authoring from Main Menu Text to every eligible owner and applicable editor. Preserve independent keys, exact dictionary files, one-event publication, and read-only provider boundaries.",
+      "next": "Finish the contextual per-language Reset and eligible caption owner coverage across the stopped editor inventory. Verify the four registered journeys on the stable candidate, including collision handling, stock hashes and exact publication after undo, redo and reopen.",
       "editorAcceptance": {
-          "reason": "The stopped journeys exercise exact dictionary filenames, missing-language fallback, independently keyed Text and Button copies, shared content, history, Reset and reopen. Caption edits use the language selected when the edit began. The language journey checks Text Mode after the saved dictionary disappears and after another language is selected. The upgrade journey starts from a schema-1 journal with an occupied key and checks the documented command and exact recovery bytes. Wider screen and owner coverage remains open.",
+        "reason": "Caption translations inspects exact authored files for independent generated keys, missing-language fallback, duplicate translations, history and reopen on stock rows and inserted Text, Button and Menu Text Button. Shared caption content checks shared and local wording on the heading and stock rows. Game Language checks missing-dictionary recovery. Caption upgrade runs the documented command on a schema-1 journal, checks an occupied key and retains exact recovery bytes. The service suite checks captured-language rejection and scoped persistence.",
         "requiredAreas": [
           "caption-translations",
           "caption-upgrade",
-            "game-language",
+          "game-language",
           "shared-caption-content"
         ],
         "mapping": "Partial"
@@ -30015,7 +30075,8 @@
       "runtimeAcceptance": {
         "outcome": "Not Applicable",
         "reason": "This case executes in stopped Electron Studio. Runtime lookup is covered by GXT-04."
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "A/case/GXT-04": {
       "gate": "A",
@@ -30072,20 +30133,34 @@
         "src/services/authoring.py",
         "src/studio/renderer/studio.tsx",
         "src/studio/renderer/element-properties.tsx",
-        "src/studio/renderer/documents.tsx"
+        "src/studio/renderer/documents.tsx",
+        "src/core/hud-bank-captions.ts",
+        "src/studio/renderer/design-canvas.tsx",
+        "tools/gxt.py",
+        "src/services/connect.py",
+        "src/studio/main/index.cjs"
       ],
       "tests": [
-        "tests/e2e/game-language.mjs"
+        "tests/e2e/game-language.mjs",
+        "tests/e2e/hud-bank-font.mjs",
+        "tests/e2e/caption-translations.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Extend the language-driven Design and preview refresh to all actual visual editors and live provider samples. Verify all applicable previews together with the project selection and locale assertions.",
+      "next": "Complete language refresh across the remaining visual editors and provider-owned samples, then verify the selected dictionary, exact authored filename and same-revision Design/Play lookup in embedded reVC.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": [
+          "game-language",
+          "hud-bank-font",
+          "caption-translations"
+        ],
+        "scope": "Game Language changes the shared property in Main Menu and Options, checks already-open and newly opened Design documents, localized rows, heading, audio provider, measured widths, reopen and system-locale independence. HUD Bank selects French and Spanish in HUD Properties and checks the source-backed zone and vehicle samples and their measured widths. Caption translations checks the exact authored GXT filenames for each selected language."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      }
+      },
+      "implementationStatus": "Partially implemented"
     },
     "B/field/game.language": {
       "gate": "B",

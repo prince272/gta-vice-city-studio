@@ -4,7 +4,7 @@ import { frontendTextures } from "../../designer/texture-dictionary"
 import { stockImages, frontendImages, frontendMasks, imageMaskError, resolveImage, type ImageId, type ImageSelection } from "../../core/image-resources"
 import {defaultRole,headingPosition,inspectMenuGlyphs,measureMenuText,registerDesignFace,textSurface,type DesignFace,type MenuTextPaint,type MenuTextRole,type TextDetail,type TextLayout,type TextPresenter} from "../../designer/menu-text"
 import {TextAlign,TextWrap,alignmentFraction,captionTypography} from "../../core/caption-typography"
-import {defaultFontLabels,matchesRoleFace,type FontFaceId,type FontRole} from "../../core/font-resources"
+import {defaultFontLabels,matchesRoleFace,menuEntryTextRole,type FontFaceId,type FontRole} from "../../core/font-resources"
 import {hudBankFit,hudBankSlant} from "../../core/hud-bank-captions"
 import {rectangleOutline,drawMenuImage,imageRectMatrix,imageTransformMatrix,resizeImageBox,transformImageQuad,type PaintContext,type ResizeAxis} from "../../designer/menu-image"
 import {fittedRadius,largestRadius} from "../../core/rectangle-radius"
@@ -621,7 +621,7 @@ function paintStandardMenuText(ctx:CanvasRenderingContext2D,detail:TextDetail|un
     const style=typography[row.id],prompt=row.action==="MENUACTION_LABEL" && !!labelKey
     const colour=audioUnavailable && row.action==="MENUACTION_LOADRADIO"?"#c35aa5":style?.colour??"#ff96e1"
     drawText(ctx,caption(prompt?labelKey:row.captionKey),width/2+(row.x-320)*scaleX,row.y*scaleY,0.6,colour,
-      prompt?"prompt":"row",style?.size,detail,style?.face,undefined,prompt?{fade,typography:sourcePromptLayout}:{fade})
+      menuEntryTextRole(row),style?.size,detail,style?.face,undefined,prompt?{fade,typography:sourcePromptLayout}:{fade})
   }
 }
 
@@ -670,7 +670,7 @@ export function StandardMenuDesignCanvas({identity,screen,dictionary,english,pre
     [showAudioHelper,dictionary,english])
   const scaleX=preview.height/480, scaleY=preview.height/448
   const selectedExtent=isPrompt?promptBounds:selection && measure?.(
-    resolveCaption({"text.key":selection.captionKey},dictionary,english).lines,"row",
+    resolveCaption({"text.key":selection.captionKey},dictionary,english).lines,menuEntryTextRole(selection),
     typography[selection.id]?.size,typography[selection.id]?.face,0.6)
   const typeSignature=JSON.stringify(typography)
   const latestType=useRef(typography);latestType.current=typography
@@ -1915,7 +1915,7 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
           const background=presentation?.paint.background,glyphShadow=presentation?.paint.glyphShadow,outline=presentation?.paint.outline
           drawInCaptionBox(targets,clip?backgroundBox:undefined,()=>{
             glyphs=drawText(base,row.caption,anchorX,(box?.top??row.y)*scaleY,row.scale,foreground!,
-              authoredInstance(row.id)?"newCaption":"row",row.size,rowDetail,row.face,undefined,
+              "row",row.size,rowDetail,row.face,undefined,
               {...presentation?.paint,fade:layered?255:Math.round(fade*row.opacity),
                 background:background && {...background,colour:backgroundColour!,box:backgroundBox},
                 glyphShadow:glyphShadow && {...glyphShadow,colour:shadowColour!},

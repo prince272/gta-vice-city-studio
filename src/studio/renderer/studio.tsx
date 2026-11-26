@@ -54,7 +54,7 @@ import {captionEffectColours,captionEffectNumbers,headingPassOffsets,isCaptionEf
 import {alignmentFraction,captionTypography,captionTypographyFields,selectionCaptionMetrics,sharedCaptionLayoutFields,isSharedCaptionLayoutField,type SharedCaptionLayoutField,isCaptionWrapField,captionWrapError,usesAuthoredCaptionTypography,textBackground,textBackgroundOnly,textOutlineWidth,textShadowOffset,TextAlign,TextWrap,
   typographyValue,lineSpacingError,type TypographyField} from "../../core/caption-typography"
 import { defaultGameLanguage, dictionaryAssets, gameLanguage, type GameTextInventory } from "../../core/game-text"
-import {defaultFaceIds, unavailableAssignedFace, textFace, type FontFaceId, type StudioFontFace } from "../../core/font-resources"
+import {defaultFaceIds, menuEntryTextRole, sourceFontRole, unavailableAssignedFace, textFace, type FontFaceId, type StudioFontFace } from "../../core/font-resources"
 import { fileMessageKey,hasStandardMenuPreview, optionsScreen, hasSourcePrompt, promptKey, promptStates, standardMenuTextRole, type PromptState } from "../../core/standard-menu-preview"
 import { hudBankFontSize, hudBankOwners, hudBankScale, hudScreen } from "../../core/hud-bank-captions"
 import { installImageCatalogue, imageMaskError, imageRepeatable, imageTileError, imageWrapError, imageOwner, frontendImages, frontendMasks, isImageResourceField, resolveImage, type ImageId, type MaskId,
@@ -859,7 +859,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const coverageText=!playing && (!selectedFaceId || typeof selectedFontStatus==="number")
     ?(standardKey?resolveCaption({"text.key":standardKey},dictionary,english):selectedCaption)?.lines.flat().map(run=>run.text).join(""):undefined
   const glyphCoverage=useDesignGlyphCoverage(identity,coverageText,
-    hudSelection?"bank":standardHeading || isHeading(docs.selected)?"heading":authoredInstance(docs.selected)?"newCaption":"row",exactFont(docs.selected))
+    hudSelection?"bank":standardHeading || isHeading(docs.selected)?"heading":standardEntry?menuEntryTextRole(standardEntry):selectedStatusKey?"status":"row",exactFont(docs.selected))
   const faceRecovery=typeof selectedFontStatus==="string"?unavailableAssignedFace:undefined
   function usesAuthoredTypography(element:string,captions:Record<string,CaptionValues>):element is CaptionTypographyOwner {
     const original=authored?.captionOriginals[element]
@@ -925,7 +925,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     }
     if(!content?.measure)return
     const heading=isHeading(element)
-    const role=heading?"heading":authoredInstance(element)?"newCaption":"row"
+    const role=heading?"heading":"row"
     const originalSize=source[textSize]??defaultMenuFontSize
     const face=font?font.id:resolvedFace(element,sample)
     const originalScale=source["text.scaleX"]
@@ -1306,6 +1306,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               const own=snapshot.captionIndependent?.[id]
               const perUse=localizeCaption(own?.values??{},own?.caption,captionLanguage)
               const next={...perUse.local}
+              if(own?.inheritsLanguageMode)delete next["text.mode"]
               const explicit=snapshot.captionLocalFields?.[id]??[]
               for(const field of ["text.mode","text.key","text.fallback","text.literal","text.formatted"] as const){
                 if(explicit.includes(field) || snapshot.sharedBaseline[id]?.includes(field))continue
@@ -1738,7 +1739,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     return {fields,polygon,button,radiusLimit:size?Math.min(size.width,size.height)/2:0}
   }
   function inspectorFace(id:string,sample:AppearanceSample,target?:"baseline"|"shared"){
-    const role=docs.owners.get(id)?.hudCaption?"Bank":isHeading(id)||standardMenuTextRole(id)==="heading"||authored?.instances[id]?"Heading":"Standard"
+    const role=sourceFontRole(docs.owners.get(id))??"Heading"
     const source=authored?.fontOriginals[id]??defaultFaceIds[role]
     if(!authored)return source
     const fields:Record<string,FontFaceId|undefined>={...sharedStateFaces(authored.sharedInherited[id]),...authored.stateFontOverrides[id],
@@ -1841,7 +1842,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       return exact?[exact]:[]
     }
     const references=sharedUses.map(id=>{
-      const role=docs.owners.get(id)?.hudCaption?"Bank":isHeading(id) || standardMenuTextRole(id)==="heading" || authored?.instances[id]?"Heading":"Standard"
+      const role=sourceFontRole(docs.owners.get(id))??"Heading"
       const base=authored?.fontOriginals[id]??defaultFaceIds[role]
       return resolveSampleField(base,textFace,faces,sharedSample,authored?.stateFontOriginals[id])
     })
@@ -2623,6 +2624,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             hitSize={rowSelection?extent(rowSelection,design,designCaptions,activeSample):undefined}
             captionFields={authored?.captionOriginals[docs.selected] && {
               original:authored.captionOriginals[docs.selected],values:committedCaptions[docs.selected]??{},
+              modeResets:authored.captionModeResets?.[docs.selected]??[],
               resolved:caption(docs.selected,designCaptions[docs.selected]),resources,validate:validateCaption,
               generatedKey:authored.localizedCaptions[docs.selected]?.key, availableLanguage:!!availableLanguage,
             }}

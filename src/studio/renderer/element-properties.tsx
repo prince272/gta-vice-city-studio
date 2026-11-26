@@ -19,7 +19,7 @@ import { FocusedFontEditor,FontFamilyPicker } from "./font-family-picker"
 import inspectorPresentation from "../../../resources/catalogue/inspector-presentation.json"
 import {axisSummary,matchesPropertySearch,shortPropertyLabel} from "../../core/inspector-presentation"
 import {PropertyLabel,propertyLabelIds,propertyPresentation,PropertyRestoreMenu} from "./property-label"
-import { defaultFontLabels, exactFontVariants, matchesRoleFace, textFace, type FontFaceId, type FontRole, type StudioFontFace } from "../../core/font-resources"
+import { defaultFontLabels, exactFontVariants, matchesRoleFace, sourceFontRole, textFace, type FontFaceId, type StudioFontFace } from "../../core/font-resources"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
@@ -1585,6 +1585,7 @@ export function GameLanguageProperty({game,readOnly,edit}:{game:GameLanguageInsp
 type CaptionInspector = {
   original:CaptionValues
   values:CaptionValues
+  modeResets:readonly FontResetTarget[]
   resolved:ReturnType<typeof resolveCaption> & {translationFallback?:"english"|"original"}
   generatedKey?:string
   availableLanguage:boolean
@@ -3307,7 +3308,7 @@ export function ElementProperties({localFields,paint,arrangement,installation,ow
   const roleLabel=owner.hudCaption?"Source Font Role":"Vice City Style Preset"
   const showFontFamily=fontSizeSpec && fontMatch
   const showFontRole=fontSizeSpec && matches("Typography",roleLabel)
-  const fontRole:FontRole|undefined=owner.hudCaption?"Bank":headingOwner || standardMenuTextRole(id)==="heading"?"Heading":owner.instance?undefined:"Standard"
+  const fontRole=sourceFontRole(owner)
   const defaultRole=fontRole??"Heading"
   const roleFace=fonts?.faces.find(face=>originalFace?face.id===originalFace:matchesRoleFace(defaultRole,face))
   const defaultFace=roleFace?`${roleFace.family} ${roleFace.style}`:originalFace?"Unavailable font":
@@ -3607,6 +3608,11 @@ export function ElementProperties({localFields,paint,arrangement,installation,ow
   }
   function captionReset(field:CaptionField,label:string){
     if(!captionFields || isLocalizedCaptionField(field) && !captionFields.availableLanguage)return undefined
+    if(field==="text.mode"){
+      const targets=captionFields.modeResets
+      return targets.length?resetField(field,label,true,undefined,target=>targets.includes(target)?
+        {command:"reset",element:id,field,resetTarget:target}:undefined):undefined
+    }
     return resetField(field,label,Object.hasOwn(captionFields.values,field))
   }
   function captionText(field:CaptionContentField,label:string){

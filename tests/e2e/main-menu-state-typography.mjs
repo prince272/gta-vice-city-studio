@@ -197,7 +197,7 @@ async function fullJourney(){
   await preview("Selected")
   await exactRaster(stock)
   assert.equal(await size("Selected").inputValue(),"21")
-  await checkBaselineFamily("Selected","Pricedown Semi Bold","Inherited")
+  await checkBaselineFamily("Selected","Pricedown Black","Inherited")
 
   const familyEdit=await chooseFace("Selected","Bowlby One",primaryFace)
   const selectedFace=familyEdit.overrides[target][stateField("Selected","text.face")]
@@ -297,7 +297,7 @@ async function fullJourney(){
   await preview("Selected")
   await exactRaster(stock)
   assert.deepEqual(await saved(),final)
-  await checkBaselineFamily("Selected","Pricedown Semi Bold","Inherited")
+  await checkBaselineFamily("Selected","Pricedown Black","Inherited")
   assert.equal(await size("Selected").inputValue(),"21")
   assert.equal(await peerRaster(),peerInk)
   for(const state of states){

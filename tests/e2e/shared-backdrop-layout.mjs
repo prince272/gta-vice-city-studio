@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -168,7 +168,7 @@ async function update(design,key,label,value,choice){
 }
 try{
   await open()
-  evidence.stockRaster="eee55ad5f490bbf53a0baa06ab772e8c6630b93b4808973555c15223825770d6"
+  evidence.stockRaster=stockMainMenuRaster
   await same(evidence.stockRaster,"Stock raster before authoring")
   const design=await create(owner,name);await link(owner,name);await shared()
   const fixed=await policy()

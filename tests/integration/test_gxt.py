@@ -20,6 +20,78 @@ from upgrade_saved_project import upgrade_records
 
 
 class AuthoredDictionary(unittest.TestCase):
+    def test_scoped_caption_mode_reset_and_live_shared_fallback(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            studio, text = root/".vice-city-studio", root/"TEXT"
+            studio.mkdir()
+            text.mkdir()
+            stock = {"FEM_MM":"Main Menu","FEP_STG":"Start Game"}
+            for language in ("american","french","german"):
+                (text/(language+".gxt")).write_bytes(authored_main(stock))
+            self.enterContext(patch("authoring.verified_english",return_value=(None,stock)))
+            revision = 0
+            def edit(command,**fields):
+                nonlocal revision
+                result = apply(root,dict(command=command,identity="mode-reset",revision=revision,**fields))
+                revision = result["revision"]
+                return result
+
+            def modes(result,owner=HEADING):
+                return result.get("captionModeResets",{}).get(owner,[])
+
+            def published(result,owner=HEADING):
+                key = result["localizedCaptions"][owner]["key"]
+                return main_strings((studio/"assets/TEXT/french.gxt").read_bytes(),western=False)[1][key]
+
+            create = edit("insert",parent=MAIN,preset="text")["history"][-1]["element"]
+            edit("language",value="french")
+            for owner in (HEADING,create):
+                changed=edit("set",element=owner,field="text.mode",value="formatted")
+                self.assertEqual(modes(changed,owner),["baseline"])
+                restored=edit("reset",element=owner,field="text.mode")
+                self.assertNotIn("french",restored["captionOverrides"].get(owner,{}).get("text.languageModes",{}))
+                self.assertEqual(modes(restored,owner),[])
+            edit("language",value="american")
+            design=edit("shared-create",element=HEADING,value="Reusable heading")["history"][-1]["element"]
+            edit("shared-apply",element=HEADING,design=design)
+            edit("shared-set",design=design,field="text.mode",value="literal")
+            edit("set",element=HEADING,field="text.mode",value="formatted")
+            edit("language",value="french")
+            edit("set",element=HEADING,field="text.mode",value="literal")
+            edit("set",element=HEADING,field="text.literal",value="Sans format")
+            edit("set",element=HEADING,field="text.mode",value="formatted")
+            edit("set",element=HEADING,field="text.formatted",value="~g~Format~s~")
+            restored=edit("reset",element=HEADING,field="text.mode",resetTarget="baseline")
+            self.assertEqual(modes(restored),["shared"])
+            resumed=edit("reset",element=HEADING,field="text.mode",resetTarget="shared")
+            self.assertEqual(modes(resumed),["baseline"])
+            self.assertNotIn("text.mode",resumed["captionLocalFields"][HEADING])
+            self.assertTrue(resumed["captionIndependent"][HEADING]["inheritsLanguageMode"])
+            self.assertEqual(resumed["captionOverrides"][HEADING]["text.languageModes"]["french"],"literal")
+            self.assertEqual(published(resumed),"Sans format")
+            before_reopen=open_record(studio,"mode-reset")["overrides"][HEADING]
+            self.assertNotIn("french",before_reopen.get("text.languageModes",{}))
+            self.assertEqual(modes(edit("undo")),["shared"])
+            self.assertEqual(modes(edit("redo")),["baseline"])
+            self.assertEqual(open_record(studio,"mode-reset")["overrides"][HEADING],before_reopen)
+            en=edit("language",value="american")
+            self.assertEqual(en["captionOverrides"][HEADING]["text.mode"],"formatted")
+            de=edit("language",value="german")["captionOverrides"][HEADING]
+            self.assertEqual(de.get("text.languageModes",{}).get("german",de["text.mode"]),"formatted")
+            edit("language",value="american")
+            edit("shared-set",design=design,field="text.mode",value="formatted")
+            updated=edit("language",value="french")
+            self.assertEqual(updated["captionOverrides"][HEADING]["text.languageModes"]["french"],"formatted")
+            self.assertEqual(published(updated),"~g~Format~s~")
+            edit("shared-set",design=design,field="text.mode",value="literal")
+            copy=edit("duplicate",element=HEADING)["history"][-1]["element"]
+            detached=edit("shared-detach",element=HEADING)
+            for owner in (HEADING,copy):
+                self.assertEqual(detached["captionOverrides"][owner]["text.languageModes"]["french"],"literal")
+                self.assertEqual(published(detached,owner),"Sans format")
+                self.assertNotIn("text.sharedModeLanguages",open_record(studio,"mode-reset")["overrides"][owner])
+
     def test_caption_mode_commits_require_the_captured_language_in_each_scope(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()

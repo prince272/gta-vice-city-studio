@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -52,7 +52,7 @@ async function toggle(id,name,kind,from,key){
 try{
   await open()
   const stock=await designRaster(page)
-  assert.equal(stock,"eee55ad5f490bbf53a0baa06ab772e8c6630b93b4808973555c15223825770d6")
+  assert.equal(stock,stockMainMenuRaster)
   await row(main+"/entry/1").click()
   await toggle(logo,"Vice City Logo","eye",true,"Space")
   assert.notEqual(await designRaster(page),stock)

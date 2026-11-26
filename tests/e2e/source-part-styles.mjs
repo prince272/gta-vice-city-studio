@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -169,7 +169,7 @@ async function sourceJourney(part,properties){
 }
 try{
   await open()
-  const stock="eee55ad5f490bbf53a0baa06ab772e8c6630b93b4808973555c15223825770d6"
+  const stock=stockMainMenuRaster
   await same(stock,"Recorded stock menu raster");evidence.stockRaster=stock
   for(const [part,properties] of Object.entries(samples))await sourceJourney(part,properties)
   evidence.outcome="Passed";delete evidence.step
