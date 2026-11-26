@@ -101,6 +101,26 @@ class FocusedAcceptance(unittest.TestCase):
         self.assertEqual(studio.verify_editor("first"), 1)
         self.assertEqual(self.runs, [])
 
+    def test_child_failures_checkpoint_and_repair_on_retry(self):
+        def malformed(command, **kwargs):
+            studio.save(Path(command[-1]), [])
+            return 0
+
+        for failure, reason in ((malformed, "EDITOR_OBSERVATION_INVALID"),
+                                (lambda *a, **kw: 0, "EDITOR_OBSERVATION_UNAVAILABLE"),
+                                (FileNotFoundError("node"), "EDITOR_LAUNCH_FAILED")):
+            with self.subTest(reason=reason):
+                with patch.object(studio.subprocess, "call", side_effect=failure):
+                    self.assertEqual(studio.verify_editor("first"), 1)
+                report = studio.latest_editor_feedback_report()
+                receipt = report["checks"]["first"]
+                self.assertFalse(report["gameplayStayedStopped"])
+                self.assertEqual((receipt["outcome"], receipt["runnerError"]), ("Failed", reason))
+                archive = (self.root / receipt["evidence"]).with_suffix(".receipt.json")
+                self.assertEqual(json.loads(archive.read_bytes()), receipt)
+                self.assertEqual(studio.verify_editor("first", resume=True), 0)
+                self.assertEqual(studio.latest_editor_feedback_report()["checks"]["first"]["outcome"], "Passed")
+
     def test_invalid_mapping_in_later_area_is_rejected_before_plan_or_execution(self):
         self.areas["second"]=("second.mjs",("field/absent",))
         for plan in (True,False):

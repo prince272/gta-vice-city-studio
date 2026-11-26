@@ -1,0 +1,210 @@
+"""Run the registered service and verifier tests without acquiring a desktop."""
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+from storage import ROOT
+
+
+@dataclass(frozen=True)
+class Suite:
+    name: str
+    description: str
+    script: str
+    sites: tuple[str, ...]
+
+    def command(self):
+        if self.script.endswith(".py"):
+            return [sys.executable, self.script]
+        return ["node", "--test", "--test-reporter=tap", self.script]
+
+    def reproduction(self):
+        return ["python" if part == sys.executable else part for part in self.command()]
+
+
+PRODUCT_SUITES = (
+    Suite("inspector-presentation", "Inspector assignments, eligible owners and state controls",
+          "tests/integration/test_requirement_discovery.py",
+          ("tools/inspector_presentation.py", "resources/catalogue/inspector-presentation.json")),
+    Suite("engine-evidence", "Retained captures and pinned engine sources",
+          "tests/integration/test_engine_evidence.py", ("tools/engine_evidence.py", "tools/candidate.py")),
+    Suite("splash-asset-index", "PC splash dictionaries, palette bytes and source recovery",
+          "tests/integration/splash-assets.test.mjs",
+          ("src/studio/main/splash-assets.cjs", "src/core/splash-assets.ts", "tests/integration/splash-assets.test.mjs")),
+    Suite("navigation-graph", "Compiled routes, Back rules, dispatch and authored navigation",
+          "tests/integration/navigation-graph.test.mjs",
+          ("src/core/navigation-graph.ts", "src/core/standard-menu-preview.ts", "resources/catalogue/standard-menu-text.json",
+           "resources/catalogue/menu-commands.json", "resources/catalogue/menu-navigation-profile.json", "resources/catalogue/wasm-menus.json")),
+    Suite("container-presentation", "Resolved layout in the compiled shared presenter",
+          "tests/integration/container-layout.test.mjs", ("tools/patches/studio-diagnostics.patch", "src/designer/container-layout.ts")),
+    Suite("authoring-journal", "Revision conflicts, interrupted-file recovery and history validation",
+          "tests/integration/test_authoring.py", ("src/services/authoring.py", "src/services/connect.py")),
+    Suite("gxt", "Dictionary encoding, discovery, migration and authoring",
+          "tests/integration/test_gxt.py", ("tools/gxt.py", "src/services/connect.py")),
+    Suite("host-resources", "Read-only loopback manifest, GXT byte ranges and isolation headers",
+          "tests/integration/resource-host.test.cjs", ("src/studio/runtime-host/server.cjs",)),
+    Suite("menu-sizing", "Fixed dimensions with pending caption measurements",
+          "tests/integration/menu-sizing.test.mjs", ("src/core/menu-document.ts",)),
+    Suite("texture-validation", "Reject damaged native texture payloads before authoring",
+          "tests/integration/test_texture_validation.py", ("tools/installation.py", "src/services/image_resources.py")),
+)
+
+SUITES = PRODUCT_SUITES + (
+    Suite("focused-acceptance", "Editor acceptance, interrupted runs and retained evidence",
+          "tests/integration/test_focused_acceptance.py", ("tools/studio.py", "tools/product_gate.py")),
+    Suite("editor-batch", "Feedback isolation, scheduling and area dependencies",
+          "scripts/test_verify_editor_batch.py", ("scripts/verify_editor_batch.py", "tools/editor_evidence.py")),
+    Suite("editor-change-impact", "Changed paths and the stopped-area dependency graph",
+          "tests/integration/test_editor_change_impact.py", ("tools/editor_evidence.py", "scripts/verify_editor_batch.py")),
+    Suite("editor-triage", "Historical observations, damaged receipts and failure reports",
+          "tests/integration/test_editor_triage.py", ("tools/editor_triage.py",)),
+    Suite("service-checks", "Suite discovery, harness failures and verification verdicts",
+          "tests/integration/test_service_checks.py", ("tools/service_checks.py",)),
+    Suite("project-health", "Host prerequisites, dependency drift and renderer build identity",
+          "tests/integration/test_project_health.py", ("tools/project_health.py",)),
+)
+
+
+def unregistered_tests(root):
+    registered = {suite.script for suite in SUITES}
+    return sorted(p.relative_to(root).as_posix() for folder in ("tests/integration", "scripts")
+                  for p in (root / folder).rglob("*") if p.is_file()
+                  and (p.match("test_*.py") or p.match("*.test.[cm]js") or p.match("*.test.js"))
+                  and p.relative_to(root).as_posix() not in registered)
+
+
+def read_tail(stream):
+    # A failing child can print an entire journal. Only the framework summary
+    # is needed here. Capture on disk and bound the diagnostic reader's memory.
+    size = stream.seek(0, 2)
+    stream.seek(max(0, size - 64 * 1024))
+    return stream.read().decode("utf-8", errors="replace")
+
+
+def verdict(suite, code, stdout, stderr, root):
+    if suite.script.endswith(".py"):
+        summary = re.search(r"(?m)^Ran (\d+) tests? in [^\r\n]+\s+(OK|FAILED|NO TESTS RAN)(?: \(([^)]+)\))?\s*\Z", stderr)
+        count = int(summary[1]) if summary else None
+        incomplete = bool(summary and summary[3])
+        succeeded = bool(summary and summary[2] == "OK")
+    else:
+        # Tests can print arbitrary comments. Use only the TAP footer emitted
+        # by Node, and exclude the synthetic file test for an empty module.
+        footer = re.search(r"(?m)^1\.\.\d+\r?\n# tests (\d+)\r?\n# suites \d+\r?\n# pass (\d+)\r?\n"
+                           r"# fail (\d+)\r?\n# cancelled (\d+)\r?\n# skipped (\d+)\r?\n# todo (\d+)\r?\n"
+                           r"# duration_ms [\d.]+\s*\Z", stdout)
+        count = int(footer[1]) if footer else None
+        incomplete = bool(footer and any(int(n) for n in footer.group(4, 5, 6)))
+        succeeded = bool(footer and int(footer[3]) == 0 and int(footer[2]) == count)
+        if count == 1:
+            # Node escapes Windows separators in TAP and may use a relative path.
+            names = re.findall(r"(?m)^ok 1 - ([^\r\n]+)\r?$", stdout)
+            script = Path(suite.script).as_posix().replace("\\", "/")
+            if names and names[-1].replace("\\\\", "/").replace("\\", "/") in {script, (root / script).as_posix()}:
+                count = 0
+    if count == 0:
+        return "BLOCKED", "CHECK_NO_TESTS", count
+    if code:
+        return "FAIL", "CHECK_PROCESS_FAILED", count
+    if count is None:
+        return "BLOCKED", "CHECK_SUMMARY_MISSING", None
+    if incomplete:
+        return "BLOCKED", "CHECK_INCOMPLETE", count
+    if not succeeded:
+        return "FAIL", "CHECK_FRAMEWORK_FAILED", count
+    return "PASS", "CHECK_PASSED", count
+
+
+ACTIONS = {
+    "CHECK_NO_TESTS": "Restore test discovery and rerun this suite.",
+    "CHECK_PROCESS_FAILED": "Run the reproduction command and inspect its first failure.",
+    "CHECK_SUMMARY_MISSING": "Check the framework entry point and its final test summary.",
+    "CHECK_INCOMPLETE": "Inspect skipped, cancelled, expected-failure or pending tests and their prerequisites.",
+    "CHECK_FRAMEWORK_FAILED": "Inspect the failing test and the framework exit status.",
+    "CHECK_LAUNCH_FAILED": "Check access to the suite executable and workspace.",
+    "CHECK_SCRIPT_MISSING": "Restore the registered test file or reconcile its registration.",
+    "CHECK_TIMEOUT": "Run the suite alone to locate the operation that stopped progressing.",
+}
+
+
+def failure_location(suite, root, stdout, stderr):
+    # Only publish reviewed filenames and numeric line numbers. Free-form
+    # exceptions and assertion values can contain user paths or journal data.
+    allowed = {str((root / site).absolute()).replace("\\", "/").casefold(): site
+               for site in (suite.script, *suite.sites)}
+    if suite.script.endswith(".py"):
+        trace = stderr.partition("Traceback (most recent call last):")[2].split("\n====", 1)[0]
+        frames = reversed(re.findall(r'File "([^"\n]+)", line (\d{1,8})', trace))
+    else:
+        frames = re.findall(r"(?m)^\s*location: ['\"]([^\r\n]+?):(\d{1,8}):\d+['\"]", stdout)
+    for path, line in frames:
+        site = allowed.get(path.replace("\\\\", "/").replace("\\", "/").casefold())
+        if site:
+            return {"file": site, "line": int(line)}
+    return None
+
+
+def run_suite(suite, root=ROOT, timeout=900):
+    start = time.monotonic()
+    code = count = None
+    location = None
+    status, reason = "BLOCKED", "CHECK_SCRIPT_MISSING"
+    if (root / suite.script).is_file():
+        try:
+            with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
+                process = subprocess.run(suite.command(), cwd=root, stdout=stdout, stderr=stderr, timeout=timeout)
+                code = process.returncode
+                out, err = read_tail(stdout), read_tail(stderr)
+                status, reason, count = verdict(suite, code, out, err, root)
+                if status == "FAIL":
+                    location = failure_location(suite, root, out, err)
+        except subprocess.TimeoutExpired:
+            reason = "CHECK_TIMEOUT"
+        except OSError:
+            reason = "CHECK_LAUNCH_FAILED"
+    report = dict(suite=suite.name, status=status, id=reason, tests=count, exitCode=code,
+                  seconds=round(time.monotonic() - start, 3), script=suite.script)
+    if status != "PASS":
+        report.update(nextAction=ACTIONS[reason], reproduce=suite.reproduction())
+        if location:
+            report["location"] = location
+    return report
+
+
+def service_results(suites=PRODUCT_SUITES):
+    # Distinct child processes, private temporary journals, read-only retail.
+    with ThreadPoolExecutor(max_workers=min(8, len(suites))) as pool:
+        return list(zip(suites, pool.map(run_suite, suites)))
+
+
+def check(names, json_output=False, list_only=False):
+    suites = tuple(s for s in SUITES if not names or s.name in names)
+    missing = unregistered_tests(ROOT) if not names else []
+    if list_only:
+        rows = [dict(suite=s.name, script=s.script, description=s.description) for s in suites]
+    else:
+        rows = [result for _, result in service_results(suites)]
+    if json_output:
+        print(json.dumps(dict(schema=1, mode="list" if list_only else "check",
+                              suites=rows, unregisteredTests=missing), ensure_ascii=True))
+    else:
+        for row in rows:
+            if list_only:
+                print(row["suite"], row["script"], row["description"], sep="  ")
+            else:
+                count = row["tests"] if row["tests"] is not None else "unknown"
+                unit = "test" if count == 1 else "tests"
+                print(f"{row['status']:7} {row['suite']}  {count} {unit}  {row['seconds']:.3f}s")
+                if "nextAction" in row:
+                    if frame := row.get("location"):
+                        print(f"  {frame['file']}:{frame['line']}")
+                    print(f"  {row['id']}  {row['nextAction']}\n  " + " ".join(row["reproduce"]))
+        for script in missing:
+            print("BLOCKED  CHECK_UNREGISTERED_TEST", json.dumps(script))
+    return int(bool(missing) or any(row.get("status", "PASS") != "PASS" for row in rows))

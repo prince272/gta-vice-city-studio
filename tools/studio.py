@@ -6,10 +6,14 @@ import subprocess
 import sys
 import uuid
 import time
-from concurrent.futures import ThreadPoolExecutor
+if sys.version_info < (3, 12):
+    sys.exit("Vice City Studio tools require Python 3.12 or later.")
+
+from service_checks import SUITES, check, service_results
 
 from editor_areas import EDITOR_AREAS, resolve_editor_area
-from editor_evidence import LEASED_AREAS, area_identities, desktop_owner, editor_environment, retained
+from editor_evidence import (LEASED_AREAS, area_identities, desktop_owner, editor_environment,
+                             retained, stopped_observation_passed)
 from requirement_stages import targets
 from pathlib import Path
 from collections import Counter, defaultdict
@@ -194,6 +198,30 @@ def pending_editor_requirements(rows, coverage, checks):
     return sorted(pending)
 
 
+def editor_child(command, output):
+    """Preserve an interrupted attempt, but checkpoint ordinary runner failures."""
+    try:
+        code = subprocess.call(command, cwd=ROOT)
+    except OSError:
+        return None, {}, "EDITOR_LAUNCH_FAILED"
+    try:
+        if output.resolve() != output:
+            return code, {}, "EDITOR_ARTIFACT_UNAVAILABLE"
+        observed = json.loads(output.read_bytes())
+    except OSError:
+        return code, {}, "EDITOR_OBSERVATION_UNAVAILABLE"
+    except (ValueError, RecursionError):
+        return code, {}, "EDITOR_OBSERVATION_INVALID"
+    if not isinstance(observed, dict):
+        return code, {}, "EDITOR_OBSERVATION_INVALID"
+    return code, observed, None
+
+
+def stopped_through_batch(checks):
+    return bool(checks) and all(type(r.get("gameplaySessionsStarted")) is int
+                                and r["gameplaySessionsStarted"] == 0 for r in checks.values())
+
+
 def verify_editor(area=None, *additional_areas, resume=False, plan=False, acceptance=False):
     requested = list(dict.fromkeys((area, *additional_areas))) if area else list(EDITOR_AREAS)
     selected = list(dict.fromkeys(resolve_editor_area(name, EDITOR_AREAS) for name in requested))
@@ -270,15 +298,25 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, accept
         invocation = ["node", "--experimental-strip-types", script, str(output)]
         if name in LEASED_AREAS:
             invocation.append("--require-qa-lease")
-        exit_code = subprocess.call(invocation, cwd=ROOT)
+        exit_code, observed, runner_error = editor_child(invocation, output)
         player_after = player_state()
-        try:
-            observed = json.loads(output.read_bytes())
-        except (OSError, ValueError):
-            observed = {}
         starts = observed.get("gameplaySessionsStarted")
-        passed = (exit_code == 0 and observed.get("outcome") == "Passed" and type(starts) is int
-                  and starts == 0 and player_before == player_after)
+        sha256 = None
+        captures = {}
+        try:
+            if output.is_file() and output.resolve() == output:
+                sha256 = digest(output)
+            for capture in directory.glob("*.png"):
+                if capture.resolve() != capture or not capture.is_file():
+                    runner_error = "EDITOR_ARTIFACT_UNAVAILABLE"
+                    break
+                captures[capture.name] = digest(capture)
+        except OSError:
+            runner_error = "EDITOR_ARTIFACT_UNAVAILABLE"
+        if runner_error:
+            receipt["runnerError"] = runner_error
+        passed = (not runner_error and sha256 and exit_code == 0
+                  and stopped_observation_passed(observed) and player_before == player_after)
         inputs = editor_dependencies()
         sampled_candidate = verification_identity()
         if receipt["dependencies"] != inputs[name] or not current(feedback_run) or digest(spec) != specification:
@@ -286,8 +324,7 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, accept
         receipt.update(outcome="Invalidated" if name in changed_during_check else ("Passed" if passed else "Failed"),
                        exitCode=exit_code, seconds=round(time.monotonic() - start, 3),
                        gameplaySessionsStarted=starts, playerBefore=player_before, playerAfter=player_after,
-                       sha256=digest(output) if output.is_file() else None,
-                       captures={p.name: digest(p) for p in directory.glob("*.png")})
+                       sha256=sha256, captures=captures)
         save(output.with_suffix(".receipt.json"), receipt)
         save(index, report)
         save(run_dir / "report.json", report)
@@ -302,7 +339,7 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, accept
         report.update(finalCandidate=final_candidate,
                       changedAreaDependencies=report["changedAreaDependencies"],
                       validatedAreas=sorted(name for name in selected if name in validated),
-                      gameplayStayedStopped=all(r.get("gameplaySessionsStarted") == 0 for r in report["checks"].values()))
+                      gameplayStayedStopped=stopped_through_batch(report["checks"]))
         save(run_dir / "report.json", report)
         save(index, report)
         print(f"Focused feedback complete. Report {run_dir / 'report.json'}")
@@ -313,7 +350,7 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, accept
     complete = ready and not missing and not remaining and current()
     report.update(finalCandidate=final_candidate, missingEditorAreas=missing,
                   pendingRequirements=remaining, editorAcceptance="Passed" if complete else "Incomplete",
-                  gameplayStayedStopped=all(r.get("gameplaySessionsStarted") == 0 for r in report["checks"].values()))
+                  gameplayStayedStopped=stopped_through_batch(report["checks"]))
     save(run_dir / "report.json", report)
     save(index, report)
     validated = accepted_editor_checks(latest, None if feedback_run else final_candidate,
@@ -396,39 +433,6 @@ def editor_status(requirement=None):
                               reusableAreas=len(valid), exactAreas=len(exact),
                               outstandingEditorRequirements=len(pending_editor_requirements(rows, coverage, valid)),
                               editorVerification=Counter(r["editorVerification"] for r in progress.values())), indent=2))
-
-
-SERVICE_CHECKS = (
-    ("inspector-presentation","Inspector assignments match discovered IDs, eligible owners and state controls",
-     [sys.executable,"tests/integration/test_requirement_discovery.py"],["tools/inspector_presentation.py","resources/catalogue/inspector-presentation.json"]),
-    ("engine-evidence","Retained captures and live pinned engine sources match the accepted build",
-     [sys.executable,"tests/integration/test_engine_evidence.py"],["tools/engine_evidence.py","tools/candidate.py"]),
-    ("splash-asset-index","Indexed PC splash dictionaries, exact palette bytes and source recovery",
-     ["node","--test","tests/integration/splash-assets.test.mjs"],
-     ["src/studio/main/splash-assets.cjs","src/core/splash-assets.ts","tests/integration/splash-assets.test.mjs"]),
-    ("navigation-graph","Compiled screen routes, Back rules, dispatcher source and authored navigation",
-     ["node","--test","tests/integration/navigation-graph.test.mjs"],
-     ["src/core/navigation-graph.ts","src/core/standard-menu-preview.ts","resources/catalogue/standard-menu-text.json",
-      "resources/catalogue/menu-commands.json","resources/catalogue/menu-navigation-profile.json","resources/catalogue/wasm-menus.json"]),
-    ("container-presentation","Resolved layout in the compiled shared presenter",
-     ["node","--test","tests/integration/container-layout.test.mjs"],["tools/patches/studio-diagnostics.patch","src/designer/container-layout.ts"]),
-    ("authoring-journal","Revision conflicts, interrupted-file recovery and history validation",
-     [sys.executable,"tests/integration/test_authoring.py"],["src/services/authoring.py","src/services/connect.py"]),
-    ("gxt","Dictionary encoding, discovery, migration and authoring",
-     [sys.executable,"tests/integration/test_gxt.py"],["tools/gxt.py","src/services/connect.py"]),
-    ("host-resources","Read-only loopback manifest, real GXT range reads and isolated response headers",
-     ["node","--test","tests/integration/resource-host.test.cjs"],["src/studio/runtime-host/server.cjs"]),
-)
-
-
-def service_results(names=()):
-    def run(check):
-        start = time.monotonic()
-        proc = subprocess.run(check[2], cwd=ROOT, capture_output=True, text=True)
-        return check, proc, round(time.monotonic()-start, 3)
-    # Distinct processes, private temporary journals, read-only engine/retail.
-    with ThreadPoolExecutor(max_workers=len(SERVICE_CHECKS)) as pool:
-        return list(pool.map(run, (check for check in SERVICE_CHECKS if not names or check[0] in names)))
 
 
 def verify(gate,fresh=False):
@@ -515,10 +519,19 @@ if __name__ == "__main__":
         "heading-duplicate": ("main-menu-heading", "--heading-duplicate"),
     }
     sub.add_parser("diagnose").add_argument("interaction", choices=diagnostics)
+    triage = sub.add_parser("triage", help="Inspect a retained stopped-editor run without launching Studio")
+    triage.add_argument("run", type=Path, help="Run directory under out/test-runs/editor-only")
+    triage.add_argument("area", help="Registered stopped-editor area or unique alias")
+    triage.add_argument("--json", action="store_true", help="Print bounded machine-readable evidence")
     sub.add_parser("inventory")
     sub.add_parser("build")
-    sub.add_parser("check", help="Run independent service integration suites concurrently").add_argument(
-        "--suite", choices=[s[0] for s in SERVICE_CHECKS], action="append", default=[])
+    sub.add_parser("doctor", help="Read-only checks of host, dependencies and build prerequisites").add_argument(
+        "--json", action="store_true", help="Print the structured environment report")
+    checks = sub.add_parser("check", help="Run registered service and verifier tests")
+    checks.add_argument("--suite", choices=[s.name for s in SUITES], action="append", default=[],
+                        help="Limit execution to this suite (repeatable)")
+    checks.add_argument("--list", action="store_true", help="Show selected suites and check discovery without execution")
+    checks.add_argument("--json", action="store_true", help="Print the structured suite report")
     sub.add_parser("status").add_argument("requirement", nargs="?")
     verify_args=sub.add_parser("verify")
     verify_mode=verify_args.add_mutually_exclusive_group(required=True)
@@ -539,17 +552,20 @@ if __name__ == "__main__":
             player = player_state()
             area, flag = diagnostics[args.interaction]
             output = directory / (args.interaction + ".json")
-            status = subprocess.call(["node", "--experimental-strip-types", EDITOR_AREAS[area][0],
-                                      str(output), flag], cwd=ROOT)
-            observed = json.loads(output.read_bytes()) if output.is_file() else {}
+            status, observed, error = editor_child(
+                ["node", "--experimental-strip-types", EDITOR_AREAS[area][0], str(output), flag], output)
             print(f"{output}: {time.monotonic()-start:.1f}s")
-            sys.exit(int(bool(status or observed.get("outcome") != "Passed" or
-                              observed.get("gameplaySessionsStarted") != 0 or player != player_state())))
+            if error:
+                print(error, file=sys.stderr)
+            sys.exit(int(bool(error or status or not stopped_observation_passed(observed) or player != player_state())))
+    if args.command == "doctor":
+        from project_health import doctor
+        sys.exit(doctor(args.json))
     if args.command == "check":
-        results = service_results(args.suite)
-        for (name, *_), result, seconds in results:
-            print(f"{name} ({seconds}s) exit {result.returncode}\n" + result.stdout + result.stderr)
-        sys.exit(int(any(proc.returncode for _, proc, _ in results)))
+        sys.exit(check(args.suite, args.json, args.list))
+    if args.command == "triage":
+        from editor_triage import run
+        sys.exit(run(ROOT, args.run, resolve_editor_area(args.area, EDITOR_AREAS), args.json))
     if args.command == "status":
         sys.exit(editor_status(args.requirement))
     if args.command == "verify":

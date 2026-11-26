@@ -65,6 +65,34 @@ def verified_english(root):
     return identity, strings
 
 
+def validate_raster_levels(data, offset, limit, fmt, width, height, levels, compression):
+    if not width or not height or not levels:
+        raise ValueError(f"Invalid native texture dimensions or level count at byte {offset - 8}")
+    # The D3D8 reader consumes a BGRA palette before the length-prefixed levels.
+    palette_entries = 32 if fmt & 0x4000 else 256 if fmt & 0x2000 else 0
+    palette_size = 4 * palette_entries
+    if offset + palette_size > limit:
+        raise ValueError(f"Texture palette at byte {offset} requires {palette_size} bytes, {limit - offset} available")
+    offset += palette_size
+    for level in range(levels):
+        if offset + 4 > limit:
+            raise ValueError(f"Missing texture level {level} size at byte {offset}")
+        size, = struct.unpack_from("<I", data, offset)
+        offset += 4
+        if size == 0 or offset + size > limit:
+            raise ValueError(f"Texture level {level} at byte {offset} declares {size} bytes, {limit - offset} available")
+        # Compare indexed and DXT payloads with the pinned D3D8 level sizes.
+        expected = None
+        if compression in (1, 2, 3, 4, 5):
+            expected = ((width + 3) // 4) * ((height + 3) // 4) * (8 if compression == 1 else 16)
+        elif not compression and palette_entries:
+            expected = width * height
+        if expected is not None and size != expected:
+            raise ValueError(f"Texture level {level} at byte {offset} requires {expected} bytes, declared {size}")
+        offset += size
+        width, height = max(1, width // 2), max(1, height // 2)
+
+
 def textures(data):
     def chunks(start, end):
         while start < end:
@@ -77,14 +105,14 @@ def textures(data):
                 raise ValueError("Truncated RenderWare chunk")
             yield kind, first, start
 
-    kind, first, end = next(chunks(0, len(data)))
+    kind, first, end = next(chunks(0, len(data)), (None, 0, 0))
     if kind != 0x16:
         raise ValueError("Expected a RenderWare TXD dictionary")
     items = []
     for kind, first, end in chunks(first, end):
         if kind != 0x15:
             continue
-        kind, start, limit = next(chunks(first, end))
+        kind, start, limit = next(chunks(first, end), (None, 0, 0))
         if kind != 1 or limit - start < 88:
             raise ValueError("Malformed native texture")
         platform, = struct.unpack_from("<I", data, start)
@@ -93,6 +121,7 @@ def textures(data):
         def name(position):
             return data[position:position+32].split(b"\0", 1)[0].decode("cp1252")
         fmt, alpha, w, h, depth, mip, _, compression = struct.unpack_from("<IIHHBBBB", data, start+72)
+        validate_raster_levels(data, start + 88, limit, fmt, w, h, mip, compression)
         items.append(dict(name=name(start+8), mask=name(start+40), width=w, height=h,
                           rasterFormat=fmt, hasAlpha=bool(alpha), depth=depth, mips=mip, compression=compression))
     if not items:
@@ -165,8 +194,13 @@ def inventory(root, dictionaries=None):
         tables, english = english_dictionary["tables"], english_dictionary["strings"]
     fingerprint = resource_fingerprint(entries)
     project_entries = [entry for entry in entries if not direct_dictionary(entry["path"])]
-    artwork = {f: textures(by_name["models/" + f + ".txd"].read_bytes())
-               for f in ("fronten1", "fronten2", "fonts", "hud")}
+    artwork = {}
+    for name in ("fronten1", "fronten2", "fonts", "hud"):
+        resource = f"models/{name}.txd"
+        try:
+            artwork[name] = textures(by_name[resource].read_bytes())
+        except ValueError as error:
+            raise ValueError(f"{resource}: {error}") from error
     return dict(schema=1, sha256=fingerprint, projectIdentity=resource_fingerprint(project_entries),
                 files=len(entries), bytes=sum(x["size"] for x in entries),
                 operations=["read"], authoredStorePresent=(root / ".vice-city-studio").exists(),

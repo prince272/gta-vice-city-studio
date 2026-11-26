@@ -12,6 +12,7 @@ from engine_evidence import can_reuse, records, run_context, source_identity
 from installation import digest, inventory
 from protected_inputs import player_state
 from requirement_stages import targets
+from service_checks import unregistered_tests
 from storage import ROOT, STATE, save
 
 
@@ -40,7 +41,24 @@ def verified_rows(rows, gate, root):
     return bool(required)
 
 
+def service_witness(suite, result):
+    # Keep evidence for independent suites if a registered source disappears.
+    # A missing input can never support a passing service witness.
+    hashes = {}
+    for site in (suite.script, *suite.sites):
+        try:
+            hashes[site] = digest(ROOT / site)
+        except OSError:
+            hashes[site] = None
+    if not all(hashes.values()) and result["status"] == "PASS":
+        result = dict(result, status="BLOCKED", id="CHECK_EVIDENCE_UNAVAILABLE",
+                      nextAction="Restore the registered inputs and rerun this suite.")
+    return dict(result, test=hashes[suite.script], inputs={site: hashes[site] for site in suite.sites})
+
+
 def verify_ready(gate, fresh, rows, previous, editor_candidate, identity, validate_editor, service_results):
+    if missing_tests := unregistered_tests(ROOT):
+        raise ValueError(f"{len(missing_tests)} unregistered test file(s). Run python tools/studio.py check --list.")
     manifest_path = STATE / "installation.json"
     observed = inventory(ROOT / "game-data")
     player_before = player_state()
@@ -48,23 +66,27 @@ def verify_ready(gate, fresh, rows, previous, editor_candidate, identity, valida
     same = baseline["entries"] == observed["entries"] and baseline["sha256"] == observed["sha256"]
     # Partial witnesses have their own IDs. Never promote the broader named case
     # on the strength of a subset (e.g. ENG-01 still needs player-save isolation).
-    def witness(key, name, sites, test, evidence, passed):
+    def witness(key, name, sites, test, evidence, passed, blocked=False):
         rows["A/increment/" + key] = dict(gate="A", name=name, section="Phase 1 / early Windows proof",
-             implementation=sites, tests=[test], evidence=evidence, result="Passed" if passed else "Failed")
+             implementation=sites, tests=[test], evidence=evidence,
+             result="Blocked" if blocked else "Passed" if passed else "Failed")
 
     witness("installation", "Installed resource inventory matches its protected baseline",
         ["tools/installation.py"], "python tools/studio.py inventory",
         [dict(path="docs/local-state/installation.json", sha256=digest(manifest_path))], same)
     container_service = None
-    for (key, name, command, sites), result, seconds in service_results():
-        path=STATE/(key+"-test.json")
-        save(path,dict(exitCode=result.returncode,seconds=seconds,output=(result.stdout+result.stderr).strip(),
-             test=digest(ROOT/command[-1]),inputs={site:digest(ROOT/site) for site in sites}))
+    for suite, result in service_results():
+        path = STATE / (suite.name + "-test.json")
+        record = service_witness(suite, result)
+        save(path, record)
         proof = dict(path=path.relative_to(ROOT).as_posix(),sha256=digest(path))
-        if key == "container-presentation":
-            container_service = (" ".join(command), proof, result.returncode)
+        passed = record["status"] == "PASS"
+        command = " ".join(suite.reproduction())
+        if suite.name == "container-presentation":
+            container_service = (command, proof, record["status"])
         else:
-            witness(key,name,sites," ".join(command),[proof],result.returncode==0)
+            witness(suite.name, suite.description, list(suite.sites), command, [proof], passed,
+                    blocked=record["status"] == "BLOCKED")
     shell_test = "tests/e2e/embedded-engine.mjs"
     command = ["node", shell_test, "--shell"]
     shell_path = ROOT / "out/test-runs/windows-shell/observations.json"
@@ -424,13 +446,13 @@ def verify_ready(gate, fresh, rows, previous, editor_candidate, identity, valida
                            evidence=[dict(path=focused[name]["evidence"], sha256=focused[name]["sha256"])
                                      for name in required], result="Passed", next="")
     if container_service:
-        command, proof, exit_code = container_service
+        command, proof, status = container_service
         for key in ("A/family/container-group-presets", "A/family/panel",
                     "A/section/authoritative-properties-inspector-visual-blueprint-all-24-families"):
             rows[key]["tests"].append(command)
             rows[key]["evidence"].append(proof)
-            if exit_code:
-                rows[key]["result"] = "Failed"
+            if status != "PASS" and rows[key]["result"] != "Failed":
+                rows[key]["result"] = "Blocked" if status == "BLOCKED" else "Failed"
     for row in rows.values():
         if canonical := row.get("sameObligationAs"):
             proof = rows[canonical]

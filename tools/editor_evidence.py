@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import socket
+import subprocess
 import sys
 import ctypes
 import locale
@@ -16,6 +17,12 @@ from engine_evidence import run_context, source_identity
 from installation import digest, inventory
 from protected_inputs import player_state
 from storage import ROOT, STATE
+
+
+# A computed import can start with a quote (e.g. './' + name). Only a
+# complete literal argument can be narrowed by its spelling in the source.
+COMPUTED_IMPORT = re.compile(r"""\b(?:import|require)\s*\((?!\s*(?:"[^"\\\n]*"|'[^'\\\n]*')\s*[,)])""")
+JS_EXTENSIONS = {".js", ".cjs", ".mjs", ".ts", ".cts", ".mts"}
 
 
 def fingerprint(value):
@@ -47,12 +54,18 @@ def runtime_packages():
             elif name not in meta.get("optionalDependencies", {}):
                 raise ValueError("Missing installed runtime dependency " + name)
     # A new bare package import in a host or test expands the input set.
-    pattern = re.compile(r"""(?:from\s+|(?:import|require)\(\s*)["']([^"']+)["']""")
+    # Bare side-effect imports start statements. Action strings such as
+    # "asset:import" must not expand the scope to every installed package.
+    pattern = re.compile(r"""(?:\bfrom\s+|\b(?:import|require)\s*\(\s*|(?:^|[;}]|\*/)\s*import\s*)["']([^"'\r\n]+)["']""",
+                         re.MULTILINE)
     for folder in ("src/studio/main", "src/studio/preload", "src/studio/runtime-host", "tests/e2e"):
         for p in files_in(ROOT / folder):
-            if p.suffix not in {".cjs", ".mjs"}:
+            if p.suffix not in JS_EXTENSIONS or p.is_relative_to(ROOT / "src/studio/runtime-host/guest"):
                 continue
-            for name in pattern.findall(p.read_text(encoding="utf-8")):
+            source = p.read_text(encoding="utf-8")
+            if COMPUTED_IMPORT.search(source):
+                return files_in(modules)
+            for name in pattern.findall(source):
                 if name.startswith((".", "node:")):
                     continue
                 parts = name.split("/")
@@ -114,20 +127,20 @@ def editor_environment():
     return journal_environments(host)
 
 
-def area_identities(areas, environment):
-    # Every stopped journey loads the same Vite renderer. Treat that entire
-    # bundle, its sources, the shell, service, resources and fixture as shared.
-    # The gameplay guest cannot execute on a passing zero-guest journey.
-    roots = ("src", "tools", "scripts", "resources", "tests/fixtures",
-             "out/studio-build/renderer")
-    guest = ROOT / "src/studio/runtime-host/guest"
-    shared = [p for folder in roots for p in files_in(ROOT / folder) if not p.is_relative_to(guest)]
-    shared.extend(ROOT / name for name in ("Prompt.md", "package.json", "package-lock.json", "tsconfig.json",
-                  "components.json", "vite.config.ts", "docs/local-state/installation.json",
-                  "docs/local-state/catalogue-build.json", "out/game-builds/wasm-release/src/studio-design.wasm",
-                  "out/game-builds/wasm-release/src/studio-design.mjs"))
-    # Helpers, unknown files and fixtures default to shared. Known independently
-    # invoked scripts are private unless referenced by another check/helper.
+SHARED_DIRS = ("src", "tools", "scripts", "resources", "tests/fixtures", "out/studio-build/renderer")
+GUEST_DIR = "src/studio/runtime-host/guest"
+SHARED_FILES = ("Prompt.md", "package.json", "package-lock.json", "tsconfig.json", "components.json",
+                "vite.config.ts", "docs/local-state/installation.json", "docs/local-state/catalogue-build.json",
+                "out/game-builds/wasm-release/src/studio-design.wasm", "out/game-builds/wasm-release/src/studio-design.mjs")
+BANK_SAMPLER = "tools/bank_font_fixture.py"
+# Data-only registrations bind each area's own assertions below. The remaining
+# readers operate on finished observations, and never run inside a journey.
+OFFLINE_FILES = {"tools/editor_areas.py", "tools/product_gate.py", "tools/main_menu_inventory.py",
+                 "tools/editor_triage.py", "scripts/profile_editor_run.py", "scripts/test_verify_editor_batch.py"}
+
+
+def area_test_files(areas):
+    """Resolve the test entries used by each area, including transitive helper references."""
     entries = {ROOT / script for script, _ in areas.values()}
     # Standalone product journeys and the shared JS helpers are traversed
     # by reference. New/unreviewed support files stay in the common inputs.
@@ -138,26 +151,19 @@ def area_identities(areas, environment):
                      "clipboard-lease.py", "native_caption.py", "warm_inputs.py", "folder_picker.py")
     entries.update(p for name in known_scripts if (p := ROOT / "tests/e2e" / name).is_file())
     helpers = set(files_in(ROOT / "tests/e2e")) - entries
-    shared.extend(helpers)
-    # This reference sampler runs only when a journey asks for the HUD Bank
-    # source oracle. Include it wherever a script/helper actually names it.
-    bank_sampler = ROOT / "tools/bank_font_fixture.py"
-    # These are offline readers, scheduler tests or data-only registration.
-    # Bind the selected registration below. New/unknown helpers remain shared.
-    offline = {ROOT / f for f in ("tools/editor_areas.py", "tools/product_gate.py", "tools/main_menu_inventory.py",
-               "scripts/profile_editor_run.py", "scripts/test_verify_editor_batch.py")}
-    shared = [p for p in shared if p != bank_sampler and p not in offline]
-    common = tree(shared)
-    helpers_text = "\n".join(p.read_text(encoding="utf-8") for p in helpers if p.suffix in {".mjs", ".py"})
+    helper_extensions = JS_EXTENSIONS | {".py", ".ps1"}
+    helpers_text = "\n".join(p.read_text(encoding="utf-8") for p in helpers if p.suffix in helper_extensions)
     sources = {p: p.read_text(encoding="utf-8") for p in entries}
+
     def linked_scripts(text):
-        if re.search(r"\b(?:import|require)\(\s*[^'\"\s]", text):
+        if COMPUTED_IMPORT.search(text):
             return entries
         return {p for p in entries if p.name in text}
+
     dependencies = {p: linked_scripts(source) for p, source in sources.items()}
     common_entries = linked_scripts(helpers_text)
-    results = {}
-    for name, (script, assertions) in areas.items():
+    selected_files = {}
+    for name, (script, _) in areas.items():
         selected = set()
         pending = [ROOT / script, *common_entries]
         while pending:
@@ -166,34 +172,127 @@ def area_identities(areas, environment):
                 selected.add(path)
                 pending.extend(dependencies[path] - selected)
         references = helpers_text + "".join(sources[p] for p in selected)
-        if bank_sampler.name in references or name == "studio-font-recovery":
-            selected.add(bank_sampler)
+        if Path(BANK_SAMPLER).name in references or name == "studio-font-recovery":
+            selected.add(ROOT / BANK_SAMPLER)
+        selected_files[name] = selected
+    return helpers, entries, selected_files
+
+
+def area_identities(areas, environment):
+    guest = ROOT / GUEST_DIR
+    offline = {ROOT / name for name in OFFLINE_FILES | {BANK_SAMPLER}}
+    shared = [p for folder in SHARED_DIRS for p in files_in(ROOT / folder)
+              if not p.is_relative_to(guest) and p not in offline]
+    shared.extend(ROOT / name for name in SHARED_FILES)
+    helpers, _, selected_files = area_test_files(areas)
+    common = tree([*shared, *helpers])
+    results = {}
+    for name, (script, assertions) in areas.items():
         inputs = environment["lease" if name in LEASED_AREAS else "full"]
-        results[name] = fingerprint([common, inputs, name, script, assertions, tree(selected)])
+        results[name] = fingerprint([common, inputs, name, script, assertions, tree(selected_files[name])])
     return results
+
+
+def working_tree_changes(root):
+    """Include index, working copy, deletions and untracked files. Keep Git filenames intact."""
+    names = set()
+    for args in (("diff", "--cached", "--name-only", "--no-renames"),
+                 ("diff", "--name-only", "--no-renames"),
+                 ("ls-files", "--others", "--exclude-standard")):
+        output = subprocess.run(["git", "--no-optional-locks", *args, "-z", "--"], cwd=root,
+                                check=True, capture_output=True).stdout
+        names.update(os.fsdecode(name) for name in output.split(b"\0") if name)
+    return sorted(names)
+
+
+def changed_editor_areas(areas, names):
+    """Recommend stopped areas from filenames without sampling installed resources or opening receipts."""
+    paths = set()
+    for name in names:
+        path = Path(name)
+        if path.anchor or ".." in path.parts or not path.parts:
+            raise ValueError("Expected a file path relative to the repository root.")
+        paths.add(path.as_posix())
+    selected = set()
+    changes = []
+    test_files = None
+    for name in sorted(paths):
+        relative = Path(name)
+        path = ROOT / relative
+        matches = None  # A shared or unclassified input requires the entire inventory.
+        if relative == Path(BANK_SAMPLER) or relative.is_relative_to("tests/e2e"):
+            try:
+                if test_files is None:
+                    test_files = area_test_files(areas)
+                _, entries, by_area = test_files
+                if path in entries or relative == Path(BANK_SAMPLER):
+                    matches = sorted(n for n, inputs in by_area.items() if path in inputs)
+                    reason = "Entry or referenced helper"
+                else:
+                    reason = "Shared or unregistered editor fixture"
+            except FileNotFoundError:
+                reason = "Missing editor input requires registration review"
+        elif relative in (Path("tools/editor_areas.py"), Path("docs/coverage.json")):
+            reason = "Review changed requirement or area registrations"
+        elif relative.is_relative_to(GUEST_DIR) or relative == Path("vite.guest.config.ts"):
+            reason, matches = "Gameplay guest", []
+        elif relative in map(Path, OFFLINE_FILES):
+            reason, matches = "Offline tool", []
+        elif relative in map(Path, SHARED_FILES) or any(relative.is_relative_to(folder) for folder in SHARED_DIRS):
+            reason = "Shared stopped-editor input"
+        elif relative.is_relative_to("tests/integration") or relative.is_relative_to("tests/unit") or path.suffix.lower() == ".md":
+            reason, matches = "Outside stopped-editor execution", []
+        else:
+            reason = "Unclassified input requires full inventory review"
+        selected.update(areas if matches is None else matches)
+        changes.append(dict(path=name, reason=reason, areas="all" if matches is None else matches))
+    return dict(scope="stopped-editor-change-impact", verification="NOT RUN",
+                areas=sorted(selected), changes=changes)
+
+
+CLEANUP_ERRORS = ("cleanupError", "leaseError", "closeError", "recoveryError", "clipboardError")
+
+
+def stopped_observation_passed(observed):
+    return (isinstance(observed, dict) and observed.get("outcome") == "Passed"
+            and type(observed.get("gameplaySessionsStarted")) is int and observed["gameplaySessionsStarted"] == 0
+            and not any(observed.get(key) for key in ("error", "failure", "fixtureError", *CLEANUP_ERRORS)))
+
+
+def retained_pass_contents(evidence, receipt, observed):
+    """Check decoded evidence after the caller binds its digest and archived receipt."""
+    if (receipt.get("outcome") != "Passed" or receipt.get("runnerError")
+            or not receipt.get("candidate") or not receipt.get("dependencies")
+            or type(receipt.get("exitCode")) is not int or receipt["exitCode"] != 0
+            or not receipt.get("playerBefore") or receipt["playerBefore"] != receipt.get("playerAfter")
+            or type(receipt.get("gameplaySessionsStarted")) is not int or receipt["gameplaySessionsStarted"] != 0
+            or not isinstance(receipt.get("captures"), dict) or not stopped_observation_passed(observed)):
+        return False
+    for filename, sha in receipt["captures"].items():
+        if Path(filename).name != filename or ":" in filename or not filename.lower().endswith(".png"):
+            return False
+        capture = evidence.parent / filename
+        if capture.resolve() != capture or not capture.is_file() or digest(capture) != sha:
+            return False
+    return True
 
 
 def retained(root, name, receipt):
     if not isinstance(receipt, dict) or receipt.get("outcome") != "Passed":
         return False
     try:
-        evidence = (root / receipt["evidence"]).resolve()
-        if (not evidence.is_relative_to((root / "out/test-runs/editor-only").resolve())
-                or evidence.name != name + ".json" or not receipt.get("candidate")
-                or type(receipt.get("exitCode")) is not int or receipt["exitCode"] != 0
-                or not isinstance(receipt.get("captures"), dict)
-                or not receipt.get("dependencies") or not receipt.get("playerBefore")
-                or receipt["playerBefore"] != receipt.get("playerAfter")
-                or type(receipt.get("gameplaySessionsStarted")) is not int or receipt["gameplaySessionsStarted"] != 0
-                or digest(evidence) != receipt["sha256"]):
+        root = root.resolve()
+        evidence = root / receipt["evidence"]
+        archive = evidence.with_suffix(".receipt.json")
+        if (not evidence.is_relative_to(root / "out/test-runs/editor-only") or evidence.resolve() != evidence
+                or evidence.name != name + ".json" or archive.resolve() != archive):
             return False
-        archived = json.loads(evidence.with_suffix(".receipt.json").read_bytes())
-        observed = json.loads(evidence.read_bytes())
-        return (archived == receipt and observed.get("outcome") == "Passed"
-                and type(observed.get("gameplaySessionsStarted")) is int and observed["gameplaySessionsStarted"] == 0
-                and all(Path(file).name == file and digest(evidence.parent / file) == sha
-                        for file, sha in receipt["captures"].items()))
-    except (KeyError, ValueError, TypeError, OSError):
+        archived = json.loads(archive.read_bytes())
+        if archived != receipt:
+            return False
+        raw = evidence.read_bytes()
+        return hashlib.sha256(raw).hexdigest() == receipt["sha256"] and retained_pass_contents(evidence, receipt, json.loads(raw))
+    except (KeyError, ValueError, TypeError, OSError, RuntimeError):
         return False
 
 
