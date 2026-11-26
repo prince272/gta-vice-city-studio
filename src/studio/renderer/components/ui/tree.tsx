@@ -75,6 +75,30 @@ interface TreeItemProps<T = any> extends Omit<
   indent?: number
 }
 
+// The visible guides retain their ancestor levels. Beyond the final guide,
+// the label represents this row, including any depth hidden by the width cap.
+function logicalDragHandler(
+  handle: ((event: React.DragEvent<HTMLElement>) => void) | undefined,
+  logicalIndent: number,
+) {
+  if (!handle) return undefined
+  return (event: React.DragEvent<HTMLElement>) => {
+    const row = event.currentTarget.querySelector<HTMLElement>(".element-row")
+    if (row && logicalIndent > 0) {
+      const displayedIndent = parseFloat(getComputedStyle(row).paddingInlineStart)
+      if (displayedIndent < logicalIndent && event.clientX >= row.getBoundingClientRect().left + displayedIndent) {
+        return handle({
+          ...event,
+          clientX: event.clientX + logicalIndent - displayedIndent,
+          preventDefault: () => event.preventDefault(),
+          stopPropagation: () => event.stopPropagation(),
+        })
+      }
+    }
+    return handle(event)
+  }
+}
+
 function TreeItem<T = any>({
   item,
   className,
@@ -86,7 +110,14 @@ function TreeItem<T = any>({
   const { indent } = parentContext
 
   const itemProps = typeof item.getProps === "function" ? item.getProps() : {}
-  const mergedProps = { ...itemProps, ...props, children }
+  const logicalIndent = item.getItemMeta().level * indent
+  const mergedProps = {
+    ...itemProps,
+    onDragOver: logicalDragHandler(itemProps.onDragOver, logicalIndent),
+    onDrop: logicalDragHandler(itemProps.onDrop, logicalIndent),
+    ...props,
+    children,
+  }
 
   // Extract style from mergedProps to merge with our custom styles
   const { style: propStyle, ...otherProps } = mergedProps
@@ -94,7 +125,7 @@ function TreeItem<T = any>({
   // Merge styles
   const mergedStyle = {
     ...propStyle,
-    "--tree-padding": `${item.getItemMeta().level * indent}px`,
+    "--tree-padding": `${logicalIndent}px`,
   } as React.CSSProperties
 
   const defaultProps = {
@@ -191,26 +222,24 @@ function TreeDragLine({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
-  const { tree } = useTreeContext()
+  const { tree, indent } = useTreeContext()
+  const target = tree?.getDragTarget()
+  const line = tree?.getDragLineData()
+  if (!line || !target || !("dragLineLevel" in target)) return null
 
-  if (!tree || typeof tree.getDragLineStyle !== "function") {
-    console.warn(
-      "TreeDragLine: No tree provided via context or tree does not have getDragLineStyle method"
-    )
-    return null
-  }
-
-  const dragLine = tree.getDragLineStyle()
+  // Headless Tree measures the target row in logical coordinates. Match its
+  // measured span, then use the same width budget as the visible row guide.
+  const logicalIndent = target.dragLineLevel * indent
   return (
-    <div
-      style={dragLine}
-      className={cn(
-        "bg-primary before:bg-background before:border-primary absolute z-30 -mt-px h-0.5 w-[unset] before:absolute before:-top-[3px] before:left-0 before:size-2 before:border-2",
-        "before:rounded-full",
-        className
-      )}
-      {...props}
-    />
+    <div aria-hidden="true" className="pointer-events-none absolute z-30"
+      style={{top:line.top, left:line.left-logicalIndent, width:line.width+logicalIndent, containerType:"inline-size"}}>
+      <div {...props} data-slot="tree-drag-line"
+        style={{"--tree-padding":logicalIndent+"px"} as React.CSSProperties}
+        className={cn(
+          "element-insertion-line bg-primary before:bg-background before:border-primary absolute end-0 -mt-px h-0.5 before:absolute before:-top-[3px] before:left-0 before:size-2 before:border-2 before:rounded-full",
+          className
+        )}/>
+    </div>
   )
 }
 

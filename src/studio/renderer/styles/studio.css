@@ -611,9 +611,12 @@ canvas[data-preview-kind=mask] {
   container:element-item / inline-size;
   padding-inline-start:0;
 }
-.element-row {
+.element-row, .element-insertion-line {
   --indent-budget:max(0px,round(down,calc(100cqi - 8ch - 54px),var(--tree-indent)));
   --display-indent:min(var(--tree-padding),var(--indent-budget));
+}
+.element-insertion-line { inset-inline-start:var(--display-indent); }
+.element-row {
   padding-inline-start:var(--display-indent);
   position:relative;
   container:element-content / inline-size;

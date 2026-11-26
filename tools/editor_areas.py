@@ -135,6 +135,7 @@ EDITOR_AREAS = {
                              ("field/text.color", "case/APPEAR-01", "case/PROP-UX-04", "case/PROP-UX-05",
                               "case/PROP-UX-08", "case/PROP-UX-10")),
     "main-menu-preview-state": ("tests/e2e/main-menu-preview-state.mjs", ("case/MENU-UX-07", "case/MENU-UX-10")),
+    "element-tree-insertion": ("tests/e2e/element-tree-insertion.mjs", ("case/ELTREE-04", "case/ELTREE-05", "case/ELTREE-06", "case/THMB-11")),
     "element-search": ("tests/e2e/element-search.mjs", (
         "case/ELTREE-02", "case/ELTREE-05", "case/ELTREE-06", "case/ELTREE-07", "case/THMB-03", "case/THMB-11", "case/THMB-12")),
     "main-menu-selection-transforms": ("tests/e2e/selection-transforms.mjs", (

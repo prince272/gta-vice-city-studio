@@ -5458,10 +5458,12 @@
         "src/studio/renderer/features/interface-tool/elements/elements.tsx",
         "src/studio/renderer/components/ui/tree.tsx",
         "src/studio/renderer/lib/virtual-rows.ts",
-        "src/studio/renderer/components/ui/scroll-area.tsx"
+        "src/studio/renderer/components/ui/scroll-area.tsx",
+        "src/studio/renderer/styles/studio.css"
       ],
       "tests": [
-        "tests/e2e/element-search.mjs"
+        "tests/e2e/element-search.mjs",
+        "tests/e2e/element-tree-insertion.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -5469,9 +5471,10 @@
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
+          "element-tree-insertion",
           "element-search"
         ],
-        "scope": "Scroll the compiled hierarchy in one viewport. Read mounted row counts, fixed search position, keyboard focus at the first and last source rows and sibling ARIA positions."
+        "scope": "Scroll the compiled hierarchy in one viewport. Read mounted row counts, fixed search position, keyboard focus at the first and last source rows and sibling ARIA positions. Measure level-17 sibling insertion and adaptive indentation at three pane widths, virtual search, journal-preserving Cancel, actual pointer reorder and intentional reparent, Undo/Redo, reopen and Reset to Creation Defaults."
       }
     },
     "A/case/THMB-12": {
@@ -5573,11 +5576,27 @@
       "section": "Phase 12 — Verify Gate A First, Then Gate B and Whole-Product Completion",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/studio/renderer/features/interface-tool/elements/elements.tsx",
+        "src/studio/renderer/components/ui/tree.tsx",
+        "src/studio/renderer/styles/studio.css"
+      ],
+      "tests": [
+        "tests/e2e/element-tree-insertion.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Run the stopped deep-hierarchy journey and retain the remaining source hierarchy, device, theme and accessibility obligations.",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "scope": "Measure level-17 sibling insertion and adaptive indentation at three pane widths, virtual search, journal-preserving Cancel, actual pointer reorder and intentional reparent, Undo/Redo, reopen and Reset to Creation Defaults.",
+        "requiredAreas": [
+          "element-tree-insertion",
+          "main-menu-containers",
+          "main-menu-container-surface",
+          "tree-commands"
+        ]
+      }
     },
     "A/case/ELTREE-05": {
       "gate": "A",
@@ -5588,11 +5607,25 @@
       "section": "Phase 12 — Verify Gate A First, Then Gate B and Whole-Product Completion",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See ordered delivery phase and source references",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/studio/renderer/features/interface-tool/elements/elements.tsx",
+        "src/studio/renderer/components/ui/tree.tsx",
+        "src/studio/renderer/styles/studio.css"
+      ],
+      "tests": [
+        "tests/e2e/element-tree-insertion.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Run the stopped deep-hierarchy journey and retain the remaining source hierarchy, device, theme and accessibility obligations.",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "scope": "Measure level-17 sibling insertion and adaptive indentation at three pane widths, virtual search, journal-preserving Cancel, actual pointer reorder and intentional reparent, Undo/Redo, reopen and Reset to Creation Defaults.",
+        "requiredAreas": [
+          "element-tree-insertion",
+          "element-search"
+        ]
+      }
     },
     "A/case/ELTREE-06": {
       "gate": "A",
@@ -5607,18 +5640,31 @@
         "src/studio/renderer/features/interface-tool/elements/elements.tsx",
         "src/core/menu-document.ts",
         "src/studio/renderer/documents.tsx",
-        "src/studio/main/index.cjs"
+        "src/studio/main/index.cjs",
+        "src/studio/renderer/components/ui/tree.tsx",
+        "src/studio/renderer/styles/studio.css"
       ],
       "tests": [
         "tests/e2e/element-search.mjs",
-        "tests/e2e/document-transition.mjs"
+        "tests/e2e/document-transition.mjs",
+        "tests/e2e/element-tree-insertion.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
       "next": "Run the stopped Windows element-search journey and complete the other hierarchy and movement assertions on the same candidate.",
       "editorAcceptance": {
         "mapping": "Partial",
-        "scope": "Filtered Main Menu selection Reveal restores the selected row, roving tab position and scroll. Arrow navigation keeps the inspected element and open documents. Explicit Screen inspection survives reopen. Returning to its tab restores the previously selected element."
+        "scope": "Filtered Main Menu selection Reveal restores the selected row, roving tab position and scroll. Arrow navigation keeps the inspected element and open documents. Explicit Screen inspection survives reopen. Returning to its tab restores the previously selected element. Measure level-17 sibling insertion and adaptive indentation at three pane widths, virtual search, journal-preserving Cancel, actual pointer reorder and intentional reparent, Undo/Redo, reopen and Reset to Creation Defaults.",
+        "requiredAreas": [
+          "element-tree-insertion",
+          "element-search",
+          "main-menu-selection-transforms",
+          "main-menu-containers",
+          "main-menu-container-surface",
+          "document-transition",
+          "main-menu-delete",
+          "main-menu-interaction"
+        ]
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"

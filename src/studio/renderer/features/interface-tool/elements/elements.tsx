@@ -77,7 +77,9 @@ function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, se
     if(value!==item.getItemName() && !await rename.commit(id,value))rename.remember(id,value)
   }
   const scrollItem=useRef<(item:ItemInstance<BrowserRow>)=>void>(()=>{})
+  const treeIndent=18
   const tree = useTree<BrowserRow>({
+    indent:treeIndent,
     scrollToItem:item=>scrollItem.current(item),
     rootItemId: "root",
     state: { selectedItems: picked,expandedItems:searching?searchExpanded:expanded },
@@ -294,7 +296,7 @@ function Rows({ screens,batch,setBatch,rows,hierarchy,revision,moveHierarchy, se
   }
   return <Tree onKeyDownCapture={handleTypeahead} onBlur={event=>{
     if(!event.currentTarget.contains(event.relatedTarget))clearTypeahead()
-  }} tree={tree} indent={18} aria-label="Elements" className="relative px-1"
+  }} tree={tree} indent={treeIndent} aria-label="Elements" className="relative px-1"
     data-logical-count={items.length} style={virtual.enabled?{height:virtual.list.getTotalSize()}:undefined}>
     <AssistiveTreeDescription tree={tree} className="sr-only"/>
     <span className="sr-only" role="status">{feedback}</span>

@@ -147,6 +147,7 @@ def lease(parent, scenario):
                                   "main-menu-padding": lambda: ({}, []),
                                   "main-menu-hit-area": lambda: ({}, []),
                                   "element-search": lambda: ({}, []),
+                                  "element-tree-insertion": lambda: ({}, []),
                                   "selection-nudge": lambda: ({}, []),
                                   "main-menu-containers": lambda: ({}, []),
                                   "main-menu-container-surface": lambda: ({}, []),
@@ -276,10 +277,18 @@ def lease(parent, scenario):
                     for command in (dict(command="move", position=dict(x=320, y=160)),
                                     dict(command="set", field="text.color", value=colour)):
                         revision = apply(root, dict(identity=base, revision=revision, element=owner, **command))["revision"]
-            if scenario in {"selection-nudge", "parent-reset", "shared-image-layout", "stroke-reset", "selection-typography"}:
+            if scenario in {"element-tree-insertion", "selection-nudge", "parent-reset", "shared-image-layout", "stroke-reset", "selection-typography"}:
                 def change(command, **fields):
                     return apply(root, dict(command=command, identity=base, revision=current["revision"], **fields))
                 current = state
+            if scenario == "element-tree-insertion":
+                parent = MAIN
+                for _ in range(15):
+                    current = change("insert", parent=parent, preset="container")
+                    parent = current["history"][-1]["element"]
+                for name in ("Screen upper sibling", "Screen lower sibling"):
+                    current = change("insert", parent=parent, preset="button")
+                    current = change("rename", element=current["history"][-1]["element"], value=name)
             if scenario == "selection-typography":
                 current = change("insert", parent=MAIN, preset="menu-text-button")
                 first, = current["instances"]
