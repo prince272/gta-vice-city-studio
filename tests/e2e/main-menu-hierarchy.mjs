@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2]
 const profile=path.join(path.dirname(output),"hierarchy-profile")
@@ -185,7 +185,7 @@ try{
   await button(page,"Unlock Element · Background Image").click()
   await until(async()=>!(await lease.store()).editor?.[image]?.["editor.lock"],"release owned lock")
   await button(page,"Add Element").click()
-  await button(page,"Image").click()
+  await elementOption(page,"Image").click()
   const authored=await until(async()=>Object.keys((await lease.store()).overrides).find(key=>key.includes("/instance/")),"new Image")
   await inspect(authored)
   await panel().getByLabel("Search Properties").fill("Rotation")

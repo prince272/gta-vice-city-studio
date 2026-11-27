@@ -34,13 +34,17 @@ def interaction_contract(field, row, scope):
     if field in SOURCE_ACTION_FIELDS:
         if row is None:
             trigger = field == "behavior.trigger"
-            return dict(control="Readout" if trigger else "Select", scope=scope, default="Unassigned",
+            return dict(control="Readout" if trigger else "Combobox", scope=scope, default="Unassigned",
                         reset=None if trigger else "Reset Action to Original",
                         editableWhen="Assignable independent visual in stopped Design" if not trigger else "Assigned navigation Action",
                         designEffect="Use the registered target for isolated Design activation.")
         default = {"behavior.action": row["action"], "behavior.target": row["target"], "behavior.trigger": "activate"}[field]
-        return dict(control="Readout", scope=scope, default=default, reset=None,
-                    designEffect="Resolve the registered source binding to a Design document.")
+        trigger = field == "behavior.trigger"
+        return dict(control="Readout" if trigger else "Combobox", scope=scope, default=default,
+                    reset=None if trigger else "Reset Action to Original",
+                    editableWhen="Bound Activate trigger" if trigger else "Unlocked Button in stopped Design",
+                    designEffect="Resolve the effective navigation target, registered command or unassigned state. "
+                                 "Reset restores this compiled occurrence.")
     control, default, effect = INTERACTION_FIELDS[field]
     contract = dict(control=control, scope=scope, default=default, designEffect=effect,
                     reset="Reset to Original at this owner and field", editableWhen="Writable owner in stopped Design")
@@ -162,9 +166,11 @@ def geometry_contract(field, entry, specs, original, part):
         base.update(control="Select", options=["Content", "Fixed"], default="Fixed" if logo else "Content",
                     unit=None, editableWhen="Writable instance in stopped Design; first Fixed caption size requires a Design measurement")
     elif field == "input.hitBounds":
-        base.update(control="Select", options=["Source", "Element Bounds", "Insets"], unit=None, default="Source",
-                    originalRule="Strict Y band from row anchor to anchor plus row spacing; horizontal position is ignored",
-                    editableWhen="Writable actionable row in stopped Design. Rectangle modes need measurable positive bounds; Insets must leave a nonempty region.")
+        base.update(control="Select", options=(["Source"] if entry else []) + ["Element Bounds", "Insets"],
+                    unit=None, default="Source" if entry else "Element Bounds",
+                    originalRule="Strict Y band from row anchor to anchor plus row spacing; horizontal position is ignored" if entry
+                                 else "The assigned Action uses the visual owner's transformed rectangle",
+                    editableWhen="Writable actionable owner in stopped Design. Rectangle modes need measurable positive bounds; Insets must leave a nonempty region.")
     elif field in HIT_FIELDS or field in PADDING_FIELDS:
         spec = specs[field]
         base.update(control="PropertyNumberField", unit="design px", default=spec["original"], limits=[spec["min"],spec["max"]],
@@ -773,7 +779,8 @@ def inventory():
         accepted, "A/field/runtime.condition", "main-menu-visual-conditions")
     visual_condition_observations = shared_property_observations((visual_condition_area, visual_condition_checks))
     interaction_observations = {}
-    _, visual_action_checks = editor_evidence(accepted, "A/field/behavior.action", "visual-actions")
+    visual_action_area, visual_action_checks = editor_evidence(accepted, "A/field/behavior.action", "visual-actions")
+    visual_hit_observations = shared_property_observations((visual_action_area, visual_action_checks))
     for check in [*interaction_checks, *visual_action_checks]:
         for field in check.get("fields", []) or [check.get("field")]:
             interaction_observations.setdefault((check.get("owner"), field), []).append(check["action"])
@@ -985,7 +992,7 @@ def inventory():
         visual_interaction_fields = SOURCE_ACTION_FIELDS | {"runtime.enabled", "focus.eligible", "focus.order",
                                                           "focus.up", "focus.down", "focus.left", "focus.right"}
         if visual_navigation:
-            applicable |= visual_interaction_fields
+            applicable |= visual_interaction_fields | HIT_FIELDS
         if family == "Backdrop":
             applicable |= placement | padding | prefix("sp.backdrop") - {"sp.backdrop.image.texture"} | {"motion.style","surface.opacity"}
         if family == "Polygon":
@@ -1032,9 +1039,9 @@ def inventory():
             fixed_backdrop_parent = part == "backdrop" and field == "core.parent"
             protected = protected or fixed_backdrop_parent or fixed_logo_placement or backdrop_placement or blend_readout or derived_image_size
             source_action = id_ in entries and field in SOURCE_ACTION_FIELDS
-            mode = "read" if field in readonly or protected or source_action else "editor" if field in editor or field=="core.name" else "edit"
+            mode = "read" if field in readonly or protected else "editor" if field in editor or field=="core.name" else "edit"
             scopes = ["source"] if mode=="read" else ["editor"] if mode=="editor" else ["instance"]
-            if visual_navigation and field=="behavior.trigger":
+            if (visual_navigation or source_action) and field=="behavior.trigger":
                 mode, scopes = "read", ["instance"]
             if family=="Screen" and field.startswith("menu."):
                 scopes = ["screen"]
@@ -1048,7 +1055,8 @@ def inventory():
             if family == "Button" and field == source_size:
                 scopes = ["instance", "shared-definition"]
             style_states = ["normal"]
-            if family=="Button" and field in state_style:
+            visual_state = visual_navigation and field in appearance["interactiveVisualFields"]["caption" if part=="heading" else "image"]
+            if family=="Button" and field in state_style or visual_state:
                 style_states.extend(states)
             for state in style_states:
                 for scope in scopes:
@@ -1060,7 +1068,7 @@ def inventory():
                                         and id_ != SCREEN and id_ not in entries and part != "cursor")
                     registered_geometry = (part not in {"backdrop", "backdrop/image"} and state == "normal" and (scope == "instance" or fixed_logo_placement)
                                            and "layout.x" in baseline_fields.get(id_, {}) and (field in GEOMETRY_FIELDS or
-                                               part == "heading" and field in PADDING_FIELDS or
+                                               part == "heading" and field in PADDING_FIELDS or visual_navigation and field in HIT_FIELDS or
                                                id_ in entries and (field in HIT_FIELDS or field in PADDING_FIELDS)))
                     caption_overflow = (field == "layout.overflow" and state == "normal" and (part == "heading" or id_ in entries)
                                         and scope in {"instance", "shared-definition"})
@@ -1194,6 +1202,8 @@ def inventory():
                         journey = dict(contract=contract, editorJourney=property_journey(contract, tested_fields.get((id_, field), {})))
                     if registered_interaction:
                         observations_for_field = interaction_observations.get((id_, field), [])
+                        if source_action:
+                            observations_for_field = [label for label in observations_for_field if label == "Restored stock Action assignment"]
                         journey = dict(contract=interaction_contract(field, entries.get(id_), scope),
                                        editorJourney=dict(outcome="Passed" if observations_for_field else "Pending",
                                                           verified=list(dict.fromkeys(observations_for_field)),
@@ -1214,7 +1224,10 @@ def inventory():
                                         designEffect="Clip the fixed caption at its padded bounds or allow overflow. Preserve dimensions and input bounds.")
                         journey = dict(contract=contract, editorJourney=property_journey(contract, {}))
                     if shared_padding:
-                        contract = geometry_contract(field, entries.get(id_), baseline_fields[id_], recorded_originals.get(id_, {}), part)
+                        specs = baseline_fields[SCREEN+"/entry/0"] if visual_navigation and field in HIT_FIELDS else baseline_fields[id_]
+                        contract = geometry_contract(field, entries.get(id_), specs, recorded_originals.get(id_, {}), part)
+                        if visual_navigation and field in HIT_FIELDS:
+                            contract["editableWhen"] = "Assigned Action on an unlocked visual; edge values require Insets and a positive rectangle."
                         contract.update(scope=scope, default="Instance Value", reset="Reset to Creation Defaults",
                                         editableWhen="Editing a writable caption or Button Shared Design",
                                         designEffect="Pad linked content without changing local overrides or the stock hit band.")
@@ -1248,8 +1261,10 @@ def inventory():
                         observation = tested_fields.get((id_, field), {})
                         journey = dict(contract=contract, editorJourney=property_journey(contract, observation))
                         if field in HIT_FIELDS:
-                            observation = caption_observations.get((id_, field, state, scope), {})
-                            contract["linkedFontSize"] = "Changing an inherited Font Size remeasures the affected Content sample in Element Bounds or Insets. Opposing insets must leave a positive rectangle."
+                            observations = visual_hit_observations if visual_navigation else caption_observations
+                            observation = observations.get((id_, field, state, scope), {})
+                            if part != "image/vc_logo":
+                                contract["linkedFontSize"] = "Changing an inherited Font Size remeasures the affected Content sample in Element Bounds or Insets. Opposing insets must leave a positive rectangle."
                             journey["editorJourney"] = {**property_journey(contract, observation), "receipts": observation.get("receipts", [])}
                     if supported and (field in {"surface.opacity", "image.filter", "image.address", "image.fit", "image.alignX", "image.alignY"}
                                       or field.startswith("image.crop")):
@@ -1807,6 +1822,16 @@ def inventory():
                         observed["receipts"].append(inherited_area)
                         observed["outcome"] = "Partial"
                         observed["pending"] = ["Check remaining direct lock commands and applicable gestures on this owner."]
+                    bound_visual_state = visual_state and state != "normal"
+                    if bound_visual_state:
+                        registered_numeric = field == "surface.opacity"
+                        contract = dict(scope=scope, control="PropertyNumberField" if registered_numeric else "ReUI Base Color Picker",
+                                        setterKey=f"state.{state}.{field}", default="Inherit lower active state",
+                                        editableWhen="Eligible Image or Text with an assigned Action, or its reusable definition, with this paint channel enabled.",
+                                        reset="Restore Original or Creation Defaults, or remove the instance difference with Reset to Shared.",
+                                        designEffect="Apply to this owner in the isolated state sample and the bound focus, pointer or keyboard interaction.")
+                        journey = dict(contract=contract, editorJourney=dict(outcome="Pending", verified=[], receipts=[],
+                                       pending=["Inspect a bound source and inserted peer through states, scopes, reset, recovery and reopen."]))
                     bindings.append(dict(owner=id_,field=field,state=state,scope=scope,access=mode,
                         consumer=consumer(family, field, mode),registeredNumericConsumer=registered_numeric,
                         identityReadout=identity_readout,readoutProven=(identity_proven or source_verified or
@@ -1815,7 +1840,7 @@ def inventory():
                         nameConsumer=field=="core.name",lockConsumer=field=="editor.lock",
                         editorImplementation=("Implemented" if source_style_control else "Open") if source_style_scope else "Implemented" if supported or registered_geometry or registered_caption or registered_colour or registered_resource or registered_tint or registered_backdrop_colour or backdrop_motion or registered_face or registered_state_font or registered_frame or shared_frame or registered_highlight or registered_cursor or heading_property or caption_typography or identity_readout or source_readout
                             or shared_association or shared_font or font_axis or shared_caption_paint or shared_metric or shared_wrap or caption_effect or shared_image or shared_content or caption_position or caption_size or owned_image_size or image_placement or geometry_spec or caption_limit or caption_anchor or backdrop_overflow or backdrop_size or backdrop_anchor or caption_transform or backdrop_transform or registered_rectangle or shared_padding or caption_overflow
-                            or hierarchy_field or registered_interaction or visual_condition or registered_button or derived_image_size or field in {"core.name","editor.lock"} else "Open",
+                            or hierarchy_field or registered_interaction or visual_condition or registered_button or bound_visual_state or derived_image_size or field in {"core.name","editor.lock"} else "Open",
                         editorVerification="Passed" if identity_proven or source_verified else journey.get("editorJourney",{}).get("outcome","Pending"),
                         runtimeIntegration=("Partial" if supported and part.startswith("entry/") and field in {"layout.x","layout.y"}
                             else "Implemented" if supported and part not in {"heading", "backdrop", "backdrop/image"} and field in {"layout.x","layout.y","text.scaleX"}

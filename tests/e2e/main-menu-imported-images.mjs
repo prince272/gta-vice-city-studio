@@ -4,7 +4,7 @@ import {createHash} from "node:crypto"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {promisify} from "node:util"
-import {button,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2], run=path.dirname(output)
 const lease=privateAuthoringLease(output,"main-menu-imported-images")
@@ -157,7 +157,7 @@ async function journey(){
   assert.equal(await designRaster(page),original)
   await select(menu)
   const buttonState=await transaction("Insert artwork-compatible Button","insert",async()=>{
-    await click("Add Element");await click("Button")
+    await click("Add Element");await elementOption(page,"Button").click()
   })
   const buttonId=buttonState.history.at(-1).element
   await inspect()
@@ -193,7 +193,7 @@ async function journey(){
   await page.getByLabel("Search Properties").fill("Image Resource")
   await transaction("Pin original logo artwork","reset",()=>reset("Reset to Original"))
   await click("Add Element")
-  const inserted=await transaction("Insert linked authored image","insert",()=>click("Add linked Imported artwork"))
+  const inserted=await transaction("Insert linked authored image","insert",()=>elementOption(page,"Add linked Imported artwork").click())
   const authored=inserted.history.at(-1).element
   assert.equal(inserted.overrides[authored]["core.shared"],design)
   const linkedPixels=await designRaster(page)

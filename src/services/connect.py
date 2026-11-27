@@ -1,5 +1,6 @@
 """Validate the selected PC installation and open its own authored store."""
 import json
+import hashlib
 from pathlib import Path
 import stat
 import sys
@@ -8,8 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 from gxt import discover
 from installation import inventory, verified_english
 from storage import linked
-from authoring import TEXT_CAPTION, caption_publication, open_record, plain, state_for_ui, transaction, verify_record
-from image_resources import DICTIONARY, validate_dictionary
+from authoring import PENDING_WRITE, TEXT_CAPTION, caption_publication, open_record, pending_write, plain, state_for_ui, transaction, verify_record
+from image_resources import DICTIONARY, RADIO_DICTIONARY, HUD_DICTIONARY, validate_dictionary
 
 
 def directory_identity(root):
@@ -43,12 +44,13 @@ def validate(root, report=lambda _check: None):
         raise ValueError("Choose a classic PC installation containing gta-vc.exe.")
     report("executable")
     english_id, english = verified_english(root)
-    game_text = discover(root)
+    game_text = discover(root, include_missions=True)
     if not any(language["id"].casefold() == "american" and language["sha256"] == english_id
                for language in game_text["languages"]):
         raise ValueError("English text changed during validation. Connect again.")
     manifest = inventory(root, game_text["languages"])
-    validate_dictionary(manifest["frontendTextures"][Path(DICTIONARY).stem])
+    for dictionary in (DICTIONARY, RADIO_DICTIONARY, HUD_DICTIONARY):
+        validate_dictionary(manifest["frontendTextures"][Path(dictionary).stem],dictionary)
     catalogue = Path(__file__).resolve().parents[2] / "resources/catalogue/wasm-menus.json"
     compiled = json.loads(catalogue.read_text(encoding="utf-8"))
     hud = json.loads(catalogue.with_name("hud-bank-captions.json").read_text(encoding="utf-8"))
@@ -76,19 +78,36 @@ def initialize(root, candidate):
             raise ValueError("The Studio data directory is unsafe")
     with transaction(folder):
         stored=open_record(folder, candidate["projectIdentity"])
+        recovery = None
+        try:
+            item = pending_write(folder, stored)
+            if item:
+                recovery = dict(state="save-failed", token=item["token"], command=item["command"],
+                                detail=f"The previous {item['command']} edit was interrupted before it finished saving.")
+        except (OSError, ValueError, KeyError) as error:
+            recovery = dict(state="recovery-required", detail=str(error))
+            path = folder / PENDING_WRITE
+            try:
+                plain(path)
+                recovery["archive"] = hashlib.sha256(path.read_bytes()).hexdigest()
+            except (OSError, ValueError):
+                pass
         if any(TEXT_CAPTION in values for values in stored["overrides"].values()) or (folder / "assets/text-publication.json").exists():
             occupied = set()
             game_text = discover(root, occupied=occupied)
             with caption_publication(folder, stored, game_text, occupied):
                 pass
-    return state_for_ui(stored)
+    result = state_for_ui(stored)
+    if recovery:
+        result["pendingWrite"] = recovery
+    return result
 
 
 def refresh_dictionaries(root, candidate):
     if directory_identity(root) != candidate["directory"]:
         raise ValueError("The installation folder changed. Reconnect to refresh languages.")
     occupied = set()
-    game_text = discover(root, occupied=occupied)
+    game_text = discover(root, occupied=occupied, include_missions=True)
     folder = root / ".vice-city-studio"
     try:
         with transaction(folder, wait=True):

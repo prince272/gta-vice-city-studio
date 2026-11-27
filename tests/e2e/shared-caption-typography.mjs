@@ -8,7 +8,7 @@ import path from "node:path"
 import {createInterface} from "node:readline"
 import {fileURLToPath} from "node:url"
 import fontLibrary from "../../src/studio/main/font-library.cjs"
-import {button,chooseZoom,connect,designRaster,editorFailure,journal as parentJournal,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,chooseZoom,connect,designRaster,editorFailure,journal as parentJournal,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2], run=path.dirname(output), area=path.basename(output,".json")
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -84,7 +84,7 @@ async function revealVector(name){
 }
 async function insert(label){
   await button(page,"Add Element").click()
-  const state=await transact("Insert "+label,"insert",()=>button(page,label).click())
+  const state=await transact("Insert "+label,"insert",()=>elementOption(page,label).click())
   const owner=state.history.at(-1).element
   await until(async()=>await tree(owner).getAttribute("aria-selected")==="true","new caption selected")
   return owner

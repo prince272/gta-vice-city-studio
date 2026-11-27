@@ -3,7 +3,7 @@ import {measureElementRow} from "./element-row-geometry.mjs"
 import {checkCanonicalBranch,checkRejectedTreeMoves} from "./element-hierarchy.mjs"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2], main="MENUPAGE_START_MENU"
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -188,7 +188,7 @@ try{
     await row(parent).click()
     await button(page,"Add Element").click()
     const before=await lease.store()
-    await button(page.getByRole("dialog",{name:"Add Element"}),preset).click()
+    await elementOption(page,preset).click()
     return until(async()=>{
       const state=await lease.store(),entry=state.history[state.cursor-1]
       return state.revision===before.revision+1 && entry?.command==="insert" && entry.element

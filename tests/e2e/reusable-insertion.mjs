@@ -31,9 +31,9 @@ async function change(label,command,perform,delta=1){
 async function add(label,query){
   await tree(main).click();await button(page,"Add Element").click()
   const popup=page.getByRole("dialog",{name:"Add Element",exact:true})
-  if(query)await popup.getByRole("textbox",{name:"Search Element Types"}).fill(query)
+  if(query)await popup.getByRole("combobox",{name:"Search Element Types"}).fill(query)
   evidence.step="Find "+label+" in Reusable"
-  const item=popup.getByRole("button",{name:label,exact:true})
+  const item=popup.getByRole("option",{name:label,exact:true})
   await item.waitFor({timeout:3000})
   return change(label,"insert",()=>item.click())
 }
@@ -51,13 +51,79 @@ async function wording(value,command){
   await textInput().fill(value)
   return change("Save "+value,command,()=>textInput().press("Control+Enter"))
 }
+async function dragPreset(preset,point){
+  const from=await preset.boundingBox()
+  assert.ok(from)
+  const x=from.x+from.width/2,y=from.y+from.height/2
+  await page.mouse.move(x,y)
+  await page.mouse.down()
+  await page.mouse.move(x+8,y+1,{steps:3})
+  await page.mouse.move(point.x,point.y,{steps:12})
+  await page.mouse.move(point.x+1,point.y)
+  await page.mouse.move(point.x,point.y)
+  await page.mouse.up()
+}
 try{
   await open()
   assert.equal(await designRaster(page),stockMainMenuRaster)
+  await tree(main).click()
+  await button(page,"Add Element").click()
+  const picker=page.getByRole("dialog",{name:"Add Element",exact:true})
+  const preset=picker.getByRole("option",{name:"Container",exact:true})
+  const surface=await canvas().evaluate(node=>{
+    const {left,top,width,height}=node.getBoundingClientRect()
+    return {left,top,width,height,rasterWidth:node.width,rasterHeight:node.height}
+  })
+  const point={x:Math.round(surface.left+surface.width*.68),y:Math.round(surface.top+surface.height*.6)}
+  const placed=await change("Drag Container from Add Element to Design","insert",()=>dragPreset(preset,point))
+  const dropped=placed.history.at(-1).element,snapshot=placed.overrides[dropped]["core.instance"]
+  const expectedX=320+((point.x-surface.left)/surface.width-.5)*surface.rasterWidth*480/surface.rasterHeight
+  const expectedY=(point.y-surface.top)*448/surface.height
+  assert.equal(snapshot.parent,main)
+  assert.ok(Math.abs(snapshot.creation["layout.x"]-expectedX)<.011)
+  assert.ok(Math.abs(snapshot.creation["layout.y"]-expectedY)<.011)
+  await tree(dropped).waitFor()
+  await tree(dropped).click()
+  await page.getByLabel("Search Properties").fill("Flow")
+  await page.locator('[data-property-id="layout.flow"]:visible').getByRole("combobox").click()
+  await change("Arrange children in a row","set",()=>page.getByRole("option",{name:"Row",exact:true}).click())
+  await button(page,"Add Element").click()
+  const offset={x:Math.round(point.x+42*surface.height/480),y:Math.round(point.y+26*surface.height/448)}
+  const nested=await change("Drop a Container inside the Row at a non-flow position","insert",()=>dragPreset(preset,offset))
+  const child=nested.history.at(-1).element,childSnapshot=nested.overrides[child]["core.instance"]
+  assert.equal(childSnapshot.parent,dropped)
+  assert.equal(childSnapshot.creation["layout.absolute"],1)
+  await tree(child).click()
+  await until(async()=>{
+    const box=await page.locator('.design-selection[data-owner="'+child+'"]').boundingBox()
+    return box && Math.abs(box.x-offset.x)<=1.5 && Math.abs(box.y-offset.y)<=1.5
+  },"Nested selection starts at the real drop point")
+  await change("Undo positioned Row child","insert",()=>button(page,"Undo").click(),-1)
+  await change("Undo Row flow","set",()=>button(page,"Undo").click(),-1)
+  const undone=await change("Undo placed Container","insert",()=>button(page,"Undo").click(),-1)
+  assert.equal(undone.overrides[dropped],undefined)
+  assert.equal(await designRaster(page),stockMainMenuRaster)
   const copies=[]
-  for(const [label,preset] of [["Text","text"],["Image","image"],["Container","container"],["Menu Text Button","menu-text-button"],["Button","button"]]){
-    const source=(await add(label)).history.at(-1).element,name="Reusable "+label
+  for(const [label,preset] of [["Image Button","image-button"],["Text","text"],["Image","image"],["Container","container"],["Menu Text Button","menu-text-button"],["Button","button"]]){
+    const inserted=await add(label),source=inserted.history.at(-1).element,name="Reusable "+label
     await tree(source).click()
+    if(preset==="image-button"){
+      const instance=inserted.overrides[source]["core.instance"]
+      assert.equal(instance.creation["button.art"],"FRONTEN1/vc_logo")
+      assert.equal(instance.creation["button.arrange"],0)
+      assert.equal(instance.creation["button.gap"],4)
+      assert.equal(instance.binding,undefined)
+      const pixels=await designRaster(page)
+      await page.getByLabel("Search Properties").fill("Button Image")
+      await page.getByRole("combobox",{name:"Button Image",exact:true}).click()
+      const cleared=await change("Remove the Image Button artwork","set",()=>page.getByRole("option",{name:"No Image",exact:true}).click())
+      assert.equal(cleared.overrides[source]["button.art"],null)
+      await until(async()=>await designRaster(page)!==pixels,"The Button loses its logo and reflows its caption")
+      const field=page.locator('[data-property-id="button.art"]:visible')
+      await change("Restore the Image Button creation artwork","reset",()=>button(field,"Reset Button Image to Creation Defaults").click())
+      await until(async()=>await designRaster(page)===pixels,"Restored logo uses its creation pixels")
+      evidence.checks.push({action:"Image Button owns its resource, spacing and independent caption",owner:source,artwork:instance.creation["button.art"],pixels})
+    }
     if(preset==="text")await wording("Coastal radio","set")
     await page.getByLabel("Search Properties").fill("")
     const design=await create(source,name)
@@ -95,7 +161,7 @@ try{
   await editor.close();await open()
   assert.deepEqual(await lease.journal(),bytes);assert.equal(await designRaster(page),pixels)
   for(const id of copies)await tree(id).waitFor()
-  evidence.checks.push({action:"Reconnected five independent presets with their saved pixels and journal",copies})
+  evidence.checks.push({action:"Reconnected independent presets with their saved pixels and journal",copies})
   evidence.outcome="Passed";delete evidence.step
 }catch(error){
   evidence.failure=String(error.stack??error)

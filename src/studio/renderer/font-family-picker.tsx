@@ -1,4 +1,5 @@
 import { createContext,useContext,useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
+import { TriangleAlert } from "lucide-react"
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { formatStudioNumber } from "../../core/number-format"
@@ -68,11 +69,15 @@ export function FontFamilyPicker({identity,label,field=textFace,fieldLabel="Font
     {id:value??null,label:"Unavailable font"},[items,value])
   const preview=highlight??selected
   const sample=preview.id===null?defaultFace:preview.face
+  const selectedFace=selected.id===null?defaultFace:selected.face
   const error=availability??(value && !selected.face && !disabled?unavailableAssignedFace:undefined)
   const provenance=origin??(selected.id===null && !mixed?label:undefined)
   const describedBy=[error && id+"-error",glyphCoverage?.length && id+"-coverage"].filter(Boolean).join(" ")
+  const diagnosis=[error,...glyphCoverage??[]].filter(Boolean).join(" ")
   return <Field className="property-row" data-property-id={field} data-invalid={!!error} {...propertyPresentation(reset,provenance)}>
-    <FieldLabel htmlFor={id}>{caption}</FieldLabel>
+    <FieldLabel htmlFor={id} title={diagnosis||undefined}>{caption}
+      {diagnosis && <TriangleAlert aria-hidden="true" className="inline-block size-3 shrink-0"/>}
+    </FieldLabel>
     <div className="property-value-action">
       <Combobox<Choice> items={items} value={mixed?null:selected} disabled={disabled||saving} limit={32}
         isItemEqualToValue={(item,current)=>item.id===current.id}
@@ -92,9 +97,15 @@ export function FontFamilyPicker({identity,label,field=textFace,fieldLabel="Font
           setSaving(true)
           void commit(item.id).finally(()=>setSaving(false))
         }}>
-        <ComboboxInput id={id} aria-label={fieldLabel} className="min-w-0 flex-1" title={mixed?"Mixed":selected.label}
+        <ComboboxInput id={id} aria-label={fieldLabel} className="min-w-0 flex-1" title={diagnosis || (mixed?"Mixed":selected.label)}
           placeholder={mixed && !open?"Mixed":"Search fonts"} disabled={disabled||saving}
-          aria-invalid={!!error} aria-description={provenance} aria-describedby={describedBy||undefined}/>
+          aria-invalid={!!error} aria-description={provenance} aria-describedby={describedBy||undefined}>
+          {!open && !mixed && selectedFace && !error &&
+            <span className="font-selected-choice" aria-hidden="true">
+              <FontChoicePreview key={identity+selectedFace.id} identity={identity} face={selectedFace}
+                label={selectedFace.family+" "+selectedFace.style}/>
+            </span>}
+        </ComboboxInput>
         <ComboboxContent data-property-options="" align="end" className="property-font-options">
           <ComboboxEmpty>No matching fonts</ComboboxEmpty>
           <ComboboxList>{(item:Choice)=><ComboboxItem key={item.id??"role"} value={item} aria-label={item.label}>

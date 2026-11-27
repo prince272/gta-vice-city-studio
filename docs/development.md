@@ -1,5 +1,11 @@
 # Developing Vice City Studio
 
+Controller Setup, Keyboard Controls and Mouse Settings share a stopped Control Method sample. In Controller Setup, enable **View Options → Interaction Preview**, focus the method row and press Left or Right. Redefine Controls opens the selected keyboard layout. The [Controller Setup fields and restore behavior](input-validation.md#keyboard-controls) refer to the same source setting. The registered `controller-setup` journey is reserved for the completed editor candidate.
+
+Mouse Settings uses the connected source menu, bundled faces and localized value labels. Open **View Options → Mouse Settings Sample** to change sensitivity, controller method and the three switches in isolation. **Interaction Preview** routes canvas pointer and keyboard input into the sample. In Elements, expand Mouse Sensitivity and select **Segments** to edit the saved meter geometry and colours. [Input domains and reset rules](input-validation.md#mouse-settings-and-segmented-meters)
+
+Display and Audio sliders use the same Segments inspector. Select **Continuous** under Slider Appearance for a solid track. In Image Resource, choose the track, fill or thumb artwork. A linked Slider design can supply the same geometry, colours and artwork across screens. [Shared meter properties](../resources/catalogue/setting-bars.json)
+
 The [accepted icon set](../branding/README.md) includes the platform exports and their checksum list. The [application icon guide](studio-brand.md) covers the SVG master, reproducible Windows resource, palette extraction and shell verification.
 
 Start a new Windows checkout with the [setup commands](../README.md#run-the-development-build). The [fresh-setup verification record](setup-verification.md) includes two checkout tests and the failures they exposed. To resume development, read the [current handoff](continuation.md), inspect `git status --short --branch`, and look up the batch's original IDs in [Prompt.md](../Prompt.md). The handoff records which host actually observed each result. The [history index](history/README.md) explains how to find earlier decisions.
@@ -10,7 +16,17 @@ Use the stopped `linked-image-precision` area for existing full-precision Main M
 
 The selected tab joins its panel through the background colour and rounded shoulders. `studio-tabs` checks all four strips in Light and Dark, including keyboard focus. `element-search` switches between Elements and Assets and checks that the header and search stay stationary as virtual rows scroll.
 
+### Add Element
+
+The Elements header and the Main Menu canvas context menu open the same anchored picker. Keyboard users can focus the plus and press Enter. Search Element Types matches eligible preset names, technical types, groups and reusable definitions. Up and Down highlight a result, Enter inserts it and Escape returns to the editor. Each reusable definition offers linked and independent insertion.
+
+The implementation uses the repository's shadcn 4.23.0 Base Nova registry source for `command` and the locked `cmdk` 1.1.1 dependency. Ordinary setup installs it with `npm.cmd ci`. The renderer bundles the component and its MIT notice. [Base Command documentation](https://ui.shadcn.com/docs/components/base/command) · [Generated component](../src/studio/renderer/components/ui/command.tsx) · [cmdk notice](../src/studio/renderer/public/licenses/cmdk.txt)
+
+THMB-10 and ELCLASS-02 require one insertion per activation or completed drop. The stopped `element-search` journey covers focus, filtering, highlighting, cancellation and the context-menu route. The `reusable-insertion` journey covers activation and drag placement against the private journal. Candidate-bound Windows observations and a fresh setup with the updated lock are pending. [Windows setup](../README.md#run-the-development-build) · [Current handoff](continuation.md)
+
 The stopped `element-search` journey checks keyboard focus after revealing a filtered Main Menu selection. Down and Up follow the selected row’s visible neighbors while its inspector and open documents stay in place. The `document-transition` journey inspects a Screen explicitly, reopens Studio with that Screen still inspected, then switches tabs and checks that the prior element returns.
+
+Closing the active Screen waits for a valid property edit that started on blur. If that write fails, the Screen stays open for recovery. Invalid draft text stays in the document workspace and returns when the Screen reopens. The tab strip saves its horizontal position with the installation’s document preferences. Selecting or focusing a tab scrolls its label, Close button and shoulders into view. The [document transition journey](../tests/e2e/document-transition.mjs) includes a failed private journal write and retry for TAB-03/04. The [tab strip journey](../tests/e2e/studio-tabs.mjs) covers overflow, gutter geometry, order and reconnect under TAB-05/06.
 
 In the Elements tree, Space selects the focused instance in the active document. Ctrl+Space toggles membership in a Main Menu selection. Removing the primary instance promotes a remaining member to the inspector and canvas. The `tree-selection` journey edits that remaining instance and follows its original name through Undo, Redo, reconnect and Restore Original Name. The `screen-discovery` journey expands the stock connected catalogue and compares the visible IDs, source entry order and owned-part paths for each registered document.
 
@@ -49,6 +65,10 @@ The three pages reached from Main Menu expose independent caption wording for ea
 A caption stores its default interpretation in `text.mode` and language-specific choices in `text.languageModes`. An absent language uses the caption’s default, which falls back to its recorded source or creation value. The instance inspector shows the field for that mode. Reset restores the selected language’s Original or Creation Defaults. If a translation is missing, the English or original wording retains its recorded formatting.
 
 A caption Shared Design can supply the GXT key and fallback and can store both literal and formatted translations. Edit Shared exposes each wording field. Each linked caption uses its own mode to select among them. A shared font or colour change still reaches inheriting captions across modes. The one-time schema-1 migration converts historic shared choices and their undo history into local caption values. [Saved-project upgrade](../README.md#upgrade-an-older-saved-project)
+
+**Save Game / Save Message** uses the failed file operation to choose its source text. In View Options → Preview State, Save Failed uses `FET_SG` and `FES_CMP`. Delete Failed uses `FES_DEL` and `FES_DEE`. Each heading and message has a separate wording owner with its own translations, Undo history and contextual Reset. Typography belongs to the visible heading or message. The OK row keeps `FEM_OK` and the source target Choose Save Slot. The stopped preview reads these two key pairs from the standard menu catalogue built from `ProcessFileActions`. [Source extraction](../tools/menu_catalogue.py) · [Windows confirmation journey](../tests/e2e/confirmation-design.mjs) · [GXT publication fixture](../tests/integration/test_gxt.py).
+
+On Load Game / Confirm Load, Before a Game selects `FES_LCG` and Game Loaded selects `FESZ_QL`. On Save Game / Confirm Overwrite, Occupied Slot selects `FESZ_QO`. Empty Slot and Corrupt Slot share the original `FESZ_QZ` resource and its wording. Other standard confirmation, Pause and file operation screens expose their static headings, menu choices and message text in Content. A file status panel measures and paints the active-language caption from its text child. Source-only style links from older projects keep their original wording until a shared wording change or a deliberate reapplication. [File status Windows journey](../tests/e2e/file-progress.mjs) · [GXT journal coverage](../tests/integration/test_gxt.py).
 
 Before committing a wording Reset, Studio measures the chosen Original, Creation Defaults or Shared value in the active language. When a translation falls back to English or its original wording, Design uses that translation’s formatting. Button hit insets must leave a positive width and height after the Reset, including when an unassigned GXT key displays its fallback.
 
@@ -218,3 +238,15 @@ python tests/integration/test_authoring.py -v -k selected_caption
 python tests/integration/test_authoring.py -v -k stock_captions_can_reference
 python scripts/verify_editor_batch.py --plan --areas main-menu-selection-caption-content main-menu-text caption-translations game-language shared-caption-content linked-caption-modes authored-caption-typography --feedback
 ```
+
+### History and Briefs in stopped Design
+
+The Main Menu journal uses the compiled navigation binding for a stock Menu Text Button with no behavior override. Changing its destination or command saves the typed binding. An explicit unassignment on a stock row stores a null `behavior.action`. An inserted Button starts unassigned unless its creation record captured a binding. The graph, inspector, Elements and canvas resolve the same effective destination. [Actions control contract](input-validation.md#names-captions-and-pickers)
+
+History shows installation and design identities under Revision details. Named checkpoints capture an installation revision, compare sparse values by scope and owner, and restore through the same journal as ordinary edits. [Checkpoint controls](input-validation.md#named-checkpoints-in-history)
+
+In Briefs, View Options → Preview State selects Empty History or Mission Message Sample. The latter uses installed airport mission, flight-time and phone messages. In Elements, Previous Messages exposes its text origin, cutoff, starting height, line height, gap and wrap inset. The compiled heading and Back row use the standard caption inspector. The provider owns the messages. [Briefs requirements](../Prompt.md#briefs) · [Provider layout](../resources/catalogue/briefs-layout.json)
+
+Statistics uses a separate isolated sample of the initial CStats::ConstructStatLine rows. Select Statistics List for layout and fade bounds, or an owned text template for typography. The History layout journal and checkpoint commands also cover these fields. Briefs has five stable slot Text children. Its sample includes numeric and localized control-name substitutions. [Provider contracts](input-validation.md#statistics-provider-layout)
+
+In Choose Load Slot, Choose Save Slot or Choose Delete Slot, select a row to choose its isolated Empty, Occupied or Corrupt sample in View Options. Select its date child to edit date typography. Select the panel to change its fill or expand a corner and edit X and Y. The four corners must retain their source winding and enclose a convex area. Each selector keeps its own panel edits. [Slot panel controls](../resources/catalogue/file-slot-layout.json)

@@ -3,7 +3,7 @@ import type {TextDetail} from "./menu-text"
 export type ContainerBuffer={base:HTMLCanvasElement;detail?:HTMLCanvasElement}
 type DrawOwner=(id:string,base:CanvasRenderingContext2D,detail?:TextDetail)=>void
 
-function startLayer(buffer:HTMLCanvasElement,destination:CanvasRenderingContext2D){
+export function beginOpacityLayer(buffer:HTMLCanvasElement,destination:CanvasRenderingContext2D){
   const {width,height}=destination.canvas
   if(buffer.width!==width)buffer.width=width
   if(buffer.height!==height)buffer.height=height
@@ -14,7 +14,7 @@ function startLayer(buffer:HTMLCanvasElement,destination:CanvasRenderingContext2
   return context
 }
 
-function compose(destination:CanvasRenderingContext2D,buffer:HTMLCanvasElement,opacity:number){
+export function compositeOpacityLayer(destination:CanvasRenderingContext2D,buffer:HTMLCanvasElement,opacity:number){
   destination.save()
   destination.resetTransform()
   destination.globalAlpha=opacity
@@ -44,17 +44,17 @@ export function paintContainerLayers(order:readonly string[],parents:Record<stri
       const buffer=buffers[groups.length]??={base:document.createElement("canvas")}
       groups.push({base,detail,end:subtreeEnd.get(id)??index,opacity})
       usedBuffers=Math.max(usedBuffers,groups.length)
-      base=startLayer(buffer.base,base)
+      base=beginOpacityLayer(buffer.base,base)
       if(detail){
         buffer.detail??=document.createElement("canvas")
-        detail={context:startLayer(buffer.detail,detail.context),density:detail.density}
+        detail={context:beginOpacityLayer(buffer.detail,detail.context),density:detail.density}
       }else{delete buffer.detail}
     }
     drawOwner(id,base,detail)
     while(groups.length && groups[groups.length-1].end===index){
       const parent=groups.pop()!
-      compose(parent.base,base.canvas,parent.opacity)
-      if(parent.detail && detail)compose(parent.detail.context,detail.context.canvas,parent.opacity)
+      compositeOpacityLayer(parent.base,base.canvas,parent.opacity)
+      if(parent.detail && detail)compositeOpacityLayer(parent.detail.context,detail.context.canvas,parent.opacity)
       base=parent.base
       detail=parent.detail
     }

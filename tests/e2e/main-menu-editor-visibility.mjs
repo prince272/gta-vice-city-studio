@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button, designRaster, editorFailure, privateAuthoringLease, stoppedEditor, until} from "./stopped-editor.mjs"
+import {button, elementOption, designRaster, editorFailure, privateAuthoringLease, stoppedEditor, until} from "./stopped-editor.mjs"
 import {inspectMainMenuOwners} from "./main-menu-owners.mjs"
 
 const output = path.resolve(process.argv[2])
@@ -102,7 +102,7 @@ async function fillStyle(record, label) {
 async function insertOwner(parent, label) {
   await tree(parent).click()
   await button(page, "Add Element").click()
-  const {entry} = await change(parent, "insert", () => button(page.getByRole("dialog"), label).click())
+  const {entry} = await change(parent, "insert", () => elementOption(page,label).click())
   const owner = entry.element
   assert.equal(entry.after["core.instance"].parent, parent)
   await tree(owner).click()

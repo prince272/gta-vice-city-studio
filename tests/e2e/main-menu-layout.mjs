@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import {assertFieldValidation} from "./field-validation.mjs"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2], profile=path.join(path.dirname(output),"main-menu-layout-profile")
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -249,7 +249,7 @@ try {
   await inspect(main)
   const inserted=await transact(undefined,"Insert a wrapping caption",async()=>{
     await button(page,"Add Element").click()
-    await button(page,"Menu Text Button").click()
+    await elementOption(page,"Menu Text Button").click()
   })
   const authored=inserted.history.at(-1).element
   await inspect(authored,"Text")

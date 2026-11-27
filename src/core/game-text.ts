@@ -1,3 +1,4 @@
+export type MissionTables=Readonly<Record<string,Readonly<Record<string,string>>>>
 export interface GameDictionary {
   id: string
   normalizedId: string
@@ -7,6 +8,14 @@ export interface GameDictionary {
   sha256: string
   tables: number
   strings: Record<string,string>
+  missionTables?:MissionTables
+}
+
+/** CText::Get consults MAIN first and then only the currently loaded mission. */
+export function gameString(key:string,main:Readonly<Record<string,string>>,missions?:MissionTables,mission?:string) {
+  if(Object.hasOwn(main,key))return {text:main[key],table:"MAIN"}
+  const scoped=mission && missions && Object.hasOwn(missions,mission)?missions[mission]:undefined
+  if(mission && scoped && Object.hasOwn(scoped,key))return {text:scoped[key],table:mission}
 }
 
 export interface GameTextInventory {

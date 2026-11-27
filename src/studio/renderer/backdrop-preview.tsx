@@ -1,3 +1,4 @@
+import {Layers,Pause,Play,Timer,History,Shuffle,AppWindow} from "lucide-react"
 import {useState} from "react"
 import {
   DropdownMenuItem,DropdownMenuRadioGroup,DropdownMenuRadioItem,DropdownMenuSub,
@@ -31,32 +32,32 @@ export function useBackdropPreview(identity:string,active:boolean,increment:numb
 
 export function BackdropPreviewMenu({preview,inspect,previous,play,pause,resample}:ReturnType<typeof useBackdropPreview>) {
   return <DropdownMenuSub>
-    <DropdownMenuSubTrigger>Backdrop Transition</DropdownMenuSubTrigger>
+    <DropdownMenuSubTrigger><Layers aria-hidden/>Backdrop Transition</DropdownMenuSubTrigger>
     <DropdownMenuSubContent>
       {preview.playing?
-        <DropdownMenuItem onClick={pause}>Pause Transition</DropdownMenuItem>:
-        <DropdownMenuItem onClick={play}>Play Transition</DropdownMenuItem>}
+        <DropdownMenuItem onClick={pause}><Pause aria-hidden/>Pause Transition</DropdownMenuItem>:
+        <DropdownMenuItem onClick={play}><Play aria-hidden/>Play Transition</DropdownMenuItem>}
       <DropdownMenuSub>
-        <DropdownMenuSubTrigger>Fixed Phase</DropdownMenuSubTrigger>
+        <DropdownMenuSubTrigger><Timer aria-hidden/>Fixed Phase</DropdownMenuSubTrigger>
         <DropdownMenuSubContent>
           <DropdownMenuRadioGroup value={preview.playing?"":String(preview.alpha)} onValueChange={value=>inspect(Number(value))}>
             {backdropPhases.map(({alpha,label})=><DropdownMenuRadioItem key={alpha} value={String(alpha)} closeOnClick>
-              {label}
+              <Timer aria-hidden/>{label}
             </DropdownMenuRadioItem>)}
           </DropdownMenuRadioGroup>
         </DropdownMenuSubContent>
       </DropdownMenuSub>
       <DropdownMenuSub>
-        <DropdownMenuSubTrigger>Previous Screen</DropdownMenuSubTrigger>
+        <DropdownMenuSubTrigger><History aria-hidden/>Previous Screen</DropdownMenuSubTrigger>
         <DropdownMenuSubContent>
           <DropdownMenuRadioGroup value={String(preview.previous)} onValueChange={value=>previous(Number(value))}>
             {backdropPreviousScreens.map(({value,label})=><DropdownMenuRadioItem key={value} value={String(value)} closeOnClick>
-              {label}
+              <AppWindow aria-hidden/>{label}
             </DropdownMenuRadioItem>)}
           </DropdownMenuRadioGroup>
         </DropdownMenuSubContent>
       </DropdownMenuSub>
-      <DropdownMenuItem onClick={resample}>New Random Sample</DropdownMenuItem>
+      <DropdownMenuItem onClick={resample}><Shuffle aria-hidden/>New Random Sample</DropdownMenuItem>
     </DropdownMenuSubContent>
   </DropdownMenuSub>
 }

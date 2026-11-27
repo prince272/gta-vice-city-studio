@@ -1,0 +1,12 @@
+{
+  "screens": [
+    "MENUPAGE_DEBUG_MENU", "MENUPAGE_CONTROLLER_PC_OLD1", "MENUPAGE_CONTROLLER_PC_OLD2",
+    "MENUPAGE_CONTROLLER_PC_OLD3", "MENUPAGE_CONTROLLER_PC_OLD4", "MENUPAGE_CONTROLLER_DEBUG"
+  ],
+  "flags": {
+    "MENUACTION_SETDBGFLAG": {"id":"setting.scriptDebug","source":"CTheScripts::DbgFlag"},
+    "MENUACTION_SWITCHBIGWHITEDEBUGLIGHT": {"id":"setting.bigDebugLight","source":"gbBigWhiteDebugLightSwitchedOn"},
+    "MENUACTION_COLLISIONPOLYS": {"id":"setting.collisionPolys","source":"gbShowCollisionPolys"},
+    "MENUACTION_SHOWHEADBOB": {"id":"setting.headBob","source":"TheCamera.m_bHeadBob"}
+  }
+}

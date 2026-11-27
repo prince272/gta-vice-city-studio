@@ -14,7 +14,7 @@ const fonts = require("./font-library.cjs")
 const {restoreDocuments,validCamera,cameraValues,restoreCameras} = require("./workspace.cjs")
 const {serializeServiceInput} = require("./service-input.cjs")
 const {preferencesFile} = require("./preferences-file.cjs")
-const {dictionary: frontendDictionary} = require("../../../resources/catalogue/frontend-image-resources.json")
+const {dictionary: frontendDictionary,radioDictionary,hudDictionary} = require("../../../resources/catalogue/frontend-image-resources.json")
 const menuAppearance = require("../../../resources/catalogue/main-menu-appearance.json")
 const fontFaceFields = new Set(["text.face", ...menuAppearance.states.map(({id})=>`state.${id}.text.face`)])
 const previewSizes = require("../../../resources/catalogue/preview-sizes.json")
@@ -77,7 +77,7 @@ function persist() {
     .catch(err => log.error({ err }, "Could not save window preferences"))
 }
 
-function python(script, args, input, signal, onCheck) {
+function python(script, args, input, signal, onCheck, onWrite) {
   return new Promise((resolve, reject) => {
     const body=input==null?undefined:serializeServiceInput(input)
     const proc = spawn("python", [path.join(workspace, script), ...args], {
@@ -86,10 +86,12 @@ function python(script, args, input, signal, onCheck) {
     let output = "", error = ""
     proc.stdout.setEncoding("utf8").on("data", data => { output += data })
     proc.stderr.setEncoding("utf8")
-    if (onCheck) {
+    if (onCheck || onWrite) {
       createInterface({input:proc.stderr}).on("line", line => {
         const check = /^studio-check:(folder|executable)$/.exec(line)?.[1]
-        if (check) onCheck(check)
+        const writing = /^studio-writing(?::([0-9a-f]{64}))?$/.exec(line)
+        if (writing && onWrite) onWrite(writing[1])
+        else if (check && onCheck) onCheck(check)
         else error += line + "\n"
       })
     } else proc.stderr.on("data", data => { error += data })
@@ -103,7 +105,12 @@ function python(script, args, input, signal, onCheck) {
         const parts = result?.numericDiagnostic
         const hasNumbers = Array.isArray(parts) && parts.every(part => typeof part === "string" || Number.isFinite(part))
         const message = hasNumbers ? parts.map(part => typeof part === "number" ? formatStudioNumber(part) : part).join("") : failure
-        return reject(new Error(message))
+        const issue = new Error(message)
+        if(onWrite && (result?.persistence==="save-failed" || result?.persistence==="recovery-required")){
+          issue.persistence=result.persistence
+          issue.prepared=result.prepared??undefined
+        }
+        return reject(issue)
       }
       resolve(result)
     })
@@ -344,6 +351,13 @@ expose("connect", async (selected,id) => {
     stop()
     connection?.closeWatchers()
     connection = { root, manifest, studioFaces, gameText:manifest.gameText, session:randomUUID(), folderId }
+    const pendingWrite=manifest.authored.pendingWrite
+    delete manifest.authored.pendingWrite
+    if(pendingWrite?.state==="save-failed"){
+      connection.failedWrite={token:pendingWrite.token,prepared:pendingWrite.token,request:{command:pendingWrite.command},
+        input:{identity:manifest.projectIdentity,revision:manifest.authored.revision}}
+    }
+    connection.recoveryArchive=pendingWrite?.archive
     const closeGameText = watchGameText(connection)
     const closeImages = watchImageFiles(connection)
     const owner=connection
@@ -352,10 +366,10 @@ expose("connect", async (selected,id) => {
     prefs.workspaces[folderId] = documents
     persist()
     log.info({connectionId:connection.session,assets:manifest.sha256,files:manifest.files},"Connected installation")
-    return { name: path.basename(root), files: manifest.files, identity: connection.session,
+    return { name: path.basename(root), files: manifest.files, identity: connection.session, inventoryHash:manifest.sha256,
       screens: manifest.screens, englishText:manifest.englishText, gameText:manifest.gameText,
       authored: manifest.authored,views:prefs.documentViews[folderId]??{},
-      documents }
+      documents,pendingWrite:pendingWrite && {...pendingWrite,identity:connection.session,revision:manifest.authored.revision} }
   } catch(error) {
     if (pending.controller.signal.aborted) return null
     throw error
@@ -438,46 +452,102 @@ expose("copyElements", async (session,revision,elements) => {
     return token
   } finally { editing=false }
 })
-expose("edit", async request => {
+expose("edit", async (request,repair) => {
   if (!connection || starting || connecting || editing || dialogLease || guest?.getVisible())
     throw new Error("Return to Design to edit the connected installation")
   if (!request || request.identity !== connection.session ||
       request.revision !== connection.manifest.authored.revision)
     throw new Error("The selected document changed. Reopen the current revision.")
   editing = true
+  const active=connection
+  const previousFailure=active.failedWrite
+  const retry=typeof repair==="string"
+  const status=(state,detail,token)=>{
+    if(connection===active && win && !win.isDestroyed())win.webContents.send("studio:persistence",{
+      identity:active.session,revision:active.manifest.authored.revision,state,detail,token,
+    })
+  }
+  let writing=false,input,imageSource
   try {
     await connection.gameTextRefresh
-    if (request.command === "language" && request.value !== null &&
-        !connection.gameText.languages.some(language=>language.id === request.value))
-      throw new Error("This language is unavailable. Choose a validated dictionary.")
-    if ((request.command === "set" || request.command === "shared-set") && fontFaceFields.has(request.field)) {
-      const assigned = request.command === "set" && Array.isArray(request.elements) && request.faceValues
-        ? request.elements.map(owner => request.faceValues[owner]) : [request.value]
-      for (const face of new Set(assigned)) {
-        if (face === null && request.faceValues && ["baseline", "shared"].includes(request.resetTarget)) continue
-        fonts.requireStudioFace(connection.studioFaces,face)
+    if(repair?.archive && active.recoveryArchive===repair.archive){
+      try{
+        await python("src/services/authoring.py",[active.root,"--archive-pending"],{
+          identity:active.manifest.projectIdentity,revision:request.revision,digest:repair.archive})
+        active.recoveryArchive=undefined
+        status("saved")
+        return active.manifest.authored
+      }catch(error){
+        if(connection===active && win && !win.isDestroyed())win.webContents.send("studio:persistence",{
+          identity:active.session,revision:request.revision,state:"recovery-required",detail:error.message,archive:repair.archive})
+        throw error
       }
     }
-    let selected
-    if (request.command === "image-import" || request.command === "image-replace") {
-      selected = await choosePath({title:request.command === "image-import" ? "Import Image" : "Replace Image",
-        properties:["openFile"], filters:[{name:"Non-interlaced 8-bit RGB or RGBA PNG",extensions:["png"]}]})
-      if (!selected) return connection.manifest.authored
+    if(repair?.discard && previousFailure?.token===repair.discard){
+      if(previousFailure.prepared){
+        try{
+          await python("src/services/authoring.py",[active.root,"--discard-pending"],{
+            identity:active.manifest.projectIdentity,revision:request.revision,token:previousFailure.prepared})
+        }catch(error){
+          status("save-failed",error.message,previousFailure.token)
+          throw error
+        }
+      }
+      active.failedWrite=undefined
+      status("saved")
+      return active.manifest.authored
     }
-    if(request.command==="copy-elements")throw new Error("Use Copy on an eligible selection.")
-    if(request.command==="paste"){
-      const saved=connection.elementClipboard
-      if(!saved || saved.token!==request.token || !await clipboardContainsElements(saved.data))
-        throw new Error(copyBeforePaste)
-      request={...request,clipboard:JSON.parse(saved.data).snapshot}
+    if(previousFailure && !retry)throw new Error("Retry or discard the failed edit before editing this revision.")
+    if(retry && (!previousFailure || repair!==previousFailure.token || previousFailure.input.revision!==request.revision))
+      throw new Error("The failed edit belongs to an earlier revision. Reconnect to review the journal.")
+    if(retry){
+      input=previousFailure.input
+      request=previousFailure.request
+    }else{
+      if (request.command === "language" && request.value !== null &&
+          !connection.gameText.languages.some(language=>language.id === request.value))
+        throw new Error("This language is unavailable. Choose a validated dictionary.")
+      if ((request.command === "set" || request.command === "shared-set") && fontFaceFields.has(request.field)) {
+        const assigned = request.command === "set" && Array.isArray(request.elements) && request.faceValues
+          ? request.elements.map(owner => request.faceValues[owner]) : [request.value]
+        for (const face of new Set(assigned)) {
+          if (face === null && request.faceValues && ["baseline", "shared"].includes(request.resetTarget)) continue
+          fonts.requireStudioFace(connection.studioFaces,face)
+        }
+      }
+      let selected
+      if (request.command === "image-import" || request.command === "image-replace") {
+        selected = await choosePath({title:request.command === "image-import" ? "Import Image" : "Replace Image",
+          properties:["openFile"], filters:[{name:"Non-interlaced 8-bit RGB or RGBA PNG",extensions:["png"]}]})
+        if (!selected) return connection.manifest.authored
+      }
+      if(request.command==="copy-elements")throw new Error("Use Copy on an eligible selection.")
+      if(request.command==="paste"){
+        const saved=connection.elementClipboard
+        if(!saved || saved.token!==request.token || !await clipboardContainsElements(saved.data))
+          throw new Error(copyBeforePaste)
+        request={...request,clipboard:JSON.parse(saved.data).snapshot}
+      }
+      const history=connection.manifest.authored.history
+      const replay=request.command==="undo"?history.findLast(event=>event.applied):request.command==="redo"?history.find(event=>!event.applied):undefined
+      const restoreDesign=request.command==="checkpoint-rollback" || replay?.command==="checkpoint-rollback"
+      const needsStageSources=request.field==="sp.loading.outroImage" || replay?.fields.includes("sp.loading.outroImage") || restoreDesign
+      const stageSources=needsStageSources?(await splashIndex(connection)).filter(asset=>!asset.error)
+        .map(({path,sha256})=>({path,sha256})):undefined
+      input={...request,selected,stageSources,availableFaces:restoreDesign?connection.studioFaces.map(face=>face.id):undefined,
+        identity:connection.manifest.projectIdentity,imageDictionary:frontendDigests(connection.manifest)}
     }
-    const history=connection.manifest.authored.history
-    const replay=request.command==="undo"?history.findLast(event=>event.applied):request.command==="redo"?history.find(event=>!event.applied):undefined
-    const needsStageSources=request.field==="sp.loading.outroImage" || replay?.fields.includes("sp.loading.outroImage")
-    const stageSources=needsStageSources?(await splashIndex(connection)).filter(asset=>!asset.error)
-      .map(({path,sha256})=>({path,sha256})):undefined
-    const authored = await python("src/services/authoring.py", [connection.root],
-      {...request,selected,stageSources,identity:connection.manifest.projectIdentity,imageDictionary:frontendResource(connection.manifest).sha256})
+    const prepared=retry && previousFailure.prepared
+    const serviceInput=prepared?{identity:active.manifest.projectIdentity,revision:input.revision,token:prepared,
+      availableFaces:active.studioFaces.map(face=>face.id),imageDictionary:frontendDigests(active.manifest),
+      stageSources:["undo","redo","checkpoint-rollback"].includes(request.command)
+        ?(await splashIndex(active)).filter(asset=>!asset.error).map(({path,sha256})=>({path,sha256})):input.stageSources}:input
+    const args=[active.root,"--report-write",...(prepared?["--retry-pending"]:[])]
+    const authored = await python("src/services/authoring.py",args,serviceInput,undefined,undefined,digest=>{
+      writing=true
+      imageSource=digest
+      status("saving")
+    })
     const previous=connection.manifest.authored
     const changedImages=Object.fromEntries(Object.entries(authored.imageAssets).filter(([id,asset])=>
       asset.source!==previous.imageAssets[id]?.source || asset.raster!==previous.imageAssets[id]?.raster ||
@@ -488,7 +558,24 @@ expose("edit", async request => {
     Object.assign(authored.imageIssues,checked)
     connection.manifest.authored = authored
     connection.manifest.revision = authored.runtimeRevision
+    if(writing || retry){
+      active.failedWrite=undefined
+      status("saved")
+    }
     return authored
+  } catch(error){
+    if(error.persistence==="save-failed"){
+      const prepared=error.prepared??(retry?previousFailure?.prepared:undefined)
+      const token=prepared??randomUUID()
+      active.failedWrite={token,prepared,request,input:imageSource?{...input,retryImageSource:imageSource}:input}
+      status("save-failed",prepared?error.message:error.message+" The recovery file could not be written. Retry before closing Studio.",token)
+    }else if(error.persistence==="recovery-required" || writing){
+      active.failedWrite=undefined
+      status("recovery-required",error.message)
+    }else if(retry && previousFailure){
+      status("save-failed",error.message,previousFailure.token)
+    }
+    throw error
   } finally { editing = false }
 })
 async function imageFile(root,hash,suffix,size) {
@@ -595,6 +682,27 @@ async function splashIndex(owner){
   owner.splashIndex??=listSplashAssets(owner.root,owner.manifest.entries).catch(error=>{owner.splashIndex=undefined;throw error})
   return owner.splashIndex
 }
+const {listSkins,readSkinTexture,skinButtons}=require("./skin-assets.cjs")
+function listSkinModels(root,entries,selected){
+  const entry=entries.find(item=>item.path.toLowerCase()==="models/gta3.dir")
+  const archive=entries.find(item=>item.path.toLowerCase()==="models/gta3.img")
+  if(!entry || !archive)throw Error("The installation is missing the player model archive.")
+  return python("src/services/skin_resources.py",[root],{selected,directoryHash:entry.sha256,archiveHash:archive.sha256})
+}
+async function readSkinModel(root,entries,id){
+  const data=await listSkinModels(root,entries,id)
+  const decode=value=>Uint8Array.from(Buffer.from(value,"base64")).buffer
+  return {...data,attributes:new Float32Array(decode(data.attributes)),indices:new Uint16Array(decode(data.indices))}
+}
+for(const [command,read] of Object.entries({skinAssets:listSkins,skinTexture:readSkinTexture,skinModel:readSkinModel,skinModels:listSkinModels,skinButtons})){
+  expose(command,async(session,...args)=>{
+    const owner=connection
+    if(!owner || owner.session!==session)throw Error("Reconnect to inspect player skins.")
+    const result=await read(owner.root,owner.manifest.entries,...args)
+    if(owner!==connection)throw Error("The connected installation changed.")
+    return result
+  })
+}
 expose("splashAssets",async session=>{
   const owner=connection
   if(!owner || owner.session!==session)throw Error("Reconnect to inspect splash images.")
@@ -611,8 +719,11 @@ expose("splashPixels",async(session,id)=>{
   if(owner!==connection)throw Error("The connected installation changed.")
   return raster
 })
-function frontendResource(manifest) {
-  return manifest.entries.find(entry => entry.path.toLowerCase() === frontendDictionary)
+function frontendResource(manifest,dictionary) {
+  return manifest.entries.find(entry => entry.path.toLowerCase() === dictionary)
+}
+function frontendDigests(manifest){
+  return Object.fromEntries([frontendDictionary,radioDictionary,hudDictionary].map(name=>[name,frontendResource(manifest,name).sha256]))
 }
 expose("fontFaces",session=>{
   if (!connection || connection.session!==session)
@@ -623,14 +734,18 @@ expose("design", async session => {
   if (!connection) throw new Error("Connect an installation to open Design")
   if (session!==connection.session) throw new Error("Reconnect the installation to open Design")
   const {root,manifest,studioFaces} = connection
-  const resource = frontendResource(manifest)
-  const asset = path.resolve(root,resource.path)
-  if (await fs.realpath(asset) !== asset) throw new Error("The frontend texture path changed")
-  const dictionary = await fs.readFile(asset)
-  if (createHash("sha256").update(dictionary).digest("hex") !== resource.sha256)
-    throw new Error("The frontend texture dictionary changed. Reconnect to refresh it.")
+  async function readDictionary(name){
+    const resource=frontendResource(manifest,name)
+    const asset=path.resolve(root,resource.path)
+    if(await fs.realpath(asset)!==asset)throw new Error("The frontend texture path changed")
+    const bytes=await fs.readFile(asset)
+    if(createHash("sha256").update(bytes).digest("hex")!==resource.sha256)
+      throw new Error("The frontend texture dictionary changed. Reconnect to refresh it.")
+    return bytes
+  }
+  const [dictionary,radioTextures,hudTextures]=await Promise.all([frontendDictionary,radioDictionary,hudDictionary].map(readDictionary))
   const module=await fs.readFile(path.join(workspace,"out/game-builds/wasm-release/src/studio-design.wasm"))
-  return {module,dictionary,fonts:studioFaces}
+  return {module,dictionary,radioTextures,hudTextures,fonts:studioFaces}
 })
 async function parkGuest(view) {
   await view.webContents.executeJavaScript("globalThis.studioPause()")

@@ -112,7 +112,7 @@ async function insert(label){
   await button(page,"Add Element").click()
   const picker=page.getByRole("dialog",{name:"Add Element"})
   await picker.getByLabel("Search Element Types").fill(label)
-  const record=await transaction(`Insert ${label}`,()=>button(picker,label).press("Enter"),1,null)
+  const record=await transaction(`Insert ${label}`,()=>picker.getByRole("combobox",{name:"Search Element Types"}).press("Enter"),1,null)
   owner=record.history.at(-1).element
   await tree(owner).click()
   return record

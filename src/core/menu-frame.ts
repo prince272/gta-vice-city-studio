@@ -49,12 +49,21 @@ export type FrameNumbers=Record<string, number | undefined>
 export type FramePoint=[number, number]
 export const framePerimeter=[1,0,2,3] // C, D, B, A in the source fan
 
+function borderQuads(tl:FramePoint,tr:FramePoint,bl:FramePoint,br:FramePoint){
+  const a=[0,0], b=[640,0], c=[0,448], d=[640,448]
+  return [bl,c,tl,a,tr,tl,b,a,d,c,br,bl,d,br,b,tr].flat()
+}
+
+// CMenuManager fixes the inner corners for Briefs and the file-slot selectors.
+export const briefsFrame=Float32Array.from(borderQuads([26,59],[629,29],[15,426],[610,398]))
+export const statisticsFrame=Float32Array.from(borderQuads([70,75],[550,16],[74,354],[581,340]))
+export const skinFrame=Float32Array.from(borderQuads([14,39],[636,29],[15,426],[630,398]))
+export const audioFrame=Float32Array.from(borderQuads([26,59],[629,29],[15,438],[610,410]))
+
 export function clearBorderFrame(previous:Float32Array, phase:number) {
   // A straight, narrow surround preserves the central Design area. Use the
   // same quad topology so each owned frame retains its offsets and material.
-  const a=[0,0], b=[640,0], c=[0,448], d=[640,448]
-  const tl=[30,36], tr=[610,36], bl=[30,412], br=[610,412]
-  const target=[bl,c,tl,a,tr,tl,b,a,d,c,br,bl,d,br,b,tr].flat()
+  const target=borderQuads([30,36],[610,36],[30,412],[610,412])
   return Float32Array.from(target,(coordinate,index)=>previous[index]+(coordinate-previous[index])*phase)
 }
 

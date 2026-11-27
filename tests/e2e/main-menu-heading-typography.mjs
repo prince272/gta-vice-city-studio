@@ -73,6 +73,7 @@ async function transact(perform,{field,value,delta=1}={}){
     expected[owner]??={}
     if(value===undefined)delete expected[owner][field]
     else expected[owner][field]=value
+    if(!Object.keys(expected[owner]).length)delete expected[owner]
     assert.deepEqual(after.overrides,expected)
   }
   await history().locator(`li[data-revision="${entry.revision}"][data-applied="${delta>0}"]`).waitFor({state:"attached"})
@@ -258,7 +259,14 @@ try{
   ;({path:installation}=JSON.parse(message))
   await open(true)
   await search().fill("Text Alignment")
-  assert.equal(await row("text.align").count(),0)
+  const alignment=row("text.align").getByRole("combobox",{name:"Text Alignment",exact:true})
+  assert.equal((await alignment.innerText()).trim(),"Right")
+  const originalHeading=await digest()
+  await select("text.align","Text Alignment","Center",alignments,{field:"text.align",value:1})
+  const centeredStock=await changed(originalHeading,"Original GXT Heading centered")
+  await lifecycle("text.align","Text Alignment",1,originalHeading,centeredStock)
+  await transact(()=>button(row("text.align"),"Reset Text Alignment to Original").click(),{field:"text.align"})
+  await painted(originalHeading,"Reset restored the original GXT Heading exactly")
   const captionModes=["Literal Text","Game Text Resource","Formatted Text"]
   if(resourceMode){
     await selectCaptionDictionary(page)
@@ -358,13 +366,14 @@ try{
     await resolvedResourceCaption(page,contentText)
     await search().fill("Game Text Resource")
     await transact(()=>button(row("text.key"),"Reset Game Text Resource to Original").click(),{field:"text.key"})
-    await changed(reopenedImage,"Original source caption returned")
+    const styledOriginal=await changed(reopenedImage,"Original source caption returned with saved typography")
     await search().fill("Text Alignment")
-    assert.equal(await row("text.align").count(),0)
+    assert.equal((await row("text.align").getByRole("combobox").innerText()).trim(),"Left")
     await transact(()=>button(page,"Undo").click(),{field:"text.key",value:"ZRIDGE",delta:-1})
     await painted(reopenedImage,"Restored resource caption and its separate typography")
     await transact(()=>button(page,"Redo").click(),{field:"text.key"})
-    assert.equal(await row("text.align").count(),0)
+    await painted(styledOriginal,"Redo restored the styled original GXT caption")
+    assert.equal((await row("text.align").getByRole("combobox").innerText()).trim(),"Left")
     await transact(()=>button(page,"Undo").click(),{field:"text.key",value:"ZRIDGE",delta:-1})
     await painted(reopenedImage,"Restored original wording before transition checks")
     evidence.checks.push({id:"resource-caption",owner,key:"ZRIDGE",scopedReset:true,reopen:true})

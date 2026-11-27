@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -165,7 +165,7 @@ async function linkedSizes(name,design){
     await select(owner);await search("Size");assert.equal(Number(await number("Width").inputValue()),59.75)
   }
   await select(main);await button(page,"Add Element").click()
-  const added=await commit("Insert linked Button","insert",()=>button(page,"Add linked "+name).click())
+  const added=await commit("Insert linked Button","insert",()=>elementOption(page,"Add linked "+name).click())
   const owner=added.history.at(-1).element
   assert.equal(added.overrides[owner]["core.shared"],design)
   await select(owner);await search("Size");assert.equal(Number(await number("Width").inputValue()),59.75)

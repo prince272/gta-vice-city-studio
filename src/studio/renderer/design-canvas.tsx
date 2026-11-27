@@ -1,38 +1,72 @@
+import {AuthoredCanvas,SourceCanvas} from "./canvas-layers"
 import {ContextMenu,ContextMenuContent,ContextMenuGroup,ContextMenuTrigger} from "@/components/ui/context-menu"
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import {placementViewport,presetDragFormat,type PresetGesture} from "./preset-insertion"
+import {elementPresets,presetNumbers} from "../../core/menu-document"
+import {neighboringGaps,snapPointer,type SnapScene} from "../../designer/canvas-snapping"
+import {RotateCw} from "lucide-react"
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react"
+import {arrangeSelection,arrangementCommands,type Arrangement,type ArrangementControls,type ArrangementMember,type ArrangementPlan,type ArrangementRestrictions} from "../../designer/selection-arrangement"
+import {elementNumbers,mainMenuGeometry,mainMenuInteractionOwner,type CanvasGeometryGesture} from "../../core/menu-document"
 import { frontendTextures } from "../../designer/texture-dictionary"
 import { stockImages, frontendImages, frontendMasks, imageMaskError, resolveImage, type ImageId, type ImageSelection } from "../../core/image-resources"
-import {paintStandardMenuText,sourcePromptLayout,type StandardTypography} from "../../designer/standard-menu-text"
+import {helperCaption,paintStandardMenuText,sourcePromptLayout,standardFocusTarget,type StandardTypography} from "../../designer/standard-menu-text"
+import {paintStatistics} from "../../designer/statistics"
+import {paintSkinMenu} from "../../designer/skin-menu"
+import {MapTilePicking,paintGameMap,type GameMapPreview} from "../../designer/game-map"
+import {acceptsMapPoint,moveMap,toggleWaypoint,zoomMap} from "../../core/game-map"
+import {paintKeyboardMenu} from "../../designer/keyboard-menu"
+import {keyboardFocus,keyboardMissingBinding,keyboardScreen,keyboardTable,keyboardWaiting,
+  showKeyboardCapture,stepKeyboardFocus,type KeyboardSample} from "../../core/keyboard-controls"
+import type {SkinPosePresenter} from "../../designer/player-preview"
+import {audioFrame,skinFrame} from "../../core/menu-frame"
+import {skinCameraValue,skinLayout,skinListValue,skinScreen} from "../../core/skin-setup"
+import type {SkinPreview} from "./skin-preview"
+import {slotLayout,slotPanel,slotPanelPoints,slotSample,slotScreen} from "../../core/file-slots"
 import {defaultRole,headingPosition,inspectMenuGlyphs,measureMenuText,registerDesignFace,textSurface,type DesignFace,type MenuTextPaint,type MenuTextRole,type TextDetail,type TextLayout,type TextPresenter} from "../../designer/menu-text"
+import {alphaBounds,detailInkBounds,drawInCaptionBox,type InkBounds} from "../../designer/ink-bounds"
+import {displaySliderPixels} from "../../designer/display-slider"
+import {DrawingGuideOverlay} from "./drawing-guides"
+import {useStandardRowGesture,type RowPlacement} from "./standard-row-gesture"
+import {type MouseSample} from "../../core/mouse-settings"
+import {barDirection,barField,barLayout,isMeterImage,meterArtworkFrame,settingBarRects,type BarColour,type MeterImage} from "../../core/segmented-slider"
+import {paintedMeter} from "../../designer/meter-artwork"
+import {presentMeter,type MeterPresenter} from "../../designer/meter-presentation"
+import {keyboardHit,type KeyboardPresenter} from "../../designer/keyboard-geometry"
+import {stepDisplaySample,type DisplaySample} from "../../core/display-settings"
+import {graphicsScreen,type GraphicsSample} from "../../core/graphics-settings"
+import {audioHelperAlpha,audioScreen,defaultAudioSample,radioOwner,stepAudioSample,type AudioSample} from "../../core/audio-settings"
+import {paintRadioSelector,radioArrowAt,type RadioArrows,type RadioPresenter} from "../../designer/radio-selector"
+import type {AppearanceValues} from "../../core/menu-appearance"
 import {TextAlign,TextWrap,alignmentFraction} from "../../core/caption-typography"
-import {defaultFontLabels,matchesRoleFace,menuEntryTextRole,type FontFaceId,type FontRole} from "../../core/font-resources"
+import {defaultFontLabels,matchesRoleFace,type FontFaceId,type FontRole} from "../../core/font-resources"
 import {hudBankFit,hudBankSlant} from "../../core/hud-bank-captions"
 import {rectangleOutline,drawMenuImage,imageRectMatrix,imageTransformMatrix,resizeImageBox,transformImageQuad,type PaintContext,type ResizeAxis} from "../../designer/menu-image"
 import {fittedRadius,largestRadius} from "../../core/rectangle-radius"
 import {aspectLock,imageSizeBounds,imageTransformFor,PlacementMode,rowContentBox,stockImageLayout,logoViewProjection,LayoutAnchor,layoutAnchorX,layoutAnchorY,imageOverflow,ImageOverflow,type ImageSurface,type FieldValues,type TransformCommand,type SelectionTransform,type ImageLayout,type ImageTransform,type LayoutBox,type BoxEdges,type ImageSizeBounds} from "../../core/menu-document"
 import {arrangeButtonContent,buttonAppearance,buttonTransitionPhase,ButtonTransition,type ButtonArrangement,type ButtonEasing} from "../../core/menu-button"
-import {statusPanelColour,fileMessageKey,loadProgress,hasStandardMenuPreview,hasSourcePrompt,promptKey,optionsAudioHelper,standardMenuLineHeight,standardMenuRows,type PromptState} from "../../core/standard-menu-preview"
+import {briefMessageOwners,statisticsLayout,statsScreen,briefsLayout,briefsScreen,statusPanelColour,fileMessageKey,loadProgress,hasSourcePrompt,promptKey,standardHelperKey,helperOwner,standardMenuLayout,standardMenuRows,type PromptState} from "../../core/standard-menu-preview"
 import {formatStudioNumber,normalizeAuthoredNumber} from "../../core/number-format"
 import {observeDesignViewport,paintDesignForeground,prepareDesignDetail} from "./design-zoom"
 import { defaultMenuFontSize, resolveCaption, type CaptionLines } from "../../core/menu-caption"
 import { colourHex, type Rgba8 } from "../../core/menu-appearance"
-import { clearBorderFrame, frameCorners, frameOwners, framePerimeter, type FramePoint } from "../../core/menu-frame"
-import {dragRectangle,marqueeOwners,type SelectionRegion} from "../../designer/canvas-selection"
+import { statisticsFrame,briefsFrame, clearBorderFrame, frameCorners, frameOwners, framePerimeter, type FramePoint } from "../../core/menu-frame"
+import {clippedSelectionBounds,dragRectangle,marqueeOwners,type SelectionRegion} from "../../designer/canvas-selection"
 import {mainHighlight,mainHighlightShadow,type HighlightReadout} from "../../core/menu-highlight"
+import {startMenuClock,advanceMenuClock} from "./menu-preview-clock"
 import {mainCursor,mainCursorShadow,mainCursorSprite,cursorRectangles,type CursorAppearance} from "../../core/menu-cursor"
 import { paintFrameFill, type FrameTexture } from "../../designer/frame-fill"
-import {hierarchyAncestors,hierarchyMoveRoots,authoredInstance,mainBackdrop,mainBackground,mainHeading,mainLogo,mainOptions,movable,offsetPosition,containsRowPoint,mainMenuHitRegion,HitArea,SizingMode,
+import {hierarchyAncestors,hierarchyMoveRoots,authoredInstance,mainMenu,mainBackdrop,mainBackground,mainHeading,mainLogo,mainOptions,movable,offsetPosition,containsRowPoint,mainMenuHitRegion,HitArea,SizingMode,
   focusDirections,initialMenuFocus,nextMenuFocus,type FocusKey,type InteractionReferences,type mainMenuHitSettings,type CanvasView,type MenuDocument,type MenuTextRow,type MovableElement,type Point} from "../../core/menu-document"
 
 import {arrangeContainer,type ContainerPresenter} from "../../designer/container-layout"
-import {paintContainerLayers,type ContainerBuffer} from "../../designer/container-composition"
+import {beginOpacityLayer,compositeOpacityLayer,paintContainerLayers,type ContainerBuffer} from "../../designer/container-composition"
 import {axisPolicy,type ArrangeChildren,type ArrangedScene} from "../../designer/container-scene"
 
-interface FramePresenter extends TextPresenter,ContainerPresenter {
+interface FramePresenter extends TextPresenter,ContainerPresenter,SkinPosePresenter,MeterPresenter,RadioPresenter,KeyboardPresenter {
   _studioFrame(width:number,height:number):number
   _studioBackdrop(previous:number,seed:number,span:number,style:number,alpha:number):number
   _studioHighlight(x:number,y:number,width:number,oldX:number,oldY:number,oldWidth:number,
-                   seed:number,horizontal:number,vertical:number,style:number,blend:number):number
+                   seed:number,horizontal:number,vertical:number,style:number,blend:number,height:number,from:number):number
   _studioLogo(width:number,height:number,x:number,y:number):number
   _studioLogoSubmissions():number
 }
@@ -44,12 +78,15 @@ async function loadDesign(identity:string){
   const resources=await window.studio.design(identity)
   const url=new URL("presentation/studio-design.mjs",document.baseURI).href
   const {default:createPresenter}=await import(/* @vite-ignore */ url)
-  const textures=frontendTextures(resources.dictionary,stockImages,frontendMasks)
+  const stock=Object.entries(stockImages)
+  const textures=[...frontendTextures(resources.dictionary,Object.fromEntries(stock.filter(([id])=>id.startsWith("FRONTEN1/"))),frontendMasks),
+    ...frontendTextures(resources.radioTextures,Object.fromEntries(stock.filter(([id])=>id.startsWith("FRONTEN2/"))),frontendMasks),
+    ...frontendTextures(resources.hudTextures,Object.fromEntries(stock.filter(([id])=>id.startsWith("HUD/"))),frontendMasks)]
   const images=new Map<ImageId,ImageBitmap>()
   let presenter:FramePresenter
   try {
     presenter=await createPresenter({wasmBinary:resources.module})
-    for (const [id,pixels] of textures) images.set(id,await createImageBitmap(pixels))
+    for (const [id,pixels] of textures) images.set(id as ImageId,await createImageBitmap(pixels))
   } catch(error) {
     for(const bitmap of images.values()) bitmap.close()
     throw error
@@ -184,7 +221,7 @@ export async function designImageRaster(identity:string, selection:ImageSelectio
   return resources.raster(selection)
 }
 export async function loadDesignFace(identity:string,id:FontFaceId) {
-  return (await designResources(identity)).loadFace(id)
+  return (await baseResources(identity)).loadFace(id)
 }
 
 export function useDesignGlyphCoverage(identity:string,text:string|undefined,role:MenuTextRole,face:DesignFace|undefined) {
@@ -193,7 +230,7 @@ export function useDesignGlyphCoverage(identity:string,text:string|undefined,rol
   useEffect(()=>{
     if (!key || text===undefined) return
     let active=true
-    designResources(identity).then(({presenter,roleFace})=>{
+    baseResources(identity).then(({presenter,roleFace})=>{
       if (!active) return
       const exact=face===undefined?roleFace(role):face
       if (exact===null) {
@@ -213,7 +250,7 @@ export function useDesignGlyphCoverage(identity:string,text:string|undefined,rol
 }
 
 export async function paintFontSample(identity:string,id:FontFaceId,canvas:HTMLCanvasElement,colour:string,signal:AbortSignal) {
-  const {loadFace,drawText}=await designResources(identity)
+  const {loadFace,drawText}=await baseResources(identity)
   const face=loadFace(id)
   if(signal.aborted) return
   const ctx=canvas.getContext("2d")!
@@ -222,7 +259,7 @@ export async function paintFontSample(identity:string,id:FontFaceId,canvas:HTMLC
 }
 
 export async function paintFontChoice(identity:string,id:FontFaceId,canvas:HTMLCanvasElement,name:string,compactSample:boolean,signal:AbortSignal){
-  const {presenter,loadFace,drawText}=await designResources(identity)
+  const {presenter,loadFace,drawText}=await baseResources(identity)
   if(signal.aborted)return
   const face=loadFace(id)
   const showName=!compactSample && !inspectMenuGlyphs(presenter,name,face).length
@@ -282,8 +319,7 @@ export function HudBankDesignCanvas({identity,captions,preview,view,zoom,selecte
         drawText(ctx,sample.lines,canvas.width-sample.right*scale,canvas.height-sample.bottom*scale,
           sample.scale.x*fit.width,sample.colour,"bank",sample.size,detail,face,{
             heightScale:sample.scale.y/1.8*fit.height,slant:hudBankSlant,
-            measure:ink=>nextBounds.push({id:sample.id,...ink}),
-          })
+          },{observe:ink=>{const box=viewportInk(ink,canvas);if(box)nextBounds.push({id:sample.id,...box})}})
       }
       canvas.dataset.drawn="true"
       setBounds(nextBounds)
@@ -297,7 +333,7 @@ export function HudBankDesignCanvas({identity,captions,preview,view,zoom,selecte
 
   return <>
     {error && <p role="alert">{error}</p>}
-    <canvas ref={surface} width={preview.width} height={preview.height} tabIndex={0}
+    <SourceCanvas ref={surface} width={preview.width} height={preview.height} tabIndex={0}
       aria-label="HUD Design canvas" aria-description={captions.map(sample=>sample.text).join(" · ")}
       className="design-surface" data-zoom={zoom} data-pan-x={view.panX} data-pan-y={view.panY}
       style={{transform:`translate(-50%, -50%) translate(${panX}px,${panY}px) scale(${zoom})`}}
@@ -321,7 +357,7 @@ export function HudBankDesignCanvas({identity,captions,preview,view,zoom,selecte
         const x=(event.clientX-rect.left)*preview.width/rect.width
         const y=(event.clientY-rect.top)*preview.height/rect.height
         // Inspect the frontmost painted caption first when slanted bounds overlap.
-        const sample=[...bounds].reverse().find(item=>x>=item.left && x<=item.right && y>=item.top && y<=item.bottom)
+        const sample=[...bounds].reverse().find(item=>containsInk(item,x,y))
         if(sample)select(sample.id)
       }}/>
     <canvas ref={detailSurface} className="design-detail" aria-hidden="true" hidden/>
@@ -338,8 +374,8 @@ export type CaptionExtent=Extent & {top:number;lines?:number}
 type MeasureCaption=(caption:CaptionLines,role?:MenuTextRole,size?:number,face?:DesignFace,scale?:number,verticalScale?:number,
   typography?:TextLayout)=>CaptionExtent
 export function useDesignContent(identity:string,screen:MenuDocument|undefined,raster:Extent){
-  const screenId=screen && (screen.id==="MENUPAGE_START_MENU" || hasStandardMenuPreview(screen))?screen.id:undefined
-  type Sample={identity:string;screenId:string;raster:Extent;measure?:MeasureCaption;arrange?:ArrangeChildren}
+  const screenId=screen?.id
+  type Sample={identity:string;screenId:string;raster:Extent;measure?:MeasureCaption;meter?:typeof settingBarRects;arrange?:ArrangeChildren}
   const [sample,setSample]=useState<Sample>()
   useEffect(()=>{
     if(!identity || !screenId)return
@@ -357,7 +393,9 @@ export function useDesignContent(identity:string,screen:MenuDocument|undefined,r
         cache.set(key,extent)
         return extent
       }
-      setSample({identity,screenId,raster,measure,arrange:(settings,children)=>arrangeContainer(presenter,settings,children)})
+      setSample({identity,screenId,raster,measure,
+        meter:(width,height,y,progress,fields)=>presentMeter(presenter,width,height,y,progress,fields),
+        arrange:(settings,children)=>arrangeContainer(presenter,settings,children)})
     }).catch(()=>{if(active)setSample({identity,screenId,raster})})
     return ()=>{active=false}
   },[identity,screenId,raster])
@@ -375,8 +413,40 @@ interface FrameAppearance {
 
 type HighlightAppearance=FrameAppearance & {
   row:string;previous:string;phase:number;seed:number;jitterX:number;jitterY:number;style:number;
+  step:number;interval:number;
   opacity:number;followFade:boolean;tickAt:number|null;
   shadow?:{x:number;y:number;colour:Rgba8};
+}
+
+type FocusTarget={id:string;x:number;y:number;width:number;height?:number;frame?:DOMMatrix}
+type FocusMovement={
+  viewport:string;entry:string;sample:number;points:FramePoint[];from?:FramePoint[];clock?:ReturnType<typeof startMenuClock>
+}
+
+function highlightPose(presenter:FramePresenter,target:FocusTarget,appearance:HighlightAppearance,phase:number,from?:FramePoint[],seed=appearance.seed){
+  const address=from?presenter._malloc(8*Float32Array.BYTES_PER_ELEMENT):0
+  if(from && !address)throw new Error("Design couldn't allocate the previous highlight pose.")
+  try{
+    if(from)presenter.HEAPF32.set(from.flat(),address/4)
+    const {x,y,width}=target
+    const start=presenter._studioHighlight(x,y,width,x,y,width,seed,appearance.jitterX,appearance.jitterY,
+      appearance.style,phase,target.height??-1,address)/4
+    const bounds=Array.from(presenter.HEAPF32.subarray(start,start+4))
+    const points=frameCorners.map((_,i):FramePoint=>[presenter.HEAPF32[start+4+i*2],presenter.HEAPF32[start+5+i*2]])
+    return {bounds,points}
+  }finally{if(address)presenter._free(address)}
+}
+
+function projectCorners(corners:FramePoint[],matrix?:DOMMatrix){
+  if(!matrix || matrix.isIdentity)return corners
+  return corners.map(([x,y]):FramePoint=>{
+    const position=matrix.transformPoint({x,y})
+    return [position.x,position.y]
+  })
+}
+
+function offsetCorners(corners:FramePoint[],offsets:FramePoint[],direction:number){
+  return corners.map(([x,y],i):FramePoint=>[x+direction*offsets[i][0],y+direction*offsets[i][1]])
 }
 
 type BackdropAppearance={
@@ -389,6 +459,10 @@ type BackdropAppearance={
   sample?:BackdropSample
 }
 const stockBackdrop:BackdropAppearance={groupOpacity:1,imageOpacity:1,frameOpacities:[1,1,1,1]}
+const briefsBackdrop:BackdropAppearance={...stockBackdrop,sample:{quads:briefsFrame,alpha:255,previous:0,startup:false,tickAt:null}}
+const statisticsBackdrop:BackdropAppearance={...stockBackdrop,sample:{quads:statisticsFrame,alpha:255,previous:0,startup:false,tickAt:null}}
+const skinBackdrop:BackdropAppearance={...stockBackdrop,sample:{quads:skinFrame,alpha:255,previous:0,startup:false,tickAt:null}}
+const audioBackdrop:BackdropAppearance={...stockBackdrop,sample:{quads:audioFrame,alpha:255,previous:0,startup:false,tickAt:null}}
 type SourceOutline={box:LayoutBox;points:FramePoint[];pivot:Point;unit:Point;angle?:number}
 type ObserveShape=(owner:string,perimeter:FramePoint[],unit:Point,angle?:number)=>void
 
@@ -523,7 +597,7 @@ function paintMenuPolygon(ctx:PaintContext,points:FramePoint[],opacity:number,fi
 const highlightLayers=new WeakMap<PaintContext,OffscreenCanvasRenderingContext2D>()
 
 function paintHighlight(ctx:PaintContext,points:FramePoint[],appearance:HighlightAppearance,
-                        fade:number,raster:(selection:ImageSelection)=>ImageBitmap,observe?:ObserveShape){
+                        fade:number,raster:(selection:ImageSelection)=>ImageBitmap,observe?:ObserveShape,owner=mainHighlight){
   const opacity=appearance.opacity*fade
   if(opacity===0) return
   const {width,height}=ctx.canvas
@@ -540,9 +614,9 @@ function paintHighlight(ctx:PaintContext,points:FramePoint[],appearance:Highligh
       return [x,y]
     }),unit)
   }
-  report(mainHighlight,corners)
   const shadow=appearance.shadow
   if(!shadow){
+    if(appearance.fill || appearance.stroke)report(owner,corners)
     paintMenuPolygon(ctx,corners,opacity,appearance.fill,sx,sy,appearance,raster)
     return
   }
@@ -553,7 +627,8 @@ function paintHighlight(ctx:PaintContext,points:FramePoint[],appearance:Highligh
   }
   layer.clearRect(0,0,width,height)
   const shifted=corners.map(([x,y]):FramePoint=>[x+shadow.x*sx,y+shadow.y*sy])
-  report(mainHighlightShadow,shifted)
+  if(shadow.colour[3])report(owner+"/shadow",shifted)
+  if(appearance.fill || appearance.stroke)report(owner,corners)
   paintMenuPolygon(layer,shifted,1,shadow.colour,sx,sy)
   paintMenuPolygon(layer,corners,1,appearance.fill,sx,sy,appearance,raster)
   ctx.save()
@@ -613,44 +688,161 @@ export async function paintOutroUnderlay(ctx:CanvasRenderingContext2D,identity:s
   ctx.restore()
 }
 
-export function StandardMenuDesignCanvas({identity,screen,dictionary,english,preview,view,zoom,selected,measure,audioUnavailable,promptState,typography,statusFill=statusPanelColour,select,navigate,changeView}:{
+function viewportInk(ink:InkBounds,{width,height}:Extent):InkBounds|undefined {
+  const left=Math.max(0,ink.left),right=Math.min(width,ink.right)
+  const top=Math.max(0,ink.top),bottom=Math.min(height,ink.bottom)
+  if(right>left && bottom>top)return {left,top,right,bottom}
+}
+function containsInk(box:InkBounds|undefined,x:number,y:number){
+  return !!box && x>=box.left && x<box.right && y>=box.top && y<box.bottom
+}
+
+type MenuHitRegion={owner:string;box:InkBounds;polygon?:Path2D;contains?:(x:number,y:number)=>boolean}
+
+type StandardFocus={
+  owner:string;style?:HighlightAppearance;row:string;label:string;interact:boolean
+  choose:(id:string)=>void;inspect:(readout:HighlightReadout|undefined)=>void
+}
+
+export function StandardMenuDesignCanvas({identity,screen,dictionary,english,preview,view,zoom,selected,measure,audioUnavailable,promptState,briefValues,statsValues,statsFill,slotValues,slotFill,slotStates,englishLayout,typography,rowFields,rowPlacement,mouse,controller,focus,gameMap,interact,display,changeDisplay,graphics,graphicsAlpha,restoreGraphics,audio=defaultAudioSample,audioHelperSlot,changeAudio,radioNow,keyboard,keyboardInteraction,skin,skinLanguage,interactSkin,barImages,barColours,barProgress,adjustSetting,statusFill=statusPanelColour,select,navigate,changeView}:{
   identity:string;screen:MenuDocument;dictionary:Readonly<Record<string,string>>;english:Readonly<Record<string,string>>;
   preview:Extent;view:CanvasView;zoom:number;selected:string;audioUnavailable:boolean;promptState?:PromptState;
-  typography:StandardTypography;statusFill?:Rgba8;
+  typography:StandardTypography;rowFields:FieldValues;rowPlacement:RowPlacement;statusFill?:Rgba8;briefValues?:Record<string,number>;
+  statsValues?:Record<string,number>;statsFill?:Rgba8;englishLayout:boolean;
+  mouse:MouseSample;display?:DisplaySample;changeDisplay?:(sample:DisplaySample)=>void;
+  audio?:AudioSample;audioHelperSlot?:number;changeAudio?:(sample:AudioSample)=>void;radioNow:number;
+  controller?:{slot:number;noticeAlpha?:number;restore:()=>void};
+  interact:(owner:string)=>void;
+  focus?:StandardFocus;
+  gameMap?:GameMapPreview;
+  graphics:GraphicsSample;graphicsAlpha:number;restoreGraphics?:()=>void;
+  skin?:SkinPreview;skinLanguage:string;interactSkin:boolean;
+  keyboard?:KeyboardSample;
+  keyboardInteraction?:{change:(sample:KeyboardSample)=>void;back:()=>void};
+  barColours:Readonly<Record<string,AppearanceValues>>;barProgress:Readonly<Record<string,number>>;
+  adjustSetting:(entry:MenuDocument["entries"][number],input:"select"|1|-1)=>void;
+  barImages:Readonly<Record<string,import("../../core/image-resources").ImageResourceValues>>;
+  slotValues?:Record<string,number>;slotFill?:Rgba8;slotStates?:Readonly<Partial<Record<string,string>>>;
   measure?:MeasureCaption;select:(id:string)=>void;navigate:(id:string)=>void;changeView:(view:CanvasView)=>void;
 }) {
   const surface=useRef<HTMLCanvasElement>(null)
   const detailSurface=useRef<HTMLCanvasElement>(null)
   const [error,setError]=useState("")
   const [pan,setPan]=useState<{start:Point;delta:Point}|null>(null)
+  const mapDrag=useRef<{id:number;point:Point}|null>(null)
+  const activeMap=useRef(gameMap)
+  activeMap.current=gameMap
+  useEffect(()=>{
+    if(!gameMap?.interact)return
+    let frame=0,previous:readonly boolean[]|undefined,lastPoll=0,padIndex=-1
+    const poll=(now:number)=>{
+      frame=requestAnimationFrame(poll)
+      const map=activeMap.current
+      if(!map || !document.hasFocus() || document.activeElement!==surface.current){previous=undefined;return}
+      const pad=navigator.getGamepads()[0]
+      if(!pad || pad.mapping!=="standard"){previous=undefined;return}
+      const held=pad.buttons.map(button=>button.pressed)
+      if(!previous || pad.index!==padIndex){previous=held;padIndex=pad.index;lastPoll=now;return}
+      const back=held[3] && !previous[3],mark=held[0] && !previous[0]
+      previous=held
+      if(back){map.back();return}
+      const v=map.view,centre={x:v.x+v.width/2,y:v.y+v.height/2}
+      let next=map.sample
+      if(mark)next=toggleWaypoint(next,v,centre)
+      if(now-lastPoll>10){
+        lastPoll=now
+        if(held[7] || held[5])next=zoomMap(next,v,!held[7])
+        else{
+          const horizontal=Number(held[14] || pad.axes[0]<-0.2)-Number(held[15] || pad.axes[0]>0.2)
+          const vertical=Number(held[12] || pad.axes[1]<-0.2)-Number(held[13] || pad.axes[1]>0.2)
+          if(horizontal || vertical)next=moveMap(next,v,v.radius>297*v.sx?15*v.sx*horizontal:0,15*v.sy*vertical)
+        }
+      }
+      if(next!==map.sample)map.change({...next,pointer:undefined})
+    }
+    frame=requestAnimationFrame(poll)
+    return ()=>cancelAnimationFrame(frame)
+  },[gameMap?.interact,identity])
+  const mapPicking=useMemo(()=>new MapTilePicking(),[identity,screen.id])
+  const mapClock=useRef(performance.now())
+  const mapPoint=(canvas:HTMLCanvasElement,clientX:number,clientY:number)=>{
+    const box=canvas.getBoundingClientRect()
+    return {x:(clientX-box.left)*preview.width/box.width,y:(clientY-box.top)*preview.height/box.height}
+  }
   const panX=view.panX+(pan?.delta.x??0), panY=view.panY+(pan?.delta.y??0)
-  const rows=useMemo(()=>standardMenuRows(screen.entries),[screen.entries])
+  const rows=useMemo(()=>standardMenuRows(screen.entries,rowFields),[screen.entries,rowFields])
   const messageOwner=screen.id+"/small-message"
   const messageTextOwner=messageOwner+"/text"
   const blackMessage=screen.id===loadProgress && promptState==="loaded"
-  const messageKey=screen.id===loadProgress && !blackMessage?undefined:fileMessageKey(screen.id)
-  const messageText=messageKey?resolveCaption({"text.key":messageKey},dictionary,english):undefined
+  const keyboardMode=promptState==="classicControls"?"classicControls":"standardControls"
+  const [bindingWarning,setBindingWarning]=useState(false)
+  const emptyBinding=keyboard && keyboardMissingBinding(keyboard,keyboardMode)
+  const messageKey=keyboardInteraction && bindingWarning && emptyBinding?"FEC_ERI":
+    screen.id===loadProgress && !blackMessage?undefined:fileMessageKey(screen.id)
+  function keyboardBack(){
+    if(!keyboardInteraction)return
+    if(emptyBinding)setBindingWarning(true)
+    else keyboardInteraction.back()
+  }
   const messageStyle=typography[messageTextOwner]
+  const messageText=messageKey?messageStyle?.caption??resolveCaption({"text.key":messageKey},dictionary,english):undefined
   const messageBounds=messageText && measure?.(messageText.lines,"status",messageStyle?.size,messageStyle?.face,0.42,0.9,fileMessageLayout)
   const lines=messageBounds?.lines??1
   const messageY=(lines>1?192-8*lines:182)*preview.height/448
-  const panelBox=statusPanelBox(preview)
-  const headingId=screen.id+"/heading",headingStyle=typography[headingId],promptStyle=typography[rows[0]?.id]
-  const heading=headingPosition(preview)
-  const headerText=headingStyle?.caption?.lines??resolveCaption({"text.key":screen.titleKey},dictionary,english).lines
-  const headingBounds=measure?.(headerText,"heading",headingStyle?.size,headingStyle?.face)
+  const headingId=screen.id+"/heading",promptStyle=typography[rows[0]?.id]
+  const [painted,setPainted]=useState<Record<string,InkBounds>>({})
+  const hitRegions=useRef<MenuHitRegion[]>([])
+  const bindingTable=useRef<ReturnType<typeof paintKeyboardMenu>|undefined>(undefined)
+  function bindingHitAt(canvas:HTMLCanvasElement,clientX:number,clientY:number){
+    if(!bindingTable.current)return
+    const rect=canvas.getBoundingClientRect()
+    const x=((clientX-rect.left)*preview.width/rect.width-preview.width/2)*480/preview.height+320
+    return keyboardHit(bindingTable.current,keyboardMode,x,(clientY-rect.top)*448/rect.height)
+  }
+  const sampledBars=useRef<Record<string,ReturnType<typeof settingBarRects>>>({})
+  const sampledRadio=useRef<RadioArrows|undefined>(undefined)
+  const statsStep=useRef(0)
+  const focusPose=useRef<{entry:string;phase:number;seed:number;points:FramePoint[];from?:FramePoint[]}|undefined>(undefined)
+  const focusSignature=JSON.stringify([focus?.row,focus?.style,focus?.label])
+  const [pressedSkin,setPressedSkin]=useState<string>()
+  const [skinLayer,setSkinLayer]=useState<"list"|"use"|"back">("list")
+  const firstClick=useRef<string|undefined>(undefined)
+  const rowGesture=useStandardRowGesture(rowPlacement,selected,
+    JSON.stringify([identity,screen.id,rowPlacement.scope,view.tool,zoom,view.panX,view.panY,preview.width,preview.height,promptState,!!focus?.interact]))
+  function hitAt(canvas:HTMLCanvasElement,clientX:number,clientY:number){
+    const bounds=canvas.getBoundingClientRect()
+    const x=(clientX-bounds.left)*preview.width/bounds.width,y=(clientY-bounds.top)*preview.height/bounds.height
+    const context=canvas.getContext("2d")
+    return hitRegions.current.find(region=>containsInk(region.box,x,y) &&
+      (!region.polygon || context?.isPointInPath(region.polygon,x,y)) && (!region.contains || region.contains(x,y)))?.owner
+  }
   const labelKey=hasSourcePrompt(screen)?promptKey(screen,promptState):undefined
   const label=labelKey ? promptStyle?.caption ?? resolveCaption({"text.key":labelKey},dictionary,english) : undefined
-  const promptBounds=label && measure?.(label.lines,"prompt",promptStyle?.size,promptStyle?.face,0.6,undefined,sourcePromptLayout)
-  const selection=rows.find(row=>row.id===selected)
-  const isPrompt=selection?.action==="MENUACTION_LABEL"
-  const helperKey=optionsAudioHelper(screen,selection?.slot,audioUnavailable)
-  const audioHelper=useMemo(()=>helperKey?resolveCaption({"text.key":helperKey},dictionary,english):undefined,
-    [helperKey,dictionary,english])
-  const scaleX=preview.height/480, scaleY=preview.height/448
-  const selectedExtent=isPrompt?promptBounds:selection && measure?.(
-    typography[selection.id]?.caption?.lines??resolveCaption({"text.key":selection.captionKey},dictionary,english).lines,menuEntryTextRole(selection),
-    typography[selection.id]?.size,typography[selection.id]?.face,0.6)
+  const helper=helperOwner(screen.id)
+  const selection=rows.find(row=>row.id===selected || selected.startsWith(row.id+"/") || selected===helper && row.action==="MENUACTION_LOADRADIO")
+  const focusedRow=rows.find(row=>row.id===focus?.row)
+  const helperSlot=focus?.interact?focusedRow?.slot:controller?.slot??audioHelperSlot??selection?.slot
+  const noticeAlpha=controller?.noticeAlpha
+  const helperKey=standardHelperKey(screen,helperSlot,audioUnavailable,255,audio,noticeAlpha!==undefined,graphics,rowFields)
+  const selectableRows=rows.filter(row=>row.action!=="MENUACTION_LABEL" && row.action!=="MENUACTION_NOTHING" && !!row.captionKey)
+  function rowAt(logicalY:number){
+    const spacing=standardMenuLayout(screen.id,rowFields).spacing
+    return selectableRows.find(row=>logicalY>row.y && logicalY<row.y+spacing)
+  }
+  function activateRow(row:(typeof rows)[number],input:"select"|1|-1,repeat=false){
+    const sample=typography[row.id]?.setting
+    if(sample){
+      if(sample.adjustable && (!repeat || input!=="select" && sample.repeatArrow))adjustSetting(row,input)
+    }else if(input==="select" && !repeat){
+      if(controller && row.action==="MENUACTION_RESTOREDEF")controller.restore()
+      else if(restoreGraphics && row.captionKey==="FET_DEF")restoreGraphics()
+      else if(display && changeDisplay && row.captionKey==="FET_DEF")changeDisplay(stepDisplaySample(row,display,1))
+      else if(changeAudio && row.action==="MENUACTION_RESTOREDEF")changeAudio(stepAudioSample(row,audio,"select",performance.now()))
+      else interact(row.id)
+    }
+  }
+  const helpText=helper && helperKey?(helperCaption(typography[helper],helper,helperKey)??resolveCaption({"text.key":helperKey},dictionary,english)).text:undefined
+  const outline=painted[selected]
   const typeSignature=JSON.stringify(typography)
   const latestType=useRef(typography);latestType.current=typography
 
@@ -659,7 +851,16 @@ export function StandardMenuDesignCanvas({identity,screen,dictionary,english,pre
     async function paint(){
       const type=latestType.current
       if(Object.values(type).some(owner=>owner.pending))return
-      const {presenter,raster,drawText}=await designResources(identity)
+      const {presenter,raster,drawText,prepare}=await designResources(identity)
+      const references=[
+        ...(gameMap?.tiles.flatMap(tile=>[tile.image.image,tile.layout.surface?.background?.image])??[]),
+        focus?.style?.texture?.selection.image,
+        ...Object.values(skin?.references??{}).flatMap(values=>Object.values(values)),
+        ...Object.entries(barImages).filter(([owner])=>owner.startsWith(screen.id+"/")).flatMap(([,values])=>
+          Object.entries(values).filter(([field])=>isMeterImage(field) || field.startsWith("sp.radio.") || field==="state.selected.image.source").map(([,image])=>image)),
+        ...Object.values(type).flatMap(owner=>[owner.toggle?.checkedImage,owner.toggle?.uncheckedImage])
+      ].filter((id):id is ImageId=>typeof id==="string" && Object.hasOwn(frontendImages,id))
+      await Promise.all([...new Set(references)].map(prepare))
       if(!active || !surface.current || !detailSurface.current) return
       const background=raster(stockBackground), logo=raster(stockLogo)
       const canvas=surface.current
@@ -667,25 +868,184 @@ export function StandardMenuDesignCanvas({identity,screen,dictionary,english,pre
       if(!ctx) throw Error("The Design canvas could not initialize")
       const caption=(key:string)=>resolveCaption({"text.key":key},dictionary,english).lines
       const {width,height}=canvas
-      if(blackMessage){
+      if(gameMap){ctx.clearRect(0,0,width,height);ctx.drawImage(background,0,0,width,height)}
+      else if(blackMessage){
         ctx.fillStyle="#000";ctx.fillRect(0,0,width,height)
-      }else paintMenuBackdrop(ctx,presenter,background)
+      }else paintMenuBackdrop(ctx,presenter,background,screen.id===skinScreen || screen.id===keyboardScreen?skinBackdrop:screen.id===audioScreen?audioBackdrop:screen.id===statsScreen?statisticsBackdrop:standardMenuLayout(screen.id,rowFields).clearBorders?briefsBackdrop:stockBackdrop)
       const detail=prepareDesignDetail(canvas,detailSurface.current,zoom)
       detail?.context.drawImage(canvas,0,0)
-      if(!blackMessage)paintStandardMenuText(ctx,detail,drawText,canvas,screen,rows,type,caption,{promptState,audioUnavailable,slot:selection?.slot})
+      const owners:Record<string,InkBounds>={}
+      const hits:MenuHitRegion[]=[]
+      const observe=(owner:string,ink:InkBounds,polygon?:Path2D,contains?:(x:number,y:number)=>boolean)=>{
+        const fixed=type[owner.endsWith("/bars")?owner.slice(0,-5):owner]?.fixed
+        if(fixed?.clip){
+          const box=displaySliderPixels(fixed,width,height)
+          ink={left:Math.max(ink.left,box.left),top:Math.max(ink.top,box.top),right:Math.min(ink.right,box.right),bottom:Math.min(ink.bottom,box.bottom)}
+        }
+        const clipped=viewportInk(ink,canvas)
+        if(!clipped)return
+        hits.push({owner,box:clipped,polygon,contains})
+        const previous=owners[owner]
+        owners[owner]=previous?{left:Math.min(previous.left,clipped.left),top:Math.min(previous.top,clipped.top),
+          right:Math.max(previous.right,clipped.right),bottom:Math.max(previous.bottom,clipped.bottom)}:clipped
+      }
+      const panel=(owner:string,points:{x:number;y:number}[],fill:Rgba8)=>{
+        const path=new Path2D()
+        points.forEach(({x,y},i)=>i?path.lineTo(x,y):path.moveTo(x,y))
+        path.closePath()
+        paintDesignForeground(ctx,detail,target=>{
+          target.fillStyle=colourHex(fill)
+          target.fill(path)
+        })
+        observe(owner,{left:Math.min(...points.map(p=>p.x)),right:Math.max(...points.map(p=>p.x)),
+          top:Math.min(...points.map(p=>p.y)),bottom:Math.max(...points.map(p=>p.y))},path)
+      }
+      if(gameMap){
+        paintGameMap(ctx,detail,drawText,gameMap,rowFields,barColours,type,caption,englishLayout,raster,performance.now()-mapClock.current,observe,mapPicking)
+        // PrintMap precedes the four frame polygons in DrawBackground.
+        const frame=briefsFrame.map((point,i)=>i%2?point*height/448:point*width/640)
+        for(let i=0;i<32;i+=8)paintDesignForeground(ctx,detail,target=>paintFrame(target,frame.subarray(i,i+8),1,undefined))
+      }
+      if(screen.id===statsScreen){
+        const points=[[90,142],[543,142],[531,299],[107,316]].map(([x,y])=>({x:width/2+(x-320)*height/480,y:y*height/448}))
+        panel(statisticsLayout.owner+"/background",points,statsFill??[49,101,148,130])
+        paintStatistics(ctx,detail,drawText,caption,type,statsValues,englishLayout,statsStep.current,observe)
+      }
+      if(slotScreen(screen.id)){
+        const points=slotPanelPoints(slotValues).map(({x,y})=>({x:width/2+(x-320)*height/480,y:y*height/448}))
+        panel(slotPanel(screen.id),points,slotFill??slotLayout.fill as unknown as Rgba8)
+      }
+      if(screen.id===audioScreen)sampledRadio.current=paintRadioSelector(presenter,canvas,audio,radioNow,rowFields,barColours,barImages,raster,panel,(source,box,alpha,matrix)=>{
+        paintDesignForeground(ctx,detail,target=>{
+          target.save();target.globalAlpha*=alpha
+          if(matrix)target.transform(matrix.a,matrix.b,matrix.c,matrix.d,matrix.e,matrix.f)
+          target.drawImage(source,box.left,box.top,box.right-box.left,box.bottom-box.top)
+          target.restore()
+        })
+      },observe)
+      if(focus?.style && focusedRow && !blackMessage){
+        const style=focus.style
+        const targetFor=(row:(typeof rows)[number])=>standardFocusTarget(row,type[row.id],caption,
+          lines=>drawText.width(canvas,lines,0.6,"row",type[row.id]?.size,type[row.id]?.face)*480/height)
+        const target=targetFor(focusedRow)
+        const last=focusPose.current
+        let from:FramePoint[]|undefined
+        if(style.phase<255){
+          if(last?.seed===style.seed){
+            if(last.entry===target.id)from=last.from
+            else if(last.entry===style.previous && last.phase<255)from=last.points
+          }
+          const prior=rows.find(row=>row.id===style.previous)
+          from??=highlightPose(presenter,prior?targetFor(prior):target,style,255).points
+        }
+        const pose=highlightPose(presenter,target,style,style.phase,from)
+        focusPose.current={entry:target.id,seed:style.seed,phase:style.phase,points:pose.points,from}
+        const shape:ObserveShape=(owner,points)=>{
+          const path=new Path2D()
+          points.forEach(([x,y],i)=>i?path.lineTo(x,y):path.moveTo(x,y))
+          path.closePath()
+          observe(owner,{left:Math.min(...points.map(p=>p[0])),right:Math.max(...points.map(p=>p[0])),
+            top:Math.min(...points.map(p=>p[1])),bottom:Math.max(...points.map(p=>p[1]))},path)
+        }
+        paintDesignForeground(ctx,detail,layer=>paintHighlight(layer,pose.points,style,1,raster,layer===ctx?shape:undefined,focus.owner))
+        focus.inspect({entry:target.id,label:focus.label,phase:style.phase,bounds:pose.bounds})
+      }else{
+        focusPose.current=undefined
+        focus?.inspect(undefined)
+      }
+      if(keyboard)bindingTable.current=paintKeyboardMenu(ctx,detail,drawText,type,(key,value)=>value===undefined?caption(key):
+        resolveCaption({"text.mode":"literal","text.literal":(dictionary[key]??english[key]??"").replace("~1~",String(value))},dictionary,english).lines,
+        keyboardMode,keyboard,rowFields[keyboardTable],barColours,skinLanguage,presenter,observe)
+      else if(skin)paintSkinMenu(ctx,detail,drawText,type,caption,skinLanguage,skin,rowFields,barColours,presenter,pressedSkin,
+        id=>Object.hasOwn(frontendImages,id)?raster({image:id as ImageId,mask:null}):undefined,observe)
+      else if(!blackMessage)paintStandardMenuText(ctx,detail,drawText,canvas,screen,rows,type,caption,{
+        screenFields:rowFields,promptState,audioUnavailable,mouse,display,audio,graphics,raster,slot:helperSlot,controllerRestored:noticeAlpha!==undefined,
+        helperAlpha:screen.id===audioScreen?audioHelperAlpha(audio,radioNow):screen.id===graphicsScreen?graphicsAlpha:noticeAlpha??255,observe,fileSlot:slotScreen(screen.id)?
+          (owner,index)=>slotSample(slotStates?.[owner],index,dictionary,english):undefined})
+      for(const row of rows){
+        const owner=row.id+"/bars",progress=barProgress[owner]
+        if(progress===undefined || !barLayout.owners.includes(owner))continue
+        const rects=presentMeter(presenter,width,height,row.y,progress,rowFields[owner])
+        sampledBars.current[owner]=rects
+        const paint=(field:BarColour)=>colourHex(barColours[owner]?.[field]??barLayout.colours[field].original as unknown as Rgba8)
+        const active=paint("sp.bars.fill"),inactive=paint("sp.bars.empty"),shadow=paint("sp.bars.shadow")
+        const fixed=type[row.id]?.fixed,clip=fixed?.clip?displaySliderPixels(fixed,width,height):undefined
+        const art:Partial<Record<MeterImage,ImageBitmap>>={}
+        for(const field of Object.keys(barLayout.images) as MeterImage[]){
+          const image=barImages[owner]?.[field] as ImageId|undefined
+          if(image && frontendImages[image] && !frontendImages[image].issue)art[field]=raster({image,mask:null})
+        }
+        if(Object.keys(art).length){
+          const frame=meterArtworkFrame(width,height,row.y,progress,rowFields[owner])
+          const layer=paintedMeter(width,height,frame,rects,art,active,inactive,shadow,barField(rowFields[owner],"meter.presentation")===1)
+          if(layer){
+            drawInCaptionBox(detail?[ctx,detail.context]:[ctx],clip,()=>paintDesignForeground(ctx,detail,target=>target.drawImage(layer.surface,layer.left,layer.top)))
+            observe(owner,layer.bounds,layer.hit)
+          }
+          continue
+        }
+        drawInCaptionBox(detail?[ctx,detail.context]:[ctx],clip,()=>paintDesignForeground(ctx,detail,target=>{
+          for(const bar of rects){
+            if(bar.shadow){
+              target.fillStyle=shadow
+              target.fillRect(bar.x+bar.offset,bar.y+bar.offset,bar.width,bar.height)
+            }
+            target.fillStyle=bar.active?active:inactive
+            target.fillRect(bar.x,bar.y,bar.width,bar.height)
+          }
+        }))
+        for(const bar of rects){
+          for(const [off,colour] of [[0,bar.active?active:inactive],[bar.offset,shadow]] as const){
+            if(colour.endsWith("00") || !bar.shadow && off!==0)continue
+            observe(owner,{left:bar.x+off,top:bar.y+off,right:bar.x+bar.width+off,bottom:bar.y+bar.height+off})
+          }
+        }
+      }
+      if(screen.id===briefsScreen && promptState==="sampleBriefs" && measure){
+        const value=(key:keyof typeof briefsLayout.fields)=>briefValues?.[key]??briefsLayout.fields[key].original
+        const x=value("sp.briefs.x"), layout={...sourcePromptLayout,anchorX:x,bound:640-value("sp.briefs.wrapRight")}
+        let y=value("sp.briefs.bottom")
+        for(let slot=briefMessageOwners.length-1;slot>=0;slot--){
+          if(y<value("sp.briefs.top"))break
+          const owner=briefMessageOwners[slot],style=type[owner]
+          const message=style?.brief?.text
+          if(!message)continue
+          const lines=message.split("\n").map(text=>[{text}])
+          const measured=measure(lines,"sample",style?.size,style?.face,0.48,1,layout)
+          y-=(measured.lines??1)*value("sp.briefs.lineHeight")+value("sp.briefs.gap")
+          drawText(ctx,lines,width/2+(x-320)*height/480,y*height/448,0.48,style?.colour??"#000000","sample",style?.size,detail,style?.face,undefined,
+            {typography:layout,observe:ink=>{
+              observe(briefsLayout.owner,ink)
+              observe(owner,ink)
+            }})
+        }
+      }
       if(messageKey){
         const box=statusPanelBox(canvas),style=type[messageTextOwner]
         paintDesignForeground(ctx,detail,target=>{
           target.fillStyle=colourHex(statusFill)
           target.fillRect(box.x,box.y,box.width,box.height)
         })
-        drawText(ctx,caption(messageKey),width/2,messageY,0.42,style?.colour??"#ff96e1","status",style?.size,detail,style?.face,undefined,{typography:fileMessageLayout})
+        observe(messageOwner,{left:box.x,top:box.y,right:box.x+box.width,bottom:box.y+box.height})
+        drawText(ctx,messageText!.lines,width/2,messageY,0.42,style?.colour??"#ff96e1","status",style?.size,detail,style?.face,undefined,{typography:fileMessageLayout,observe:ink=>observe(messageTextOwner,ink)})
         canvas.dataset.messageKey=messageKey
       }else delete canvas.dataset.messageKey
       const at=presenter._studioLogo(width,height,27,8)/4
       const [left,top,edge,bottom]=presenter.HEAPF32.subarray(at,at+4)
       if(!blackMessage)paintDesignForeground(ctx,detail,target=>target.drawImage(logo,left,top,edge-left,bottom-top))
+      for(const row of rows){
+        const fixed=type[row.id]?.fixed
+        if(!fixed)continue
+        const box=viewportInk(displaySliderPixels(fixed,width,height),canvas)
+        if(box){owners[row.id]=box;hits.unshift({owner:row.id,box})}
+        else delete owners[row.id]
+      }
+      setPainted(previous=>JSON.stringify(previous)===JSON.stringify(owners)?previous:owners)
+      hitRegions.current=hits.reverse()
       canvas.dataset.standardScreen=screen.id
+      canvas.dataset.focusedRow=focus?.row??""
+      if(focus?.style)canvas.dataset.highlightPhase=String(focus.style.phase)
+      else delete canvas.dataset.highlightPhase
       if(labelKey){canvas.dataset.confirmationScreen=screen.id;canvas.dataset.confirmationKey=labelKey}
       else{delete canvas.dataset.confirmationScreen;delete canvas.dataset.confirmationKey}
       canvas.dataset.drawn="true"
@@ -694,79 +1054,256 @@ export function StandardMenuDesignCanvas({identity,screen,dictionary,english,pre
     const repaint=()=>void paint().catch(reason=>{if(active)setError(String(reason))})
     repaint()
     const stop=surface.current && observeDesignViewport(surface.current,repaint)
-    return ()=>{active=false;stop?.()}
-  },[identity,rows,screen.id,screen.titleKey,headingId,typeSignature,promptState,labelKey,messageKey,messageTextOwner,messageY,blackMessage,statusFill,audioUnavailable,selection?.slot,dictionary,english,preview,scaleX,scaleY,zoom,panX,panY])
+    let mapTimer:number|undefined
+    if(gameMap){
+      const visible=(rowFields["MENUPAGE_MAP/map/here"]?.["sp.here.visibleMs"]??500)+1
+      const hidden=(rowFields["MENUPAGE_MAP/map/here"]?.["sp.here.hiddenMs"]??200)+1
+      const shape=(rowFields["MENUPAGE_MAP/map/legend"]?.["sp.legend.shapeMs"]??600)+1
+      const shapes=gameMap.legend && gameMap.snapshot.traces.some(trace=>trace.sprite<0)
+      const schedule=()=>{
+        const elapsed=performance.now()-mapClock.current,phase=elapsed%(visible+hidden)
+        const blink=gameMap.snapshot.player?(phase<visible?visible-phase:visible+hidden-phase):Infinity
+        const delay=Math.min(blink,shapes?shape-elapsed%shape:Infinity)
+        if(Number.isFinite(delay))mapTimer=window.setTimeout(()=>{repaint();schedule()},Math.max(1,Math.ceil(delay)))
+      }
+      schedule()
+    }
+    const timer=screen.id===statsScreen && promptState==="statsScrolling"?window.setInterval(()=>{
+      statsStep.current++;repaint()
+    },(statsValues?.["sp.stats.elapsed"]??statisticsLayout.fields["sp.stats.elapsed"].original)+1):undefined
+    let frame=0
+    if(skin?.player && skinCameraValue(rowFields[skinLayout.preview],"sp.skin.preview.turn")!==0){
+      const tick=()=>{repaint();frame=requestAnimationFrame(tick)}
+      frame=requestAnimationFrame(tick)
+    }
+    return ()=>{active=false;stop?.();window.clearInterval(timer);window.clearTimeout(mapTimer);cancelAnimationFrame(frame)}
+  },[identity,rows,rowFields,barImages,barColours,barProgress,mouse,display,graphics,graphicsAlpha,audio,radioNow,keyboard,skin,gameMap,skinLanguage,pressedSkin,screen.id,screen.titleKey,headingId,typeSignature,promptState,briefValues,statsValues,statsFill,slotValues,slotFill,slotStates,englishLayout,measure,labelKey,messageKey,messageTextOwner,messageY,blackMessage,statusFill,audioUnavailable,helperSlot,noticeAlpha,focusSignature,dictionary,english,preview,zoom,panX,panY])
 
   return error?<p role="alert">{error}</p>:<>
+    {skin?.errors.length? <p role="status" className="absolute top-2 left-2 z-10 rounded bg-popover px-2 py-1 text-xs">{skin.errors.join(" ")}</p>:null}
     {label?.unavailable && <p role="status" className="absolute top-2 left-2 z-10 rounded bg-popover px-2 py-1 text-xs text-popover-foreground">
       Game text {labelKey} is unavailable.
     </p>}
-    <canvas ref={surface} width={preview.width} height={preview.height} tabIndex={0}
-      aria-label={`${screen.name} Design canvas`} aria-description={label?.text??audioHelper?.text} className="design-surface" data-zoom={zoom}
+    <SourceCanvas ref={surface} width={preview.width} height={preview.height} tabIndex={0}
+      aria-label={`${screen.name} Design canvas`} aria-description={label?.text??helpText} className="design-surface" data-zoom={zoom}
       data-pan-x={view.panX} data-pan-y={view.panY}
       style={{transform:`translate(-50%, -50%) translate(${panX}px,${panY}px) scale(${zoom})`}}
       onPointerDown={event=>{
+        if(!event.isPrimary || pan)return
+        rowGesture.resetClick()
+        if(gameMap?.interact && event.button!==1){
+          const p=mapPoint(event.currentTarget,event.clientX,event.clientY),v=gameMap.view
+          if(!acceptsMapPoint(v,p))return
+          if(event.button===2)gameMap.change(toggleWaypoint(gameMap.sample,v,p))
+          if(event.button===0){mapDrag.current={id:event.pointerId,point:p};event.currentTarget.setPointerCapture(event.pointerId)}
+          return
+        }
+        if(event.button===0 && skin && interactSkin){
+          setPressedSkin(hitAt(event.currentTarget,event.clientX,event.clientY))
+          event.currentTarget.setPointerCapture(event.pointerId)
+          return
+        }
+        if(event.button===0 && focus?.interact)return
+        if(event.button===0){
+          const hit=hitAt(event.currentTarget,event.clientX,event.clientY)
+          const row=rows.find(item=>item.id===hit)
+          if(row && rowPlacement.eligible(row.id)){
+            if(row.id!==selected)select(row.id)
+            rowGesture.begin(event,row.id,{x:row.x,y:row.y})
+          }
+          return
+        }
         if(event.button!==1)return
         event.preventDefault()
         event.currentTarget.setPointerCapture(event.pointerId)
         setPan({start:{x:event.clientX,y:event.clientY},delta:{x:0,y:0}})
       }}
-      onPointerMove={event=>{if(pan)setPan({...pan,delta:{x:event.clientX-pan.start.x,y:event.clientY-pan.start.y}})}}
+      onPointerMove={event=>{
+        if(gameMap?.interact && event.isPrimary && !pan){
+          const p=mapPoint(event.currentTarget,event.clientX,event.clientY),v=gameMap.view
+          const drag=mapDrag.current
+          if(!drag && !acceptsMapPoint(v,p))return
+          const next=drag?moveMap(gameMap.sample,v,p.x-drag.point.x,p.y-drag.point.y):gameMap.sample
+          if(drag)drag.point=p
+          gameMap.change({...next,pointer:{x:(p.x-v.x)/v.width,y:(p.y-v.y)/v.height}});return
+        }
+        if(focus?.interact && event.isPrimary && !pan){
+          const rect=event.currentTarget.getBoundingClientRect()
+          const row=rowAt((event.clientY-rect.top)*448/rect.height)
+          if(row && row.id!==focus.row)focus.choose(row.id)
+          return
+        }
+        if(keyboard && keyboardInteraction && event.isPrimary && !pan && !bindingWarning && !keyboardWaiting(keyboard)){
+          const hit=bindingHitAt(event.currentTarget,event.clientX,event.clientY)
+          if(hit){
+            const focus=hit.back?keyboardFocus(keyboard,keyboard.row,keyboard.column,true):keyboardFocus(keyboard,hit.row,hit.column)
+            if(focus!==keyboard)keyboardInteraction.change(focus)
+          }
+          return
+        }
+        if(!rowGesture.pointer(event) && pan && event.isPrimary)setPan({...pan,delta:{x:event.clientX-pan.start.x,y:event.clientY-pan.start.y}})
+      }}
       onPointerUp={event=>{
-        if(!pan || event.button!==1)return
+        if(gameMap?.interact && event.button===0){
+          mapDrag.current=null
+          if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId)
+          const p=mapPoint(event.currentTarget,event.clientX,event.clientY),x=320+(p.x-preview.width/2)/(preview.height/480),y=p.y*448/preview.height
+          if(x>60 && x<140 && y>375 && y<400)gameMap.back()
+          return
+        }
+        if(interactSkin)setPressedSkin(undefined)
+        if(rowGesture.pointer(event,true) || !event.isPrimary || !pan || event.button!==1)return
         const clamp=(n:number)=>Math.max(-100000,Math.min(100000,n))
         changeView({...view,panX:clamp(view.panX+event.clientX-pan.start.x),panY:clamp(view.panY+event.clientY-pan.start.y)})
         setPan(null)
       }}
-      onLostPointerCapture={()=>setPan(null)}
+      onLostPointerCapture={event=>{mapDrag.current=null;setPressedSkin(undefined);rowGesture.cancel(event.pointerId);if(event.isPrimary)setPan(null)}}
+      onPointerCancel={event=>{mapDrag.current=null;setPressedSkin(undefined);rowGesture.cancel(event.pointerId);if(event.isPrimary)setPan(null)}}
+      onBlur={()=>{mapDrag.current=null;rowGesture.cancel();setPan(null)}}
+      onKeyDown={event=>{
+        if(gameMap?.interact && !event.ctrlKey && !event.metaKey && !event.altKey){
+          const {view:v,sample}=gameMap
+          if(event.key==="Escape" || event.key==="Backspace"){if(!event.repeat)gameMap.back()}
+          else if(event.key.toLowerCase()==="l"){if(!event.repeat)gameMap.toggleLegend()}
+          else if(event.key==="PageUp" || event.key==="PageDown")gameMap.change(zoomMap(sample,v,event.key==="PageUp"))
+          else if(event.key==="ArrowUp" || event.key==="ArrowDown")gameMap.change({...moveMap(sample,v,0,(event.key==="ArrowUp"?15:-15)*v.sy),pointer:undefined})
+          else if(event.key==="ArrowLeft" || event.key==="ArrowRight"){
+            if(v.radius>297*v.sx)gameMap.change({...moveMap(sample,v,(event.key==="ArrowLeft"?15:-15)*v.sx,0),pointer:undefined})
+          }else return
+          event.preventDefault();event.stopPropagation();return
+        }
+        if(keyboard && keyboardInteraction && !event.ctrlKey && !event.metaKey && !event.altKey){
+          if(!["Tab","ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Enter","Escape","Backspace"].includes(event.key))return
+          // Shift+Tab lets keyboard-only users leave the interaction surface.
+          if(event.key==="Tab" && event.shiftKey)return
+          event.preventDefault();event.stopPropagation()
+          if(event.repeat && !event.key.startsWith("Arrow"))return
+          if(bindingWarning){setBindingWarning(false);return}
+          if(keyboardWaiting(keyboard)){
+            if(event.key==="Escape")keyboardInteraction.change(showKeyboardCapture(keyboard,keyboardMode,"cancelled"))
+          }else if(event.key==="Escape" || event.key==="Enter" && keyboard.back)keyboardBack()
+          else if(event.key==="Enter" || event.key==="Backspace")
+            keyboardInteraction.change(showKeyboardCapture(keyboard,keyboardMode,event.key==="Enter"?"waiting":"unbound"))
+          else keyboardInteraction.change(stepKeyboardFocus(keyboard,keyboardMode,event.key))
+          return
+        }
+        if(skin && interactSkin && !event.altKey && !event.ctrlKey && !event.metaKey){
+          const layers=(skin.focus===skin.applied?["list","back"]:["list","use","back"]) as ("list"|"use"|"back")[]
+          if(event.key==="Tab"){
+            const next=layers[(layers.indexOf(skinLayer)+(event.shiftKey?-1:1)+layers.length)%layers.length]
+            setSkinLayer(next);select(next==="list"?skinLayout.list:skinScreen+"/"+(next==="use"?"use-skin":"entry/0"))
+          }else if(event.key==="Escape"){skin.restore();interact(screen.id+"/back")}
+          else if(event.key==="ArrowDown" || event.key==="ArrowUp"){setSkinLayer("list");skin.step(event.key==="ArrowDown"?1:-1)}
+          else if(event.key==="PageDown" || event.key==="PageUp")skin.page(event.key==="PageDown"?1:-1)
+          else if(event.key==="Home" || event.key==="End")skin.select(event.key==="Home"?0:skin.assets.length-1)
+          else if(event.key==="Enter" || event.key===" "){
+            if(!event.repeat){if(skinLayer==="back"){skin.restore();interact(rows[0].id)}else skin.apply()}
+          }else return
+          event.preventDefault();event.stopPropagation();return
+        }
+        if(!focus?.interact){rowGesture.keyDown(event,selection);return}
+        if(event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)return
+        if(event.key==="Escape"){if(!event.repeat)interact(screen.id+"/back")}
+        else if(event.key==="ArrowUp" || event.key==="ArrowDown"){
+          const index=selectableRows.findIndex(row=>row.id===focus.row)
+          const next=selectableRows[(index+(event.key==="ArrowUp"?-1:1)+selectableRows.length)%selectableRows.length]
+          if(next)focus.choose(next.id)
+        }else if(focusedRow && ["Enter"," ","ArrowLeft","ArrowRight"].includes(event.key)){
+          activateRow(focusedRow,event.key==="ArrowLeft"?-1:event.key==="ArrowRight"?1:"select",event.repeat)
+        }else return
+        event.preventDefault()
+        event.stopPropagation()
+      }} onKeyUp={rowGesture.keyUp}
+      onWheel={event=>{
+        if(gameMap?.interact && !event.ctrlKey && !event.metaKey && event.deltaY){
+          const p=mapPoint(event.currentTarget,event.clientX,event.clientY)
+          if(acceptsMapPoint(gameMap.view,p))gameMap.change(zoomMap(gameMap.sample,gameMap.view,event.deltaY<0,p))
+          event.stopPropagation();return
+        }
+        if(keyboard && keyboardInteraction && !event.ctrlKey && !event.metaKey && event.deltaY &&
+            !keyboardWaiting(keyboard) && hitAt(event.currentTarget,event.clientX,event.clientY)?.startsWith(keyboardTable)){
+          event.stopPropagation()
+          setBindingWarning(false)
+          keyboardInteraction.change(stepKeyboardFocus(keyboard,keyboardMode,event.deltaY>0?"ArrowDown":"ArrowUp"))
+          return
+        }
+        if(!skin || !interactSkin || event.ctrlKey || event.metaKey || !event.deltaY)return
+        const hit=hitAt(event.currentTarget,event.clientX,event.clientY)
+        if(hit===skinLayout.list || hit?.startsWith(skinLayout.list+"/")){
+          event.stopPropagation();skin.step(event.deltaY>0?1:-1);setSkinLayer("list")
+        }
+      }}
+      onContextMenu={event=>{if(gameMap?.interact){event.preventDefault();event.stopPropagation()}}}
       onAuxClick={event=>{if(event.button===1)event.preventDefault()}}
       onClick={event=>{
-        const bounds=event.currentTarget.getBoundingClientRect()
-        const y=(event.clientY-bounds.top)*448/bounds.height
-        const px=(event.clientX-bounds.left)*preview.width/bounds.width,py=(event.clientY-bounds.top)*preview.height/bounds.height
-        if(messageKey && px>=panelBox.x && px<=panelBox.x+panelBox.width && py>=panelBox.y && py<=panelBox.y+panelBox.height){
-          const text=messageBounds && Math.abs(px-preview.width/2)<=messageBounds.width*scaleX/2 &&
-            py>=messageY+messageBounds.top*scaleY && py<=messageY+(messageBounds.top+messageBounds.height)*scaleY
-          select(text?messageTextOwner:messageOwner);return
+        if(gameMap?.interact)return
+        if(rowGesture.suppressClick()){firstClick.current=undefined;return}
+        const hit=hitAt(event.currentTarget,event.clientX,event.clientY)
+        if(keyboard && keyboardInteraction){
+          if(bindingWarning){setBindingWarning(false);return}
+          if(keyboardWaiting(keyboard))return
+          const target=bindingHitAt(event.currentTarget,event.clientX,event.clientY)
+          if(target?.back)keyboardBack()
+          else if(target)keyboardInteraction.change(showKeyboardCapture(keyboardFocus(keyboard,target.row,target.column),keyboardMode,"waiting"))
+          return
         }
-        if(!blackMessage && headingBounds && px<=heading.x && px>=heading.x-headingBounds.width*scaleX &&
-           py>=heading.y+headingBounds.top*scaleY && py<=heading.y+(headingBounds.top+headingBounds.height)*scaleY){
-          select(headingId);return
+        if(skin && interactSkin){
+          const bounds=event.currentTarget.getBoundingClientRect()
+          const px=(event.clientX-bounds.left)*preview.width/bounds.width
+          const x=(px-preview.width/2)*480/preview.height+320,y=(event.clientY-bounds.top)*448/bounds.height
+          const value=(key:Parameters<typeof skinListValue>[1])=>skinListValue(rowFields[skinLayout.list],key)
+          if(x>value("sp.skin.panel.left") && x<640-value("sp.skin.panel.right") && y>=value("sp.skin.bodyTop") && y<448-value("sp.skin.panel.bottom")){
+            const row=Math.floor((y-value("sp.skin.bodyTop"))/value("sp.skin.rowHeight"))
+            if(row<skin.visible && skin.assets[skin.first+row]){
+              setSkinLayer("list");select(skinLayout.list)
+              if(skin.assets[skin.first+row].id===skin.focus)skin.apply()
+              else skin.select(skin.first+row)
+            }
+          }else if(hit?.endsWith("/use-skin")){setSkinLayer("use");skin.apply()}
+          else if(hit===rows[0].id){setSkinLayer("back");skin.restore();interact(hit)}
+          else if(hit?.endsWith("/scrollbar/up") || hit?.endsWith("/scrollbar/down"))skin.step(hit.endsWith("/up")?-1:1)
+          else if(hit===skinLayout.list+"/scrollbar"){
+            const thumb=painted[hit+"/thumb"];if(thumb)skin.page(y*preview.height/448<thumb.top?-1:1)
+          }
+          return
         }
-        const x=320+(event.clientX-bounds.left-bounds.width/2)*480/bounds.height
-        const row=rows.find((item,index)=>{
-          if(item.action==="MENUACTION_LABEL")return !!promptBounds && x>=item.x && x<=item.x+promptBounds.width &&
-            y>=item.y+promptBounds.top && y<=item.y+promptBounds.top+promptBounds.height
-          const nextY=rows[index+1]?.y
-          return y>item.y && y<Math.min(item.y+standardMenuLineHeight,nextY && nextY>item.y?nextY:Infinity)
-        })
-        if(row){select(row.id);if(event.detail===2)navigate(row.id)}
+        if(focus?.interact){
+          const rect=event.currentTarget.getBoundingClientRect()
+          const x=(event.clientX-rect.left)*preview.width/rect.width,y=(event.clientY-rect.top)*preview.height/rect.height
+          if(screen.id===audioScreen){
+            const station=radioArrowAt(sampledRadio.current,x,y),radio=rows.find(row=>row.id===radioOwner)
+            if(radio && station){focus.choose(radio.id);activateRow(radio,station);return}
+          }
+          for(const row of selectableRows){
+            const bar=row.id+"/bars",progress=barProgress[bar],fixed=typography[row.id]?.fixed
+            if(progress===undefined || fixed?.clip && !containsInk(displaySliderPixels(fixed,preview.width,preview.height),x,y))continue
+            const direction=barDirection(preview.width,preview.height,row.y,x,y,progress,rowFields[bar],sampledBars.current[bar])
+            if(direction){focus.choose(row.id);activateRow(row,direction);return}
+          }
+          const row=rowAt(y*448/preview.height)
+          if(row){focus.choose(row.id);activateRow(row,"select")}
+          return
+        }
+        if(hit)select(hit)
+        if(event.detail===2 && hit && hit===firstClick.current && rows.some(row=>row.id===hit))navigate(hit)
+        firstClick.current=event.detail===1?hit:undefined
       }}/>
     <canvas ref={detailSurface} className="design-detail" aria-hidden="true" hidden/>
-    {messageKey && (selected===messageOwner || selected===messageTextOwner && messageBounds) && (()=>{
-      const box=selected===messageOwner?panelBox:{x:(preview.width-messageBounds!.width*scaleX)/2,y:messageY+messageBounds!.top*scaleY,
-        width:messageBounds!.width*scaleX,height:messageBounds!.height*scaleY}
-      return <div className="design-selection" data-owner={selected} aria-hidden="true" style={{
-        left:`calc(50% + ${panX+(box.x-preview.width/2)*zoom}px)`,top:`calc(50% + ${panY+(box.y-preview.height/2)*zoom}px)`,
-        width:box.width*zoom,height:box.height*zoom,
-      }}/>
-    })()}
-    {!blackMessage && selected===headingId && headingBounds && <div className="design-selection" data-owner={headingId} aria-hidden="true" style={{
-      left:`calc(50% + ${panX+(heading.x-headingBounds.width*scaleX-preview.width/2)*zoom}px)`,
-      top:`calc(50% + ${panY+(heading.y+headingBounds.top*scaleY-preview.height/2)*zoom}px)`,
-      width:headingBounds.width*scaleX*zoom,height:headingBounds.height*scaleY*zoom,
-    }}/>}
-    {selection && selectedExtent && <div className="design-selection" data-owner={selected} aria-hidden="true" style={{
-      left:`calc(50% + ${panX+(selection.x-320-(isPrompt?0:selectedExtent.width/2))*scaleX*zoom}px)`,
-      top:`calc(50% + ${panY+((selection.y+(isPrompt?selectedExtent.top:0))*scaleY-preview.height/2)*zoom}px)`,
-      width:selectedExtent.width*scaleX*zoom,height:selectedExtent.height*scaleY*zoom,
+    {outline && <div className="design-selection" data-owner={selected} aria-hidden="true" style={{
+      left:`calc(50% + ${panX+(outline.left-preview.width/2)*zoom}px)`,
+      top:`calc(50% + ${panY+(outline.top-preview.height/2)*zoom}px)`,
+      width:(outline.right-outline.left)*zoom,height:(outline.bottom-outline.top)*zoom,
     }}/>}
   </>
 }
 
-type PointerDelta={startX:number;startY:number;dx:number;dy:number}
-type ResizeGesture=PointerDelta & {kind:"image-resize";element:MovableElement;pointer:number;handle:readonly [ResizeAxis,ResizeAxis];
-  box:LayoutBox;scaleX:number;scaleY:number;anchorScale:Point;viewport:string;
+type PointerDelta={
+  pointer:number;button:number;startX:number;startY:number;dx:number;dy:number;snap?:SnapScene;pastThreshold?:boolean
+  revision:number;viewport:string;clientRect:DOMRect;displayScale:number
+  cornerAxes?:SnapScene["resizeAxes"];proportional?:boolean
+}
+type ResizeGesture=PointerDelta & {kind:"image-resize";element:MovableElement;handle:readonly [ResizeAxis,ResizeAxis];
+  box:LayoutBox;scaleX:number;scaleY:number;anchorScale:Point;
   transform?:ImageTransform;aspectLocked:boolean;minimumSize:number;limits:ImageSizeBounds}
 type MoveSelection={ids:string[];roots:MovableElement[];revision:number}
 type TransformTarget={
@@ -775,15 +1312,15 @@ type TransformTarget={
   size?:Extent;limits?:ImageSizeBounds;minimum:number;uniform:boolean;managed:boolean
 }
 type HandleGesture=PointerDelta & {
-  kind:"selection-transform";pointer:number;revision:number;ids:string[];viewport:string
-  box:LayoutBox;targets:TransformTarget[];source?:{owner:string;angle:number;pivot:Point};handle:readonly [ResizeAxis,ResizeAxis]|"rotate";start:Point;pointerToLocal:DOMMatrix
+  kind:"selection-transform";ids:string[]
+  box:LayoutBox;targets:TransformTarget[];ownerPivot?:Point;source?:{owner:string;angle:number;pivot:Point};handle:readonly [ResizeAxis,ResizeAxis]|"rotate";start:Point;pointerToLocal:DOMMatrix
 }
 function linear(matrix:DOMMatrix){
   return new DOMMatrix([matrix.a,matrix.b,matrix.c,matrix.d,0,0])
 }
 function transformAt(gesture:HandleGesture):TransformCommand{
   const {box,targets,handle}=gesture
-  const center=gesture.source?.pivot??{x:box.x+box.width/2,y:box.y+box.height/2}
+  const center=gesture.source?.pivot??gesture.ownerPivot??{x:box.x+box.width/2,y:box.y+box.height/2}
   const delta=gesture.pointerToLocal.transformPoint({x:gesture.dx,y:gesture.dy})
   const from=gesture.start
   const radians=Math.atan2(from.y+delta.y-center.y,from.x+delta.x-center.x)-Math.atan2(from.y-center.y,from.x-center.x)
@@ -799,7 +1336,7 @@ function transformAt(gesture:HandleGesture):TransformCommand{
         max[axis]=Math.min(max[axis],ratio*target.limits!.max[axis])
       }
     }
-    resized=resizeImageBox(box,delta,handle,undefined,targets.some(t=>t.uniform),{x:1,y:1},0,{min,max})
+    resized=resizeImageBox(box,delta,handle,undefined,!!gesture.proportional || targets.some(t=>t.uniform),{x:1,y:1},0,{min,max})
   }
   const preserve=(value:number,original:number)=>Math.abs(original-value)<1e-8?original:normalizeAuthoredNumber(value)
   function rotated(original:number,reflected=false){
@@ -827,22 +1364,55 @@ function transformAt(gesture:HandleGesture):TransformCommand{
   }
   return {command:handle==="rotate"?"rotate-selection":"resize-selection",elements:gesture.ids,expectedRevision:gesture.revision,transforms}
 }
-type Gesture=(PointerDelta & {kind:"pan"|MovableElement;selection?:MoveSelection}) | ResizeGesture | HandleGesture
+type MoveMember={id:MovableElement;start:Point;toLocal:DOMMatrix}
+type Gesture=(PointerDelta & {kind:"pan"|MovableElement;selection?:MoveSelection;members:MoveMember[];positions?:Map<MovableElement,Point>}) | ResizeGesture | HandleGesture
+
+// Every movement root travels the same fraction of the requested displacement
+// when a local limit would be exceeded, including under different parent poses.
+function movePositions(members:MoveMember[],motion:Point){
+  const shifts=members.map(member=>{
+    const {x,y}=member.toLocal.transformPoint(motion)
+    return {x:Math.abs(x)<1e-9?0:x,y:Math.abs(y)<1e-9?0:y}
+  })
+  let fraction=1
+  for(const [index,member] of members.entries()){
+    const fields=elementNumbers(member.id)
+    for(const axis of ["x","y"] as const){
+      const shift=shifts[index][axis]
+      if(!shift)continue
+      const {min,max}=fields["layout."+axis]
+      fraction=Math.min(fraction,Math.max(0,((shift>0?max:min)-member.start[axis])/shift))
+    }
+  }
+  return new Map(members.map((member,index)=>[member.id,offsetPosition(member.id,member.start,{
+    x:shifts[index].x*fraction,y:shifts[index].y*fraction,
+  })]))
+}
 const resizeHandles=[
   [-1,-1], [0,-1], [1,-1], [1,0], [1,1], [0,1], [-1,1], [-1,0],
 ] as const
 const resizeCursors=["ew-resize","nwse-resize","ns-resize","nesw-resize"]
 const directions:Record<string,Point>={ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0},ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1}}
-type KeyGesture={element:MovableElement;delta:Point;keys:Set<string>;selection?:MoveSelection}
+type KeyGesture={element:MovableElement;delta:Point;keys:Set<string>;viewport:string;selection?:MoveSelection;members?:MoveMember[];positions?:Map<MovableElement,Point>}
 type HeadingDraw={
   caption:CaptionLines;colour:string;opacity:number;size:number;scale:number;face?:DesignFace;paint:MenuTextPaint;
   position:Point;padding:BoxEdges;
   measureAt:(anchorX:number)=>{extent?:CaptionExtent;box?:Extent & {sizing:SizingMode}};
 }
+type BoundVisualStyle={
+  opacity:number;colour?:string;effects?:Pick<MenuTextPaint,"glyphShadow"|"outline"|"background">;tint?:Rgba8;fill?:Rgba8;stroke?:Rgba8
+}
+function stateImageLayout(layout:ImageLayout,style?:BoundVisualStyle):ImageLayout{
+  if(!style)return layout
+  const surface=layout.surface
+  return {...layout,tint:style.tint??layout.tint,surface:surface && {...surface,fill:surface.fill && (style.fill??surface.fill),
+    stroke:surface.stroke && {...surface.stroke,colour:style.stroke??surface.stroke.colour}}}
+}
 export type DesignTextRow=MenuTextRow & {
   verticalScale:number
   sourceSlot?:number
   opacity:number
+  effects?:Pick<MenuTextPaint,"glyphShadow"|"outline"|"background">
   presentation?:{box:Extent & {sizing:SizingMode};top:number;paint:MenuTextPaint & {typography:TextLayout}}
   button?:{
     layout:Extent & {sizing:SizingMode};top:number;focusWidth:number;active:string;pressed:boolean;disabled:boolean;
@@ -858,10 +1428,15 @@ type ButtonMotion={started:number;previous:ButtonFrame;target:ButtonFrame;transi
 const hexadecimal=(rgba:Rgba8|undefined)=>rgba && colourHex(rgba)
 
 function interpolateColour(from:string|undefined,to:string|undefined,t:number) {
-  if(!from || !to || from===to || t===1)return to
+  if(from===to || t>=1)return to
+  if(t<=0 && from)return from
+  // A transparent state carries no fill channel. Fade the other state's
+  // colour through zero alpha without introducing a black edge.
+  const start=from??to!.slice(0,7)+"00"
+  const end=to??from!.slice(0,7)+"00"
   const rgba=(hex:string)=>[1,3,5,7].map(offset=>parseInt(hex.slice(offset,offset+2),16))
-  const start=rgba(from)
-  return "#"+rgba(to).map((value,index)=>Math.round(start[index]+(value-start[index])*t).toString(16).padStart(2,"0")).join("")
+  const initial=rgba(start)
+  return "#"+rgba(end).map((value,index)=>Math.round(initial[index]+(value-initial[index])*t).toString(16).padStart(2,"0")).join("")
 }
 
 function evaluateButton(motion:ButtonMotion,now:number) {
@@ -882,21 +1457,12 @@ function textAlignment(row?:DesignTextRow) {
   return row?.presentation?alignmentFraction(row.presentation.paint.typography.align):0.5
 }
 
-function drawInCaptionBox(targets:CanvasRenderingContext2D[],box:{left:number;top:number;right:number;bottom:number}|undefined,draw:()=>void) {
-  if(!box){draw();return}
-  for(const target of targets){
-    target.save()
-    target.beginPath()
-    target.rect(box.left,box.top,Math.max(0,box.right-box.left),Math.max(0,box.bottom-box.top))
-    target.clip()
-  }
-  try{draw()}finally{for(const target of targets)target.restore()}
-}
-
-export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,selectMany,moveSelection,identity,revision,hierarchy,containerFields,containerOriginals,visualOrder,x:sourceX,y:sourceY,logoOpacity,logoAnchorX,logoAnchorY,images,imageLayouts,backdrop,highlight,measureHighlight,inspectHighlight,
-  authoredImages,cursor,samplePointer,headings,previousScreen,previousTypography,previousPromptState,previousAudioUnavailable,sourceFocusRow,dictionary,english,resolveRows,extent,paddingFor,hitSettings,lineHeight,select,navigate,view,zoom,preview,selected,nudge,changeView,move,resizeImage,previewImageResize,previewTransform,previewMotion,commitTransform,logoAspectLocked,logoMinimumSize,logoSizeBounds,locked,
-  interactionPreview,eligibleFocus:declaredFocus,preferredFocus,neighbors,canActivate,focusLabel}:{arranging?:ArrangedScene;identity:string;revision:number;hierarchy:import("../../core/menu-document").MenuHierarchy;containerFields:import("../../core/menu-document").FieldValues;containerOriginals:import("../../core/menu-document").FieldValues;visualOrder:readonly string[];x:number;y:number;logoOpacity:number;
+export function DesignCanvas({insertionSurface:surface,presetGesture,contextCommands,geometryScope,arranging,hidden,selectionIds,selectMany,moveSelection,identity,revision,hierarchy,containerFields,containerOriginals,visualOrder,x:sourceX,y:sourceY,logoOpacity,logoAnchorX,logoAnchorY,images,imageLayouts,backdrop,highlight,measureHighlight,inspectHighlight,
+  authoredImages,cursor,samplePointer,headings,previousScreen,previousTypography,previousPromptState,previousAudioUnavailable,sourceFocusRow,dictionary,english,resolveRows,resolveVisualStyle,extent,paddingFor,hitSettings,lineHeight,select,navigate,view,zoom,preview,selected,nudge,changeView,move,resizeImage,previewImageResize,previewTransform,previewMotion,commitTransform,logoAspectLocked,logoMinimumSize,logoSizeBounds,locked,
+  arrangementControls,onArrangementRestrictions,interactionPreview,eligibleFocus:declaredFocus,clippedFocus,inspectFocusClips,preferredFocus,neighbors,canActivate,focusLabel,hasHitArea}:{arranging?:ArrangedScene;identity:string;revision:number;hierarchy:import("../../core/menu-document").MenuHierarchy;containerFields:import("../../core/menu-document").FieldValues;containerOriginals:import("../../core/menu-document").FieldValues;visualOrder:readonly string[];x:number;y:number;logoOpacity:number;
   backdrop:BackdropAppearance;
+  insertionSurface:React.RefObject<HTMLCanvasElement|null>;
+  presetGesture?:PresetGesture;
   highlight?:HighlightAppearance;
   measureHighlight:(row:MenuTextRow)=>number|undefined;
   inspectHighlight:(readout:HighlightReadout|undefined)=>void;
@@ -910,9 +1476,11 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
   dictionary:Readonly<Record<string,string>>;
   english:Readonly<Record<string,string>>;
   resolveRows:(positions?:ReadonlyMap<MovableElement,Point>,focused?:string,hovered?:string,pressed?:string)=>DesignTextRow[];
+  resolveVisualStyle:(owner:MovableElement,focused?:string,hovered?:string,pressed?:string)=>BoundVisualStyle|undefined;
   extent:(element:MovableElement)=>(Extent & {sizing:SizingMode})|undefined;
   paddingFor:(element:MenuTextRow["id"])=>BoxEdges;
-  hitSettings:(element:MenuTextRow["id"])=>ReturnType<typeof mainMenuHitSettings>;
+  hitSettings:(element:MovableElement)=>ReturnType<typeof mainMenuHitSettings>;
+  hasHitArea:(id:string)=>boolean;
   lineHeight:number;
   locked:(id:string)=>boolean;
   hidden:(id:string)=>boolean;
@@ -921,6 +1489,8 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
   navigate:(id:MovableElement)=>void;
   interactionPreview:boolean;
   eligibleFocus:readonly string[];
+  clippedFocus:readonly string[];
+  inspectFocusClips:(ids:readonly string[])=>void;
   preferredFocus?:string|null;
   neighbors:(id:string)=>InteractionReferences;
   canActivate:(id:string)=>boolean;
@@ -928,7 +1498,7 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
   select:(id:string)=>void;view:CanvasView;zoom:number;changeView:(view:CanvasView)=>void;
   previewMotion:(revision:number,positions?:Record<string,Point>)=>void;
   previewTransform:(revision:number,fields?:FieldValues)=>void;commitTransform:(command:TransformCommand)=>Promise<void>;
-  resizeImage:(element:MovableElement,box:LayoutBox)=>Promise<void>;
+  resizeImage:(element:MovableElement,box:LayoutBox,expectedRevision:number)=>Promise<void>;
   previewImageResize:(element?:MovableElement,box?:LayoutBox)=>void;
   logoAspectLocked:boolean;
   logoMinimumSize:number;
@@ -936,18 +1506,26 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
   logoAnchorX:LayoutAnchor;
   logoAnchorY:LayoutAnchor;
   contextCommands:(ids:string[],target:string)=>React.ReactNode;
+  geometryScope?:{design:string;eligible:(id:string,gesture:CanvasGeometryGesture)=>boolean};
+  arrangementControls:React.Ref<ArrangementControls>;onArrangementRestrictions:(value:ArrangementRestrictions)=>void;
   selectionIds:string[];selectMany:(ids:string[])=>void;
   moveSelection:(elements:string[],moves:Record<string,{position:Point}>,expectedRevision:number)=>Promise<void>;
-  move:(element:MovableElement,position:Point)=>Promise<void>}) {
-  const surface = useRef<HTMLCanvasElement>(null)
+  move:(element:MovableElement,position:Point,expectedRevision:number)=>Promise<void>}) {
+  const placementMarker=useRef<HTMLSpanElement>(null)
   const detailSurface = useRef<HTMLCanvasElement>(null)
   const [contextTarget,setContextTarget]=useState<string>()
+  const keyboardContext=useRef(false)
   const logoRect = useRef<number[]>([])
   const logoInverse = useRef<DOMMatrix|undefined>(undefined)
   const [error,setError] = useState("")
   const [drag,setDrag]=useState<Gesture|null>(null)
   const [marquee,setMarquee]=useState<{start:Point;end:Point;pointer:number;revision:number;viewport:string;add:boolean}|null>(null)
   const paintedParts=useRef<Record<string,SourceOutline>>({})
+  const [captionInk,setCaptionInk]=useState<Record<string,InkBounds>>({})
+  const inkSurface=useRef<HTMLCanvasElement|null>(null)
+  const inkDetail=useRef<HTMLCanvasElement|null>(null)
+  const selectionMask=useRef<OffscreenCanvas|null>(null)
+  const measuredClips=useRef(new Map<string,{key:string;bounds?:LayoutBox}>())
   const [sourceGeometry,setSourceGeometry]=useState<{key:string;shapes:Record<string,SourceOutline>}>()
   const sourceKey=JSON.stringify([identity,revision,preview.width,preview.height])
   const inspectSource=!interactionPreview && selectionIds.some(id=>
@@ -972,13 +1550,14 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
   const [pressed,setPressed]=useState<string>()
   const press=useRef<{row:MovableElement;pointer:number}|{row:MovableElement;key:string}|null>(null)
   const buttonMotion=useRef(new Map<string,ButtonMotion>())
-  const buttonLayer=useRef<HTMLCanvasElement|undefined>(undefined)
+  const focusMovement=useRef<FocusMovement|undefined>(undefined)
+  const sampledFocus=useRef<{viewport:string;entry:string;seed:number;phase:number;points:FramePoint[];from?:FramePoint[]} | undefined>(undefined)
+  const captionLayer=useRef<ContainerBuffer|undefined>(undefined)
   const containerBuffers=useRef<ContainerBuffer[]>([])
   function clearPress(){
     press.current=null
     setPressed(undefined)
   }
-  const [clippedFocus,setClippedFocus]=useState<readonly string[]>([])
   const eligibleFocus=useMemo(()=>declaredFocus.filter(id=>!clippedFocus.includes(id)),[declaredFocus,clippedFocus])
   const initialFocus=initialMenuFocus(eligibleFocus,preferredFocus)
   const focusOutdated=!!previewFocus && previewFocus.preferred!==preferredFocus
@@ -998,6 +1577,8 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
     setPreviewFocus({id,preferred:preferredFocus})
   }
   const rows=resolveRows(undefined,focused,invalidHover?undefined:hovered,invalidPress?undefined:pressed)
+  const visualStyles=new Map([...headings.keys(),mainLogo,...authoredImages.map(image=>image.id)].map(id=>
+    [id,resolveVisualStyle(id,focused,invalidHover?undefined:hovered,invalidPress?undefined:pressed)] as const))
   const logoProjection=logoViewProjection(preview,logoAnchorX,logoAnchorY)
   const authoredById=new Map<string,DesignImageDraw>(authoredImages.map(image=>[image.id,image]))
   const isContainer=(id:string)=>authoredInstance(id) && Object.hasOwn(hierarchy.children,id)
@@ -1024,6 +1605,9 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
   function placedProjection(id:string,horizontal:LayoutAnchor,vertical:LayoutAnchor,source:typeof logicalProjection,localSource=source){
     // Coordinates keep their creation basis when an element is reparented.
     const owner=hierarchyAncestors(id,hierarchy.creationParents).find(isContainer)
+    return creationProjection(owner,horizontal,vertical,source,localSource)
+  }
+  function creationProjection(owner:string|undefined,horizontal:LayoutAnchor,vertical:LayoutAnchor,source:typeof logicalProjection,localSource=source){
     if(!owner){
       const anchored=logoViewProjection(preview,horizontal,vertical)
       return {x:horizontal===LayoutAnchor.Source?source.x:anchored.x,y:vertical===LayoutAnchor.Source?source.y:anchored.y}
@@ -1055,6 +1639,7 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
   const ownerClips=new Map<string,Path2D[]>()
   const clipShapes=new WeakMap<Path2D,string>()
   function movementSelection(kind:MovableElement):MoveSelection|undefined|null{
+    if(geometryScope && (!geometryScope.eligible(kind,"move") || selectionIds.includes(kind) && selectionIds.length>1))return null
     if(kind===mainBackdrop && !hierarchy.available.includes(kind))return null
     if(arranging?.origins.has(kind) || selectionIds.includes(kind) && hierarchyMoveRoots(hierarchy,selectionIds).some(id=>arranging?.origins.has(id)))return null
     if(selectionIds.length<2 || !selectionIds.includes(kind))return undefined
@@ -1067,15 +1652,7 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
   }
   function keyOffset(id:MovableElement,at:Point,burst:KeyGesture){
     if(!burst.selection)return burst.element===id?offsetPosition(id,at,burst.delta):at
-    if(!burst.selection.roots.includes(id))return at
-    if(id===mainBackground && paintsBackdrop){
-      const parent=linear(contentFrame?.inverse()??new DOMMatrix())
-      const delta=parent.transformPoint({x:burst.delta.x*scaleX,y:burst.delta.y*scaleY})
-      return offsetPosition(id,at,{x:delta.x/childUnit.x,y:delta.y/childUnit.y})
-    }
-    const parent=new DOMMatrix([...hierarchy.containerWorld[hierarchy.parents[id]]]).inverse()
-    const dx=parent.a*burst.delta.x+parent.c*burst.delta.y,dy=parent.b*burst.delta.x+parent.d*burst.delta.y
-    return {x:dx?normalizeAuthoredNumber(at.x+dx):at.x,y:dy?normalizeAuthoredNumber(at.y+dy):at.y}
+    return burst.positions?.get(id)??at
   }
   function localDelta(id:string,dx:number,dy:number){
     const matrix=layerFrames.get(id)?.inverse()
@@ -1094,28 +1671,13 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
       headings.get(id)?.position??rows.find(row=>row.id===id)!)
   }
   const position=(id:MovableElement,gesture:Gesture|null):Point=>{
-    const delta=gesture && gesture.kind!=="image-resize" && gesture.kind!=="selection-transform" && (gesture.selection?gesture.selection.roots.includes(id):gesture.kind===id)?gesture:{dx:0,dy:0}
-    const changed=Math.max(Math.abs(delta.dx),Math.abs(delta.dy))>=3
-    const limit=(n:number)=>normalizeAuthoredNumber(Math.max(-16384,Math.min(16384,n)))
-    const image=authoredById.get(id)
-    const {x,y}=basePosition(id)
+    const start=basePosition(id)
     if(keyPreview || pendingKeys.length){
-      let at={x,y}
+      let at=start
       for(const burst of pendingKeys) at=keyOffset(id,at,burst)
       return keyPreview?keyOffset(id,at,keyPreview):at
     }
-    if(id===mainBackground){
-      if(!changed || !paintsBackdrop)return {x,y}
-      const deltaInParent=linear(contentFrame?.inverse()??new DOMMatrix()).transformPoint({x:delta.dx/zoom,y:delta.dy/zoom})
-      return offsetPosition(id,{x,y},{x:deltaInParent.x/childUnit.x,y:deltaInParent.y/childUnit.y})
-    }
-    const projection=image?projectionFor(image):id===mainLogo?logoProjection:id===mainBackdrop?backdropProjection:captionProjection(id)
-    const xScale=projection.x.scale,yScale=projection.y.scale
-    const shift=localDelta(id,delta.dx/zoom,delta.dy/zoom)
-    const frame=hierarchy.frames[id]
-    const du=shift.x/xScale,dv=shift.y/yScale
-    const dx=frame?frame[0]*du+frame[2]*dv:du,dy=frame?frame[1]*du+frame[3]*dv:dv
-    return {x:changed && dx?limit(x+dx):x,y:changed && dy?limit(y+dy):y}
+    return gesture && "members" in gesture?gesture.positions?.get(id)??start:start
   }
   function projectHierarchy(nativeBoxes?:Map<string,LayoutBox>){
     layerFrames.clear()
@@ -1201,15 +1763,15 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
   const visibleOverflow=(containerFields[mainBackdrop]?.[imageOverflow]??containerOriginals[mainBackdrop][imageOverflow])===ImageOverflow.Visible
   const spillSurface=useMemo(()=>visibleOverflow && contentFrame?new OffscreenCanvas(preview.width,preview.height):null,
     [visibleOverflow,!!contentFrame,preview.width,preview.height])
-  const viewportKey=`${preview.width}/${preview.height}/${zoom}/${view.panX}/${view.panY}/${logoAnchorX}/${logoAnchorY}`
+  const viewportKey=JSON.stringify([identity,geometryScope?.design,preview.width,preview.height,zoom,view.panX,view.panY,view.tool,interactionPreview,logoAnchorX,logoAnchorY])
   useEffect(()=>{setMarquee(null)},[identity,revision,viewportKey,interactionPreview])
   const marqueeBox=marquee && dragRectangle(marquee.start,marquee.end)
   function resizeBox(gesture:ResizeGesture){
-    if(gesture.viewport!==viewportKey || Math.max(Math.abs(gesture.dx),Math.abs(gesture.dy))<3) return gesture.box
+    if(gesture.viewport!==viewportKey || !gesture.pastThreshold) return gesture.box
     const delta=localDelta(gesture.element,gesture.dx,gesture.dy)
     const origin=nativePoint(gesture.element,gesture.box)
     const box=resizeImageBox({...gesture.box,x:origin.x,y:origin.y},{x:delta.x/gesture.scaleX,y:delta.y/gesture.scaleY},
-      gesture.handle,gesture.transform,gesture.aspectLocked,gesture.anchorScale,gesture.minimumSize,gesture.limits)
+      gesture.handle,gesture.transform,gesture.aspectLocked || !!gesture.proportional,gesture.anchorScale,gesture.minimumSize,gesture.limits)
     if(arranging?.origins.has(gesture.element))return {...box,x:gesture.box.x,y:gesture.box.y}
     const frame=hierarchy.frames[gesture.element]
     if(!frame)return box
@@ -1255,7 +1817,7 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
   const bothAxes=(id:string,policy:number)=>(["width","height"] as const).every(axis=>
     axisPolicy(containerFields[id]??{},containerOriginals[id]??{},axis)===policy)
   const fixedContainer=(id:string)=>bothAxes(id,1)
-  const showResize=movable(selected) && resizeSize?.sizing===SizingMode.Fixed && (!isContainer(selected) || fixedContainer(selected)) &&
+  const showResize=(!geometryScope || geometryScope.eligible(selected,"resize")) && movable(selected) && resizeSize?.sizing===SizingMode.Fixed && (!isContainer(selected) || fixedContainer(selected)) &&
     resizeSize.width>0 && resizeSize.height>0 && !locked(selected)
   const panX=view.panX+(drag?.kind==="pan"?drag.dx:0),panY=view.panY+(drag?.kind==="pan"?drag.dy:0)
   const previousTypeSignature=JSON.stringify(previousTypography)
@@ -1328,16 +1890,50 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
   const selectionAxes=linear(layerFrames.get(selected)??new DOMMatrix()).multiply(selectionMatrix??new DOMMatrix())
   // A transparent Container's selection bounds enclose descendant geometry;
   // an empty Container exposes only its editor origin handle.
-  function boundsForSelection(ids:readonly string[]){
+  const croppedOutlines=new Set<string>()
+  function boundsForSelection(ids:readonly string[],layout=false){
     let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity
     function include(owner:string,origin:Point,size:Extent,shape?:DOMMatrix){
       const frame=layerFrames.get(owner)
-      for(const x of [origin.x,origin.x+size.width])for(const y of [origin.y,origin.y+size.height]){
+      let corners:FramePoint[]=([[0,0],[1,0],[1,1],[0,1]] as const).map(([u,v])=>{
+        const x=origin.x+u*size.width,y=origin.y+v*size.height
         const local=shape?.transformPoint({x,y})??{x,y}
         const point=frame?.transformPoint(local)??local
-        left=Math.min(left,point.x);top=Math.min(top,point.y)
-        right=Math.max(right,point.x);bottom=Math.max(bottom,point.y)
+        return [point.x,point.y]
+      })
+      if(!layout && owner && corners.some(([x,y])=>x<0 || y<0 || x>preview.width || y>preview.height)){
+        croppedOutlines.add(owner)
+        corners=clipPerimeter(corners,preview.width,preview.height)
+        if(!corners.length)return
       }
+      let x0=Math.min(...corners.map(p=>p[0])),y0=Math.min(...corners.map(p=>p[1]))
+      let x1=Math.max(...corners.map(p=>p[0])),y1=Math.max(...corners.map(p=>p[1]))
+      const clips=ownerClips.get(owner)
+      if(!layout && clips?.length){
+        const mask=selectionMask.current??=new OffscreenCanvas(1,1)
+        const ctx=mask.getContext("2d",{willReadFrequently:true})!
+        // Every ancestor clip is a convex, possibly rotated, rounded rectangle.
+        if(clips.some(clip=>corners.some(([x,y])=>!ctx.isPointInPath(clip,x,y)))){
+          croppedOutlines.add(owner)
+          const key=JSON.stringify([preview.width,preview.height,corners,clips.map(clip=>clipShapes.get(clip))])
+          let measured=measuredClips.current.get(owner)
+          if(measured?.key!==key){
+            const path=new Path2D()
+            path.moveTo(...corners[0])
+            for(const corner of corners.slice(1))path.lineTo(...corner)
+            path.closePath()
+            const bounds=clippedSelectionBounds(mask,{path,clips,bounds:{x:x0,y:y0,width:x1-x0,height:y1-y0}},preview)
+            measured={key,bounds}
+            if(measuredClips.current.size>=256)measuredClips.current.clear()
+            measuredClips.current.set(owner,measured)
+          }
+          if(!measured.bounds)return
+          x0=Math.max(x0,measured.bounds.x);y0=Math.max(y0,measured.bounds.y)
+          x1=Math.min(x1,measured.bounds.x+measured.bounds.width);y1=Math.min(y1,measured.bounds.y+measured.bounds.height)
+        }
+      }
+      if(x1<=x0 || y1<=y0)return
+      left=Math.min(left,x0);top=Math.min(top,y0);right=Math.max(right,x1);bottom=Math.max(bottom,y1)
     }
     const children=[...ids]
     const seen=new Set<string>()
@@ -1351,18 +1947,25 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
       }
       if(structuralContainer(child)){
         const box=visualBoxes.get(child)
-        if(box && (fixedContainer(child) || (containerFields[child]?.["layout.flow"]??containerOriginals[child]?.["layout.flow"]??0)>0))include(child,box,box,box.matrix)
-        else children.push(...hierarchy.children[child])
+        const ownBox=box && (fixedContainer(child) || (containerFields[child]?.["layout.flow"]??containerOriginals[child]?.["layout.flow"]??0)>0)
+        if(box && ownBox)include(child,box,box,box.matrix)
+        if(!ownBox || !layout && (ids.length>1 || child!==ids[0]))children.push(...hierarchy.children[child])
         continue
       }
+      if(!layout && isContainer(child) && (ids.length>1 || child!==ids[0]))children.push(...hierarchy.children[child])
       children.push(...hierarchy.parts[child]??[])
       const source=sourceShapes[child]
       if(source)include("",source.box,source.box)
+      if(!layout && (rowsByOwner.has(child) || movable(child) && headingLayers.has(child))){
+        const ink=captionInk[child]
+        if(ink)include("",{x:ink.left,y:ink.top},{width:ink.right-ink.left,height:ink.bottom-ink.top})
+        continue
+      }
       const box=visualBoxes.get(child)
       if(box)include(child,box,box,box.matrix)
     }
     if(left===Infinity){
-      if(ids.length!==1 || hidden(ids[0]) || !containerWorld.has(ids[0]) || hierarchy.children[ids[0]]?.length)return
+      if(ids.length!==1 || hidden(ids[0]) || croppedOutlines.has(ids[0]) || !containerWorld.has(ids[0]) || hierarchy.children[ids[0]]?.length)return
       const origin=spaceToPixels.multiply(containerWorld.get(ids[0])!).transformPoint({x:0,y:0})
       const edge=12/zoom
       return {x:origin.x-edge/2,y:origin.y-edge/2,width:edge,height:edge}
@@ -1370,16 +1973,41 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
     return {x:left,y:top,width:right-left,height:bottom-top}
   }
   const fixedCaption=(selectedRow || movable(selected) && headingLayers.get(selected)?.headingBounds) && movable(selected) && extent(selected)?.sizing===SizingMode.Fixed
-  const aggregate=selectionIds.length>1 || structuralContainer(selected) || inspectSource || fixedCaption
+  const aggregate=selectionIds.length>1 || structuralContainer(selected) || inspectSource || !!selectedRow || movable(selected) && headingLayers.has(selected)
   const groupBounds=interactionPreview || !aggregate?undefined:boundsForSelection(selectionIds)
   const handleBounds=groupBounds??(!interactionPreview && (selectedImage || selected===mainLogo || selectedRow || movable(selected) && headingLayers.has(selected))?boundsForSelection([selected]):undefined)
-  const transformRoots=handleBounds && selectionIds.every(id=>movable(id) && !locked(id) && hierarchy.available.includes(id))?
+  const croppedSingle=!aggregate && croppedOutlines.has(selected)
+  const singleFrame=selectedBox && (layerFrames.get(selected)??new DOMMatrix()).multiply(selectedBox.matrix??new DOMMatrix())
+  const resizeBounds=!interactionPreview && fixedCaption && selectionIds.length===1?boundsForSelection(selectionIds,true):groupBounds
+  const rotationAnchor=handleBounds && {x:handleBounds.x+handleBounds.width/2,y:handleBounds.y}
+  if(rotationAnchor && !aggregate && !croppedSingle && selectedBox && singleFrame){
+    // Intersect a vertical line through the centre with the rotated outline.
+    const {x,y,width,height}=selectedBox
+    const corners=[[x,y],[x+width,y],[x+width,y+height],[x,y+height]].map(([x,y])=>singleFrame.transformPoint({x,y}))
+    const crossings=corners.flatMap((a,i)=>{
+      const b=corners[(i+1)%4],t=(rotationAnchor.x-a.x)/(b.x-a.x)
+      return t>=0 && t<=1?[a.y+t*(b.y-a.y)]:[]
+    })
+    if(crossings.length)rotationAnchor.y=Math.min(...crossings)
+  }
+  const transformRoots=(handleBounds || resizeBounds) && selectionIds.every(id=>movable(id) && !locked(id) && hierarchy.available.includes(id))?
     hierarchyMoveRoots(hierarchy,selectionIds).filter(movable):[]
   const backdropGrip=selectionIds.length===1 && selected===mainBackdrop
   const gripUnits=backdropGrip?{x:backdropProjection.x.scale,y:backdropProjection.y.scale}:{x:scaleX,y:scaleY}
   const gripSpace=backdropGrip?new DOMMatrix().scale(1/gripUnits.x,1/gripUnits.y):pixelsToSpace
+  function hitSizeBounds(id:MovableElement,bounds:ImageSizeBounds):ImageSizeBounds{
+    if(!hasHitArea(id))return bounds
+    const {mode,insets}=hitSettings(id)
+    if(mode===HitArea.Source)return bounds
+    const minSide=(a:number,b:number)=>Math.max(0.01,normalizeAuthoredNumber(a+b+0.01))
+    return {...bounds,min:{
+      width:Math.max(bounds.min.width,mode===HitArea.Insets?minSide(insets.left,insets.right):0.01),
+      height:Math.max(bounds.min.height,mode===HitArea.Insets?minSide(insets.top,insets.bottom):0.01),
+    }}
+  }
   function targetsFor(resizing:boolean){
     const targets:TransformTarget[]=[]
+    if(geometryScope && (selectionIds.length!==1 || !geometryScope.eligible(selected,resizing?"resize":"rotate")))return targets
     const sizingChild=resizing && handleBounds && selectionIds.includes(mainBackground) &&
       selectionIds.every(id=>movable(id) && !locked(id) && (id===mainBackground || hierarchy.available.includes(id)))
     const pending=sizingChild?hierarchyMoveRoots(hierarchy,selectionIds).filter(movable):[...transformRoots]
@@ -1426,7 +2054,7 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
       const frame=linear(new DOMMatrix(hierarchy.frames[id]?[...hierarchy.frames[id]]:undefined))
       const nativeScale={x:projection.x.scale,y:projection.y.scale}
       const local=frame.scale(1/nativeScale.x,1/nativeScale.y)
-      const visual=container && !measuredContainer?undefined:boundsForSelection([id])
+      const visual=container && !measuredContainer?undefined:boundsForSelection([id],true)
       if(!container && !visual)return []
       const fields={...containerOriginals[id],...containerFields[id]}
       const center=container && (!resizing || !measuredContainer)?containerWorld.get(id)!.transformPoint({
@@ -1435,17 +2063,10 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
       const transform=caption || backdropRoot?imageTransformFor(fields):id===mainLogo?imageLayouts.logo.transform:image?.image.layout.transform
       const angle=container?(containerFields[id]?.["transform.rotation"]??containerOriginals[id]["transform.rotation"]):transform?.rotation??0
       const alignment=isImage || container || backdropRoot?0:heading?.headingAlignment??textAlignment(row)
-      const limits=isImage?image?.image.bounds??logoSizeBounds:imageSizeBounds(fields)
+      const sizeBounds=isImage?image?.image.bounds??logoSizeBounds:imageSizeBounds(fields)
+      const limits=hitSizeBounds(id,sizeBounds)
       const proportional=isImage?(image?.image.aspectLocked??logoAspectLocked):fields[aspectLock]===1
       const minimum=isImage?(image?.image.minimumSize??logoMinimumSize):row?.button?.minimumSize??0
-      if(row){
-        const hit=hitSettings(row.id)
-        if(hit.mode===HitArea.Insets){
-          // A rounded dimension must leave positive space between both hit insets.
-          limits.min.width=Math.max(limits.min.width,normalizeAuthoredNumber(hit.insets.left+hit.insets.right+0.01))
-          limits.min.height=Math.max(limits.min.height,normalizeAuthoredNumber(hit.insets.top+hit.insets.bottom+0.01))
-        }
-      }
       targets.push({id,managed:arranging?.origins.has(id)??false,position:basePosition(id),placement:containerFields[id]?.["layout.placement"]??containerOriginals[id]["layout.placement"],center,angle,reflected:basis.a*basis.d-basis.b*basis.c<0,size:dimensions,
         toPosition:local.multiply(linear(basis.inverse())).scale(gripUnits.x,gripUnits.y),sizeOffset:backdropRoot?frame:local.scale(scaleX*(1-2*alignment),scaleY),
         uniform:!!(angle%180 || Math.abs(basis.b)>1e-9 || Math.abs(basis.c)>1e-9 || proportional),
@@ -1453,12 +2074,74 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
     }
     return targets
   }
-  const sourceRotation=selectionIds.length===1 && !locked(selected)?sourceShapes[selected]:undefined
+  const sourceRotation=selectionIds.length===1 && !locked(selected) && (!geometryScope || geometryScope.eligible(selected,"rotate"))?sourceShapes[selected]:undefined
   const rotationTargets=targetsFor(false)
   const resizeTargets=aggregate?targetsFor(true):[]
+  function captureSnap(ids:readonly string[],handle?:Point,resizeAxes?:SnapScene["resizeAxes"]):SnapScene|undefined{
+    if(!view.snapObjects && !view.snapGuides && !view.snapGrid && view.smartGuides===false)return
+    const box=boundsForSelection([...ids])
+    if(!box)return
+    const excluded=new Set(ids)
+    for(const id of visualOrder)if(excluded.has(hierarchy.parents[id]))excluded.add(id)
+    for(const id of ids)for(const parent of hierarchyAncestors(id,hierarchy.parents))excluded.add(parent)
+    const objects:LayoutBox[]=[]
+    for(const id of visualOrder){
+      if(excluded.has(id) || hidden(id) || structuralContainer(id))continue
+      const other=boundsForSelection([id])
+      if(other)objects.push(other)
+    }
+    const direction=resizeAxes && {x:resizeAxes.handle.x*resizeAxes.x.x+resizeAxes.handle.y*resizeAxes.y.x,
+      y:resizeAxes.handle.x*resizeAxes.x.y+resizeAxes.handle.y*resizeAxes.y.y}
+    return {box,objects,handle,direction,resizeAxes,viewport:{x:0,y:0,...preview},
+      origin:{x:logicalProjection.x.offset,y:0},units:{x:scaleX,y:scaleY},zoom}
+  }
+  function beginPointer(canvas:HTMLCanvasElement,event:React.PointerEvent):PointerDelta{
+    releasedPointer.current=undefined
+    return {pointer:event.pointerId,button:event.button,startX:event.clientX,startY:event.clientY,dx:0,dy:0,
+      viewport:viewportKey,revision,clientRect:canvas.getBoundingClientRect(),displayScale:window.devicePixelRatio}
+  }
+  function captureMove(id:MovableElement):MoveMember{
+    const image=authoredById.get(id)
+    const projection=image?projectionFor(image):id===mainLogo?logoProjection:id===mainBackdrop?backdropProjection:captionProjection(id)
+    const retained=linear(new DOMMatrix(hierarchy.frames[id]?[...hierarchy.frames[id]]:undefined))
+    const toLocal=id===mainBackground?
+      new DOMMatrix().scale(1/childUnit.x,1/childUnit.y).multiply(linear(contentFrame?.inverse()??new DOMMatrix())):
+      retained.scale(1/projection.x.scale,1/projection.y.scale).multiply(linear(layerFrames.get(id)?.inverse()??new DOMMatrix()))
+    return {id,start:basePosition(id),toLocal}
+  }
+  function currentPointer(gesture:Gesture){
+    if(gesture.revision!==revision || gesture.viewport!==viewportKey || gesture.displayScale!==window.devicePixelRatio)return false
+    const rect=surface.current?.getBoundingClientRect(),start=gesture.clientRect
+    if(!rect || rect.width!==start.width || rect.height!==start.height)return false
+    if(gesture.kind==="pan")return true
+    if(rect.left!==start.left || rect.top!==start.top)return false
+    const ids=gesture.kind==="selection-transform"?gesture.ids:gesture.kind==="image-resize"?[gesture.element]:gesture.selection?.ids??[gesture.kind]
+    return ids.length===selectionIds.length && ids.every(id=>selectionIds.includes(id) && !locked(id))
+  }
+  function pointerGesture(gesture:Gesture,event:React.PointerEvent):Gesture{
+    const motion={x:event.clientX-gesture.startX,y:event.clientY-gesture.startY}
+    const pastThreshold=gesture.pastThreshold || Math.max(Math.abs(motion.x),Math.abs(motion.y))>=3
+    if("members" in gesture && gesture.kind!=="pan" && event.shiftKey)
+      motion[Math.abs(motion.x)>=Math.abs(motion.y)?"y":"x"]=0
+    const corner=event.shiftKey?gesture.cornerAxes:undefined
+    let snap=gesture.snap
+    if(snap && !snap.direction && corner){
+      const {handle,x,y}=corner
+      snap={...snap,resizeAxes:corner,direction:{x:x.x*handle.x+y.x*handle.y,y:x.y*handle.x+y.y*handle.y}}
+    }
+    const delta=snap && !event.altKey && pastThreshold?snapPointer(snap,motion,view):motion
+    if("members" in gesture && gesture.kind!=="pan" && pastThreshold){
+      const positions=movePositions(gesture.members,{
+        x:delta.x*preview.width/gesture.clientRect.width,y:delta.y*preview.height/gesture.clientRect.height,
+      })
+      return {...gesture,dx:delta.x,dy:delta.y,pastThreshold,positions}
+    }
+    return {...gesture,dx:delta.x,dy:delta.y,pastThreshold,proportional:!!corner}
+  }
   function beginTransform(event:React.PointerEvent,handle:HandleGesture["handle"],targets:TransformTarget[]){
     const canvas=surface.current
-    if(!canvas || !handleBounds || (!targets.length && sourceRotation?.angle===undefined) || drag || committing.current || held.current || pendingKeys.length || event.button!==0)return
+    const box=handle==="rotate"?handleBounds:resizeBounds
+    if(!canvas || !box || (!targets.length && sourceRotation?.angle===undefined) || drag || marquee || committing.current || held.current || pendingKeys.length || !event.isPrimary || event.button!==0)return
     event.preventDefault()
     canvas.focus()
     canvas.setPointerCapture(event.pointerId)
@@ -1471,13 +2154,91 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
     const source=rotating?.angle!==undefined?{owner:selected,angle:rotating.angle,pivot:local.transformPoint(rotating.pivot)}:undefined
     const pointerToLocal=linear(local).scale(preview.width/rect.width,preview.height/rect.height)
     const start=local.transformPoint({x:(event.clientX-rect.left)*preview.width/rect.width,y:(event.clientY-rect.top)*preview.height/rect.height})
-    const corner=local.transformPoint(handleBounds)
-    setDrag({kind:"selection-transform",handle,targets,source,ids:[...selectionIds],revision,viewport:viewportKey,
-      box:{x:corner.x,y:corner.y,width:handleBounds.width/basis.x,height:handleBounds.height/basis.y},
-      pointer:event.pointerId,startX:event.clientX,startY:event.clientY,start,pointerToLocal,dx:0,dy:0})
+    const corner=local.transformPoint(box)
+    const ownerPivot=handle==="rotate" && selectionIds.length===1 && (croppedSingle || selectedRow || movable(selected) && headingLayers.has(selected))?targets[0]?.center:undefined
+    let snap:SnapScene|undefined,cornerAxes:SnapScene["resizeAxes"]
+    if(handle!=="rotate"){
+      const [hx,hy]=handle
+      const constrained=!hx || !hy || targets.some(t=>t.uniform)
+      const basis={x:{x:box.width,y:0},y:{x:0,y:box.height},handle:{x:hx,y:hy}}
+      if(hx && hy)cornerAxes=basis
+      snap=captureSnap(selectionIds,{x:box.x+(hx+1)*box.width/2,y:box.y+(hy+1)*box.height/2},
+        constrained?basis:undefined)
+    }
+    setDrag({...beginPointer(canvas,event),kind:"selection-transform",handle,targets,source,ownerPivot,snap,cornerAxes,ids:[...selectionIds],
+      box:{x:corner.x,y:corner.y,width:box.width/basis.x,height:box.height/basis.y},
+      start,pointerToLocal})
   }
+  function arrangementMembers():ArrangementMember[]|string{
+    if(interactionPreview)return "Turn off Interaction Preview to arrange elements."
+    if(drag || marquee || held.current || pendingKeys.length)return "Finish the active gesture first."
+    if(selectionIds.length<2)return "Select at least two movable elements."
+    const members:ArrangementMember[]=[]
+    for(const id of selectionIds){
+      if(!movable(id))return "Select elements with editable positions."
+      if(locked(id))return "Unlock the selected elements and their parents."
+      if(!hierarchy.available.includes(id) && id!==mainBackground)return "Select elements with editable positions."
+      if(hidden(id))return "Show the selected elements in Design."
+      if(arranging?.origins.has(id))return "Choose freely positioned elements outside an automatic stack."
+      const parents=id===mainBackground?[mainBackdrop,...hierarchyAncestors(mainBackdrop,hierarchy.parents)]:hierarchyAncestors(id,hierarchy.parents)
+      if(parents.some(parent=>selectionIds.includes(parent)))return "Select either a parent or its descendants."
+      if(members.length && (hierarchy.parents[id]??mainBackdrop)!==(hierarchy.parents[members[0].id]??mainBackdrop))
+        return "Select elements in the same visual parent."
+      // An empty structural group's screen-sized picking handle is editor chrome.
+      if(structuralContainer(id) && !hierarchy.children[id]?.length && !fixedContainer(id))
+        return "Give the empty group a fixed layout size before arranging it."
+      const box=boundsForSelection([id],true)
+      if(!box || box.width<=0 || box.height<=0)return "Each selected element needs measured layout bounds."
+      const toLocal=captureMove(id).toLocal.scale(scaleX,scaleY)
+      const fields=elementNumbers(id)
+      const typography=rowsByOwner.get(id)?.presentation?.paint.typography??headingLayers.get(id)?.typography
+      members.push({id,order:hierarchy.preorder.indexOf(id),position:basePosition(id),toLocal,
+        bounds:{x:(box.x-logicalProjection.x.offset)/scaleX,y:box.y/scaleY,width:box.width/scaleX,height:box.height/scaleY},
+        limits:{x:fields["layout.x"],y:fields["layout.y"]},positionDependentWrap:!!typography && typography.wrapping!==TextWrap.NoWrap &&
+          typography.align!==TextAlign.Center && extent(id)?.sizing===SizingMode.Content})
+    }
+    return members
+  }
+  const members=arrangementMembers()
+  function arrangementPlan(command:Arrangement):ArrangementPlan{
+    if(typeof members==="string")return {reason:members}
+    const plan=arrangeSelection(command,members)
+    if(!plan.changed || !plan.moves)return plan
+    // A stock automatic successor can follow a changed predecessor even when
+    // the requested move leaves the successor at its old point.
+    const proposed={...containerFields}
+    for(const member of members){
+      const target=plan.moves[member.id].position,was=member.position
+      if(!mainMenuInteractionOwner(member.id) || target.x===was.x && target.y===was.y)continue
+      const before=mainMenuGeometry(member.id,containerFields,containerOriginals,hierarchy)
+      const placement=before.placement===PlacementMode.AutomaticY && target.y===was.y?PlacementMode.AutomaticY:PlacementMode.Explicit
+      proposed[member.id]={...containerFields[member.id],"layout.x":target.x,"layout.y":target.y,"layout.placement":placement}
+    }
+    for(const id of hierarchy.movable){
+      if(!movable(id) || !mainMenuInteractionOwner(id))continue
+      const wanted=plan.moves[id]?.position??mainMenuGeometry(id,containerFields,containerOriginals,hierarchy)
+      const actual=mainMenuGeometry(id,proposed,containerOriginals,hierarchy)
+      if(Math.abs(actual.x-wanted.x)>1e-7 || Math.abs(actual.y-wanted.y)>1e-7)
+        return {reason:"Set the dependent menu row to Explicit placement before arranging these elements."}
+    }
+    return plan
+  }
+  const restrictions:ArrangementRestrictions={}
+  for(const command of arrangementCommands){
+    const reason=arrangementPlan(command).reason
+    if(reason)restrictions[command]=reason
+  }
+  const restrictionKey=JSON.stringify(restrictions)
+  useLayoutEffect(()=>onArrangementRestrictions(restrictions),[restrictionKey,onArrangementRestrictions])
+  useImperativeHandle(arrangementControls,()=>({run(command){
+    if(committing.current || held.current)return
+    const plan=arrangementPlan(command)
+    if(!plan.moves || !plan.changed)return
+    committing.current=true
+    void moveSelection(selectionIds,plan.moves,revision).finally(()=>{committing.current=false})
+  }}))
   function alignmentGuides(){
-    if(interactionPreview || view.smartGuides===false || !drag || drag.kind==="pan" || Math.max(Math.abs(drag.dx),Math.abs(drag.dy))<3)return []
+    if(interactionPreview || view.smartGuides===false || !drag?.pastThreshold || drag.kind==="pan")return []
     const moving=groupBounds??boundsForSelection(selectionIds)
     if(!moving)return []
     const selectedOwners=new Set(selectionIds)
@@ -1511,22 +2272,123 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
     }
     return guides
   }
-  const displayedSize=drag?.kind==="selection-transform" && drag.handle!=="rotate" && groupBounds?
-    {width:groupBounds.width/scaleX,height:groupBounds.height/scaleY}:resized
+  function spacingFeedback(){
+    if(!drag?.snap || view.smartGuides===false || interactionPreview ||
+        !drag.pastThreshold)return
+    const moving=boundsForSelection(selectionIds)
+    if(!moving)return
+    return (["x","y"] as const).flatMap(axis=>{
+      const gaps=neighboringGaps(moving,drag.snap!.objects,axis)
+      if(!gaps)return []
+      const horizontal=axis==="x",extent=horizontal?moving.width:moving.height
+      const cross=horizontal?moving.y+moving.height/2:moving.x+moving.width/2
+      const equal=Math.abs(gaps.leading-gaps.trailing)*zoom<=1
+      return (["leading","trailing"] as const).map(side=>{
+        const length=gaps[side],start=side==="leading"?gaps.before:moving[axis]+extent
+        if(length*zoom<8)return null
+        const style=horizontal?overlay("",start,cross,length,0):overlay("",cross,start,0,length)
+        return <span key={axis+side} aria-hidden="true" data-spacing={equal?"equal":"distance"}
+          className={`absolute pointer-events-none flex items-center justify-center ${horizontal?"border-t":"border-l"} ${equal?"border-primary":"border-ring border-dashed"}`}
+          style={style}><span className="whitespace-nowrap bg-background px-1 text-xs text-foreground">
+            {formatStudioNumber(length/drag.snap!.units[axis])} px
+          </span></span>
+      })
+    })
+  }
+  const displayedSize=drag?.kind==="selection-transform" && drag.handle!=="rotate" && resizeBounds?
+    {width:resizeBounds.width/scaleX,height:resizeBounds.height/scaleY}:resized
   const hitFor=(row:DesignTextRow)=>{
     const settings=hitSettings(row.id)
     const top=settings.mode===HitArea.Source?0:row.button?.top??row.presentation?.top??0
     return mainMenuHitRegion({x:row.x,y:row.y+top},row.button?.layout??row.presentation?.box??extent(row.id),settings,lineHeight,textAlignment(row))
   }
-  const insetRegion=selectedRow && hitSettings(selectedRow.id).mode===HitArea.Insets?hitFor(selectedRow):null
+  // Pixel-space boxes already include the viewport projection. Insets follow the
+  // owner's local axes before its matrix and enclosing Container transforms.
+  function visualHit(id:MovableElement){
+    const box=visualBoxes.get(id)
+    if(!box)return null
+    const settings=hitSettings(id)
+    const region=mainMenuHitRegion({x:box.x/scaleX,y:box.y/scaleY},
+      {width:box.width/scaleX,height:box.height/scaleY},settings,lineHeight,0)
+    if(!region)return null
+    const frame=(layerFrames.get(id)??new DOMMatrix()).multiply(box.matrix??new DOMMatrix())
+    return {region,frame}
+  }
+  const selectedInsets=hasHitArea(selected) && movable(selected) && hitSettings(selected).mode===HitArea.Insets
+  const insetRegion=selectedInsets && selectedRow?.button?hitFor(selectedRow):null
+  const visualInset=selectedInsets && !selectedRow?.button?visualHit(selected):null
+  const visualInsetStyle=visualInset && (()=>{
+    const {frame,region}=visualInset
+    const width=(region.right-region.left)*scaleX,height=(region.bottom-region.top)*scaleY
+    const center=frame.transformPoint({x:region.left*scaleX+width/2,y:region.top*scaleY+height/2})
+    return overlay("",center.x-width/2,center.y-height/2,width,height,linear(frame))
+  })()
   const space=useRef(false)
   const clickHit=useRef<MovableElement|null>(null)
   const firstClick=useRef<MovableElement|null>(null)
+  const releasedPointer=useRef<number|undefined>(undefined)
+  function cancelInput(){
+    const pending=press.current
+    const pointer=drag?.pointer??marquee?.pointer??(pending && "pointer" in pending?pending.pointer:undefined)
+    const canvas=surface.current
+    if(pointer!==undefined && canvas?.hasPointerCapture(pointer))canvas.releasePointerCapture(pointer)
+    space.current=false
+    clickHit.current=null
+    firstClick.current=null
+    clearDrag()
+    if(held.current)previewMotion(revision)
+    clearKeys()
+    clearPress()
+    setHovered(undefined)
+  }
+  const cancelOnBlur=useRef(cancelInput)
+  useLayoutEffect(()=>{cancelOnBlur.current=cancelInput})
+  useEffect(()=>{
+    const blur=()=>cancelOnBlur.current()
+    window.addEventListener("blur",blur)
+    return ()=>window.removeEventListener("blur",blur)
+  },[])
+  useLayoutEffect(()=>{
+    if(drag && !committing.current && !currentPointer(drag))cancelInput()
+    const burst=held.current
+    if(burst && (burst.viewport!==viewportKey || selected!==burst.element || locked(selected) ||
+        burst.selection && (burst.selection.revision!==revision || burst.selection.ids.length!==selectionIds.length ||
+          !burst.selection.ids.every(id=>selectionIds.includes(id)))))cancelInput()
+  },[drag,revision,viewportKey,selectionIds])
   function canvasPoint(clientX:number,clientY:number){
     const bounds=surface.current!.getBoundingClientRect()
     return {x:(clientX-bounds.left)*preview.width/bounds.width,y:(clientY-bounds.top)*preview.height/bounds.height}
   }
-  function selectionRegion(owner:string,parts:Record<string,SourceOutline>,includeBackdrop=false):SelectionRegion|undefined{
+  function presetPosition(event:React.DragEvent,gesture:PresetGesture){
+    const canvas=surface.current
+    if(gesture.consumed || !canvas || canvas!==gesture.surface || placementViewport(canvas)!==gesture.viewport ||
+        !event.dataTransfer.types.includes(presetDragFormat))return
+    const pixels=canvasPoint(event.clientX,event.clientY)
+    if(pixels.x<0 || pixels.x>=preview.width || pixels.y<0 || pixels.y>=preview.height)return
+    const {parent,preset}=gesture
+    const container=parent!==hierarchy.parent
+    const world=containerWorld.get(parent)
+    if(!world || container && hidden(parent))return
+    const local=world.inverse().transformPoint(pixelsToSpace.transformPoint(pixels))
+    if(container){
+      const ctx=canvas.getContext("2d")
+      if(descendantClips.get(parent)?.some(clip=>!ctx?.isPointInPath(clip,pixels.x,pixels.y)))return
+      const bounds=arranging?.bounds.get(parent)??{x:0,y:0,...authoredById.get(parent)?.size}
+      if(bounds.width && (local.x<bounds.x || local.x>=bounds.x+bounds.width) ||
+          bounds.height && (local.y<bounds.y || local.y>=bounds.y+bounds.height))return
+    }
+    const projected=spaceToPixels.transformPoint(local)
+    const source=preset==="image"?logoViewProjection(preview,LayoutAnchor.Source,LayoutAnchor.Source):logicalProjection
+    const projection=preset==="container"?logicalProjection:creationProjection(container?parent:undefined,
+      gesture.anchorX,gesture.anchorY,source,logicalProjection)
+    const position={x:(projected.x-projection.x.offset)/projection.x.scale,y:(projected.y-projection.y.offset)/projection.y.scale}
+    for(const axis of ["x","y"] as const){
+      const domain=presetNumbers[preset]["layout."+axis]
+      if(!Number.isFinite(position[axis]) || position[axis]<domain.min || position[axis]>domain.max)return
+    }
+    return {position,pixels}
+  }
+  function selectionRegion(owner:string,parts:Record<string,SourceOutline>,includeBackdrop=false,paintedCaption=true):SelectionRegion|undefined{
     if(hidden(owner))return
     const outline=parts[owner],box=visualBoxes.get(owner)
     if(structuralContainer(owner) && !fixedContainer(owner))return
@@ -1545,12 +2407,19 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
       path.closePath()
       return {owner,path,clips,bounds:outline.box}
     }
+    if(paintedCaption && (rowsByOwner.has(owner) || movable(owner) && headingLayers.has(owner))){
+      const ink=captionInk[owner]
+      if(!ink)return
+      const bounds={x:ink.left,y:ink.top,width:ink.right-ink.left,height:ink.bottom-ink.top}
+      path.rect(bounds.x,bounds.y,bounds.width,bounds.height)
+      return {owner,path,bounds,clips}
+    }
     if(!box || box.width<=0 || box.height<=0)return
     const shape=new Path2D()
     shape.rect(box.x,box.y,box.width,box.height)
     const frame=layerFrames.get(owner)??new DOMMatrix()
     path.addPath(shape,box.matrix?frame.multiply(box.matrix):frame)
-    const bounds=boundsForSelection([owner])
+    const bounds=boundsForSelection([owner],!paintedCaption)
     if(bounds)return {owner,path,clips,bounds}
   }
   const clipCandidates=declaredFocus.filter(id=>ownerClips.has(id))
@@ -1562,13 +2431,13 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
   }))
   useLayoutEffect(()=>{
     const regions=clipCandidates.flatMap(id=>{
-      const region=selectionRegion(id,{})
+      const region=selectionRegion(id,{},false,false)
       return region?[region]:[]
     })
     const visible=new Set(marqueeOwners({x:0,y:0,...preview},regions,preview))
     const excluded=clipCandidates.filter(id=>!visible.has(id))
-    setClippedFocus(previous=>previous.length===excluded.length && previous.every((id,i)=>id===excluded[i])?previous:excluded)
-  },[identity,clipKey,preview.width,preview.height])
+    inspectFocusClips(excluded)
+  },[identity,clipKey,preview.width,preview.height,inspectFocusClips])
   function* selectionRegions(cycle=false){
     const painted=paintedParts.current
     for(const owner of visualOrder){
@@ -1604,16 +2473,32 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
     for(const id of [...visualOrder].reverse()){
       if(hidden(id))continue
       if(ownerClips.get(id)?.some(clip=>!context?.isPointInPath(clip,px,py)))continue
+      const parts=hierarchy.parts[id]
+      if(!interactionPreview && inspectSource && context && parts && selectionIds.some(owner=>owner===id || parts.includes(owner))){
+        for(const part of [...parts].reverse()){
+          if(part===mainBackground && !selectionIds.includes(part))continue
+          const region=selectionRegion(part,paintedParts.current)
+          if(region && context.isPointInPath(region.path,px,py))return part
+        }
+      }
       const row=rowsByOwner.get(id)
-      const visualText=interactionPreview && row && !row.button
-      const frame=row && !visualText && hitSettings(row.id).mode===HitArea.Source?layerFrames.get(id):captionFrame(id)
+      if(interactionPreview && !row?.button){
+        if(!movable(id) || !canActivate(id))continue
+        const hit=visualHit(id)
+        if(hit){
+          const local=hit.frame.inverse().transformPoint(viewportPoint)
+          if(containsRowPoint(hit.region,{x:local.x/scaleX,y:local.y/scaleY}))return id
+        }
+        continue
+      }
+      const frame=row && hitSettings(row.id).mode===HitArea.Source?layerFrames.get(id):captionFrame(id)
       const localPoint=frame?.inverse().transformPoint(viewportPoint)??viewportPoint
       const point={x:320+(localPoint.x-preview.width/2)/scaleX,y:localPoint.y/scaleY}
-      if(visualText){
-        const box=visualBoxes.get(id)
-        if(box && canActivate(row.id) && localPoint.x>=box.x && localPoint.x<box.x+box.width &&
-            localPoint.y>=box.y && localPoint.y<box.y+box.height)return row.id
-      }else if(row){
+      if(!interactionPreview && (row || movable(id) && headingLayers.has(id))){
+        if(movable(id) && containsInk(captionInk[id],px,py))return id
+        continue
+      }
+      if(row){
         const region=hitFor(row)
         if((!interactionPreview || canActivate(row.id)) && region && containsRowPoint(region,point))return row.id
       }
@@ -1664,6 +2549,8 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
       if (!ctx) throw Error("The Design canvas could not initialize")
       const {width,height}=canvas
       const shapes:Record<string,SourceOutline>={}
+      const inks:Record<string,InkBounds>={}
+      const observeInk=(owner:string)=>(ink:InkBounds)=>{inks[owner]=ink}
       const observe:ObserveShape=(owner,points,unit,angle)=>{
         const ownerFrame=hierarchy.parts[mainBackdrop]?.includes(owner)?contentFrame:undefined
         const shape=sourceOutline(points,width,height,unit,angle,ownerFrame,!visibleOverflow)
@@ -1717,11 +2604,11 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
           detail?.context.drawImage(canvas,0,0)
         }
       })
-      function focusGeometry(id:string|undefined){
+      function focusGeometry(id:string|undefined):FocusTarget|undefined{
         if(!id)return
         const row=drawnRows.find(row=>row.id===id)
-        if(!row || interactionPreview && !row.button){
-          const visual=interactionPreview && visualBoxes.get(id)
+        if(!row || !row.button && visualBoxes.has(id)){
+          const visual=visualBoxes.get(id)
           if(!visual || !visual.width || !visual.height)return
           const parent=layerFrames.get(id),shape=visual.matrix
           return {id,x:320+(visual.x+visual.width/2-preview.width/2)/scaleX,y:visual.y/scaleY,
@@ -1731,40 +2618,81 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
         const width=box?(row.button?.layout.width??box.box.width):
           (interactionPreview?row.button?.focusWidth:undefined)??measureHighlight(row)
         if(width===undefined)return
-        return {id:row.id,x:row.x+(box?width*(0.5-textAlignment(row)):0),y:row.y+(row.button?.top??box?.top??0),width,frame:captionFrame(row.id)}
+        const height=row.button && (row.button.layout.sizing===SizingMode.Fixed || authoredInstance(row.id))?row.button.layout.height:undefined
+        return {id:row.id,x:row.x+(box?width*(0.5-textAlignment(row)):0),y:row.y+(row.button?.top??box?.top??0),width,height,frame:captionFrame(row.id)}
       }
       const focus=highlight && focusGeometry(interactionPreview?focused:highlight.row)
       const fade=backdrop.sample?.alpha??255
+      const now=performance.now()
+      let animating=false
+      if(!interactionPreview || !focus)focusMovement.current=undefined
+      if(interactionPreview || !focus)sampledFocus.current=undefined
       layers.set(mainHighlight,(ctx,detail)=>{
         if(highlight && focus){
-          const previous=interactionPreview?focus:focusGeometry(highlight.previous)??focus
-          const start=presenter._studioHighlight(focus.x,focus.y,focus.width,previous.x,previous.y,previous.width,
-            highlight.seed,highlight.jitterX,highlight.jitterY,highlight.style,highlight.phase)/4
-          const bounds=Array.from(presenter.HEAPF32.subarray(start,start+4))
-          // Keep the source highlight's edge jitter and adapt its lower edge to the visual owner's height.
-          const lowerOffset=focus.height===undefined?0:focus.height-(bounds[3]-bounds[1])
-          bounds[3]+=lowerOffset
-          const points=frameCorners.map((_,index):FramePoint=>{
-            const i=start+4+index*2
-            return [presenter.HEAPF32[i],presenter.HEAPF32[i+1]+(index>=2?lowerOffset:0)]
-          })
+          const logicalFrame=(target:FocusTarget)=>target.frame && pixelsToSpace.multiply(target.frame).multiply(spaceToPixels)
+          const destination=logicalFrame(focus)
+          const viewport=identity+"/"+width+"x"+height
+          let from:FramePoint[]|undefined,phase=highlight.phase,tickAt=highlight.tickAt,seed=highlight.seed
+          let interruptedSample:FramePoint[]|undefined
+          if(interactionPreview){
+            // The last painted corners are in document space, including any
+            // parent transform. An interrupted movement starts at that pose.
+            let movement=focusMovement.current
+            if(!movement || movement.viewport!==viewport){
+              movement={viewport,entry:focus.id,sample:0,points:[]}
+            }else if(movement.entry!==focus.id){
+              movement={viewport,entry:focus.id,sample:movement.sample+1,points:movement.points,from:movement.points,clock:startMenuClock(now)}
+            }
+            seed=(seed+movement.sample)>>>0
+            if(movement.clock){
+              advanceMenuClock(movement.clock,now,highlight.step,highlight.interval,20)
+              phase=movement.clock.phase
+              tickAt=movement.clock.last
+              if(phase<255){
+                from=movement.from
+                animating=true
+              }else{
+                movement.clock=undefined
+                movement.from=undefined
+              }
+            }else{phase=255;tickAt=null}
+            focusMovement.current=movement
+          }else{
+            const sampled=sampledFocus.current
+            if(sampled?.viewport===viewport && sampled.seed===seed){
+              if(sampled.entry===focus.id)interruptedSample=sampled.from
+              else if(sampled.entry===highlight.previous && sampled.phase<255)interruptedSample=sampled.points
+            }
+            if(phase<255){
+              from=interruptedSample
+              if(!from){
+                const prior=focusGeometry(highlight.previous)??focus
+                const priorPoints=highlightPose(presenter,prior,highlight,255).points
+                from=projectCorners(offsetCorners(priorPoints,highlight.offsets,1),logicalFrame(prior))
+              }
+            }
+          }
+          const localFrom=from && offsetCorners(projectCorners(from,destination?.inverse()),highlight.offsets,-1)
+          const {bounds,points}=highlightPose(presenter,focus,highlight,phase,localFrom,seed)
+          const paintedCorners=offsetCorners(points,highlight.offsets,1)
+          const documentCorners=projectCorners(paintedCorners,destination)
+          if(interactionPreview && focusMovement.current)focusMovement.current.points=documentCorners
+          else sampledFocus.current={viewport,entry:focus.id,seed,phase,points:documentCorners,from:interruptedSample}
           const menuFade=backdrop.sample?.alpha??255
           const fade=highlight.followFade?menuFade/255:Number(menuFade===255)
           const frame=focus.frame
           paintDesignForeground(ctx,detail,target=>{
             target.save()
-            if(interactionPreview)for(const clip of ownerClips.get(focus.id)??[])target.clip(clip)
+            for(const clip of ownerClips.get(focus.id)??[])target.clip(clip)
             if(frame)target.transform(frame.a,frame.b,frame.c,frame.d,frame.e,frame.f)
             paintHighlight(target,points,highlight,fade,raster,target===ctx?observe:undefined)
             target.restore()
           })
-          inspectHighlight({entry:focus.id,phase:highlight.phase,bounds})
-          canvas.dataset.highlightPhase=String(highlight.phase)
-          if(highlight.tickAt===null) delete canvas.dataset.highlightTickMs
-          else canvas.dataset.highlightTickMs=String(highlight.tickAt)
-          canvas.dataset.highlightCorners=JSON.stringify(points.map(([x,y],i)=>[
-            x+highlight.offsets[i][0],y+highlight.offsets[i][1],
-          ]))
+          inspectHighlight({entry:focus.id,label:focusLabel(focus.id)??focus.id,phase,bounds})
+          canvas.dataset.highlightPhase=String(phase)
+          if(tickAt===null) delete canvas.dataset.highlightTickMs
+          else canvas.dataset.highlightTickMs=String(tickAt)
+          canvas.dataset.highlightCorners=JSON.stringify(paintedCorners)
         }else{
           inspectHighlight(undefined)
           delete canvas.dataset.highlightPhase
@@ -1775,8 +2703,8 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
         if(previousScreen && fade<255){
           const caption=(key:string)=>resolveCaption({"text.key":key},dictionary,english).lines
           const slot=drawnRows.find(row=>row.id===(interactionPreview?focused:sourceFocusRow))?.sourceSlot
-          paintStandardMenuText(ctx,detail,drawText,canvas,previousScreen,standardMenuRows(previousScreen.entries),
-            previousTypography,caption,{promptState:previousPromptState,audioUnavailable:previousAudioUnavailable,slot,fade:255-fade})
+          paintStandardMenuText(ctx,detail,drawText,canvas,previousScreen,standardMenuRows(previousScreen.entries,containerFields),
+            previousTypography,caption,{screenFields:containerFields,promptState:previousPromptState,audioUnavailable:previousAudioUnavailable,slot,fade:255-fade,raster})
         }
       })
       for(const key of ["glyphs","optionsY","optionsX","optionsScale"] as const)delete canvas.dataset[key]
@@ -1794,16 +2722,15 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
           }
           drawInCaptionBox(detail?[ctx,detail.context]:[ctx],clip?backgroundBox:undefined,()=>{
             const insetX=(1-headingAlignment)*left-headingAlignment*right
-            const background=heading.paint.background
+            const style=visualStyles.get(id)
+            const paint={...heading.paint,...style?.effects},background=paint.background
             drawText(ctx,heading.caption,headingOrigin.x+insetX*scaleX,headingOrigin.y+top*scaleY,heading.scale,
-              heading.colour,"heading",heading.size,detail,heading.face,undefined,
-              {...heading.paint,typography:typography && {...typography,anchorX:wrapAnchor},fade:Math.round(fade*heading.opacity),
+              style?.colour??heading.colour,"heading",heading.size,detail,heading.face,undefined,
+              {...paint,observe:observeInk(id),typography:typography && {...typography,anchorX:wrapAnchor},fade,
                 background:background && {...background,box:backgroundBox}})
           })
         })
       }
-      const now=performance.now()
-      let animating=false
       const buttonFrames:Record<string,{state:string;scale:number;colour:string;hit:unknown;bounds:unknown}>={}
       for(const row of drawnRows)layers.set(row.id,(ctx,detail)=>{
         const presentation=row.presentation
@@ -1822,7 +2749,7 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
         }
         const target:ButtonFrame={scale:button?.transition===ButtonTransition.Scale && button.pressed?
           buttonAppearance.pressedScale:1,colours:[row.colour,hexadecimal(button?.surface?.fill),hexadecimal(button?.surface?.stroke?.colour),
-          hexadecimal(button?.tint),presentation?.paint.background?.colour,presentation?.paint.glyphShadow?.colour,presentation?.paint.outline?.colour]}
+          hexadecimal(button?.tint),row.effects?.background?.colour,row.effects?.glyphShadow?.colour,row.effects?.outline?.colour]}
         let evaluated=target
         if(button){
           const prior=buttonMotion.current.get(row.id)
@@ -1848,16 +2775,7 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
         const [foreground,fill,stroke,tint,backgroundColour,shadowColour,outlineColour]=evaluated.colours
         const rgba=(colour:string|undefined):Rgba8|undefined=>colour?
           [1,3,5,7].map(offset=>parseInt(colour.slice(offset,offset+2),16)) as unknown as Rgba8:undefined
-        const layered=!!button && (row.opacity<1 || fade<255) && (!!button.surface || !!button.artwork)
-        let base=ctx, rowDetail=detail
-        if(layered){
-          const layer=buttonLayer.current??=document.createElement("canvas")
-          if(layer.width!==width || layer.height!==height){layer.width=width;layer.height=height}
-          base=layer.getContext("2d")!
-          base.clearRect(0,0,width,height)
-          rowDetail=undefined
-        }
-        const targets=rowDetail?[base,rowDetail.context]:[base]
+        const targets=detail?[ctx,detail.context]:[ctx]
         for(const context of targets){
           context.save()
           if(bounds && evaluated.scale!==1){
@@ -1870,7 +2788,6 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
             const {x,y,width,height}=bounds
             const surface={...button.surface,fill:rgba(fill),stroke:button.surface.stroke && {...button.surface.stroke,colour:rgba(stroke)!}}
             context.save()
-            context.globalAlpha=layered?1:fade/255
             drawMenuImage(context,undefined,{x,y},{width,height},button.layout,
               {...stockImageLayout,surface},undefined,raster)
             context.restore()
@@ -1878,7 +2795,6 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
           if(arranged && button?.artwork && content){
             const {image}=arranged
             context.save()
-            context.globalAlpha=layered?1:fade/255
             if(!visibleOverflow){
               context.beginPath()
               context.rect(width/2+(content.left-320)*scaleX,(content.top+(presentation?.top??0))*scaleY,
@@ -1893,23 +2809,17 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
           }
         }
         if(!box || box.width>0 && box.height>0 || visibleOverflow && (presentation || authoredInstance(row.id))){
-          const background=presentation?.paint.background,glyphShadow=presentation?.paint.glyphShadow,outline=presentation?.paint.outline
+          const {background,glyphShadow,outline}=row.effects??{}
           drawInCaptionBox(targets,clip?backgroundBox:undefined,()=>{
-            glyphs=drawText(base,row.caption,anchorX,(box?.top??row.y)*scaleY,row.scale,foreground!,
-              "row",row.size,rowDetail,row.face,undefined,
-              {...presentation?.paint,verticalScale:row.verticalScale,fade:layered?255:Math.round(fade*row.opacity),
+            glyphs=drawText(ctx,row.caption,anchorX,(box?.top??row.y)*scaleY,row.scale,foreground!,
+              "row",row.size,detail,row.face,undefined,
+              {...presentation?.paint,shadow:row.effects?null:undefined,observe:observeInk(row.id),verticalScale:row.verticalScale,fade:button?.artwork || button?.surface?255:fade,
                 background:background && {...background,colour:backgroundColour!,box:backgroundBox},
                 glyphShadow:glyphShadow && {...glyphShadow,colour:shadowColour!},
                 outline:outline && {...outline,colour:outlineColour!}})
           })
         }
         for(const context of targets)context.restore()
-        if(layered)for(const context of detail?[ctx,detail.context]:[ctx]){
-          context.save()
-          context.globalAlpha=row.opacity*fade/255
-          context.drawImage(base.canvas,0,0)
-          context.restore()
-        }
         if(row.id===mainOptions){
           canvas.dataset.glyphs=String(glyphs)
           canvas.dataset.optionsY=String(row.y)
@@ -1943,8 +2853,9 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
       logoInverse.current=matrix?.inverse()
       layers.set(mainLogo,(ctx,detail)=>paintDesignForeground(ctx,detail,target=>{
         target.save()
-        target.globalAlpha=logoOpacity*(backdrop.sample?.startup?backdrop.sample.alpha/255:1)
-        drawMenuImage(target,logo,origin,destination,logical,imageLayouts.logo,undefined,raster)
+        const style=visualStyles.get(mainLogo)
+        target.globalAlpha=(style?.opacity??logoOpacity)*(backdrop.sample?.startup?backdrop.sample.alpha/255:1)
+        drawMenuImage(target,logo,origin,destination,logical,stateImageLayout(imageLayouts.logo,style),undefined,raster)
         target.restore()
       }))
       const groupOpacity=new Map<string,number>()
@@ -1953,8 +2864,9 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
         if(group)groupOpacity.set(image.id,image.opacity)
         layers.set(image.id,(ctx,detail)=>paintDesignForeground(ctx,detail,target=>{
           target.save()
-          target.globalAlpha=group?1:image.opacity
-          drawMenuImage(target,image.selection?raster(image.selection):undefined,origin,destination,size,image.layout,undefined,raster)
+          const style=visualStyles.get(image.id)
+          target.globalAlpha=group?1:style?.opacity??image.opacity
+          drawMenuImage(target,image.selection?raster(image.selection):undefined,origin,destination,size,stateImageLayout(image.layout,style),undefined,raster)
           target.restore()
         }))
       }
@@ -1982,16 +2894,83 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
         if(!draw)return
         const frame=captionFrame(id)
         const clips=ownerClips.get(id)
-        if(!frame && !clips){draw(base,detail);return}
+        const row=rowsByOwner.get(id)
+        const opacity=row?row.opacity*(row.button?.artwork || row.button?.surface?fade/255:1):
+          (movable(id) && headingLayers.has(id)?visualStyles.get(id)?.opacity??headingLayers.get(id)?.heading.opacity:undefined)??1
+        if(!frame && !clips && opacity===1){draw(base,detail);return}
         const targets=detail?[base,detail.context]:[base]
         for(const context of targets){
           context.save()
           if(clips)for(const clip of clips)context.clip(clip)
           if(frame)context.transform(frame.a,frame.b,frame.c,frame.d,frame.e,frame.f)
         }
-        try{draw(base,detail)}finally{for(const context of targets)context.restore()}
+        try{
+          if(opacity===1){draw(base,detail);return}
+          // Apply the owner's opacity once, after its shadows, glyphs, fill and art.
+          // Each buffer follows the destination transform, including viewport crop and DPI.
+          const layer=captionLayer.current??={base:document.createElement("canvas")}
+          const logical=beginOpacityLayer(layer.base,base)
+          let sharp:TextDetail|undefined
+          if(detail){
+            layer.detail??=document.createElement("canvas")
+            sharp={context:beginOpacityLayer(layer.detail,detail.context),density:detail.density}
+          }
+          draw(logical,sharp)
+          compositeOpacityLayer(base,logical.canvas,opacity)
+          if(detail && sharp)compositeOpacityLayer(detail.context,sharp.context.canvas,opacity)
+        }finally{for(const context of targets)context.restore()}
       }
       paintContainerLayers(visualOrder,hierarchy.parents,groupOpacity,containerBuffers.current,ctx,detail,drawOwner)
+      // Glyph submissions suffice for ordinary rows. Where composition can cut
+      // through a glyph, or artwork contributes alpha, sample the same owner on
+      // a transparent surface with its actual clips, paints and transform.
+      for(const id of visualOrder){
+        const row=rowsByOwner.get(id),heading=movable(id)?headingLayers.get(id):undefined
+        if(!row && !heading)continue
+        if(hidden(id) || (row?.opacity??heading?.heading.opacity)===0 || hierarchyAncestors(id,hierarchy.parents).some(parent=>groupOpacity.get(parent)===0)){
+          delete inks[id];continue
+        }
+        const fixed=row?.button?.layout.sizing??row?.presentation?.box?.sizing??heading?.headingBox?.sizing
+        const complex=(row?.opacity??heading?.heading.opacity??1)<1 || !!captionFrame(id) || ownerClips.has(id) || clipFixedCaption(id,fixed) ||
+          row?.button?.surface || row?.button?.artwork || (buttonFrames[id]?.scale??1)!==1
+        if(complex && !interactionPreview){
+          const layer=inkSurface.current??=document.createElement("canvas")
+          if(layer.width!==width)layer.width=width
+          if(layer.height!==height)layer.height=height
+          const target=layer.getContext("2d",{willReadFrequently:true})!
+          target.clearRect(0,0,width,height)
+          let sharp:TextDetail|undefined
+          if(detail){
+            const buffer=inkDetail.current??=document.createElement("canvas")
+            buffer.getContext("2d",{willReadFrequently:true})
+            sharp={context:beginOpacityLayer(buffer,detail.context),density:detail.density}
+          }
+          drawOwner(id,target,sharp)
+          // The glyph observer reports local coordinates. Limit readback to the
+          // projected paint area, including a texel of resampling at the edges.
+          let x=0,y=0,right=width,bottom=height
+          const local=inks[id]
+          if(local && !row?.button?.artwork && !row?.button?.surface && (buttonFrames[id]?.scale??1)===1){
+            const frame=captionFrame(id)
+            const corners=[local.left,local.right].flatMap(x=>[local.top,local.bottom].map(y=>frame?.transformPoint({x,y})??{x,y}))
+            x=Math.max(0,Math.floor(Math.min(...corners.map(p=>p.x)))-1)
+            y=Math.max(0,Math.floor(Math.min(...corners.map(p=>p.y)))-1)
+            right=Math.min(width,Math.ceil(Math.max(...corners.map(p=>p.x)))+1)
+            bottom=Math.min(height,Math.ceil(Math.max(...corners.map(p=>p.y)))+1)
+          }
+          const ink=right>x && bottom>y?alphaBounds(target.getImageData(x,y,right-x,bottom-y)):undefined
+          const logical=ink && {left:ink.left+x,right:ink.right+x,top:ink.top+y,bottom:ink.bottom+y}
+          const measured=sharp?detailInkBounds(sharp.context,{left:x,top:y,right,bottom},logical):logical
+          const clipped=measured && viewportInk(measured,canvas)
+          if(clipped)inks[id]=clipped
+          else delete inks[id]
+        }else if(inks[id]){
+          const ink=viewportInk(inks[id],canvas)
+          if(ink)inks[id]=ink
+          else delete inks[id]
+        }
+      }
+      setCaptionInk(previous=>JSON.stringify(previous)===JSON.stringify(inks)?previous:inks)
       paintedParts.current=shapes
       if(inspectSource)setSourceGeometry(previous=>previous?.key===sourceKey && JSON.stringify(previous.shapes)===JSON.stringify(shapes)?
         previous:{key:sourceKey,shapes})
@@ -2022,21 +3001,29 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
     const stop=surface.current && observeDesignViewport(surface.current,repaint)
     return ()=>{active=false;cancelAnimationFrame(animationFrame);stop?.()}
   },[identity,revision,inspectSource,sourceKey,arranging,visualOrder,hierarchy,containerFields,containerOriginals,x,y,logoOrigin.x,logoOrigin.y,logoAnchorX,logoAnchorY,logoOpacity,images,imageLayouts,authoredImages,backdrop,backdropGroup,spillSurface,highlight,measureHighlight,inspectHighlight,cursor,headings,previousScreen,previousPromptState,previousAudioUnavailable,sourceFocusRow,previousTypeSignature,dictionary,english,rows,drag,keyPreview,pendingKeys,preview,zoom,panX,panY,logoSize?.width,logoSize?.height,interactionPreview,focused,eligibleFocus])
+  const resizeFrame=resizeBounds && !!resizeTargets.length && <div className="design-resize-frame" aria-hidden="true"
+    style={groupBounds?{left:(resizeBounds.x-groupBounds.x)*zoom,top:(resizeBounds.y-groupBounds.y)*zoom,
+      width:resizeBounds.width*zoom,height:resizeBounds.height*zoom}:overlay("",resizeBounds.x,resizeBounds.y,resizeBounds.width,resizeBounds.height)}>
+    {resizeHandles.map(([hx,hy])=><span key={hx+","+hy} className="design-resize-handle" data-resize-handle={hx+","+hy}
+      style={{left:`${50*(hx+1)}%`,top:`${50*(hy+1)}%`,cursor:resizeCursors[(Math.round(Math.atan2(hy,hx)*4/Math.PI)+8)%4]}}
+      onPointerDown={event=>beginTransform(event,[hx,hy],resizeTargets)}/>)}</div>
   return error ? <p role="alert">{error}</p> :
     <><ContextMenu disabled={interactionPreview || !!drag || !!marquee} onOpenChange={open=>{if(!open)setContextTarget(undefined)}}>
-      <ContextMenuTrigger render={<canvas ref={surface} width={preview.width} height={preview.height} tabIndex={0} aria-label="Main Menu Design canvas"
+      <ContextMenuTrigger render={<AuthoredCanvas hit={(x,y)=>!!hitTest(x,y)} selected={authoredInstance(selected)} ref={surface} data-authored-screen={hierarchy.parent} width={preview.width} height={preview.height} tabIndex={0} aria-label={hierarchy.parent===mainMenu?"Main Menu Design canvas":"Authored elements"}
       onContextMenu={event=>{
         if(interactionPreview || drag || marquee)return
-        const target=event.clientX || event.clientY?hitTest(event.clientX,event.clientY)??hierarchy.parent:selected
+        const target=keyboardContext.current?selected:hitTest(event.clientX,event.clientY)??hierarchy.parent
+        keyboardContext.current=false
         setContextTarget(target)
         if(!selectionIds.includes(target))select(target)
       }} className="design-surface"
       aria-description={interactionPreview?`${focused?focusLabel(focused)??"Menu selection":"No selection"}. Use the arrow keys to move focus and Enter to open the assigned Design screen.`:
-        "Drag empty space to select elements. Shift-drag adds to the selection. Alt-click cycles overlapping elements. Use the Elements tree for keyboard selection."}
+        "Drag empty space to select elements. Shift-drag adds to the selection. After grabbing an element, hold Shift to move along one axis or resize a corner proportionally. Alt during a drag suspends snapping. Alt-click cycles overlapping elements. Use the Elements tree for keyboard selection."}
       data-zoom={zoom} data-pan-x={view.panX} data-pan-y={view.panY}
       style={{transform:`translate(-50%, -50%) translate(${panX}px,${panY}px) scale(${zoom})`}}
       onKeyDown={e=>{
-        if(e.key==="Escape"){clearDrag();clearKeys();clearPress();clickHit.current=null;firstClick.current=null;return}
+        if(e.key==="ContextMenu" || e.shiftKey && e.key==="F10"){keyboardContext.current=true;return}
+        if(e.key==="Escape"){cancelInput();return}
         if(marquee){e.preventDefault();return}
         if(interactionPreview && !e.ctrlKey && !e.altKey && !e.metaKey && !e.nativeEvent.isComposing){
           if(Object.hasOwn(focusDirections,e.key)){
@@ -2069,11 +3056,17 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
         if(e.repeat && !held.current) return
         const batch=movementSelection(selected)
         if(batch===null || batch && pendingKeys.length)return
-        const burst=held.current??{element:selected,keys:new Set<string>(),delta:{x:0,y:0},selection:batch}
+        const burst:KeyGesture=held.current??{element:selected,keys:new Set<string>(),delta:{x:0,y:0},viewport:viewportKey,selection:batch,
+          members:batch?.roots.map(captureMove)}
         if(burst.element!==selected) {clearKeys();return}
         burst.keys.add(e.key)
         const step=e.shiftKey?10:1
-        held.current={...burst,delta:{x:burst.delta.x+dir.x*step,y:burst.delta.y+dir.y*step}}
+        const delta={x:burst.delta.x+dir.x*step,y:burst.delta.y+dir.y*step}
+        const positions=burst.members && movePositions(burst.members,{x:delta.x*scaleX,y:delta.y*scaleY})
+        held.current={...burst,delta,positions}
+        previewMotion(revision,positions?Object.fromEntries(positions):{
+          [selected]:keyOffset(selected,position(selected,null),{...burst,delta:{x:dir.x*step,y:dir.y*step}}),
+        })
         setKeyPreview(held.current)
       }}
       onKeyUp={e=>{
@@ -2090,6 +3083,7 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
         e.preventDefault()
         if(burst.keys.size) return
         clearKeys()
+        previewMotion(revision)
         if(burst.element===selected&&(burst.delta.x||burst.delta.y)){
           setPendingKeys(all=>[...all,burst])
           const batch=burst.selection
@@ -2098,15 +3092,20 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
           void result.finally(()=>setPendingKeys(all=>all.filter(item=>item!==burst)))
         }
       }}
-      onBlur={()=>{space.current=false;clearDrag();clearKeys();clearPress();setHovered(undefined);clickHit.current=null;firstClick.current=null}}
-      onPointerCancel={()=>{samplePointer?.(null);clearDrag();clearPress();setHovered(undefined);clickHit.current=null;firstClick.current=null}}
+      onBlur={cancelInput}
+      onPointerCancel={event=>{
+        if(drag && event.pointerId!==drag.pointer || marquee && event.pointerId!==marquee.pointer)return
+        if(press.current && "pointer" in press.current && event.pointerId!==press.current.pointer)return
+        samplePointer?.(null);cancelInput()
+      }}
       onPointerLeave={()=>{samplePointer?.(null);setHovered(undefined);if(press.current && "pointer" in press.current)setPressed(undefined)}}
       onPointerMove={e=>{
         if(marquee){
           if(e.pointerId===marquee.pointer)setMarquee({...marquee,end:canvasPoint(e.clientX,e.clientY)})
           return
         }
-        if(drag && "pointer" in drag && e.pointerId!==drag.pointer) return
+        if(drag && e.pointerId!==drag.pointer) return
+        if(drag && (!(e.buttons & (drag.button===1?4:1)) || !currentPointer(drag))){cancelInput();return}
         if(samplePointer && e.pointerType==="mouse"){
           const rect=e.currentTarget.getBoundingClientRect()
           const x=(e.clientX-rect.left)*preview.width/rect.width
@@ -2121,10 +3120,9 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
             setPressed(hit===pending.row?hit:undefined)
         }
         if(drag && !committing.current){
-          const dx=e.clientX-drag.startX,dy=e.clientY-drag.startY
-          if(Math.max(Math.abs(dx),Math.abs(dy))>=3) clickHit.current=null
-          const next={...drag,dx,dy}
-          if(next.kind==="selection-transform" && next.viewport===viewportKey && next.revision===revision && Math.max(Math.abs(dx),Math.abs(dy))>=3){
+          const next=pointerGesture(drag,e)
+          if(next.pastThreshold)clickHit.current=null
+          if(next.kind==="selection-transform" && next.viewport===viewportKey && next.revision===revision && next.pastThreshold){
             const fields:FieldValues={}
             const {transforms}=transformAt(next)
             for(const [id,edit] of Object.entries(transforms)){
@@ -2139,7 +3137,7 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
                 {"transform.rotation":edit.rotation}:{"layout.width":edit.width,"layout.height":edit.height})}
             }
             previewTransform(revision,fields)
-          }
+          }else if(next.kind==="selection-transform")previewTransform(next.revision)
           if(next.kind==="image-resize")previewImageResize(next.element,resizeBox(next))
           else if(next.kind!=="selection-transform" && next.kind!=="pan"){
             const ids=next.selection?.roots??[next.kind]
@@ -2151,6 +3149,7 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
       onPointerUp={async e=>{
         if(marquee){
           if(e.pointerId!==marquee.pointer)return
+          releasedPointer.current=e.pointerId
           setMarquee(null)
           if(interactionPreview || revision!==marquee.revision || viewportKey!==marquee.viewport)return
           const end=canvasPoint(e.clientX,e.clientY),rect=dragRectangle(marquee.start,end)
@@ -2166,41 +3165,45 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
           return
         }
         const pending=press.current
+        if(pending && "pointer" in pending && pending.pointer!==e.pointerId)return
         if(interactionPreview && e.button===0){
           const inside=hitTest(e.clientX,e.clientY)
           clickHit.current=pending && "pointer" in pending && pending.pointer===e.pointerId &&
-            pending.row===inside && canActivate(inside)?inside:null
+            pending.row===inside && canActivate(inside)?pending.row:null
           if(!clickHit.current)firstClick.current=null
           clearPress()
           setHovered(inside??undefined)
         }
         if(drag && !committing.current){
-        if("pointer" in drag && e.pointerId!==drag.pointer) return
-        const released={...drag,dx:e.clientX-drag.startX,dy:e.clientY-drag.startY}
+        if(e.pointerId!==drag.pointer) return
+        if(e.button!==drag.button || !currentPointer(drag)){cancelInput();return}
+        releasedPointer.current=e.pointerId
+        const released=pointerGesture(drag,e)
         if(released.kind==="pan"){
           changeView({...view,panX:Math.max(-100000,Math.min(100000,view.panX+released.dx)),
             panY:Math.max(-100000,Math.min(100000,view.panY+released.dy))})
-        }else if(Math.max(Math.abs(released.dx),Math.abs(released.dy))>=3){
+        }else if(released.pastThreshold && (released.dx!==0 || released.dy!==0)){
           clickHit.current=null
           committing.current=true
           try{
             if(released.kind==="selection-transform"){
               if(released.viewport===viewportKey && released.revision===revision)await commitTransform(transformAt(released))
             }else if(released.kind==="image-resize"){
-              if(released.viewport===viewportKey) await resizeImage(released.element,resizeBox(released))
+              await resizeImage(released.element,resizeBox(released),released.revision)
             }else{
               const selection=released.selection
               if(selection){
                 const moves=Object.fromEntries(selection.roots.map(id=>[id,{position:position(id,released)}]))
                 await moveSelection(selection.ids,moves,selection.revision)
-              }else await move(released.kind,position(released.kind,released))
+              }else await move(released.kind,position(released.kind,released),released.revision)
             }
           }finally{committing.current=false}
         }
         clearDrag()
       }}}
       onLostPointerCapture={e=>{
-        if(!committing.current)clearDrag()
+        if(releasedPointer.current===e.pointerId){releasedPointer.current=undefined;return}
+        if(!committing.current && (drag?.pointer===e.pointerId || marquee?.pointer===e.pointerId))cancelInput()
         if(press.current && "pointer" in press.current && press.current.pointer===e.pointerId){
           clearPress();clickHit.current=null;firstClick.current=null
         }
@@ -2211,25 +3214,30 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
         if(event.detail===1) firstClick.current=hit
         else if(event.detail===2 && hit && firstClick.current===hit && hitTest(event.clientX,event.clientY)===hit){
           firstClick.current=null
-          if(canActivate(hit))navigate(hit)
+          if(!interactionPreview || canActivate(hit))navigate(hit)
         }
       }}
       onPointerDown={event=>{
+        keyboardContext.current=false
+        if(!event.isPrimary || marquee || drag || committing.current || held.current || pendingKeys.length) return
+        releasedPointer.current=undefined
         clickHit.current=null
-        if(marquee || drag || committing.current || held.current || pendingKeys.length) return
         event.currentTarget.focus()
         const begin=(kind:"pan"|MovableElement)=>{
           const selection=kind==="pan"?undefined:movementSelection(kind)
           if(selection===null)return
+          const members=kind==="pan"?[]:(selection?.roots??[kind]).map(captureMove)
+          if(members.some(({toLocal})=>![toLocal.a,toLocal.b,toLocal.c,toLocal.d].every(Number.isFinite)))return
           event.currentTarget.setPointerCapture(event.pointerId)
-          setDrag({kind,selection,startX:event.clientX,startY:event.clientY,dx:0,dy:0})
+          const snap=kind==="pan"?undefined:captureSnap(selection?.ids??[kind])
+          setDrag({...beginPointer(event.currentTarget,event),kind,selection,members,snap})
         }
         if(event.button===1 || (event.button===0 && space.current)){
           event.preventDefault()
           begin("pan")
           return
         }
-        if(event.button!==0 || !event.isPrimary) return
+        if(event.button!==0) return
         const hit=hitTest(event.clientX,event.clientY)
         if(!interactionPreview){
           const point=canvasPoint(event.clientX,event.clientY)
@@ -2245,7 +3253,7 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
             return
           }
         }
-        if(groupBounds && !inspectSource && movable(selected) && !event.altKey){
+        if(groupBounds && !inspectSource && (selectionIds.length>1 || structuralContainer(selected)) && movable(selected) && !event.altKey){
           const rect=event.currentTarget.getBoundingClientRect()
           const x=(event.clientX-rect.left)*preview.width/rect.width,y=(event.clientY-rect.top)*preview.height/rect.height
           if((!fixedCaption || selectionIds.length>1) && x>=groupBounds.x && x<=groupBounds.x+groupBounds.width && y>=groupBounds.y && y<=groupBounds.y+groupBounds.height){
@@ -2261,7 +3269,7 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
           return
         }
         if(interactionPreview){
-          if(id && !press.current){
+          if(id && movable(id) && !press.current){
             event.currentTarget.setPointerCapture(event.pointerId)
             press.current={row:id,pointer:event.pointerId}
             setHovered(id)
@@ -2269,9 +3277,9 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
           }
           if(id && eligibleFocus.includes(id))focusRow(id)
         }else if(id){
-          clickHit.current=id
+          clickHit.current=movable(id)?id:null
           if(!selectionIds.includes(id) || selectionIds.length===1)select(id)
-          if(!locked(id))begin(id)
+          if(movable(id) && !locked(id))begin(id)
         }
       }}/>} />
       <ContextMenuContent aria-label="Element commands"><ContextMenuGroup>
@@ -2279,28 +3287,60 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
       </ContextMenuGroup></ContextMenuContent>
       </ContextMenu>
       <canvas ref={detailSurface} className="design-detail" aria-hidden="true" hidden/>
+      {!interactionPreview && (view.rulers || view.gridlines || view.guidesVisible!==false && !!view.drawingGuides?.length) &&
+        <DrawingGuideOverlay view={view} changeView={changeView} preview={preview} zoom={zoom} panX={panX} panY={panY}/>}
+      {presetGesture && !drag && !marquee && !interactionPreview && <div aria-hidden="true" className="absolute z-20 overflow-hidden"
+        style={overlay("",0,0,preview.width,preview.height)}
+        onDragOver={event=>{
+          const target=presetPosition(event,presetGesture),marker=placementMarker.current
+          if(marker){
+            marker.hidden=!target
+            if(target){
+              marker.style.left=target.pixels.x*zoom+"px"
+              marker.style.top=target.pixels.y*zoom+"px"
+            }
+          }
+          if(target){event.preventDefault();event.dataTransfer.dropEffect="copy"}
+        }}
+        onDragLeave={()=>{if(placementMarker.current)placementMarker.current.hidden=true}}
+        onDrop={event=>{
+          event.preventDefault()
+          const target=presetPosition(event,presetGesture)
+          if(!target || event.dataTransfer.getData(presetDragFormat)!==presetGesture.token)return
+          presetGesture.consumed=true
+          if(placementMarker.current)placementMarker.current.hidden=true
+          presetGesture.place(target.position)
+        }}>
+        <span ref={placementMarker} hidden className="pointer-events-none absolute rounded bg-popover px-2 py-1 text-xs text-popover-foreground shadow">
+          {elementPresets[presetGesture.preset].label} · {presetGesture.parentName}
+        </span>
+      </div>}
       {marqueeBox && <div aria-hidden="true" className="design-marquee"
         style={overlay("",marqueeBox.x,marqueeBox.y,marqueeBox.width,marqueeBox.height)}/>}
       {alignmentGuides().map(({axis,box})=><span key={axis} aria-hidden="true" className="design-alignment-guide"
         data-axis={axis} style={overlay("",box.x,box.y,box.width,box.height)}/>)}
-      {groupBounds && <div className="design-selection" data-owner={selected} aria-hidden="true"
-        style={overlay("",groupBounds.x,groupBounds.y,groupBounds.width,groupBounds.height)}>
-        {!!resizeTargets.length && resizeHandles.map(([hx,hy])=><span key={hx+","+hy} className="design-resize-handle" data-resize-handle={hx+","+hy}
-          style={{left:`${50*(hx+1)}%`,top:`${50*(hy+1)}%`,cursor:resizeCursors[(Math.round(Math.atan2(hy,hx)*4/Math.PI)+8)%4]}}
-          onPointerDown={event=>beginTransform(event,[hx,hy],resizeTargets)}/>)}</div>}
-      {handleBounds && (rotationTargets.length>0 || sourceRotation?.angle!==undefined) && <button type="button" aria-label="Rotate selection" className="design-rotation-handle"
-        style={overlay("",handleBounds.x+handleBounds.width/2-5/zoom,handleBounds.y-22/zoom,10/zoom,10/zoom)}
-        onPointerDown={event=>beginTransform(event,"rotate",rotationTargets)}/>}
-      {!aggregate && selectedBox && <div className="design-selection" data-owner={selected} aria-hidden="true" style={overlay(selected,
-        selectedBox.x,selectedBox.y,selectedBox.width,selectedBox.height,selectionMatrix)}>{showResize && resizeHandles.map(handle=>{
+      {spacingFeedback()}
+      {groupBounds?<div className="design-selection" data-owner={selected} aria-hidden="true"
+        style={overlay("",groupBounds.x,groupBounds.y,groupBounds.width,groupBounds.height)}>{resizeFrame}</div>:resizeFrame}
+      {rotationAnchor && (rotationTargets.length>0 || sourceRotation?.angle!==undefined) && <button type="button" aria-label="Rotate selection" className="design-rotation-handle"
+        style={overlay("",rotationAnchor.x-12/zoom,rotationAnchor.y-32/zoom,24/zoom,24/zoom)}
+        onPointerDown={event=>beginTransform(event,"rotate",rotationTargets)}>
+        <RotateCw size={16} aria-hidden="true"/><span className="design-rotation-stem" aria-hidden="true"/>
+      </button>}
+      {!aggregate && selectedBox && (!croppedSingle || handleBounds) && <div className="design-selection" data-owner={selected} aria-hidden="true"
+        style={croppedSingle && handleBounds?overlay("",handleBounds.x,handleBounds.y,handleBounds.width,handleBounds.height):
+          overlay(selected,selectedBox.x,selectedBox.y,selectedBox.width,selectedBox.height,selectionMatrix)}>{showResize && resizeHandles.map(handle=>{
         const [hx,hy]=handle
         const direction=selectionAxes.transformPoint({x:hx,y:hy})
         const cursor=resizeCursors[(Math.round(Math.atan2(direction.y,direction.x)*4/Math.PI)+8)%4]
+        const corner=croppedSingle && singleFrame?.transformPoint({x:selectedBox.x+(hx+1)*selectedBox.width/2,y:selectedBox.y+(hy+1)*selectedBox.height/2})
+        const placement=corner && handleBounds?{left:(corner.x-handleBounds.x)*zoom,top:(corner.y-handleBounds.y)*zoom}:
+          {left:`${50*(hx+1)}%`,top:`${50*(hy+1)}%`,transform:`translate(-50%,-50%) ${selectionAxes.inverse()}`}
         return <span className="design-resize-handle" key={handle.join(",")} data-resize-handle={handle.join(",")}
-          style={{left:`${50*(hx+1)}%`,top:`${50*(hy+1)}%`,cursor,transform:`translate(-50%,-50%) ${selectionAxes.inverse()}`}}
+          style={{...placement,cursor}}
           onPointerDown={event=>{
             const canvas=surface.current
-            if(event.button!==0 || !canvas || !movable(selected) || drag || committing.current || held.current || pendingKeys.length) return
+            if(!event.isPrimary || event.button!==0 || !canvas || !movable(selected) || drag || marquee || committing.current || held.current || pendingKeys.length) return
             event.preventDefault()
             canvas.focus()
             canvas.setPointerCapture(event.pointerId)
@@ -2308,17 +3348,22 @@ export function DesignCanvas({contextCommands,arranging,hidden,selectionIds,sele
             firstClick.current=null
             const bounds=canvas.getBoundingClientRect()
             const saved=basePosition(selected)
-            setDrag({kind:"image-resize",element:selected,pointer:event.pointerId,handle,startX:event.clientX,startY:event.clientY,dx:0,dy:0,
-              box:{x:saved.x,y:saved.y,width:resizeSize.width,height:resizeSize.height},viewport:viewportKey,
+            const grip=singleFrame!.transformPoint({x:selectedBox.x+(hx+1)*selectedBox.width/2,y:selectedBox.y+(hy+1)*selectedBox.height/2})
+            const constrained=!hx || !hy || (selectedImage?.image.aspectLocked??logoAspectLocked)
+            const resizeAxes={x:selectionAxes.transformPoint({x:selectedBox.width,y:0}),
+              y:selectionAxes.transformPoint({x:0,y:selectedBox.height}),handle:{x:hx,y:hy}}
+            setDrag({...beginPointer(canvas,event),kind:"image-resize",element:selected,handle,cornerAxes:hx && hy?resizeAxes:undefined,snap:captureSnap([selected],grip,constrained?resizeAxes:undefined),
+              box:{x:saved.x,y:saved.y,width:resizeSize.width,height:resizeSize.height},
               scaleX:scaleX*bounds.width/preview.width,scaleY:scaleY*bounds.height/preview.height,
               anchorScale:{x:scaleX/resizeProjection.x.scale,y:scaleY/resizeProjection.y.scale},
               transform:selectionTransform,aspectLocked:selectedImage?.image.aspectLocked??logoAspectLocked,
-              minimumSize:selectedImage?.image.minimumSize??logoMinimumSize,limits:selectedImage?.image.bounds??logoSizeBounds})
+              minimumSize:selectedImage?.image.minimumSize??logoMinimumSize,limits:hitSizeBounds(selected,selectedImage?.image.bounds??logoSizeBounds)})
           }}/>
       })}</div>}
       {displayedSize && <output className="design-resize-size" aria-label="Selection size">
         {formatStudioNumber(displayedSize.width)} × {formatStudioNumber(displayedSize.height)} px
       </output>}
+      {!interactionPreview && visualInsetStyle && <div className="design-hit-region" aria-hidden="true" style={visualInsetStyle}/>}
       {!interactionPreview && insetRegion && <div className="design-hit-region" aria-hidden="true" style={overlay(selected,
         preview.width/2+(insetRegion.left-320)*scaleX,insetRegion.top*scaleY,
         (insetRegion.right-insetRegion.left)*scaleX,(insetRegion.bottom-insetRegion.top)*scaleY,undefined,true)}/>}</>

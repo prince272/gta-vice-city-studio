@@ -49,7 +49,7 @@ export function ResourceThumbnail({identity,image,mask}:{identity:string;image:I
 }
 
 export function ImageResourcePicker<Value extends string|null=ResourceValue>({identity,field,label,value,items,disabled,preview,commit,reset,mixed=false,inheritedLabel}:{
-  identity:string;mixed?:boolean;field:ImageResourceField|"sp.loading.outroImage";label:string;value:Value|undefined;items:ImageResourceOption<Value>[];
+  identity:string;mixed?:boolean;field:ImageResourceField|"sp.loading.outroImage"|import("../../core/skin-setup").SkinResource;label:string;value:Value|undefined;items:ImageResourceOption<Value>[];
   disabled:boolean;preview:(value?:Value)=>void;commit:(value:Value)=>void;reset:ReactNode;inheritedLabel?:string;
 }) {
   const id=useId()

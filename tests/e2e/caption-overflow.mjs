@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -50,7 +50,7 @@ async function instanceScope(){
 async function add(preset){
   await select(main)
   await button(page,"Add Element").click()
-  const added=await commit("Add "+preset,"insert",()=>button(page.getByRole("dialog"),preset).click())
+  const added=await commit("Add "+preset,"insert",()=>elementOption(page,preset).click())
   return added.history.at(-1).element
 }
 async function create(source,name){

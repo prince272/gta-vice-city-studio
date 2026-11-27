@@ -72,8 +72,8 @@ def _strings(keys, data, western):
     return result
 
 
-def main_strings(data, *, western=True, occupied=None):
-    """Validate all tables, optionally collecting every stock text key."""
+def main_strings(data, *, western=True, occupied=None, missions=None):
+    """Validate all tables and retain scoped mission strings when requested."""
     index, table_end = _chunk(data, 0, len(data), b"TABL")
     if not index or len(index) % _TABLE.size:
         raise ValueError("Invalid table index length")
@@ -98,6 +98,8 @@ def main_strings(data, *, western=True, occupied=None):
             occupied.update(key.upper() for key in resolved)
         if name == "MAIN":
             strings = resolved
+        elif missions is not None:
+            missions[name] = resolved
     if strings is None or any(data[table_end:]):
         raise ValueError("Missing MAIN or unexpected data after the final table")
     return len(tables), strings
@@ -123,7 +125,7 @@ def authored_main(strings):
                      _CHUNK.pack(b"TKEY", len(keys)), keys, _CHUNK.pack(b"TDAT", len(data)), data))
 
 
-def discover(root, *, occupied=None):
+def discover(root, *, occupied=None, include_missions=False):
     """Return validated direct TEXT dictionaries and filename-specific diagnostics."""
     folder = root / "TEXT"
     try:
@@ -155,13 +157,14 @@ def discover(root, *, occupied=None):
                     any(getattr(before, key) != getattr(after, key) for key in attributes)):
                 raise ValueError("Dictionary changed while reading")
             keys = set() if occupied is not None else None
-            tables, strings = main_strings(data, occupied=keys)
+            missions = {} if include_missions else None
+            tables, strings = main_strings(data, occupied=keys, missions=missions)
             if keys is not None:
                 occupied.update(keys)
             languages.append(dict(id=path.stem, normalizedId=folded, filename=path.name,
                                   name=_LANGUAGE_NAMES.get(path.stem.casefold(), path.stem),
                                   size=len(data), sha256=hashlib.sha256(data).hexdigest(),
-                                  tables=tables, strings=strings))
+                                  tables=tables, strings=strings, **({"missionTables": missions} if include_missions else {})))
         except (OSError, ValueError) as error:
             if isinstance(error, OSError):
                 diagnostics.append(dict(filename=path.name, normalizedId=folded, message="Cannot read dictionary", retryRead=True))

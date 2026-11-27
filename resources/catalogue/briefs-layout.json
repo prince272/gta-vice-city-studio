@@ -1,0 +1,12 @@
+{
+  "owner": "MENUPAGE_BRIEFS/previous-messages",
+  "slots": 5,
+  "fields": {
+    "sp.briefs.x": {"label":"Text X","original":100,"min":0,"max":639},
+    "sp.briefs.top": {"label":"Top Cutoff","original":140,"min":0,"max":447},
+    "sp.briefs.bottom": {"label":"Starting Y","original":280,"min":1,"max":448},
+    "sp.briefs.lineHeight": {"label":"Line Height","original":20,"min":0.01,"max":448},
+    "sp.briefs.gap": {"label":"Brief Gap","original":10,"min":0,"max":448},
+    "sp.briefs.wrapRight": {"label":"Right Wrap Inset","original":80,"min":0,"max":639}
+  }
+}

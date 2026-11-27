@@ -77,6 +77,32 @@ try{
   assert.equal(await y().inputValue(),"241.25")
   assert.deepEqual(await lease.journal(),bytes)
   evidence.checks.push({action:evidence.step,explicit:main,restored:source,revision:saved.revision})
+  evidence.step="Keep the active document when committing its valid draft on Close fails"
+  const file=path.join(lease.folder(),".vice-city-studio","installation.json")
+  const originalMode=(await fs.stat(file)).mode
+  try{
+    // The private journal stays readable, but Windows rejects its replacement.
+    await fs.chmod(file,0o444)
+    await y().fill("242.5")
+    await tabs().getByRole("button",{name:"Close Main Menu",exact:true}).click()
+    await page.getByText("Save Failed",{exact:true}).first().waitFor()
+    assert.equal(await active(),main)
+    assert.equal(await tree(source).getAttribute("aria-selected"),"true")
+    assert.deepEqual(await lease.journal(),bytes)
+  }finally{await fs.chmod(file,originalMode)}
+  await page.getByRole("button",{name:"Retry",exact:true}).first().click()
+  const recovered=await until(async()=>{
+    const state=await lease.store()
+    return state.revision===saved.revision+1 && state.overrides[source]["layout.y"]===242.5 && state
+  },"retry the original field once")
+  assert.equal(recovered.cursor,saved.cursor+1)
+  await tabs().getByRole("button",{name:"Close Main Menu",exact:true}).click()
+  await tab(main).waitFor({state:"detached"})
+  assert.equal(await active(),options)
+  await tree(source).click()
+  assert.equal(await y().inputValue(),"242.5")
+  assert.deepEqual(await lease.store(),recovered)
+  evidence.checks.push({requirements:["TAB-03","TAB-04"],action:evidence.step,owner:source,revision:recovered.revision})
   evidence.outcome="Passed";delete evidence.step
 }catch(error){
   evidence.failure=String(error.stack??error)

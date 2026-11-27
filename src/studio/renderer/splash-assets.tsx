@@ -70,13 +70,14 @@ export function useSplashCatalogue(identity:string){
   return catalogue
 }
 
-export function SplashAssets({identity,outroImage,query,selection,inspect,properties,disabled,useImage}:AssetInspection & {
-  identity:string;outroImage:string;query:string;disabled:boolean;useImage?:(value:StageImageRef)=>Promise<boolean>
+export function SplashAssets({identity,outroImage,matches,screen,selection,inspect,properties,disabled,useImage}:AssetInspection & {
+  identity:string;outroImage:string;matches:import("../../core/asset-search").AssetMatch;screen:string;disabled:boolean;useImage?:(value:StageImageRef)=>Promise<boolean>
 }){
   const catalogue=useSplashCatalogue(identity)
   const selected=selection?.kind==="splash"?catalogue?.items.find(asset=>asset.id===selection.id):undefined
-  const probe=query.trim().toLowerCase()
-  const items=catalogue?.items.filter(asset=>[asset.path,asset.texture,asset.role,"Splash Images",asset.error && "Unavailable"].some(v=>v?.toLowerCase().includes(probe)))
+  const items=catalogue?.items.filter(asset=>matches({terms:[asset.path,asset.id,asset.texture,asset.role,"Splash Images TXD",
+    asset.error && "Unavailable",asset.error,...splashUses(asset,outroImage)],issue:asset.error,
+    onScreen:screen==="MENUPAGE_OUTRO" && splashReference(asset)===outroImage}))
   return <section className="flex min-w-0 flex-col gap-2 p-2" aria-label="Splash image assets">
     <h2 className="text-sm font-medium">Splash Images</h2>
     {selected && catalogue && properties && createPortal(<section aria-label="Selected splash" className="min-w-0 rounded-md border p-2 text-xs">

@@ -12,6 +12,17 @@ try{
   const original=await lease.journal(),tree=id=>page.locator('[data-instance-id="'+id+'"]')
   const tabs=page.getByRole("tablist",{name:"Open documents"}),active=id=>tabs.locator('[data-screen-id="'+id+'"][aria-selected=true]')
   const actions=page.getByRole("region",{name:"Selected actions"})
+  const main="MENUPAGE_START_MENU",option=main+"/entry/1"
+  if(await tree(main).getAttribute("aria-expanded")==="false")await tree(main).locator(".disclosure").click()
+  await tree(option).press("Enter")
+  const surface=page.locator("canvas.design-surface"),outline=page.locator('.design-selection[data-owner="'+option+'"]')
+  await outline.waitFor()
+  await surface.focus()
+  await surface.press("Shift+F10")
+  await page.getByRole("menuitem",{name:"Open Assigned Screen",exact:true}).press("Enter")
+  await active(options).waitFor()
+  assert.deepEqual(await lease.journal(),original)
+  evidence.checks.push({action:"Canvas keyboard context opens the selected source target without authoring",owner:option,target:options})
   async function inspect(screen,slot){
     await tree(screen).press("Enter")
     if(await tree(screen).getAttribute("aria-expanded")==="false")await tree(screen).locator(".disclosure").click()

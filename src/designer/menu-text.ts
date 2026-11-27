@@ -1,6 +1,7 @@
 import {defaultMenuFontSize,headingAnchor,headingNumberFields,headingShadowX,headingShadowY,type CaptionRun,type CaptionLines} from "../core/menu-caption"
 import {colourHex,sourceHeadingShadowColour} from "../core/menu-appearance"
 import type {FontRole} from "../core/font-resources"
+import {alphaBounds,type InkBounds} from "./ink-bounds"
 import {TextAlign,TextWrap,alignmentFraction,captionLineAdvance,type CaptionTypography} from "../core/caption-typography"
 
 export interface TextPresenter {
@@ -83,13 +84,17 @@ export type RoleFace = (role:MenuTextRole)=>DesignFace
 export const defaultRole=(role:MenuTextRole):FontRole=>
   role==="bank"?"Bank":textStyles[role].weight===900?"Heading":"Standard"
 
-type InkBounds={left:number;top:number;right:number;bottom:number}
 export interface AnchoredTextLayout {
   heightScale:number
   slant:number
-  measure:(bounds:InkBounds)=>void
 }
+function unionInk(a:InkBounds|undefined,b:InkBounds):InkBounds {
+  return a?{left:Math.min(a.left,b.left),top:Math.min(a.top,b.top),
+    right:Math.max(a.right,b.right),bottom:Math.max(a.bottom,b.bottom)}:b
+}
+
 export interface MenuTextPaint {
+  observe?:(bounds:InkBounds)=>void
   fade?:number
   verticalScale?:number
   shadow?:{colour:string;x:number;y:number}|null
@@ -99,7 +104,7 @@ export interface MenuTextPaint {
   background?:{colour:string;tight:boolean;box?:InkBounds}
 }
 
-export type TextLayout = CaptionTypography & {anchorX:number;paddingX:number;menuCoordinates?:boolean;boxWidth?:number}
+export type TextLayout = CaptionTypography & {anchorX:number;paddingX:number;menuCoordinates?:boolean;boxWidth?:number;sourceCentered?:boolean}
 
 function glyphSpacing(presenter:TextPresenter,raster:Raster,count:number,start:number,typography?:TextLayout) {
   const distance=typography?.proportional?(typography.characterSpacing*raster.height/480):0
@@ -308,7 +313,7 @@ export function measureMenuText(presenter:TextPresenter,raster:Raster,caption:Ca
     const spacing=glyphSpacing(presenter,raster,count,start,typography)
     const bounds=lineInk(presenter,count,start,spacing)
     width=Math.max(width,(bounds.right-bounds.left)*480/raster.height)
-    const offset=typography?alignedOffset(bounds,0,typography.align):0
+    const offset=typography && !typography.sourceCentered?alignedOffset(bounds,0,typography.align):0
     const vertical=verticalInk(presenter,raster,count,start,bounds,spacing,0,y,offset,verticalScale,typography)
     top=Math.min(top,vertical.top)
     bottom=Math.max(bottom,vertical.bottom)
@@ -320,7 +325,7 @@ export function measureMenuText(presenter:TextPresenter,raster:Raster,caption:Ca
 // Glyph positions, metrics, and coverage come from the C++ font engine.
 // The 2D host only uploads and submits its textured rectangles.
 export function textSurface(presenter:TextPresenter,roleFace:RoleFace) {
-  const glyphTextures=new Map<string,HTMLCanvasElement>()
+  const glyphTextures=new Map<string,{canvas:HTMLCanvasElement;ink:InkBounds|undefined}>()
   const pixelBudget=1024*1024
   let allocatedPixels=0
   function glyphTexture(id:number,u0:number,v0:number,u1:number,v1:number,colour:string,
@@ -352,21 +357,26 @@ export function textSurface(presenter:TextPresenter,roleFace:RoleFace) {
     ctx.globalCompositeOperation="source-in"
     ctx.fillStyle=colour
     ctx.fillRect(0,0,canvas.width,canvas.height)
+    const texture={canvas,ink:alphaBounds(rgba)}
     const area=canvas.width*canvas.height
     if(area<=pixelBudget){
       if(glyphTextures.size>=512 || allocatedPixels+area>pixelBudget){
         glyphTextures.clear()
         allocatedPixels=0
       }
-      glyphTextures.set(key,canvas)
+      glyphTextures.set(key,texture)
       allocatedPixels+=area
     }
-    return canvas
+    return texture
   }
-  return (ctx:CanvasRenderingContext2D,caption:CaptionLines,x:number,y:number,scale:number,colour:string,
+  const draw=(ctx:CanvasRenderingContext2D,caption:CaptionLines,x:number,y:number,scale:number,colour:string,
            role:MenuTextRole="row",size=defaultMenuFontSize,detail?:TextDetail,face=roleFace(role),layout?:AnchoredTextLayout,
            paint?:MenuTextPaint)=>{
     if (face===null || paint?.fade===0) return 0
+    let visible:InkBounds|undefined
+    function include(box:InkBounds,tint:string){
+      if(paint?.observe && !(tint.length===9 && tint.endsWith("00")))visible=unionInk(visible,box)
+    }
     const exact=face
     const raster=ctx.canvas
     const {height}=raster
@@ -384,6 +394,7 @@ export function textSurface(presenter:TextPresenter,roleFace:RoleFace) {
       if(background.tight)passes.push({type:"background",colour})
       else if(background.box && background.box.right>background.box.left && background.box.bottom>background.box.top){
         const {left,top,right,bottom}=background.box
+        include(background.box,colour)
         for(const target of detail?[ctx,detail.context]:[ctx]){
           target.save()
           target.fillStyle=colour
@@ -417,12 +428,13 @@ export function textSurface(presenter:TextPresenter,roleFace:RoleFace) {
       const rawInk=inkBounds(presenter,logical.count,logical.start)
       const spacing=glyphSpacing(presenter,raster,logical.count,logical.start,typography)
       const ink=lineInk(presenter,logical.count,logical.start,spacing)
-      const offset=typography?alignedOffset(ink,x,typography.align):
+      const offset=typography && !typography.sourceCentered?alignedOffset(ink,x,typography.align):
         style.align==="right"?x-ink.right:style.align==="left"?x-ink.left:0
       const stretch=layout?.heightScale??verticalScale
       const origin=layout?ink.top:topOfLine
       if(layer[0].type==="background"){
         const {top,bottom}=verticalInk(presenter,raster,logical.count,logical.start,ink,spacing,x,topOfLine,offset,stretch,typography)
+        include({left:ink.left+offset,top,right:ink.right+offset,bottom},layer[0].colour)
         for(const target of detail?[ctx,detail.context]:[ctx]){
           target.save()
           target.fillStyle=layer[0].colour
@@ -432,7 +444,6 @@ export function textSurface(presenter:TextPresenter,roleFace:RoleFace) {
         // A single-line caption can submit its remaining passes in the same iteration.
         if(layer.length===1)return
       }
-      const measured={left:Infinity,top:Infinity,right:-Infinity,bottom:-Infinity}
       function paintLine(target:CanvasRenderingContext2D,{count,start,ends}:ReturnType<typeof shapeLine>,
                          detailedInk?:ReturnType<typeof inkBounds>){
         const sx=detailedInk?(rawInk.right-rawInk.left)/(detailedInk.right-detailedInk.left):1
@@ -456,21 +467,22 @@ export function textSurface(presenter:TextPresenter,roleFace:RoleFace) {
             if(glyphWidth<=0 || glyphHeight<=0)continue
             const outlineX=pass.type==="outline"?pass.width*height/480:0
             const outlineY=pass.type==="outline"?pass.width*height/448:0
-            const image=glyphTexture(presenter.HEAPU32[at+8],u0,v0,u1,v1,tint,outlineX/glyphWidth,outlineY/glyphHeight)
-            if(!image)continue
-            target.drawImage(image,1,1,image.width-2,image.height-2,
-              glyphX+dx-outlineX,glyphY+dy-outlineY,glyphWidth+2*outlineX,glyphHeight+2*outlineY)
-            if(layout && target===ctx && pass.type==="foreground"){
-              measured.left=Math.min(measured.left,glyphX)
-              measured.top=Math.min(measured.top,glyphY)
-              measured.right=Math.max(measured.right,glyphX+glyphWidth)
-              measured.bottom=Math.max(measured.bottom,glyphY+glyphHeight)
+            const texture=glyphTexture(presenter.HEAPU32[at+8],u0,v0,u1,v1,tint,outlineX/glyphWidth,outlineY/glyphHeight)
+            if(!texture)continue
+            const {canvas:image,ink:coverage}=texture
+            const drawX=glyphX+dx-outlineX,drawY=glyphY+dy-outlineY,w=glyphWidth+2*outlineX,h=glyphHeight+2*outlineY
+            target.drawImage(image,1,1,image.width-2,image.height-2,drawX,drawY,w,h)
+            // At high zoom the detail surface is the displayed raster. Its
+            // hinted glyphs have their own atlas coverage in logical units.
+            if(paint?.observe && target===(detail?.context??ctx) && coverage){
+              const sx=w/(image.width-2),sy=h/(image.height-2)
+              include({left:drawX+(coverage.left-1)*sx,right:drawX+(coverage.right-1)*sx,
+                top:drawY+(coverage.top-1)*sy,bottom:drawY+(coverage.bottom-1)*sy},tint)
             }
           }
         }
       }
       paintLine(ctx,logical)
-      if(layout && Number.isFinite(measured.left)) layout.measure(measured)
       if(!detail)return
       const density=detail.density
       const expanded={width:Math.round(raster.width*density),height:Math.round(height*density)}
@@ -481,6 +493,10 @@ export function textSurface(presenter:TextPresenter,roleFace:RoleFace) {
       if((!spacing || higher.count===logical.count) && bounds.right>bounds.left && bounds.bottom>bounds.top) paintLine(detail.context,higher,bounds)
       else paintLine(detail.context,shapeLine(raster,1))
     })
+    if(visible)paint?.observe?.(visible)
     return glyphs
   }
+  return Object.assign(draw,{width(raster:Raster,lines:CaptionLines,scale:number,role:MenuTextRole,size=defaultMenuFontSize,face=roleFace(role)){
+    return measureMenuText(presenter,raster,lines,scale,role,size,face).width*raster.height/480
+  }})
 }

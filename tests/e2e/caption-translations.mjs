@@ -365,7 +365,7 @@ try {
   const add=button(page,"Add Element")
   const picker=page.getByRole("dialog",{name:"Add Element"})
   await add.click()
-  const presetSearch=picker.getByRole("textbox",{name:"Search Element Types"})
+  const presetSearch=picker.getByRole("combobox",{name:"Search Element Types"})
   await presetSearch.fill("unavailable")
   await picker.getByRole("status").getByText("No matching element types.").waitFor()
   await presetSearch.press("Escape")
@@ -373,7 +373,7 @@ try {
   assert.deepEqual(await saved(),beforeInsert)
   await add.press("Enter")
   await presetSearch.fill("text")
-  const inserted=await command(()=>button(picker,"Text").press("Enter"))
+  const inserted=await command(()=>presetSearch.press("Enter"))
   const insertEvent=inserted.history.at(-1)
   assert.equal(insertEvent.command,"insert")
   assert.deepEqual(insertEvent.before,{})
@@ -385,6 +385,7 @@ try {
   const creation=initialText["core.instance"]
   assert.equal(creation.parent,menu)
   assert.equal(creation.preset,"text")
+  assert.equal(creation.creation["text.key"],insertedKey)
   assert.deepEqual(creation.caption,initialText["text.caption"])
   assert.deepEqual(creation.caption.translations,{french:{field:"text.literal",values:{"text.literal":"Text"}}})
   await picker.waitFor({state:"hidden"})
@@ -427,6 +428,7 @@ try {
   assert.deepEqual(duplicated.overrides[instance],beforeDuplicate.overrides[instance])
   const copyCaption=duplicated.overrides[copy]["text.caption"]
   const copyKey=copyCaption.key
+  assert.equal(duplicated.overrides[copy]["core.instance"].creation["text.key"],copyKey)
   assert.ok(![key,legacyKey,firstRecord.key,insertedKey].includes(copyKey))
   assert.deepEqual(copyCaption,{...beforeDuplicate.overrides[instance]["text.caption"],key:copyKey})
   await until(async()=>await tree(copy).getAttribute("aria-selected")==="true","duplicated element selected")
@@ -511,10 +513,10 @@ try {
   const beforeButtonRaster=await designRaster(page)
   await button(page,"Add Element").click()
   const buttonPicker=page.getByRole("dialog",{name:"Add Element"})
-  await buttonPicker.getByRole("textbox",{name:"Search Element Types"}).fill("Menu Text")
-  const buttonPreset=button(buttonPicker,"Menu Text Button")
+  await buttonPicker.getByRole("combobox",{name:"Search Element Types"}).fill("Menu Text")
+  const buttonPreset=buttonPicker.getByRole("option",{name:"Menu Text Button",exact:true})
   assert.equal(await buttonPreset.count(),1)
-  const insertedButton=await command(()=>buttonPreset.press("Enter"))
+  const insertedButton=await command(()=>buttonPicker.getByLabel("Search Element Types").press("Enter"))
   const menuButton=insertedButton.history.at(-1).element
   const initialButton=insertedButton.overrides[menuButton]
   const buttonKey=initialButton["text.caption"].key
@@ -670,8 +672,8 @@ try {
   const identity=await until(()=>editor.connectionId(),"connected editor identity")
   const requestBinding=(element,target)=>page.evaluate(request=>window.studio.edit(request),
     {command:"behavior",identity,revision,element,target})
-  await assert.rejects(requestBinding(instance,"MENUPAGE_SOUND_SETTINGS"),/Choose a compatible Main Menu navigation Action and Target Screen/)
-  await assert.rejects(requestBinding(legacyOwner,"MENUPAGE_EXIT"),/This element's Action is unavailable for assignment/)
+  await assert.rejects(requestBinding(instance,"MENUPAGE_SOUND_SETTINGS"),/Target Screen supported by this source screen/)
+  await assert.rejects(requestBinding("MENUPAGE_CONTROLLER_PC_OLD1/entry/0","MENUPAGE_EXIT"),/This element's Action is unavailable for assignment/)
   assert.deepEqual(await saved(),assignedText)
   await inspector("Actions")
   await button(selectedActions(),"Open Assigned Screen").click()
@@ -722,8 +724,8 @@ try {
   await tree(menu).click()
   await button(page,"Add Element").click()
   const artworkPicker=page.getByRole("dialog",{name:"Add Element"})
-  await artworkPicker.getByRole("textbox",{name:"Search Element Types"}).fill("Button")
-  const addedArtwork=await command(()=>button(artworkPicker,"Button").press("Enter"))
+  await artworkPicker.getByRole("combobox",{name:"Search Element Types"}).fill("Button")
+  const addedArtwork=await command(()=>artworkPicker.getByLabel("Search Element Types").press("Enter"))
   const artwork=addedArtwork.history.at(-1).element
   const artworkFields=addedArtwork.overrides[artwork]
   assert.equal(artworkFields["core.instance"].preset,"button")

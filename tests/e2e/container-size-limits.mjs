@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button, chooseZoom, designRaster, editorFailure, expectedNumber, privateAuthoringLease, stoppedEditor, until} from "./stopped-editor.mjs"
+import {button, elementOption, chooseZoom, designRaster, editorFailure, expectedNumber, privateAuthoringLease, stoppedEditor, until} from "./stopped-editor.mjs"
 
 const output = process.argv[2]
 const profile = path.join(path.dirname(output), "container-bounds-profile")
@@ -52,7 +52,7 @@ async function change(label, command, perform, step = 1) {
 async function add(name) {
   await tree(screen).click()
   await button(page, "Add Element").click()
-  const record = await change("Insert " + name, "insert", () => button(page.getByRole("dialog"), name).click())
+  const record = await change("Insert " + name, "insert", () => elementOption(page,name).click())
   const id = record.history[record.cursor - 1].element
   assert.equal(record.overrides[id]["core.instance"].parent, screen)
   assert.equal(record.overrides[id]["core.instance"].preset, "container")

@@ -1,0 +1,10 @@
+{
+  "screen": "MENUPAGE_MOUSE_CONTROLS",
+  "rows": [
+    {"key":"FEC_MSH","action":"MENUACTION_MOUSESENS","id":"setting.mouseSensitivity","type":"Slider"},
+    {"key":"FEC_IVV","action":"MENUACTION_INVVERT","id":"setting.invertMouseY","type":"Toggle"},
+    {"key":"FEC_ILU","action":"MENUACTION_CFO_SELECT","id":"setting.invertPadLook","type":"Toggle"},
+    {"key":"FET_MST","action":"MENUACTION_MOUSESTEER","id":"setting.mouseSteering","type":"Toggle"},
+    {"key":"FEDS_TB","action":"MENUACTION_GOBACK","type":"Button"}
+  ]
+}

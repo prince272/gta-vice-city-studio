@@ -1,0 +1,121 @@
+{
+  "screen": "MENUPAGE_SKIN_SELECT",
+  "parts": [
+    {"path":"skin-list","parent":"","name":"Skin List","type":"Skin List","role":"Available player skins","source":"CMenuManager::DrawPlayerSetupScreen"},
+    {"path":"skin-list/name-heading","parent":"skin-list","name":"Skin Name Heading","type":"Text","role":"Skin list text","source":"CMenuManager::DrawPlayerSetupScreen"},
+    {"path":"skin-list/date-heading","parent":"skin-list","name":"Date Heading","type":"Text","role":"Skin list text","source":"CMenuManager::DrawPlayerSetupScreen"},
+    {"path":"skin-list/name","parent":"skin-list","name":"Skin Name","type":"Text","role":"Skin list text","source":"CMenuManager::DrawPlayerSetupScreen"},
+    {"path":"skin-list/date","parent":"skin-list","name":"Skin Date","type":"Text","role":"Skin list text","source":"CMenuManager::DrawPlayerSetupScreen"},
+    {"path":"skin-list/scrollbar","parent":"skin-list","name":"Scrollbar","type":"Scrollbar","role":"Skin browser scrollbar","source":"CMenuManager::DrawPlayerSetupScreen"},
+    {"path":"skin-list/scrollbar/thumb","parent":"skin-list/scrollbar","name":"Thumb","type":"Rectangle","role":"Skin browser scrolling","source":"CMenuManager::DrawPlayerSetupScreen"},
+    {"path":"skin-list/scrollbar/up","parent":"skin-list/scrollbar","name":"Scroll Up","type":"Button","role":"Skin browser scrolling","source":"CMenuManager::DrawPlayerSetupScreen"},
+    {"path":"skin-list/scrollbar/down","parent":"skin-list/scrollbar","name":"Scroll Down","type":"Button","role":"Skin browser scrolling","source":"CMenuManager::DrawPlayerSetupScreen"},
+    {"path":"apply-cue","parent":"","name":"Apply Cue","type":"Text","role":"Unapplied preview","source":"CMenuManager::DrawPlayerSetupScreen"},
+    {"path":"use-skin","parent":"","name":"Use Skin","type":"Button","role":"Apply focused skin","source":"CMenuManager::DrawPlayerSetupScreen"},
+    {"path":"player-preview","parent":"","name":"Player Preview","type":"3D Preview","role":"Player clump and skin","source":"CPlayerSkin::RenderFrontendSkinEdit"}
+  ],
+  "list": "MENUPAGE_SKIN_SELECT/skin-list",
+  "preview": "MENUPAGE_SKIN_SELECT/player-preview",
+  "resources": {
+    "sp.skin.model": {"label":"Preview Model","owner":"player-preview","original":"models/gta3.img#player.dff"},
+    "sp.skin.upOff.texture": {"label":"Idle Image","owner":"skin-list/scrollbar/up","original":"FRONTEN2/upOff"},
+    "sp.skin.upOn.texture": {"label":"Pressed Image","owner":"skin-list/scrollbar/up","original":"FRONTEN2/upOn"},
+    "sp.skin.downOff.texture": {"label":"Idle Image","owner":"skin-list/scrollbar/down","original":"FRONTEN2/downOff"},
+    "sp.skin.downOn.texture": {"label":"Pressed Image","owner":"skin-list/scrollbar/down","original":"FRONTEN2/downOn"}
+  },
+  "fields": {
+    "sp.skin.rowHeight": {"label":"Row Height","original":9,"min":0.01,"max":448,"step":0.1},
+    "sp.skin.bodyTop": {"label":"First Row Y","original":77,"min":0,"max":447,"step":0.1},
+    "sp.skin.dateRight": {"label":"Date Right Inset","original":56,"min":0,"max":639,"step":0.1},
+    "sp.skin.nameLeft": {"label":"Name Column X","original":220,"min":0,"max":639,"step":0.1},
+    "sp.skin.scrollWidth": {"label":"Scrollbar Width","original":19,"min":1,"max":640,"step":0.1},
+    "sp.skin.buttonHeight": {"label":"Scroll Button Hit Height","original":17,"min":1,"max":448,"step":0.1},
+    "sp.skin.buttonTexture": {"label":"Scroll Button Sprite Footprint","original":64,"min":1,"max":1024,"step":0.1},
+    "sp.skin.panel.left": {"label":"Left Inset","original":200,"min":0,"max":639,"step":0.1},
+    "sp.skin.panel.top": {"label":"Top Inset","original":58,"min":0,"max":447,"step":0.1},
+    "sp.skin.panel.right": {"label":"Right Inset","original":36,"min":0,"max":639,"step":0.1},
+    "sp.skin.panel.bottom": {"label":"Bottom Inset","original":95,"min":0,"max":447,"step":0.1},
+    "sp.skin.rows": {"label":"Visible Skin Rows","original":30,"min":1,"max":256,"step":1,"integer":true}
+  },
+  "camera": {
+    "layout.x": {"label":"Viewport X","original":0,"min":-16384,"max":16384,"step":0.1},
+    "layout.y": {"label":"Viewport Y","original":0,"min":-16384,"max":16384,"step":0.1},
+    "layout.width": {"label":"Viewport Width","original":640,"min":0.01,"max":16384,"step":0.1},
+    "layout.height": {"label":"Viewport Height","original":448,"min":0.01,"max":16384,"step":0.1},
+    "sp.skin.preview.fov": {"label":"Field of View","original":30,"min":1,"max":120,"step":0.1},
+    "sp.skin.preview.x": {"label":"Model X","original":1.35,"min":-100,"max":100,"step":0.01},
+    "sp.skin.preview.y": {"label":"Model Y","original":0.35,"min":-100,"max":100,"step":0.01},
+    "sp.skin.preview.z": {"label":"Model Z","original":7.725,"min":0.01,"max":100,"step":0.001},
+    "sp.skin.preview.turn": {"label":"Rotation Increment","original":2,"min":-30,"max":30,"step":0.1},
+    "sp.skin.preview.tick": {"label":"Rotation Threshold","original":7,"min":1,"max":2000,"step":1,"integer":true},
+    "sp.skin.preview.clip": {"label":"Clip Preview","original":1,"min":0,"max":1,"step":1,"integer":true}
+  },
+  "ambient": [
+    0.65,
+    0.65,
+    0.65,
+    1
+  ],
+  "colours": {
+    "sp.skin.list": {
+      "label": "List Background",
+      "original": [
+        49,
+        101,
+        148,
+        130
+      ],
+      "owner": "skin-list"
+    },
+    "sp.skin.current": {
+      "label": "Focused Row",
+      "original": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "owner": "skin-list"
+    },
+    "sp.skin.applied": {
+      "label": "Applied Row",
+      "original": [
+        255,
+        255,
+        155,
+        255
+      ],
+      "owner": "skin-list"
+    },
+    "sp.skin.normal": {
+      "label": "Other Rows",
+      "original": [
+        155,
+        155,
+        155,
+        255
+      ],
+      "owner": "skin-list"
+    },
+    "sp.skin.track": {
+      "label": "Scroll Track",
+      "original": [
+        100,
+        100,
+        66,
+        205
+      ],
+      "owner": "skin-list/scrollbar"
+    },
+    "sp.skin.preview.ambient": {
+      "label": "Ambient Light",
+      "original": [
+        211,
+        211,
+        211,
+        255
+      ],
+      "owner": "player-preview"
+    }
+  }
+}

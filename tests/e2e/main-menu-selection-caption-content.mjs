@@ -3,7 +3,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import {execFileSync} from "node:child_process"
 import {createHash} from "node:crypto"
-import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const main="MENUPAGE_START_MENU",output=process.argv[2],folder=path.dirname(output)
 const profile=path.join(folder,"selected-captions-profile")
@@ -127,10 +127,10 @@ try{
   const added={}
   const presets=JSON.parse(await fs.readFile(new URL("../../resources/catalogue/element-presets.json",import.meta.url),"utf8"))
   for(const [preset,spec] of Object.entries(presets)){
-    if(!["text","button","menu-text-button"].includes(preset))continue
+    if(!["TextElement","ButtonElement"].includes(spec.type))continue
     await tree(main).click()
     await button(page,"Add Element").click()
-    const inserted=await tx("Insert "+spec.label,undefined,()=>button(page.getByRole("dialog"),spec.label).click())
+    const inserted=await tx("Insert "+spec.label,undefined,()=>elementOption(page,spec.label).click())
     added[preset]=inserted.history.at(-1).element
     owners.push(added[preset])
   }

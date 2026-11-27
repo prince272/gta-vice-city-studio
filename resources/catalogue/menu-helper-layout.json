@@ -1,0 +1,20 @@
+{
+  "messages":{
+    "MENUPAGE_GRAPHICS_SETTINGS/helper":{
+      "FET_APP":"Apply Changes",
+      "FET_RSO":"Original Setting Restored"
+    },
+    "MENUPAGE_CONTROLLER_PC/helper":{"FET_HRD":"Default Settings Restored"},
+    "MENUPAGE_SOUND_SETTINGS/helper":{
+      "FEH_NA":"Option Unavailable",
+      "FET_APP":"Apply Changes",
+      "FET_HRD":"Default Settings Restored",
+      "FET_RSO":"Original Setting Restored",
+      "FET_RSC":"Hardware Change Rejected"
+    }
+  },
+  "fields": {
+    "sp.helper.right": {"label":"Right Inset","original":10,"min":0,"max":16384},
+    "sp.helper.bottom": {"label":"Bottom Inset","original":18,"min":0,"max":16384}
+  }
+}

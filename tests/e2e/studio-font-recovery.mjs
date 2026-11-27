@@ -3,7 +3,7 @@ import {assertFieldValidation} from "./field-validation.mjs"
 import {createHash} from "node:crypto"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button, chooseZoom, designRaster, editorFailure, privateAuthoringLease, root, stoppedEditor, until} from "./stopped-editor.mjs"
+import {button, elementOption, chooseZoom, designRaster, editorFailure, privateAuthoringLease, root, stoppedEditor, until} from "./stopped-editor.mjs"
 
 const output=process.argv[2], run=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -99,7 +99,7 @@ async function linkedCaption(){
     .find(([,item])=>item.name==="Recovery Caption")?.[0],"saved caption design")
   await button(page,"Return to Properties").click()
   await button(page,"Add Element").click()
-  await button(page,"Add linked Recovery Caption").click()
+  await elementOption(page,"Add linked Recovery Caption").click()
   const id=await until(async()=>Object.entries((await lease.store()).overrides)
     .find(([,values])=>values["core.shared"]===design)?.[0],"linked caption")
   evidence.checks.push({step:"Linked authored Button with inherited base and state faces",id,design})

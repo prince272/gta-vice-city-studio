@@ -192,8 +192,8 @@ try {
   for(const preset of ["Text","Menu Text Button"]){
     await button(page,"Add Element").click()
     const picker=page.getByRole("dialog",{name:"Add Element"})
-    await picker.getByRole("textbox",{name:"Search Element Types"}).fill(preset)
-    const inserted=await transaction("Insert "+preset,()=>button(picker,preset).press("Enter"))
+    await picker.getByRole("combobox",{name:"Search Element Types"}).fill(preset)
+    const inserted=await transaction("Insert "+preset,()=>picker.getByRole("combobox",{name:"Search Element Types"}).press("Enter"))
     const owner=inserted.history.at(-1).element
     const baseline=inserted.overrides[owner]
     assert.equal(baseline["core.instance"].creation[field],21)

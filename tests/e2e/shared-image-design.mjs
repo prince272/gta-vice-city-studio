@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2]
 const focusedLayout=process.argv.includes("--shared-image-layout")
@@ -82,7 +82,7 @@ async function leave(){
 
 async function insert(name){
   await button(page,"Add Element").click()
-  const state=await transaction(`Insert ${name}`,"insert",()=>button(page,name).click())
+  const state=await transaction(`Insert ${name}`,"insert",()=>elementOption(page,name).click())
   const id=state.history.at(-1).element
   await until(async()=>await tree(id).getAttribute("aria-selected")==="true","Select inserted Image")
   return id

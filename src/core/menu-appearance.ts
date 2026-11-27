@@ -3,6 +3,11 @@ import appearance from "../../resources/catalogue/main-menu-appearance.json"
 import {frameColours,type FrameColourField} from "./menu-frame"
 import {highlightColours} from "./menu-highlight"
 import {cursorColours} from "./menu-cursor"
+import {barLayout,type BarColour} from "./segmented-slider"
+import {radioLayout,type RadioColour} from "./audio-settings"
+import {skinLayout,type SkinColour} from "./skin-setup"
+import {keyboardLayout,type KeyboardColour} from "./keyboard-controls"
+import {mapLayout,type MapColour} from "./game-map"
 
 export const textColour = appearance.baseField as "text.color"
 export const imageTint = appearance.imageTint.field as "image.tint"
@@ -24,12 +29,17 @@ export type ButtonColourField = typeof textColour | typeof textBackgroundColour 
 export const buttonColourFields: readonly ButtonColourField[]=[
   textColour,textBackgroundColour,textShadowColour,textOutlineColour,imageTint,"surface.color","surface.borderColor",
 ]
+export type VisualStateKind=keyof typeof appearance.interactiveVisualFields
+export const visualStateColours=(kind:VisualStateKind)=>buttonColourFields.filter(field=>appearance.interactiveVisualFields[kind].includes(field))
+export function isVisualStateField(kind:string,field:string){
+  return (kind==="image" || kind==="caption") && appearance.interactiveVisualFields[kind].some(base=>!!fieldState(field,base))
+}
 export type SharedButtonColour = ButtonColourField | StateField<ButtonColourField>
 export function isSharedButtonColour(field:string):field is SharedButtonColour {
   return buttonColourFields.some(base=>field===base || fieldState(field,base)!==undefined)
 }
 export type OutroPaintField = keyof typeof outroPaint.fields
-export type AppearanceField = OutroPaintField | typeof textColour | typeof imageTint | typeof headingShadowColour | BackdropColourField | FrameColourField |
+export type AppearanceField = MapColour | KeyboardColour | RadioColour | SkinColour | BarColour | OutroPaintField | typeof textColour | typeof imageTint | typeof headingShadowColour | BackdropColourField | FrameColourField |
   keyof typeof headingCaptionColours | keyof typeof highlightColours | keyof typeof cursorColours | StateField<ButtonColourField>
 export type Rgba8 = readonly [number, number, number, number]
 export type AppearanceValues = Partial<Record<AppearanceField, Rgba8>>
@@ -50,6 +60,7 @@ export function fieldState(field: string | undefined, base: string): AppearanceS
 }
 
 export function isAppearanceField(field: string | undefined): field is AppearanceField {
+  if(field && (Object.hasOwn(mapLayout.colours,field) || Object.hasOwn(barLayout.colours,field) || Object.hasOwn(skinLayout.colours,field) || Object.hasOwn(keyboardLayout.colours,field) || Object.hasOwn(radioLayout.colours,field)))return true
   return (field!==undefined && Object.hasOwn(outroPaint.fields,field)) || field === textColour || field === imageTint || field === headingShadowColour ||
     (field !== undefined && Object.hasOwn(backdropColours, field)) ||
     (field !== undefined && (Object.hasOwn(frameColours, field) || Object.hasOwn(highlightColours,field) ||

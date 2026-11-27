@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2]
 const profile=path.join(path.dirname(output),"interaction-profile")
@@ -24,6 +24,22 @@ const rankInput=()=>panel().getByLabel("Focus Order",{exact:true})
 const option=label=>page.getByRole("option",{name:label,exact:true})
 const observe=(action,details={})=>evidence.checks.push({action,...details})
 const read=lease.store
+async function observeRoute(owner,target){
+  const bar=page.locator(".design-toolbar"),more=button(bar,"More")
+  async function toggle(open){
+    if(await more.isVisible()){
+      await more.press("Enter")
+      await page.getByRole("menuitemcheckbox",{name:"Navigation Map",exact:true}).press("Enter")
+    }else await button(bar,(open?"Open":"Close")+" Navigation Map").press("Enter")
+  }
+  await toggle(true)
+  const map=page.getByRole("region",{name:"Navigation Map",exact:true})
+  await map.locator('.react-flow__node[data-id="'+main+'"]').waitFor()
+  const routeIds=await map.locator('.react-flow__edge[data-id^="'+owner+'|"]').evaluateAll(edges=>edges.map(edge=>edge.dataset.id))
+  assert.deepEqual(routeIds,target?[[owner,"MENUACTION_CHANGEMENU",target].join("|")]:[])
+  await toggle(false)
+  observe("Navigation Map reflects the current assignment",{owner,target,routeIds})
+}
 
 async function connect(){
   page=await editor.launch(profile)
@@ -176,8 +192,38 @@ async function auditInteraction(){
   await preview()
   observe("Pointer selection and arrow traversal preview open only a Design document")
 
+  for (const [index,id] of originals.entries()){
+    await tree(id).click()
+    await page.getByRole("tab",{name:"Actions",exact:true}).click()
+    const action=field("Action","combobox",actions())
+    const destination=field("Target Screen","combobox",actions())
+    await transact(id,"Change stock navigation target",async()=>{
+      await destination.click()
+      await option(["Start Game","Options","Quit Game"][(index+1)%3]).click()
+    })
+    await observeRoute(id,targets[(index+1)%3])
+    await button(actions(),"Open Assigned Screen").click()
+    await until(async()=>await tab(targets[(index+1)%3]).getAttribute("aria-selected")==="true","Open edited target")
+    await tree(id).click()
+    await transact(id,"Assign a command to the stock Button",()=>choose(action,"Toggle Subtitles"))
+    assert.equal(await destination.count(),0)
+    await observeRoute(id,null)
+    await transact(id,"Unassign stock Button",()=>choose(action,"Unassigned"))
+    await expectOrder(originals.filter(peer=>peer!==id))
+    const restored=await transact(id,"Reset stock Action",()=>button(actions(),"Reset Action to Original").click())
+    assert.equal(Object.hasOwn(restored.overrides[id]??{},"behavior.action"),false)
+    await observeRoute(id,targets[index])
+    await expectOrder(originals)
+    await transact(id,"Undo stock Action reset",()=>button(page,"Undo").click(),-1)
+    await expectOrder(originals.filter(peer=>peer!==id))
+    await transact(id,"Redo stock Action reset",()=>button(page,"Redo").click())
+    await button(actions(),"Open Assigned Screen").click()
+    await until(async()=>await tab(targets[index]).getAttribute("aria-selected")==="true","Open original target")
+    observe("Restored stock Action assignment",{owner:id,target:targets[index],fields:["behavior.action","behavior.trigger","behavior.target"]})
+  }
+  await tree(main).click()
   await button(page,"Add Element").click()
-  const inserted=await transact(undefined,"Insert authored Button",()=>button(page,"Menu Text Button").click())
+  const inserted=await transact(undefined,"Insert authored Button",()=>elementOption(page,"Menu Text Button").click())
   const authored=inserted.history.at(-1).element
   await inspect(authored,"Runtime Enabled")
   assert.equal(await field("Runtime Enabled","switch").isDisabled(),true)
@@ -414,7 +460,7 @@ async function auditSelectionNavigation(){
     if(spec.policy!=="public" || !spec.capabilities.includes("registered-navigation"))continue
     await tree(main).click()
     await button(page,"Add Element").click()
-    const state=await transact(undefined,"Insert "+spec.label,()=>button(page.getByRole("dialog"),spec.label).click())
+    const state=await transact(undefined,"Insert "+spec.label,()=>elementOption(page,spec.label).click())
     const id=state.history.at(-1).element
     if(spec.type==="ImageElement"){
       await inspect(id,"Fill Style")
@@ -549,7 +595,7 @@ async function auditSelectionNavigation(){
   async function container(parent){
     await tree(parent).click()
     await button(page,"Add Element").click()
-    const state=await transact(undefined,"Insert nested focus Container",()=>button(page.getByRole("dialog"),"Container").click())
+    const state=await transact(undefined,"Insert nested focus Container",()=>elementOption(page,"Container").click())
     return state.history.at(-1).element
   }
   const outer=await container(main)

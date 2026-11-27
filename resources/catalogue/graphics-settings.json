@@ -1,0 +1,19 @@
+{
+  "screen": "MENUPAGE_GRAPHICS_SETTINGS",
+  "layout": {"x":40,"y":78,"spacing":25},
+  "resolutionModes": [[640,480],[800,600],[1024,768],[1152,864],[1280,960],[1600,1200],[1280,720],[1366,768],[1600,900],[1920,1080],[2560,1440],[1280,800],[1440,900],[1680,1050]],
+  "rows": [
+    {"key":"FED_RES","action":"MENUACTION_SCREENRES","type":"Choice Selector","id":"setting.resolution","deferred":true,"initial":6},
+    {"key":"FED_WIS","action":"MENUACTION_WIDESCREEN","type":"Choice Selector","id":"setting.aspectRatio","choices":["FEM_AUT","4:3","5:4","16:10","16:9","21:9"],"initial":0,"reset":0},
+    {"key":"FEM_SCF","action":"MENUACTION_CFO_SELECT","type":"Choice Selector","id":"setting.screenFormat","choices":["FED_FLS","FED_WND"],"deferred":true,"beforeLoad":true,"initial":1},
+    {"key":"FEM_VSC","action":"MENUACTION_FRAMESYNC","type":"Toggle","id":"setting.frameSync","choices":["FEM_OFF","FEM_ON"],"initial":1,"reset":1},
+    {"key":"FEM_FRM","action":"MENUACTION_FRAMELIMIT","type":"Toggle","id":"setting.frameLimiter","choices":["FEM_OFF","FEM_ON"],"initial":1,"reset":1},
+    {"key":"FED_AAS","action":"MENUACTION_CFO_DYNAMIC","type":"Choice Selector","id":"setting.msaa","deferred":true,"beforeLoad":true,"initial":0,"reset":0},
+    {"key":"FEM_ISL","action":"MENUACTION_CFO_SELECT","type":"Choice Selector","id":"setting.islandMemory","choices":["FEM_LOW","FEM_MED","FEM_HIG"],"deferred":true,"initial":0,"reset":0},
+    {"key":"FEM_2PR","action":"MENUACTION_CFO_SELECT","type":"Toggle","id":"setting.ps2Alpha","choices":["FEM_OFF","FEM_ON"],"initial":1,"reset":0},
+    {"key":"FED_CLF","action":"MENUACTION_CFO_SELECT","type":"Choice Selector","id":"setting.colourFilter","choices":["FEM_NON","FEM_SIM","FEM_NRM","FEM_MOB"],"initial":2},
+    {"key":"FED_MBL","action":"MENUACTION_CFO_SELECT","type":"Toggle","id":"setting.motionBlur","choices":["FEM_OFF","FEM_ON"],"initial":0},
+    {"key":"FET_DEF","action":"MENUACTION_CFO_DYNAMIC","type":"Button"},
+    {"key":"FEDS_TB","action":"MENUACTION_GOBACK","type":"Button"}
+  ]
+}

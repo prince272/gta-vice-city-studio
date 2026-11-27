@@ -1,0 +1,22 @@
+{
+  "owner": "MENUPAGE_STATS/statistics",
+  "fields": {
+    "sp.stats.row": {"label":"Row Height","original":17,"min":0.01,"max":448},
+    "sp.stats.left": {"label":"Label Left Inset","original":110,"min":0,"max":639},
+    "sp.stats.right": {"label":"Value Right Inset","original":113,"min":0,"max":639},
+    "sp.stats.fadeTop": {"label":"Upper Fade Anchor","original":135,"min":0,"max":447},
+    "sp.stats.fadeBottom": {"label":"Lower Fade Anchor","original":300,"min":1,"max":448},
+    "sp.stats.fadeLength": {"label":"Fade Length","original":50,"min":0,"max":224},
+    "sp.stats.ratingX": {"label":"Rating Anchor X","original":320,"min":0,"max":640},
+    "sp.stats.titleY": {"label":"Rating Heading Y","original":85,"min":0,"max":448},
+    "sp.stats.ratingY": {"label":"Rating Value Y","original":110,"min":0,"max":448},
+    "sp.stats.elapsed": {"label":"Scroll Threshold","original":40,"min":1,"max":2000,"integer":true}
+  },
+  "parts": [
+    {"path":"statistics/background","parent":"statistics","name":"List Background","type":"Polygon","role":"Statistics list background","source":"CMenuManager::PrintStats"},
+    {"path":"statistics/label","parent":"statistics","name":"Statistic Label","type":"Text","role":"Generated row label","source":"CStats::ConstructStatLine"},
+    {"path":"statistics/value","parent":"statistics","name":"Statistic Value","type":"Text","role":"Generated row value","source":"CStats::ConstructStatLine"},
+    {"path":"statistics/rating-heading","parent":"statistics","name":"Rating Heading","type":"Text","role":"Criminal rating heading","source":"CRIMRA"},
+    {"path":"statistics/rating-value","parent":"statistics","name":"Criminal Rating","type":"Text","role":"Criminal rating value","source":"CStats::FindCriminalRatingString"}
+  ]
+}

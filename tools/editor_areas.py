@@ -11,6 +11,34 @@ MAIN_MENU_IDENTITY_FIELDS = ("field/core.id", "field/core.type", "field/core.sou
                              "field/core.role", "field/core.screen", "field/core.parent")
 
 EDITOR_AREAS = {
+    "document-insertion": ("tests/e2e/document-insertion.mjs", ("case/THMB-10", "case/ELTREE-04", "case/ELTREE-06",
+        "field/core.id", "field/core.parent", "field/core.screen", "family/container-group-presets")),
+    "game-map": ("tests/e2e/game-map.mjs", ("section/map", "family/game-map-and-map-legend", "section/map-legend-and-pointer",
+        "field/sp.map.halfExtent", "field/sp.map.markers", "field/sp.legend.items", "field/sp.legend.headingX")),
+    "legacy-menu-design": ("tests/e2e/legacy-menu-design.mjs", ("section/debug-menu", "section/controller-pc-old1",
+        "section/controller-pc-old2", "section/controller-pc-old3", "section/controller-pc-old4", "section/controller-debug",
+        "section/legacy-and-diagnostic-entries", "field/setting.scriptDebug", "field/setting.bigDebugLight",
+        "field/setting.collisionPolys", "field/setting.headBob")),
+    "ordinary-menu-focus": ("tests/e2e/ordinary-menu-focus.mjs", ("family/highlight-selection-highlight-preset",
+        "field/sp.highlight.binding", "field/sp.highlight.phase", "section/options", "section/controller-pc", "field/behavior.action", "field/behavior.target")),
+    "graphics-settings": ("tests/e2e/graphics-settings.mjs", ("section/graphics-settings", "section/graphics-setup-or-the-combined-display-screen",
+        "family/choice-selector", "field/setting.resolution", "field/setting.aspectRatio", "field/setting.screenFormat",
+        "field/setting.frameSync", "field/setting.frameLimiter", "field/setting.msaa", "field/setting.islandMemory",
+        "field/setting.ps2Alpha", "field/setting.colourFilter", "field/setting.motionBlur", "field/behavior.setting")),
+    "radio-selector": ("tests/e2e/radio-selector.mjs", ("family/radio-selector",
+        "field/sp.radio.startX", "field/setting.radioStation", "field/layout.width",
+        "field/sp.radio.wildstyle.texture","field/sp.radio.flash.texture","field/editor.visible","field/editor.lock")),
+    "keyboard-controls": ("tests/e2e/keyboard-controls.mjs", ("section/keyboard-controls", "family/key-binding-table-key-capture-field",
+        "field/setting.keyBinding", "field/sp.bindings.capture", "field/sp.bindings.cellDevice", "field/sp.bindings.columnWidth")),
+    "controller-setup": ("tests/e2e/controller-setup.mjs", ("section/controller-pc", "field/setting.controlMethod",
+        "field/setting.mouseSteering", "field/behavior.setting", "family/choice-selector")),
+    "mouse-settings": ("tests/e2e/mouse-settings.mjs", ("section/mouse-controls",
+        "field/setting.mouseSensitivity", "field/setting.invertMouseY", "field/setting.mouseSteering",
+        "field/setting.invertPadLook", "field/sp.bars.count", "field/sp.bars.barWidth", "field/sp.bars.progress",
+        "field/meter.orientation", "field/meter.direction", "field/meter.gap", "field/meter.presentation",
+        "field/meter.trackImage", "field/meter.fillImage", "field/meter.thumbImage", "field/behavior.setting")),
+    "persistence-recovery": ("tests/e2e/persistence-recovery.mjs", ("case/THMB-05",
+        "section/automatic-persistence-no-save-commands", "section/phase-9-implement-history-automatic-persistence-and-recovery")),
     "inspector-appearance-measures": ("tests/e2e/inspector-appearance-measures.mjs", (
         "case/PROP-UX-02", "case/PROP-UX-04", "case/PROP-UX-05", "field/surface.corner", "field/surface.radius",
         "field/surface.opacity", "section/authoritative-properties-inspector-visual-blueprint-all-24-families",
@@ -87,15 +115,18 @@ EDITOR_AREAS = {
                            "case/PROP-UX-05", "case/PROP-UX-08")),
     "number-format": ("tests/e2e/number-format.mjs",
                       ("case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-10")),
-    "canvas-wheel-controls": ("tests/e2e/canvas-wheel-verify.mjs", ("case/KBD-10", "case/KBD-11")),
+    "canvas-wheel-controls": ("tests/e2e/canvas-wheel-verify.mjs", (
+        "case/KBD-10", "case/KBD-11", "section/smart-guides-and-snapping")),
     "standard-menu-typography": ("tests/e2e/standard-menu-typography.mjs", ("field/text.face", "field/text.size", "case/PROP-UX-06")),
     "source-names": ("tests/e2e/source-names.mjs", ("field/core.name", "field/core.screen", "case/ELTREE-03", "case/ELTREE-07", "case/NAV-12")),
+    "caption-ink": ("tests/e2e/caption-ink.mjs", ("case/MENU-07", "case/THMB-10", "case/ELTREE-06")),
     "confirmation-design": ("tests/e2e/confirmation-design.mjs", ("case/THMB-02", "case/THMB-03", "case/NAV-07")),
     "design-navigation-targets": ("tests/e2e/design-navigation-targets.mjs", ("case/NAV-07", "case/NAV-14", "case/THMB-10")),
     "navigation-map": ("tests/e2e/navigation-map.mjs", (
         "case/NAV-01", "case/NAV-02", "case/NAV-03", "case/NAV-04", "case/NAV-05",
         "case/NAV-06", "case/NAV-07", "case/NAV-08", "case/NAV-09")),
-    "assets-search": ("tests/e2e/assets-search.mjs", ("case/ELTREE-01", "case/ASSET-UX-01", "case/ASSET-01")),
+    "assets-search": ("tests/e2e/assets-search.mjs", (
+        "case/ELTREE-01", "case/ASSET-UX-01", "case/ASSET-01", "case/ASSET-02", "case/ASSET-04")),
     "main-menu-screen-journey": ("tests/e2e/main-menu-screen-journey.mjs", ("section/start-menu", "field/layout.y", "field/text.size", "field/surface.opacity", "case/THMB-03", "case/PROP-UX-06", *MAIN_MENU_IDENTITY_FIELDS)),
     "main-menu-editor-names": ("tests/e2e/main-menu-editor-metadata.mjs", ("field/core.name", "case/ELTREE-03", "case/ELTREE-07")),
     "main-menu-editor-locks": ("tests/e2e/main-menu-editor-metadata.mjs", ("field/editor.lock", "case/THMB-10", "case/ELTREE-03")),
@@ -143,7 +174,9 @@ EDITOR_AREAS = {
                              "case/FONT-05", "case/FONT-06", "field/text.face")),
     "hud-bank-font": ("tests/e2e/hud-bank-font.mjs", ("case/GXT-02", "field/game.language", "case/FONT-01", "case/FONT-03",
                       "case/FONT-05", "case/FONT-06", "case/RENDER-03", "field/text.font", "field/text.face", "field/text.size")),
-    "standard-menu-preview": ("tests/e2e/standard-menu-preview.mjs", ("case/HOST-05", "case/RENDER-03")),
+    "standard-menu-preview": ("tests/e2e/standard-menu-preview.mjs", ("case/HOST-05", "case/RENDER-03",
+        "section/briefs", "section/stats", "field/sp.briefs.entries", "field/sp.stats.content",
+        "section/choose-load-slot","section/choose-delete-slot","section/choose-save-slot","field/sp.slot.name","field/sp.slot.date")),
     "main-menu-appearance": ("tests/e2e/main-menu-appearance.mjs",
                              ("field/text.color", "case/APPEAR-01", "case/PROP-UX-04", "case/PROP-UX-05",
                               "case/PROP-UX-08", "case/PROP-UX-10")),
@@ -156,6 +189,7 @@ EDITOR_AREAS = {
     "element-search": ("tests/e2e/element-search.mjs", (
         "case/ELTREE-01", "case/ELTREE-02", "case/ELTREE-03", "case/ELTREE-05", "case/ELTREE-06", "case/ELTREE-07", "case/THMB-01", "case/THMB-03", "case/THMB-11", "case/THMB-12")),
     "main-menu-selection-transforms": ("tests/e2e/selection-transforms.mjs", (
+        "section/alignment-and-distribution-one-multi-selection-command-system",
         "field/core.parent", "field/layout.x", "field/layout.y", "field/layout.width", "field/layout.height",
         "case/MENU-07", "case/THMB-10", "case/ELTREE-06", "case/KBD-07")),
     "main-menu-containers": ("tests/e2e/main-menu-containers.mjs", (
@@ -225,7 +259,9 @@ EDITOR_AREAS = {
     "backdrop-padding": ("tests/e2e/backdrop-padding.mjs", (
         "field/layout.paddingLeft", "field/layout.paddingTop", "field/layout.paddingRight", "field/layout.paddingBottom",
         "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
-    "reusable-insertion": ("tests/e2e/reusable-insertion.mjs", ("field/core.shared", "case/SHARED-02", "case/ELTREE-01")),
+    "reusable-insertion": ("tests/e2e/reusable-insertion.mjs", ("field/core.shared", "case/SHARED-02", "case/ELTREE-01",
+        "case/THMB-10", "case/ELCLASS-02", "field/layout.x", "field/layout.y", "field/core.type",
+        "field/button.art", "field/button.arrange", "field/button.gap")),
     "document-transition": ("tests/e2e/document-transition.mjs", ("case/THMB-03", "case/ELTREE-06", "case/TAB-03", "field/layout.y")),
     "tree-commands": ("tests/e2e/tree-commands.mjs", (
         "case/ELTREE-03", "case/ELTREE-04", "case/THMB-12", "field/editor.visible", "field/editor.lock")),
@@ -263,6 +299,7 @@ EDITOR_AREAS = {
         "field/behavior.action", "field/behavior.trigger", "field/focus.eligible")),
     "visual-actions": ("tests/e2e/visual-actions.mjs", (
         "field/behavior.action", "field/behavior.target", "field/behavior.trigger", "field/focus.order",
+        "field/input.hitBounds", "field/input.insetLeft",
         "field/focus.eligible", "field/runtime.enabled", "family/text-screen-title-prompt-helper-text",
         "case/KBD-07", "case/PROP-UX-04", "case/PROP-UX-07")),
     "selection-duplicate": ("tests/e2e/selection-duplicate.mjs", (
@@ -357,7 +394,7 @@ EDITOR_AREAS = {
         "field/focus.eligible", "field/focus.order", "field/focus.initial", "field/focus.up", "field/focus.down",
         "field/focus.left", "field/focus.right", "field/behavior.action", "field/behavior.trigger", "field/behavior.target",
         "case/ELTREE-03", "case/ELTREE-06", "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-05",
-        "case/PROP-UX-07", "case/PROP-UX-08")),
+        "case/PROP-UX-07", "case/PROP-UX-08","case/NAV-12")),
     "main-menu-selection-navigation": ("tests/e2e/main-menu-interaction.mjs", (
         "field/editor.visible", "field/runtime.visible", "field/focus.initial", "case/ELTREE-03", "field/focus.order", "field/focus.up", "field/focus.down", "field/focus.left", "field/focus.right",
         "case/PROP-UX-04", "case/PROP-UX-06", "case/PROP-UX-08")),

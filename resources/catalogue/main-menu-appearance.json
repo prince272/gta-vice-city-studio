@@ -1,4 +1,8 @@
 {
+  "interactiveVisualFields": {
+    "caption": ["text.color", "text.backgroundColor", "text.shadowColor", "text.outlineColor", "surface.opacity"],
+    "image": ["image.tint", "surface.color", "surface.borderColor", "surface.opacity"]
+  },
   "containerLayout": {
     "container": {
       "layout.flow": {

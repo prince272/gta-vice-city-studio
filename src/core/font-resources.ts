@@ -1,5 +1,6 @@
 import sourceFaces from "../../resources/catalogue/font-roles.json" with {type:"json"}
 import type {BrowserRow,MenuEntry} from "./menu-document"
+import standardText from "../../resources/catalogue/standard-menu-text.json" with {type:"json"}
 
 export function menuEntryTextRole(entry:Pick<MenuEntry,"action"|"saveSlotValue">) {
   if(entry.action==="MENUACTION_LABEL")return "prompt"
@@ -11,7 +12,10 @@ export function menuEntryTextRole(entry:Pick<MenuEntry,"action"|"saveSlotValue">
 export function sourceFontRole(owner:BrowserRow|undefined):FontRole|undefined {
   if(!owner)return undefined
   if(owner.hudCaption)return "Bank"
-  if(owner.id.endsWith("/heading") || owner.instance?.source?.endsWith("/heading"))return "Heading"
+  if(owner.id.startsWith("MENUPAGE_KEYBOARD_CONTROLS/") && (owner.id.endsWith("-heading") || owner.id.endsWith("/back")))return "Heading"
+  if(owner.id.startsWith("MENUPAGE_SKIN_SELECT/") && (owner.id.endsWith("-heading") || owner.id.endsWith("/use-skin") || owner.id.endsWith("/apply-cue")))return "Heading"
+  if((standardText.owners as Readonly<Record<string,string>>)[owner.id]==="setting-value")return "Heading"
+  if(owner.id.endsWith("/heading") || owner.id==="MENUPAGE_STATS/statistics/rating-heading" || owner.instance?.source?.endsWith("/heading"))return "Heading"
   if(owner.instance)return undefined
   if(owner.entry && menuEntryTextRole(owner.entry)==="row")return "Heading"
   return "Standard"

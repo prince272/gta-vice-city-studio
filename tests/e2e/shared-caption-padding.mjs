@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import {assertFieldValidation} from "./field-validation.mjs"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 import {openEdgeEditor} from "./edge-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
@@ -48,7 +48,7 @@ const value=side=>input(key(side),"Padding "+side)
 async function add(preset){
   await select(main)
   await button(page,"Add Element").click()
-  const added=await commit("Add "+preset,"insert",()=>button(page.getByRole("dialog"),preset).click())
+  const added=await commit("Add "+preset,"insert",()=>elementOption(page,preset).click())
   return added.history.at(-1).element
 }
 async function create(source,name){

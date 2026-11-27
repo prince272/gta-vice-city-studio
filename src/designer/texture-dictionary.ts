@@ -1,9 +1,8 @@
-import type { frontendImages, frontendMasks, ImageId, MaskId } from "../core/image-resources"
-
 // Decode the registered PC D3D8 native DXT rasters in the connected dictionary.
 // ImageData is an editor surface upload. The connected TXD stays read-only.
-export function frontendTextures(bytes: Uint8Array<ArrayBuffer>, images:typeof frontendImages, masks:typeof frontendMasks) {
-  const registeredImages = new Map(Object.entries(images).map(([id, raster])=>[raster.entry, id as ImageId]))
+type NativeRaster={entry:string;width:number;height:number;compression:number;embeddedMask:string|null}
+export function frontendTextures<Id extends string>(bytes: Uint8Array<ArrayBuffer>, images:Record<Id,NativeRaster>, masks:Readonly<Record<string,{entry:string}>>) {
+  const registeredImages = new Map((Object.keys(images) as Id[]).map(id=>[images[id].entry.toLowerCase(),id]))
   const view = new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength)
   const u32 = (at: number) => view.getUint32(at,true)
   function* chunks(start:number, end:number) {
@@ -17,7 +16,7 @@ export function frontendTextures(bytes: Uint8Array<ArrayBuffer>, images:typeof f
   }
   const dictionary = chunks(0,bytes.byteLength).next().value
   if (!dictionary || dictionary.kind!==22) throw Error("Invalid frontend texture dictionary")
-  const result = new Map<ImageId,ImageData>()
+  const result = new Map<Id,ImageData>()
   const decoder = new TextDecoder("ascii")
   const readName = (start:number) => decoder.decode(bytes.subarray(start,start+32)).split("\0")[0].toLowerCase()
   for (const entry of chunks(dictionary.first,dictionary.limit)) {
@@ -28,15 +27,15 @@ export function frontendTextures(bytes: Uint8Array<ArrayBuffer>, images:typeof f
     const name = readName(start+8), id = registeredImages.get(name)
     if (!id) continue
     const registered = images[id]
-    const embeddedMask = registered.embeddedMask as MaskId | null
+    const embeddedMask = registered.embeddedMask
     const w=view.getUint16(start+80,true), h=view.getUint16(start+82,true)
     const compression=bytes[start+87], blockSize=compression===1 ? 8 : 16
     const size=u32(start+88)
     if (u32(start)!==8 || compression!==registered.compression || w!==registered.width || h!==registered.height ||
-        readName(start+40)!==(embeddedMask?masks[embeddedMask].entry:"") ||
+        readName(start+40)!==(embeddedMask?masks[embeddedMask].entry.toLowerCase():"") ||
         (embeddedMask && !u32(start+76)) || result.has(id) ||
         size!==Math.ceil(w/4)*Math.ceil(h/4)*blockSize || start+92+size>native.limit)
-      throw Error("Unsupported native texture in fronten1.txd: " + name)
+      throw Error("Unsupported frontend texture: " + name)
     const pixels=new ImageData(w,h)
     let offset=start+92
     for (let y=0;y<h;y+=4) for (let x=0;x<w;x+=4,offset+=blockSize) {

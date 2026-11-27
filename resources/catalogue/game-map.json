@@ -1,0 +1,64 @@
+{
+  "screen": "MENUPAGE_MAP",
+  "tiles": ["mapTop01","mapTop02","mapTop03","mapMid01","mapMid02","mapMid03","mapBot01","mapBot02","mapBot03"],
+  "parts": [
+    {"path":"map","parent":"","name":"Game Map","type":"Game Map","role":"Map viewport","source":"CMenuManager::PrintMap"},
+    {"path":"map/markers","parent":"map","name":"Radar Markers","type":"Marker Group","role":"Live radar entries","source":"CRadar::DrawBlips"},
+    {"path":"map/here","parent":"map","name":"Player Location","type":"Image","role":"Player location","source":"CRadar::DrawYouAreHereSprite"},
+    {"path":"map/here/label","parent":"map/here","name":"Player Location Label","type":"Text","role":"Player location","source":"CRadar::DrawYouAreHereSprite"},
+    {"path":"map/legend","parent":"map","name":"Map Legend","type":"Map Legend","role":"Radar legend","source":"CRadar::DrawLegend"},
+    {"path":"map/legend/heading","parent":"map/legend","name":"Legend Heading","type":"Text","role":"Legend heading","source":"CMenuManager::PrintMap"},
+    {"path":"map/legend/row","parent":"map/legend","name":"Legend Row","type":"Text","role":"Legend entry","source":"CRadar::DrawLegend"},
+    {"path":"map/crosshair","parent":"map","name":"Map Crosshair","type":"Crosshair","role":"Map pointer","source":"CMenuManager::PrintMap"},
+    {"path":"helper","parent":"","name":"Map Help","type":"Text","role":"Map input help","source":"CMenuManager::DisplayHelperText"}
+  ],
+  "fields": {
+    "map": {
+      "layout.x": {"label":"Viewport X","original":0,"min":-16384,"max":16384,"step":0.1},
+      "layout.y": {"label":"Viewport Y","original":0,"min":-16384,"max":16384,"step":0.1},
+      "layout.width": {"label":"Viewport Width","original":640,"min":0.01,"max":16384,"step":0.1},
+      "layout.height": {"label":"Viewport Height","original":448,"min":0.01,"max":16384,"step":0.1},
+      "sp.map.viewportClip": {"label":"Clip to Viewport","original":1,"min":0,"max":1,"step":1,"choices":[0,1]},
+      "sp.map.filter": {"label":"Tile Sampling","original":0,"min":0,"max":1,"step":1,"choices":[0,1]}
+    },
+    "map/crosshair": {
+      "sp.map.crosshairHalf": {"label":"Crosshair Half-Width","original":1,"min":0.01,"max":16384,"step":0.1}
+    },
+    "map/legend": {
+      "sp.legend.left": {"label":"Panel Left","original":95,"min":-16384,"max":16384,"step":0.1},
+      "sp.legend.right": {"label":"Panel Right X","original":555,"min":-16384,"max":16384,"step":0.1},
+      "sp.legend.top": {"label":"Panel Top","original":100,"min":-16384,"max":16384,"step":0.1},
+      "sp.legend.first": {"label":"First Column X","original":160,"min":-16384,"max":16384,"step":0.1},
+      "sp.legend.second": {"label":"Second Column X","original":350,"min":-16384,"max":16384,"step":0.1},
+      "sp.legend.rowY": {"label":"First Row Y","original":127,"min":-16384,"max":16384,"step":0.1},
+      "sp.legend.line": {"label":"Row Spacing","original":19,"min":0.01,"max":16384,"step":0.1},
+      "sp.legend.icon": {"label":"Legend Icon Extent","original":16,"min":0.01,"max":16384,"step":0.1},
+      "sp.legend.labelX": {"label":"Legend Text Offset X","original":20,"min":-16384,"max":16384,"step":0.1},
+      "sp.legend.labelY": {"label":"Legend Text Offset Y","original":3,"min":-16384,"max":16384,"step":0.1},
+      "sp.legend.shapeMs": {"label":"Legend Shape Interval","original":600,"min":1,"max":5000,"step":1}
+    },
+    "map/legend/heading": {
+      "sp.legend.headingX": {"label":"Heading X","original":320,"min":-16384,"max":16384,"step":0.1},
+      "sp.legend.headingY": {"label":"Heading Y","original":102,"min":-16384,"max":16384,"step":0.1}
+    },
+    "map/here": {
+      "sp.here.left": {"label":"Arrow Extent Left","original":8,"min":0,"max":16384,"step":0.1},
+      "sp.here.right": {"label":"Arrow Extent Right","original":40,"min":0,"max":16384,"step":0.1},
+      "sp.here.top": {"label":"Arrow Extent Above","original":40,"min":0,"max":16384,"step":0.1},
+      "sp.here.bottom": {"label":"Arrow Extent Below","original":8,"min":0,"max":16384,"step":0.1},
+      "sp.here.shadow": {"label":"Arrow Shadow Offset","original":2,"min":-16384,"max":16384,"step":0.1},
+      "sp.here.textWrap": {"label":"Text Wrap Past Right Edge","original":28,"min":0,"max":16384,"step":0.1},
+      "sp.here.visibleMs": {"label":"Visible Interval","original":500,"min":1,"max":5000,"step":1},
+      "sp.here.hiddenMs": {"label":"Hidden Interval","original":200,"min":1,"max":5000,"step":1}
+    }
+  },
+  "colours": {
+    "sp.map.tint": {"owner":"map","label":"Tile Tint","original":[255,255,255,255]},
+    "sp.map.crosshair": {"owner":"map/crosshair","label":"Crosshair Tint","original":[0,0,0,150]},
+    "sp.legend.panel": {"owner":"map/legend","label":"Legend Background","original":[0,0,0,190]},
+    "sp.legend.text": {"owner":"map/legend","label":"Legend Row Text","original":[225,225,225,255]}
+  },
+  "roles": {"heading":"heading","entry/0":"row","helper":"helper","map/here/label":"heading","map/legend/heading":"heading","map/legend/row":"stat"},
+  "wording": {"map/here/label":"MAP_YAH","map/legend/heading":"FE_MLG","helper":"FEH_MPH"},
+  "styles": {"game-map":"map","map-crosshair":"map/crosshair","map-legend":"map/legend","map-here":"map/here"}
+}

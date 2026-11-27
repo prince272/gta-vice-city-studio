@@ -5,7 +5,7 @@
     "type": "ContainerElement",
     "policy": "public",
     "parents": [
-      "MENUPAGE_START_MENU",
+      "Screen",
       "ContainerElement"
     ],
     "capabilities": [
@@ -83,7 +83,7 @@
     "type": "TextElement",
     "policy": "public",
     "parents": [
-      "MENUPAGE_START_MENU",
+      "Screen",
       "ContainerElement"
     ],
     "capabilities": [
@@ -124,7 +124,7 @@
     "type": "ImageElement",
     "policy": "public",
     "parents": [
-      "MENUPAGE_START_MENU",
+      "Screen",
       "ContainerElement"
     ],
     "capabilities": ["registered-navigation", "registered-command"],
@@ -169,7 +169,7 @@
     "type": "ButtonElement",
     "policy": "public",
     "parents": [
-      "MENUPAGE_START_MENU",
+      "Screen",
       "ContainerElement"
     ],
     "capabilities": [
@@ -209,6 +209,46 @@
       ]
     }
   },
+  "image-button": {
+    "group": "Text and Visuals",
+    "label": "Image Button",
+    "visualDescriptor": "Button",
+    "type": "ButtonElement",
+    "policy": "public",
+    "parents": ["Screen", "ContainerElement"],
+    "capabilities": ["registered-navigation", "registered-command"],
+    "defaults": {
+      "layout.placement": 1,
+      "layout.anchorX": 0,
+      "layout.anchorY": 0,
+      "layout.x": 320,
+      "layout.y": 350,
+      "layout.sizing": 0,
+      "layout.overflow": 0,
+      "layout.width": 160,
+      "layout.height": 24,
+      "layout.paddingLeft": 0,
+      "layout.paddingTop": 0,
+      "layout.paddingRight": 0,
+      "layout.paddingBottom": 0,
+      "input.hitBounds": 1,
+      "input.insetLeft": 0,
+      "input.insetTop": 0,
+      "input.insetRight": 0,
+      "input.insetBottom": 0,
+      "text.scaleX": 0.6,
+      "text.size": 21,
+      "text.mode": "literal",
+      "text.key": "",
+      "text.literal": "Button",
+      "text.formatted": "",
+      "text.fallback": "",
+      "text.color": [255, 150, 225, 255],
+      "button.art": "FRONTEN1/vc_logo",
+      "button.arrange": 0,
+      "button.gap": 4
+    }
+  },
   "menu-text-button": {
     "group": "Text and Visuals",
     "label": "Menu Text Button",
@@ -217,7 +257,7 @@
     "runtimeAdapter": "MenuText",
     "policy": "public",
     "parents": [
-      "MENUPAGE_START_MENU",
+      "Screen",
       "ContainerElement"
     ],
     "capabilities": [

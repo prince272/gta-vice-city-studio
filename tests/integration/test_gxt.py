@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "src/services"))
 from authoring import HEADING, LOGO, MAIN, ROW_IDS, TEXT_CAPTION, apply, authored_dictionary_payloads, caption_signature, creation_defaults, open_record, source_originals
+from authoring import JournalRecoveryRequired, JournalWriteFailed, repair_write
 from connect import directory_identity, initialize, refresh_dictionaries
 from gxt import authored_main, discover, main_strings
 from storage import save, windows_io_path
@@ -113,6 +114,79 @@ class AuthoredDictionary(unittest.TestCase):
             edit("redo")
             self.assertEqual(asset.read_bytes(), published)
             self.assertEqual(open_record(studio, "later-wording")["overrides"], record["overrides"])
+
+    def test_old_status_style_reopens_without_publishing_words_until_reapplied(self):
+        from authoring import STYLE_ONLY_CAPTIONS
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            (root / "TEXT").mkdir()
+            stock = {"FESZ_WR":"Saving", "FEP_STG":"Start Game"}
+            (root / "TEXT/american.gxt").write_bytes(authored_main(stock))
+            self.enterContext(patch("authoring.verified_english", return_value=(None, stock)))
+            revision = 0
+            def edit(command, **values):
+                nonlocal revision
+                state = apply(root, dict(command=command, identity="status-link", revision=revision, **values))
+                revision = state["revision"]
+                return state
+            owner = "MENUPAGE_SAVING_IN_PROGRESS/small-message/text"
+            design = edit("shared-create", element=HEADING, value="Status type")["history"][-1]["element"]
+            edit("shared-set", design=design, field="text.literal", value="Wait here")
+            with patch("authoring.STYLE_ONLY_CAPTIONS", STYLE_ONLY_CAPTIONS | {owner}):
+                edit("shared-apply", element=owner, design=design)
+            before = (folder / "installation.json").read_bytes()
+            original = open_record(folder, "status-link")
+            self.assertNotIn("text.sharedCaptionKey", original["overrides"][owner])
+            self.assertEqual((folder / "installation.json").read_bytes(), before)
+            state = edit("shared-apply", element=owner, design=design)
+            self.assertEqual(state["localizedCaptions"][owner]["translations"]["american"]["values"]["text.literal"], "Wait here")
+            self.assertNotIn(owner, edit("undo")["localizedCaptions"])
+            self.assertEqual(edit("redo")["localizedCaptions"][owner], state["localizedCaptions"][owner])
+
+    def test_file_warning_pairs_keep_independent_authored_translations_and_resets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            folder = root / ".vice-city-studio"
+            folder.mkdir()
+            (root / "TEXT").mkdir()
+            source = {"FES_DEL":"DELETE", "FES_DEE":"Delete failed", "FET_SG":"SAVE", "FES_CMP":"Save failed", "FEM_OK":"OK"}
+            source_bytes = authored_main(source)
+            for filename in ("american.gxt", "FrEnCh.GxT"):
+                (root / "TEXT" / filename).write_bytes(source_bytes)
+            self.enterContext(patch("authoring.verified_english", return_value=(None, source)))
+            revision = 0
+            def edit(command, **values):
+                nonlocal revision
+                state = apply(root, dict(command=command, identity="file-error", revision=revision, **values))
+                revision = state["revision"]
+                return state
+            screen = "MENUPAGE_SAVE_CUSTOM_WARNING"
+            originals = open_record(folder, "file-error")["originals"]
+            owners = [screen + "/heading/caption/" + key for key in ("FET_SG", "FES_DEL")] + [
+                screen + "/entry/0/caption/" + key for key in ("FES_CMP", "FES_DEE")]
+            published = {}
+            for owner in owners:
+                key = originals[owner]["text.key"]
+                self.assertEqual(key, owner.rsplit("/", 1)[1])
+                edit("set", element=owner, field="text.mode", value="literal")
+                words = edit("set", element=owner, field="text.literal", value=source[key] + " ~")
+                published[words["localizedCaptions"][owner]["key"]] = source[key] + " ~"
+            self.assertEqual(len(published), 4)
+            self.assertEqual(main_strings((folder / "assets/TEXT/american.gxt").read_bytes(), western=False)[1], published)
+            edit("language", value="FrEnCh")
+            label = owners[-1]
+            edit("set", element=label, field="text.mode", value="formatted")
+            words = edit("set", element=label, field="text.formatted", value="~r~Effacement~s~")
+            key = words["localizedCaptions"][label]["key"]
+            self.assertEqual(main_strings((folder / "assets/TEXT/FrEnCh.GxT").read_bytes(), western=False)[1], {key:"~r~Effacement~s~"})
+            edit("reset", element=label, field="text.formatted")
+            edit("undo")
+            self.assertEqual(open_record(folder, "file-error")["overrides"][label]["text.caption"]["key"], key)
+            edit("redo")
+            self.assertFalse((folder / "assets/TEXT/FrEnCh.GxT").exists())
+            self.assertEqual((root / "TEXT/FrEnCh.GxT").read_bytes(), source_bytes)
 
     def test_conditional_quit_wording_keeps_both_provider_keys_and_language_modes(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -692,8 +766,9 @@ class AuthoredDictionary(unittest.TestCase):
             folder.mkdir()
             (root / "TEXT").mkdir()
             stock = {"FEP_STG": "Start Game", "FEM_MM": "Main Menu"}
-            for lang in ("american", "french"):
-                (root / "TEXT" / (lang + ".gxt")).write_bytes(authored_main(stock))
+            installed = {"american": stock, "french": {**stock, "FEP_STG": "Jouer"}}
+            for lang, strings in installed.items():
+                (root / "TEXT" / (lang + ".gxt")).write_bytes(authored_main(strings))
             revision = 0
 
             def edit(command, **fields):
@@ -734,12 +809,16 @@ class AuthoredDictionary(unittest.TestCase):
                 if path == folder / "installation.json":
                     raise OSError("test journal publication failure")
                 save(path, data)
-            with patch("authoring.save", side_effect=fail_journal), self.assertRaises(OSError):
+            with patch("authoring.save", side_effect=fail_journal), self.assertRaises(JournalWriteFailed) as failed:
                 edit("duplicate", element=group)
             self.assertEqual(open_record(folder, "copy"), before)
             for lang in dictionaries:
                 self.assertEqual(published(lang), dictionaries[lang])
-            ui = edit("duplicate", element=group)
+            with self.assertRaises(JournalRecoveryRequired):
+                edit("duplicate", element=group)
+            ui = repair_write(root, dict(identity="copy", revision=revision, token=failed.exception.prepared),
+                              discard=False, on_write=None)
+            revision = ui["revision"]
             copied = ui["history"][-1]["element"]
             copy_inner, = ui["hierarchy"]["children"][copied]
             image, caption, row, title = ui["hierarchy"]["children"][copy_inner]
@@ -768,8 +847,7 @@ class AuthoredDictionary(unittest.TestCase):
                 expected = {**dictionaries[lang], copy_key: dictionaries[lang][old_key]}
                 if source_key in dictionaries[lang]:
                     expected[title_key] = dictionaries[lang][source_key]
-                if lang == "french":
-                    expected[row_key] = stock["FEP_STG"]
+                expected[row_key] = installed[lang]["FEP_STG"]
                 self.assertEqual(published(lang), expected)
             edit("undo")
             reopened = open_record(folder, "copy")
@@ -1198,7 +1276,8 @@ class SavedCaptionMigration(unittest.TestCase):
         self.assertNotIn(child, current["overrides"])
         edit("undo")
         edit("language", value="french")
-        edit("reset", element=child, field=TEXT_MODE, resetTarget="baseline", language="french")
+        edit("reset", element=child, field=TEXT_MODE, resetTarget="baseline", language="french",
+             measurement=dict(width=80, height=20))
         self.assertEqual(current["overrides"][child][TEXT_LANGUAGE_MODES]["french"], "gxt")
         self.assertEqual(current["overrides"][detached], detached_record)
 

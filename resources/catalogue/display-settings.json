@@ -1,0 +1,18 @@
+{
+  "screen": "MENUPAGE_DISPLAY_SETTINGS",
+  "layout": {"x": 40, "y": 78, "spacing": 25},
+  "rows": [
+    {"key":"FED_BRI","action":"MENUACTION_BRIGHTNESS","type":"Slider","id":"setting.brightness","min":0,"max":384,"initial":256},
+    {"key":"FEM_LOD","action":"MENUACTION_DRAWDIST","type":"Slider","id":"setting.drawDistance","min":0.925,"max":1.8,"initial":1.2},
+    {"key":"FEM_PED","action":"MENUACTION_CFO_SLIDER","type":"Slider","id":"setting.pedestrianDensity","min":0.2,"max":3.4,"initial":0.6},
+    {"key":"FEM_CAR","action":"MENUACTION_CFO_SLIDER","type":"Slider","id":"setting.vehicleDensity","min":0.2,"max":3.4,"initial":0.6},
+    {"key":"FEM_CSB","action":"MENUACTION_CFO_SELECT","type":"Toggle","id":"setting.cutsceneBorders","choices":["FEM_OFF","FEM_ON"],"initial":1},
+    {"key":"FEC_FRC","action":"MENUACTION_CFO_SELECT","type":"Toggle","id":"setting.freeCamera","choices":["FEM_OFF","FEM_ON"],"initial":0},
+    {"key":"MAP_LEG","action":"MENUACTION_LEGENDS","type":"Toggle","id":"setting.mapLegend","choices":["FEM_OFF","FEM_ON"],"initial":1},
+    {"key":"FED_RDR","action":"MENUACTION_RADARMODE","type":"Choice Selector","id":"setting.radarMode","choices":["FED_RDM","FED_RDB","FEM_OFF"],"initial":0},
+    {"key":"FED_HUD","action":"MENUACTION_HUD","type":"Toggle","id":"setting.hudVisible","choices":["FEM_OFF","FEM_ON"],"initial":1},
+    {"key":"FED_SUB","action":"MENUACTION_SUBTITLES","type":"Toggle","id":"setting.subtitles","choices":["FEM_OFF","FEM_ON"],"initial":0},
+    {"key":"FET_DEF","action":"MENUACTION_CFO_DYNAMIC","type":"Button"},
+    {"key":"FEDS_TB","action":"MENUACTION_GOBACK","type":"Button"}
+  ]
+}

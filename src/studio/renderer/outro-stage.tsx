@@ -1,3 +1,4 @@
+import {SourceCanvas} from "./canvas-layers"
 import {useEffect,useRef,useState} from "react"
 import type {CanvasView} from "../../core/menu-document"
 import {tintImage} from "../../designer/menu-image"
@@ -87,7 +88,7 @@ export function OutroDesignCanvas({identity,preview,view,zoom,alpha,selected,col
   },[identity,art,alpha,width,height,artTint,leftTint,rightTint])
   return <>
     {error && <p role="alert" className="absolute top-2 left-2 z-10 rounded bg-popover p-2">{error}</p>}
-    <canvas ref={surface} aria-label="Outro Design canvas" tabIndex={0} width={width} height={height}
+    <SourceCanvas ref={surface} aria-label="Outro Design canvas" tabIndex={0} width={width} height={height}
       className="design-surface" data-raster={width+"x"+height} data-outro-alpha={alpha} data-zoom={zoom}
       style={{transform:`translate(-50%, -50%) translate(${panX}px,${panY}px) scale(${zoom})`}}
       onPointerDown={event=>{

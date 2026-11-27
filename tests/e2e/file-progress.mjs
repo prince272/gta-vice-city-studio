@@ -78,7 +78,30 @@ try{
   await query.fill("Language");await props.getByRole("combobox",{name:"Language",exact:true}).click()
   await page.getByRole("option",{name:"English",exact:true}).click()
   await until(async()=>await designRaster(page)===stock,"Restore original English frame")
-  evidence.checks.push({owner:label,resized,translated,french,stock})
+  await query.fill("Content")
+  const mode=props.locator('[data-property-id="text.mode"]').getByRole("combobox")
+  await mode.click()
+  await page.getByRole("option",{name:"Formatted Text",exact:true}).click()
+  const input=props.locator('[data-property-id="text.formatted"] textarea')
+  await input.fill("~x~Saving~s~~n~File in progress")
+  await input.press("Control+Enter")
+  const authored=await until(async()=>{
+    const state=await lease.store(),record=state.overrides[label]?.["text.caption"]
+    return record?.translations.american.values["text.formatted"]==="~x~Saving~s~~n~File in progress" && record
+  },"publish the status text under its own key")
+  const canvas=page.locator('canvas[data-standard-screen="'+save+'"]')
+  await until(()=>canvas.evaluate(c=>{
+    const ink=c.getContext("2d").getImageData(Math.floor(c.width*.2),Math.floor(c.height*.27),
+      Math.floor(c.width*.6),Math.floor(c.height*.32)).data
+    return ink.some((red,i)=>i%4===0 && red===0 && ink[i+1]===255 && ink[i+2]===255)
+  }),"paint the formatted cyan status glyphs")
+  const changed=await designRaster(page)
+  assert.notEqual(changed,stock)
+  await props.locator('[data-property-id="source.resolvedCaption"] dd').getByText("Saving File in progress",{exact:true}).waitFor()
+  await button(props,"Reset Formatted Text to Original").click()
+  await button(props,"Reset Text Mode to Original").click()
+  await until(async()=>await designRaster(page)===stock,"restore source status message and measured placement")
+  evidence.checks.push({owner:label,resized,translated,french,stock,changed,publicationKey:authored.key,requirements:["GXT-02","GXT-03","MENU-08"]})
   evidence.outcome="Passed";delete evidence.step
 }catch(error){
   evidence.failure=String(error.stack??error);process.exitCode=1

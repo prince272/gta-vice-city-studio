@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button, chooseZoom, designRaster, editorFailure, privateAuthoringLease, stoppedEditor, until} from "./stopped-editor.mjs"
+import {button, chooseZoom, designRaster, editorFailure, elementOption, privateAuthoringLease, stoppedEditor, until} from "./stopped-editor.mjs"
 
 const output = path.resolve(process.argv[2])
 const evidence = {checks: [], outcome: "Failed"}
@@ -38,6 +38,94 @@ async function dragHandle(locator, dx, dy) {
   await page.mouse.move(x+dx,y+dy,{steps:5})
   return {x,y,endX:x+dx,endY:y+dy}
 }
+// Run inside the existing isolated selection journey with its original candidate identity.
+async function exerciseArrangement(page,lease,evidence,screen){
+  const row=id=>page.locator('[data-instance-id="'+id+'"]')
+  const canvas=page.locator("canvas.design-surface")
+  const properties=page.getByRole("region",{name:"Selected properties"})
+  const fixture=[]
+  async function transaction(action,command,kind="edit"){
+    const before=await lease.store()
+    await action()
+    const next=await until(async()=>{
+      const saved=await lease.store()
+      assert.ok(saved.revision<=before.revision+1)
+      return saved.revision===before.revision+1 && saved
+    },command+" on the selected arrangement fixture")
+    assert.equal(next.cursor,before.cursor+(kind==="undo"?-1:1))
+    assert.equal(next.history[Math.min(before.cursor,next.cursor)].command,command)
+    await until(async()=>await canvas.getAttribute("data-design-revision")===String(next.revision),"paint arrangement revision")
+    return next
+  }
+  async function select(ids){
+    await row(ids[0]).click()
+    for(const id of ids.slice(1))await row(id).click({modifiers:["Control"]})
+    for(const id of ids)assert.equal(await row(id).getAttribute("aria-selected"),"true")
+  }
+  async function menu(){
+    if(await button(page,"Align").isVisible())await button(page,"Align").click()
+    else {
+      await button(page.locator(".design-workspace"),"More").click()
+      await page.getByRole("menuitem",{name:"Align",exact:true}).press("ArrowRight")
+    }
+  }
+  async function invoke(label){
+    await menu()
+    await page.getByRole("menuitem",{name:label,exact:true}).click()
+  }
+  await chooseZoom(page,50)
+  for(const [x,y,width,height] of [[40,55,48,44],[160,95,80,32],[300,270,65,60]]){
+    await row(screen).click()
+    await button(page,"Add Element").click()
+    const added=await transaction(()=>elementOption(page,"Image").click(),"insert")
+    const id=added.history[added.cursor-1].element
+    fixture.push({id,x,y,width,height})
+    await row(id).click()
+    for(const [label,value] of Object.entries({Width:width,Height:height,X:x,Y:y})){
+      await properties.getByLabel("Search Properties").fill("layout."+label.toLowerCase())
+      const input=properties.getByLabel(label,{exact:true})
+      if(Number(await input.inputValue())!==value){
+        await transaction(async()=>{await input.fill(String(value));await input.press("Enter")},"set")
+      }
+    }
+  }
+  const ids=fixture.map(item=>item.id)
+  const baseline=await lease.store()
+  const commands=[
+    ["Align Left","x","width","start"],["Align Center","x","width","center"],["Align Right","x","width","end"],
+    ["Align Top","y","height","start"],["Align Middle","y","height","center"],["Align Bottom","y","height","end"],
+    ["Distribute Horizontally","x","width","gap"],["Distribute Vertically","y","height","gap"],
+  ]
+  for(const [label,axis,size,mode] of commands){
+    await select(ids)
+    const after=await transaction(()=>invoke(label),"move")
+    const first=fixture[0][axis],last=fixture[2][axis],end=Math.max(...fixture.map(item=>item[axis]+item[size]))
+    const gap=(last-first-fixture[0][size]-fixture[1][size])/2
+    for(const [index,item] of fixture.entries()){
+      const value=mode==="start"?first:mode==="center"?(first+end-item[size])/2:
+        mode==="end"?end-item[size]:index===1?first+fixture[0][size]+gap:item[axis]
+      assert.equal(after.overrides[item.id]["layout."+axis],value)
+      const previous=baseline.overrides[item.id],current=after.overrides[item.id]
+      assert.deepEqual({...current,["layout."+axis]:previous["layout."+axis]},previous)
+      assert.equal(await row(item.id).getAttribute("aria-selected"),"true")
+    }
+    await invoke(label)
+    // Queue an actual UI Undo. If a repeat wrote a revision, this cannot restore the original set.
+    const undone=await transaction(()=>button(page,"Undo").click(),"move","undo")
+    assert.equal(undone.revision,after.revision+1)
+    assert.deepEqual(undone.overrides,baseline.overrides)
+    const redone=await transaction(()=>button(page,"Redo").click(),"move","redo")
+    assert.deepEqual(redone.overrides,after.overrides)
+    await transaction(()=>button(page,"Undo").click(),"move","undo")
+    evidence.checks.push({name:label+" on three unequal-sized Images",passed:true,ids,revision:after.revision})
+  }
+  await select(ids.slice(0,2));await menu()
+  for(const name of ["Distribute Horizontally","Distribute Vertically"]){
+    assert.ok(await page.getByRole("menuitem",{name,exact:true}).isDisabled())
+  }
+  await page.keyboard.press("Escape")
+}
+
 try {
   page = await editor.launch(path.join(path.dirname(output), "selection-profile"))
   await lease.connect(page)
@@ -192,7 +280,7 @@ try {
     initial=resetNested
     const originalAngle=Number(await rotation.inputValue())
     const originalRaster=await designRaster(page)
-    await dragHandle(rotate,27,5)
+    await dragHandle(rotate,-27,5)
     await until(async()=> Number(await rotation.inputValue())!==originalAngle,"live angle")
     await until(async()=> (await designRaster(page))!==originalRaster,"actual rotated image")
     assert.deepEqual(await lease.store(),initial)
@@ -353,7 +441,8 @@ try {
     check("Fixed source row exposes eight resize handles",fixedHandles===8,fixedHandles,8)
     let beforeRestore=fixedRow
     if(fixedHandles===8){
-      const before=await outlines().boundingBox()
+      const layout=page.locator(".design-resize-frame")
+      const before=await layout.boundingBox()
       await dragHandle(page.locator('[data-resize-handle="0,1"]:visible'),0,8)
       const line=page.locator(".design-alignment-guide[data-axis=x]")
       await line.waitFor()
@@ -365,7 +454,7 @@ try {
       assert.deepEqual(await lease.store(),fixedRow)
       check("Alignment guide follows the live caption edge or centre and clears on cancel",true,{guide,box},"same screen-space coordinate")
       const corner=page.locator('[data-resize-handle="1,1"]:visible')
-      const outline=outlines().and(page.locator('[data-owner="'+start+'"]'))
+      const outline=layout
       const restored=await until(async()=>{
         const box=await outline.boundingBox()
         return matches(box,before) && box
@@ -402,7 +491,7 @@ try {
     const cdp=await page.context().newCDPSession(page)
     try {
       const viewport=await page.evaluate(()=>({width:innerWidth,height:innerHeight}))
-      for(const dpr of [1,1.5]){
+      for(const dpr of [1,1.25,1.5]){
         await cdp.send("Emulation.setDeviceMetricsOverride",{...viewport,mobile:false,deviceScaleFactor:dpr})
         const observed=await page.evaluate(()=>devicePixelRatio)
         assert.ok(Math.abs(observed-dpr)<0.001,"applied renderer DPI "+observed+" vs "+dpr)
@@ -414,10 +503,26 @@ try {
           }))
           const grip=await page.getByRole("button",{name:"Rotate selection"}).boundingBox()
           const outline=await outlines().boundingBox()
-          check("Rotation grip stays centred above the selection at DPR "+observed+" and zoom "+zoom,
-            grip && Math.abs(grip.width-10)<0.1 && Math.abs(grip.height-10)<0.1 &&
-            Math.abs(grip.x+grip.width/2-outline.x-outline.width/2)<0.3 && grip.y+grip.height<outline.y,
-            {grip,outline},"10 × 10 CSS pixels above the outer edge")
+          const reopenedGrip=page.getByRole("button",{name:"Rotate selection"})
+          const icon=await reopenedGrip.locator("svg.lucide-rotate-cw").boundingBox()
+          const stem=await reopenedGrip.locator(".design-rotation-stem").boundingBox()
+          // Intersect the vertical centreline with the actual quadrilateral,
+          // reconstructed independently from the four native resize grips.
+          const corners=await Promise.all([[-1,-1],[1,-1],[1,1],[-1,1]].map(async direction=>{
+            const b=await page.locator('[data-resize-handle="'+direction+'"]:visible').boundingBox()
+            return {x:b.x+b.width/2,y:b.y+b.height/2}
+          }))
+          const mid=outline.x+outline.width/2
+          const edge=Math.min(...corners.flatMap((a,i)=>{
+            const b=corners[(i+1)%4],t=(mid-a.x)/(b.x-a.x)
+            return t>=0 && t<=1?[a.y+t*(b.y-a.y)]:[]
+          }))
+          check("Connected rotation icon at emulated DPR "+observed+" and zoom "+zoom,
+            grip && icon && stem && Math.abs(grip.width-24)<0.1 && Math.abs(grip.height-24)<0.1 &&
+            Math.abs(icon.width-16)<0.1 && Math.abs(icon.height-16)<0.1 &&
+            Math.abs(grip.x+12-mid)<0.3 && Math.abs(icon.x+8-mid)<0.3 &&
+            Math.abs(stem.y-grip.y-grip.height)<0.2 && Math.abs(stem.y+stem.height-edge)<0.3,
+            {grip,icon,stem,edge},"24 px target, 16 px icon, stem meets selection edge")
           check("Rotated image handles at renderer DPR "+observed+" and zoom "+zoom,
             dimensions.length===8 && dimensions.every(b=>Math.abs(b.width-8)<0.1 && Math.abs(b.height-8)<0.1),
             dimensions,"eight 8 × 8 CSS pixel squares")
@@ -426,6 +531,7 @@ try {
     } finally {await cdp.send("Emulation.clearDeviceMetricsOverride");await cdp.detach()}
 
   }
+  await exerciseArrangement(page,lease,evidence,main)
   evidence.outcome = evidence.checks.every(item => item.passed) ? "Passed" : "Failed"
 } catch (error) {
   evidence.error = String(error.stack ?? error)

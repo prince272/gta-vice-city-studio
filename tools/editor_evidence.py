@@ -89,6 +89,12 @@ def runtime_packages():
 # caption-fallback-fixture lease. verify_editor checks the path at every
 # Connect Game, including reconnects. Unreviewed journeys use both journals.
 LEASED_AREAS = frozenset({
+    "document-insertion",
+    "game-map", "legacy-menu-design", "graphics-settings",
+    "radio-selector",
+    "mouse-settings",
+    "controller-setup", "keyboard-controls", "ordinary-menu-focus",
+    "persistence-recovery",
     "shared-definition-names", "shared-definition-uses",
     "main-menu-editor-names", "main-menu-editor-locks",
     "main-menu-editor-visibility", "main-menu-inherited-locks",
@@ -102,7 +108,7 @@ LEASED_AREAS = frozenset({
     "main-menu-imported-images", "main-menu-image-resources", "main-menu-selection-transforms",
     "main-menu-containers", "main-menu-button", "main-menu-frames", "main-menu-highlight", "main-menu-visual-conditions",
     "authored-visual-conditions",
-    "main-menu-container-surface", "shared-container-design", "container-size-limits", "caption-anchors", "caption-transforms", "backdrop-transforms", "backdrop-anchors", "backdrop-size", "backdrop-padding", "backdrop-overflow", "background-position", "linked-image-precision", "shared-caption-position", "shared-caption-size", "shared-caption-content", "source-part-styles", "shared-backdrop-layout", "shared-highlight-paint", "main-menu-clipboard", "main-menu-delete", "selection-duplicate", "visual-command", "previous-screen-typography", "font-uses", "dictionary-assets", "splash-assets", "outro-stage", "source-asset-uses", "outro-paint", "outro-image", "stage-asset-use", "file-progress", "file-status-paint", "visual-actions", "canvas-selection", "clipped-visual-focus", "tree-commands", "reusable-insertion", "document-transition", "navigation-map", "design-navigation-targets", "confirmation-design", "source-names", "standard-menu-typography", "assets-search", "main-menu-screen-journey", "image-size", "caption-size-limits", "container-flow", "shared-caption-padding", "caption-overflow", "button-artwork-size", "button-artwork-sampling", "button-artwork-uv", "button-artwork-layout", "button-artwork-mask", "button-artwork-composition",
+    "main-menu-container-surface", "shared-container-design", "container-size-limits", "caption-anchors", "caption-transforms", "backdrop-transforms", "backdrop-anchors", "backdrop-size", "backdrop-padding", "backdrop-overflow", "background-position", "linked-image-precision", "shared-caption-position", "shared-caption-size", "shared-caption-content", "source-part-styles", "shared-backdrop-layout", "shared-highlight-paint", "main-menu-clipboard", "main-menu-delete", "selection-duplicate", "visual-command", "previous-screen-typography", "font-uses", "dictionary-assets", "splash-assets", "outro-stage", "source-asset-uses", "outro-paint", "outro-image", "stage-asset-use", "file-progress", "file-status-paint", "visual-actions", "canvas-selection", "clipped-visual-focus", "tree-commands", "reusable-insertion", "document-transition", "navigation-map", "design-navigation-targets", "confirmation-design", "caption-ink", "source-names", "standard-menu-typography", "assets-search", "main-menu-screen-journey", "image-size", "caption-size-limits", "container-flow", "shared-caption-padding", "caption-overflow", "button-artwork-size", "button-artwork-sampling", "button-artwork-uv", "button-artwork-layout", "button-artwork-mask", "button-artwork-composition",
 })
 
 
@@ -174,7 +180,7 @@ def area_test_files(areas):
     # Standalone product journeys and the shared JS helpers are traversed
     # by reference. New/unreviewed support files stay in the common inputs.
     known_scripts = ("embedded-engine.mjs", "window-caption.mjs", "window-layout.mjs",
-                     "stock-control-inventory.mjs", "name-composition.mjs", "field-validation.mjs",
+                     "stock-control-inventory.mjs", "menu-source-owners.mjs", "name-composition.mjs", "field-validation.mjs",
                      "geometry-field-journeys.mjs", "resource-typography-fixture.mjs", "authored-dictionary.mjs",
                      "main-menu-owners.mjs", "main-menu-rows.mjs", "main-menu-names.mjs",
                      "main-menu-locks.mjs", "document-close.mjs", "element-search.mjs", "element-row-geometry.mjs",

@@ -7,15 +7,15 @@ import {ContextMenu,ContextMenuContent,ContextMenuItem,ContextMenuTrigger} from 
 import {layoutNavigation} from "./navigation-layout"
 import type {NavigationEdge,NavigationGraph,ScreenNode} from "../../core/navigation-graph"
 
-type Screen=Node<{screen:ScreenNode},"screen">
-type Route=Edge<{route:NavigationEdge;path:string},"route">
+type Screen=Node<{screen:ScreenNode;description:string},"screen">
+type Route=Edge<{route:NavigationEdge;path:string;description:string},"route">
 type Inspected={kind:"screen"|"route";id:string}
 export type GraphView={viewport?:Viewport;selection?:Inspected}
 export type MapCommands={fit:()=>void;zoomTo:(level:number)=>void}
 type Geometry=Awaited<ReturnType<typeof layoutNavigation>>
 
 function ScreenView({data}:NodeProps<Screen>){
-  return <div className="flex h-full items-center gap-2 px-3">
+  return <div className="flex h-full items-center gap-2 px-3" title={data.screen.label+" · "+data.description}>
     <Handle type="target" position={Position.Left} id="in" isConnectable={false}/>
     <AppWindow className="size-4 shrink-0" aria-hidden="true"/>
     <span className="truncate">{data.screen.label}</span>
@@ -24,7 +24,7 @@ function ScreenView({data}:NodeProps<Screen>){
 }
 function RouteView({id,data,markerEnd,style,selected,sourceX,sourceY}:EdgeProps<Route>){
   if(!data)return null
-  return <><BaseEdge id={id} path={data.path} markerEnd={markerEnd} style={style} interactionWidth={14}/>
+  return <><g><title>{data.description}</title><BaseEdge id={id} path={data.path} markerEnd={markerEnd} style={style} interactionWidth={14}/></g>
     {selected && <EdgeLabelRenderer><span aria-hidden="true" className="navigation-edge-label"
       style={{transform:`translate(${sourceX+8}px,${sourceY-22}px)`}}>{data.route.label}</span></EdgeLabelRenderer>}
   </>
@@ -64,10 +64,15 @@ export function NavigationMap({graph,view,commands,onZoom,open,close}:{
   },[flow,commands,geometry,view])
   const screenNames=useMemo(()=>new Map(graph.nodes.map(screen=>[screen.id,screen.label])),[graph.nodes])
   const descriptions=useMemo(()=>{
-    const names=(ids:string[])=>[...new Set(ids)].map(id=>screenNames.get(id)).join(", ")
+    const adjacent=new Map(graph.nodes.map(n=>[n.id,{incoming:new Set<string>(),outgoing:new Set<string>()}]))
+    for(const route of graph.edges){
+      adjacent.get(route.source)?.outgoing.add(route.target)
+      adjacent.get(route.target)?.incoming.add(route.source)
+    }
+    const names=(ids:Set<string>)=>Array.from(ids,id=>screenNames.get(id)??id).join(", ")
     return new Map(graph.nodes.map(n=>{
-      const incoming=names(graph.edges.filter(e=>e.target===n.id).map(e=>e.source))
-      const outgoing=names(graph.edges.filter(e=>e.source===n.id).map(e=>e.target))
+      const {incoming:from,outgoing:to}=adjacent.get(n.id)!
+      const incoming=names(from),outgoing=names(to)
       return [n.id,[n.id,incoming && "Incoming from "+incoming,outgoing && "Outgoing to "+outgoing].filter(Boolean).join(". ")]
     }))
   },[graph.nodes,graph.edges,screenNames])
@@ -77,11 +82,12 @@ export function NavigationMap({graph,view,commands,onZoom,open,close}:{
     const box=geometry.boxes.get(screen.id)
     if(!box)return []
     const selected=selection?.kind==="screen" && selection.id===screen.id
-    return [{id:screen.id,type:"screen",data:{screen},position:{x:box.x,y:box.y},width:box.width,height:box.height,
+    const description=descriptions.get(screen.id)??screen.id
+    return [{id:screen.id,type:"screen",data:{screen,description},position:{x:box.x,y:box.y},width:box.width,height:box.height,
       // The fixed ELK dimensions preserve measured handle bounds when inspection changes.
       measured:{width:box.width,height:box.height},
       className:"navigation-screen",ariaRole:"button",ariaLabel:screen.label,selected,
-      domAttributes:{"aria-pressed":selected,"aria-description":descriptions.get(screen.id)}}]
+      domAttributes:{"aria-pressed":selected,"aria-description":description}}]
   }):[],[graph.nodes,geometry,selection,descriptions])
   const edges=useMemo(():Route[]=>geometry?graph.edges.flatMap(route=>{
     const path=geometry.paths.get(route.id)
@@ -90,9 +96,10 @@ export function NavigationMap({graph,view,commands,onZoom,open,close}:{
     const incident=selection?.kind==="screen" && (route.source===selection.id || route.target===selection.id)
     const emphasis=selected || incident
     const stroke=emphasis?"var(--primary)":"var(--muted-foreground)"
-    const description=[route.kind,route.condition,route.unavailable,route.sourceCaption!==route.label && route.sourceCaption].filter(Boolean).join(" · ")
+    const description=[route.kind,route.condition,route.unavailable,route.caption!==route.label && route.caption].filter(Boolean).join(" · ")
+    const accessibleName=route.label+" · "+route.source+" to "+route.target+" · "+description
     return [{id:route.id,type:"route",source:route.source,target:route.target,sourceHandle:"out",targetHandle:"in",
-      data:{route,path},ariaRole:"button",domAttributes:{"aria-pressed":selected},ariaLabel:route.label+" · "+route.source+" to "+route.target+" · "+description,
+      data:{route,path,description:accessibleName},ariaRole:"button",domAttributes:{"aria-pressed":selected},ariaLabel:accessibleName,
       markerEnd:{type:MarkerType.ArrowClosed,color:stroke,width:12,height:12},selected,
       style:{stroke,opacity:route.unavailable ? 0.6 : 1,strokeWidth:emphasis?2.4:1.4,strokeDasharray:route.kind==="back"?"6 4":route.kind==="lifecycle"?"7 3 2 3":route.condition?"2 3":undefined}}]
   }):[],[graph.edges,geometry,selection])
@@ -104,7 +111,7 @@ export function NavigationMap({graph,view,commands,onZoom,open,close}:{
     const node=target.closest<HTMLElement>(".react-flow__node[data-id]"),edge=target.closest<HTMLElement>(".react-flow__edge[data-id]")
     if(event.key==="Escape"){event.preventDefault();event.stopPropagation();close();return}
     if(node && event.key==="Enter"){event.preventDefault();event.stopPropagation();open(node.dataset.id!);return}
-    if((node || edge) && event.key===" "){event.preventDefault();event.stopPropagation()
+    if((node || edge) && (event.key===" " || edge && event.key==="Enter")){event.preventDefault();event.stopPropagation()
       inspect({kind:node?"screen":"route",id:(node??edge)!.dataset.id!});return}
     const directions:Record<string,[number,number]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}
     const direction=directions[event.key]
@@ -160,7 +167,8 @@ export function NavigationMap({graph,view,commands,onZoom,open,close}:{
         {graph.notices.filter(n=>n.screen===selectedScreen.id).map(n=><div key={[n.owner,n.action,n.dispatchLine].join("|")}>
           <p>{n.message}</p>{n.dispatchLine && <div>Frontend.cpp · line {n.dispatchLine}</div>}</div>)}</>:
         selectedRoute && <><strong>{selectedRoute.label}</strong><div>{screenNames.get(selectedRoute.source)} → {screenNames.get(selectedRoute.target)}</div>
-          {selectedRoute.sourceCaption && selectedRoute.sourceCaption!==selectedRoute.label && <div>Source Caption · {selectedRoute.sourceCaption}</div>}
+          {selectedRoute.caption!==undefined && selectedRoute.caption!==selectedRoute.label && <div>Caption · {selectedRoute.caption||"Empty"}</div>}
+          {selectedRoute.sourceCaption && selectedRoute.sourceCaption!==selectedRoute.caption && <div>Source Caption · {selectedRoute.sourceCaption}</div>}
           <div>{selectedRoute.action}{selectedRoute.condition?" · "+selectedRoute.condition:""}</div>
           {selectedRoute.conditionLine && <div>Condition · Frontend.cpp · line {selectedRoute.conditionLine}</div>}
           {selectedRoute.unavailable && <div>{selectedRoute.unavailable}</div>}

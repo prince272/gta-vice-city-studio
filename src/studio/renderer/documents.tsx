@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type SetStateAction } from "react"
 import { documentRows, resolveDesignNavigationTarget, type AuthoredInstances, type BrowserRow, type DocumentWorkspace, type MenuDocument, type EditorProperties, type NavigationBindings, type MenuHierarchy } from "../../core/menu-document"
 import { draftSelection } from "../../core/workspace-drafts"
+import {compiledMenuTargets} from "../../core/navigation-graph"
 import { AppWindow, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuGroup, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu"
@@ -34,12 +35,12 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
   const [sourceScreens,setScreens] = useState<MenuDocument[]>([])
   const removed=hierarchy?.removed
   const screens=useMemo(()=>sourceScreens.map(screen=>({
-    ...screen,titleCaption:dictionary?.[screen.titleKey]??screen.titleCaption,
+    ...screen,navigationTargets:compiledMenuTargets(screen),titleCaption:dictionary?.[screen.titleKey]??screen.titleCaption,
     entries:screen.entries.filter(entry=>!removed?.includes(entry.id))
       .map(entry=>({...entry,caption:dictionary?.[entry.captionKey]??entry.caption})),
   })),[sourceScreens,dictionary,removed])
-  const [tabs,setTabs] = useState<string[]>([])
-  const [active,setActive] = useState("")
+  const [{tabs,active},setOpenDocuments] = useState<{tabs:string[];active:string}>({tabs:[],active:""})
+  const [tabScrollLeft,setTabScrollLeft]=useState(0)
   const [selection,setSelection] = useState<Record<string,string>>({})
   const [inspectingScreen,setInspectingScreen]=useState(false)
   const [elementsExpansion]=useState(createElementsExpansion)
@@ -47,9 +48,9 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
   const [selectionBatch,setSelectionBatch]=useState<DocumentWorkspace["selectionBatch"]>()
   const [previewSize,setPreviewSize]=useState<DocumentWorkspace["previewSize"]>("standard")
   const persistWorkspace=useCallback((elementsExpanded:string[])=>{
-    if(identity) window.studio.documentWorkspace(identity,{tabs,active,selection,inspectingScreen,selectionBatch,
+    if(identity) window.studio.documentWorkspace(identity,{tabs,active,tabScrollLeft,selection,inspectingScreen,selectionBatch,
       elementsExpanded,numericDrafts,previewSize}).catch(e=>report(String(e)))
-  },[identity,tabs,active,selection,inspectingScreen,selectionBatch,numericDrafts,previewSize,report])
+  },[identity,tabs,active,tabScrollLeft,selection,inspectingScreen,selectionBatch,numericDrafts,previewSize,report])
   const screen = screens.find(s=>s.id === active)
   const owners=useMemo(()=>documentRows(screens,"",editor,instances,hierarchy),[screens,editor,instances,hierarchy])
   const selected = !inspectingScreen && owners.has(selection[active]) ? selection[active] : active
@@ -63,9 +64,8 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
   function showScreen(id:string){
     if (!screens.some(s=>s.id===id)) return false
     setBlocked("")
-    setTabs(current=>current.includes(id) ? current : [...current,id])
+    setOpenDocuments(current=>current.active===id?current:{tabs:current.tabs.includes(id)?current.tabs:[...current.tabs,id],active:id})
     if(id!==active)setInspectingScreen(false)
-    setActive(id)
     return true
   }
   async function finishInspection(targetName:string){
@@ -124,7 +124,8 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
     navigation.current++;setBlocked("")
     const main = list.find(s=>s.id==="MENUPAGE_START_MENU")
     if (!main) throw new Error("The compiled catalogue is missing Main Menu")
-    setScreens(list); setTabs(workspace.tabs); setActive(workspace.active); setSelection(workspace.selection)
+    setScreens(list); setOpenDocuments({tabs:workspace.tabs,active:workspace.active}); setSelection(workspace.selection)
+    setTabScrollLeft(workspace.tabScrollLeft??0)
     setInspectingScreen(workspace.inspectingScreen===true)
     elementsExpansion.set(workspace.elementsExpanded)
     setNumericDrafts(workspace.numericDrafts)
@@ -135,7 +136,7 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
     setSelectionBatch(undefined)
     setInspectingScreen(false)
     navigation.current++;setBlocked("")
-    setScreens([]);setTabs([]);setActive("");setSelection({});elementsExpansion.set([]);setNumericDrafts({});setPreviewSize("standard")
+    setScreens([]);setOpenDocuments({tabs:[],active:""});setTabScrollLeft(0);setSelection({});elementsExpansion.set([]);setNumericDrafts({});setPreviewSize("standard")
   }
   function setFieldDraft(field:string,text:string|undefined,owner=selected) {
     setBlocked("")
@@ -149,21 +150,31 @@ export function useDocuments(identity:string, report:(message:string)=>void, pen
       return next
     })
   }
-  function close(id:string) {
-    navigation.current++;setBlocked("")
-    const after = tabs.filter(t=>t!==id)
-    if (active === id){
-      setActive(after[Math.min(tabs.indexOf(id),after.length-1)] || "")
+  async function close(id:string) {
+    if(!tabs.includes(id))return
+    const request=++navigation.current
+    if(id===active){
+      // The preceding blur can start a valid edit. Keep its controls mounted
+      // until the authoring result is known. Invalid drafts live in the workspace.
+      const saving=pendingEdit()
+      if((saving && !(await saving)) || navigation.current!==request)return
       setInspectingScreen(false)
     }
-    setTabs(after)
+    setBlocked("")
+    setOpenDocuments(current=>{
+      const at=current.tabs.indexOf(id)
+      if(at===-1)return current
+      const remaining=current.tabs.filter(tab=>tab!==id)
+      return {tabs:remaining,active:current.active===id?remaining[Math.min(at,remaining.length-1)]??"":current.active}
+    })
     requestAnimationFrame(()=>{
+      if(navigation.current!==request)return
       const target=document.querySelector<HTMLElement>('.documents [role="tab"][aria-selected="true"]') ??
         document.querySelector<HTMLElement>('input[aria-label="Search Elements"]')
       target?.focus()
     })
   }
-  return {navigation,finishInspection,selectBatch,screens,tabs,screen,active,selected,selectedOwner,owners,editor,open,close,connect,disconnect,select,selectInstance,navigate,blocked,elementsExpansion,persistWorkspace,
+  return {identity,navigation,finishInspection,selectBatch,screens,tabs,screen,active,selected,selectedOwner,owners,editor,open,close,connect,disconnect,select,selectInstance,navigate,blocked,elementsExpansion,persistWorkspace,tabScrollLeft,setTabScrollLeft,
     fieldDrafts:numericDrafts[selected]??{},numericDrafts,setFieldDraft,selectionBatch,setSelectionBatch,revealInstance,previewSize,setPreviewSize}
 }
 export function PersistDocumentWorkspace({docs}:{docs:ReturnType<typeof useDocuments>}){
@@ -172,20 +183,55 @@ export function PersistDocumentWorkspace({docs}:{docs:ReturnType<typeof useDocum
   useEffect(()=>persistWorkspace(expanded),[expanded,persistWorkspace])
   return null
 }
+
+function revealDocumentTab(viewport:HTMLElement, target:Element|null){
+  const tab=target?.closest(".document-tab")
+  const list=tab?.closest('[role="tablist"]')
+  if(!tab || !list)return
+  const style=getComputedStyle(list)
+  const bounds=viewport.getBoundingClientRect()
+  const left=bounds.left+parseFloat(style.paddingLeft),right=bounds.right-parseFloat(style.paddingRight)
+  const box=tab.getBoundingClientRect()
+  // Include both shoulders and the independent Close button in the exposed span.
+  const reveal=box.width>right-left && target?target.getBoundingClientRect():box
+  if(reveal.left<left)viewport.scrollLeft+=reveal.left-left
+  else if(reveal.right>right)viewport.scrollLeft+=reveal.right-right
+}
+
 export function DocumentsBar({docs}:{docs:ReturnType<typeof useDocuments>}) {
-  const strip=useRef<HTMLDivElement>(null)
+  const viewport=useRef<HTMLDivElement>(null)
+  const savedScroll=useRef(docs.tabScrollLeft)
+  useLayoutEffect(()=>{savedScroll.current=docs.tabScrollLeft},[docs.tabScrollLeft])
   useLayoutEffect(()=>{
-    const reveal=()=>strip.current?.querySelector('.document-tab[data-active="true"]')?.scrollIntoView({inline:"nearest",block:"nearest"})
+    const area=viewport.current
+    if(!area)return
+    area.scrollLeft=savedScroll.current
+    const remember=()=>docs.setTabScrollLeft(area.scrollLeft)
+    area.addEventListener("scrollend",remember)
+    return ()=>area.removeEventListener("scrollend",remember)
+  },[docs.identity,docs.setTabScrollLeft])
+  useLayoutEffect(()=>{
+    const area=viewport.current
+    if(!area)return
+    const reveal=()=>revealDocumentTab(area,area.querySelector('.document-tab[data-active="true"]'))
     reveal()
-    const resize=new ResizeObserver(reveal)
-    if(strip.current) resize.observe(strip.current)
+    const resize=new ResizeObserver(()=>{
+      const focused=document.activeElement?.closest(".document-tab")
+      if(focused && area.contains(focused))revealDocumentTab(area,document.activeElement)
+      else reveal()
+    })
+    resize.observe(area)
+    const list=area.querySelector('[role="tablist"]')
+    if(list)resize.observe(list)
     return ()=>resize.disconnect()
   },[docs.active,docs.tabs])
-  return <ScrollArea ref={strip} scrollbarOrientation="horizontal" className="documents studio-tab-strip"><TabsList aria-label="Open documents" className="studio-tab-list">{docs.tabs.map(id=>{
+  return <ScrollArea viewportRef={viewport} scrollbarOrientation="horizontal" className="documents studio-tab-strip"
+    onFocusCapture={event=>{if(viewport.current)revealDocumentTab(viewport.current,event.target)}}>
+    <TabsList aria-label="Open documents" className="studio-tab-list">{docs.tabs.map(id=>{
     const name = docs.editor?.[id]?.["core.name"]??docs.screens.find(s=>s.id===id)!.name
     return <ContextMenu key={id}><ContextMenuTrigger render={<div/>} className="document-tab studio-tab" data-active={docs.active===id} role="presentation"
       onMouseDown={event=>{if(event.button===2) event.preventDefault()}}>
-      <TabsTrigger value={id} data-screen-id={id} aria-label={name}><AppWindow aria-hidden="true"/><span className="truncate">{name}</span></TabsTrigger>
+      <TabsTrigger value={id} data-screen-id={id} aria-label={name} title={name}><AppWindow aria-hidden="true"/><span className="truncate">{name}</span></TabsTrigger>
       <Tooltip><TooltipTrigger render={<Button size="icon-xs" variant="ghost" aria-label={"Close "+name}
         onClick={()=>docs.close(id)}/>}><X/></TooltipTrigger>
         <TooltipContent role="tooltip">Close {name}</TooltipContent></Tooltip>

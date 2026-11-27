@@ -22,9 +22,10 @@ const journal=()=>fs.readFile(path.join(installation,".vice-city-studio","instal
 const store=()=>journal().then(JSON.parse)
 const editor=stoppedEditor(evidence), edits=trackedEdits(evidence,store)
 const screen="MENUPAGE_START_MENU"
+const optionsOwner=[screen+"/entry/1","Options"]
 const owners=[
   [screen+"/heading","MAIN MENU"], [screen+"/entry/0","Start Game"],
-  [screen+"/entry/1","Options"], [screen+"/entry/2","Quit Game"],
+  optionsOwner, [screen+"/entry/2","Quit Game"],
 ]
 const modes=["Literal Text","Game Text Resource","Formatted Text"]
 const colourTokens={
@@ -78,10 +79,17 @@ async function resourceRoundTrip(picker,stock,stockRaster) {
     await page.getByRole("option",{name:/ACCURA.*Accuracy/}).click()
   })
   await readout("Accuracy")
-  const expected=await until(async()=>{
-    const frame=await captureFrame(canvas)
-    return frame.sha256!==stockRaster && frame
-  },"changed caption raster")
+  let expected
+  try {
+    await until(async()=>{
+      expected=await captureFrame(canvas)
+      return expected.metadata.designRevision===String(chosen.revision) && expected.sha256!==stockRaster
+    },"changed caption raster at revision "+chosen.revision)
+  } catch(error) {
+    if(expected)await retainFrame(output,evidence,owner.replaceAll("/","-")+"-resource-choice.png",expected,
+      {owner,label:"last choice frame",journalRevision:chosen.revision,caption:"Accuracy"})
+    throw error
+  }
   await undo("Game Text Resource")
   await readout(stock)
   await raster(stockRaster)
@@ -99,7 +107,6 @@ async function resourceRoundTrip(picker,stock,stockRaster) {
       observed=await captureFrame(canvas)
       return observed.sha256===expected.sha256 && observed.metadata.designRevision===String(redone.revision)
     },"restored caption raster at revision "+redone.revision)
-    assert.equal(expected.metadata.designRevision,String(chosen.revision),"chosen caption reference paint revision")
   } catch(error) {
     try {observed??=await captureFrame(canvas);await record()}
     catch(captureError) {evidence.frameCaptureFailure=String(captureError)}
@@ -226,15 +233,18 @@ async function checkFormattedBoundaries(empty) {
   await readout("Empty")
   await raster(empty)
 
-  // RmlUi substitutes its replacement glyph when there is no matching face.
-  // Both drafts must reach the real canvas while the stored caption stays empty.
+  // The selected face draws only its supported characters. A distinct
+  // intermediate frame rules out accepting a stale capture of the reference.
   const restored=await journal()
-  await input.fill("A\uFFFDZ")
-  await readout("A\uFFFDZ")
-  const replacement=await differentRaster(empty)
+  await input.fill("AZ")
+  await readout("AZ")
+  const supported=await differentRaster(empty)
+  await input.fill("AAAAZ")
+  await readout("AAAAZ")
+  await differentRaster(supported)
   await input.fill("A\u{10FFFF}Z")
   await readout("A\u{10FFFF}Z")
-  await raster(replacement)
+  await raster(supported)
   await input.press("Escape")
   await readout("Empty")
   await raster(empty)
@@ -324,7 +334,7 @@ try {
   baseline=await edits.start()
   assert.deepEqual(baseline.overrides,{})
   await open(true)
-  for (const [id,stock] of resourceDiagnostic?[owners[1]]:owners) {
+  for (const [id,stock] of resourceDiagnostic?[optionsOwner]:owners) {
     owner=id
     await tree(owner).click()
     await inspect()
@@ -455,7 +465,7 @@ try {
         "text.mode":["undo-redo-and-reopen-in-all-modes"],
         "text.key":["undo-redo-and-reopen-selected-resource"],
         "text.literal":["undo-redo-and-reopen-literal","invalid-control-and-byte-limit"],
-        "text.formatted":["unknown-token-and-control-validation","4096-utf8-byte-boundary","missing-glyph-replacement",
+        "text.formatted":["unknown-token-and-control-validation","4096-utf8-byte-boundary","missing-glyph-omitted-in-exact-face",
           "all-applicable-token-and-byte-boundary-cases"],
         "text.fallback":["undo-redo-and-reopen-fallback","invalid-control-and-byte-limit"],
       },

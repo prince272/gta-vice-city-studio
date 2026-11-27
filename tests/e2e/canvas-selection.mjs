@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {PNG} from "playwright-core/lib/utilsBundle"
-import {button,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -124,7 +124,7 @@ try{
     await until(async()=>await canvas().getAttribute("data-design-revision")===String(state.revision),"Paint "+action)
     return state
   }
-  const group=(await publish("Insert clipping Container",()=>button(page.getByRole("dialog"),"Container").click())).history.at(-1).element
+  const group=(await publish("Insert clipping Container",()=>elementOption(page,"Container").click())).history.at(-1).element
   async function property(id,search){
     await tree(id).click();await page.getByRole("tab",{name:"Properties",exact:true}).click()
     await page.getByLabel("Search Properties").fill(search)

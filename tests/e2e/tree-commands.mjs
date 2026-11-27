@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -68,7 +68,7 @@ try{
   assert.equal(await designRaster(page),stock)
   await toggle(backdrop,"Menu Backdrop","lock",true,"Space")
   await row(main).click();await button(page,"Add Element").click()
-  await button(page.getByRole("dialog"),"Text").click()
+  await elementOption(page,"Text").click()
   const authored=await until(async()=>{const state=await lease.store();return state.history.at(-1)?.command==="insert" && state.history.at(-1).element},"Insert text")
   await row(logo).click()
   await toggle(authored,"Text","lock",false,"Space")

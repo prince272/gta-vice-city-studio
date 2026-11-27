@@ -172,11 +172,24 @@ try{
   for(const owner of ["zone","vehicle"]){
     const b=english[owner],site=source.owners[owner],box=geometry[owner]
     assert.ok(b.count>30,owner+" foreground")
-    assert.ok(Math.abs(box.right-(english.width-site.right*english.height/480))<=1,owner+" right anchor")
+    assert.ok(box.right<=english.width-(site.right-2)*english.height/480+1,owner+" ink respects right anchor plus stock shadow")
     assert.ok(b.right<=box.right && b.left>=box.left,owner+" solid ink within submitted horizontal bounds")
     const baseline=english.height-site.bottom*english.height/480
     assert.ok(box.top>=baseline-1 && box.top<=baseline+(box.right-box.left)*0.15+1,owner+" slanted vertical anchor")
     assert.ok(b.top>=box.top && b.bottom<=box.bottom,owner+" solid ink within submitted vertical bounds")
+  }
+  const painted=await canvas().evaluate(c=>{
+    const pixels=c.getContext("2d").getImageData(0,0,c.width,c.height).data
+    let left=c.width,right=0,top=c.height,bottom=0
+    for(let i=3;i<pixels.length;i+=4)if(pixels[i]){
+      const x=(i>>>2)%c.width,y=Math.floor((i>>>2)/c.width)
+      left=Math.min(left,x);right=Math.max(right,x+1);top=Math.min(top,y);bottom=y+1
+    }
+    return {left,top,right,bottom}
+  })
+  for(const key of ["left","top","right","bottom"]){
+    const outer=(key==="left" || key==="top"?Math.min:Math.max)(geometry.zone[key],geometry.vehicle[key])
+    assert.ok(Math.abs(painted[key]-outer)<=1,"HUD foreground and shadow "+key+" "+painted[key]+" vs "+outer)
   }
   await select(zone)
   const rect=await canvas().boundingBox()

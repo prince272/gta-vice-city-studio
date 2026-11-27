@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button, designRaster, editorFailure, privateAuthoringLease, stoppedEditor, until} from "./stopped-editor.mjs"
+import {button, elementOption, designRaster, editorFailure, privateAuthoringLease, stoppedEditor, until} from "./stopped-editor.mjs"
 
 const output = process.argv[2]
 const profile = path.join(path.dirname(output), "panel-profile")
@@ -56,7 +56,7 @@ async function transaction(label, command, act, step = 1) {
 async function insertContainer(parent) {
   await button(page, "Add Element").click()
   const state = await transaction("Add a Container under " + parent, "insert",
-    () => button(page.getByRole("dialog"), "Container").click())
+    () => elementOption(page,"Container").click())
   const id = state.history[state.cursor - 1].element
   const instance = state.overrides[id]["core.instance"]
   assert.equal(instance.preset, "container")

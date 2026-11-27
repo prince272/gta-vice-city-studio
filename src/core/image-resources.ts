@@ -1,4 +1,5 @@
 import resources from "../../resources/catalogue/frontend-image-resources.json"
+import {toggleImageFields,type ToggleImage} from "./setting-value-captions"
 import {frameTexture} from "./menu-frame"
 import {appearanceStates,stateField,type StateField} from "./menu-appearance"
 
@@ -8,13 +9,14 @@ export type ImportedImage = {label:string;source:string;raster:string;width:numb
 type RasterMetadata = {entry:string;label:string;width:number;height:number;compression:number;embeddedMask:string|null;repeatable:boolean;raster?:string;issue?:string}
 export type MaskId = keyof typeof resources.masks
 export type ButtonImageField = "button.art" | "image.mask" | typeof frameTexture
-export type ImageResourceField = "sp.backdrop.image.texture" | "sp.menu.logo.texture" | "sp.cursor.image.texture" | "image.source" | "image.mask" |
+export type ImageResourceField = "state.selected.image.source" | `sp.map.${string}.texture` | `sp.radio.${string}.texture` | ToggleImage | import("./segmented-slider").MeterImage | "sp.backdrop.image.texture" | "sp.menu.logo.texture" | "sp.cursor.image.texture" | "image.source" | "image.mask" |
   ButtonImageField | StateField<ButtonImageField>
 export type ImageResourceValues = Partial<Record<ImageResourceField, ImageId | MaskId | null>>
 export type ImageSelection = {image: ImageId; mask: MaskId | null}
 type OwnerImage = {image: ImageId|null; field: Exclude<ImageResourceField, "image.mask"> | null}
 
 export const frontendDictionary = resources.dictionary
+export function imageDictionary(id:string){return id.startsWith("HUD/")?resources.hudDictionary:id.startsWith("FRONTEN2/")?resources.radioDictionary:frontendDictionary}
 export const stockImages = resources.images
 export let frontendImages:Record<ImageId,RasterMetadata> = {...stockImages}
 export function installImageCatalogue(assets:Partial<Record<ImageId,ImportedImage>>,issues?:Record<string,string>) {
@@ -27,7 +29,8 @@ export function installImageCatalogue(assets:Partial<Record<ImageId,ImportedImag
 export const frontendMasks = resources.masks
 export const maskField = "image.mask"
 export const imageSource="image.source"
-const resourceFields = new Set<string>([imageSource, maskField, "button.art", frameTexture,
+const resourceFields = new Set<string>([imageSource, maskField, "state.selected.image.source","button.art", frameTexture,"meter.trackImage","meter.fillImage","meter.thumbImage",
+  ...toggleImageFields,
   ...appearanceStates.flatMap(({id})=>[stateField(id,"button.art"),stateField(id,"image.mask"),stateField(id,frameTexture)]), ...Object.values(resources.owners)
   .flatMap(owner=>owner.field?[owner.field]:[])])
 

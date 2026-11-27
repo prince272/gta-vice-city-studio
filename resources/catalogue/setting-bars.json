@@ -1,0 +1,26 @@
+{
+  "owners": ["MENUPAGE_MOUSE_CONTROLS/entry/0/bars","MENUPAGE_DISPLAY_SETTINGS/entry/0/bars","MENUPAGE_DISPLAY_SETTINGS/entry/1/bars","MENUPAGE_DISPLAY_SETTINGS/entry/2/bars","MENUPAGE_DISPLAY_SETTINGS/entry/3/bars","MENUPAGE_SOUND_SETTINGS/entry/0/bars","MENUPAGE_SOUND_SETTINGS/entry/1/bars","MENUPAGE_SOUND_SETTINGS/entry/2/bars"],
+  "fields": {
+    "sp.bars.startX": {"label":"Start X","original":500,"min":0,"max":16384},
+    "sp.bars.width": {"label":"Nominal Run","original":100,"min":0,"max":16384},
+    "sp.bars.smallHeight": {"label":"First Height","original":8,"min":0,"max":16384},
+    "sp.bars.bigHeight": {"label":"Last Height","original":25,"min":0,"max":16384},
+    "sp.bars.barWidth": {"label":"Individual Width","original":3,"min":0,"max":16384},
+    "sp.bars.shadowOffset": {"label":"Shadow Offset","original":2,"min":-16384,"max":16384},
+    "sp.bars.count": {"label":"Segment Count","original":16,"min":1,"max":256,"integer":true},
+    "meter.gap": {"label":"Segment Gap","original":3.25,"min":0,"max":16384},
+    "meter.presentation": {"label":"Slider Appearance","original":0,"min":0,"max":1,"choices":[0,1],"labels":["Segments","Continuous"]},
+    "meter.orientation": {"label":"Orientation","original":0,"min":0,"max":1,"choices":[0,1],"labels":["Horizontal","Vertical"]},
+    "meter.direction": {"label":"Fill Direction","original":0,"min":0,"max":1,"choices":[0,1],"labels":["Forward","Reverse"]}
+  },
+  "images": {
+    "meter.trackImage": "Track Image",
+    "meter.fillImage": "Fill Image",
+    "meter.thumbImage": "Thumb Image"
+  },
+  "colours": {
+    "sp.bars.fill": {"label":"Active Colour","original":[97,194,247,255]},
+    "sp.bars.empty": {"label":"Inactive Colour","original":[27,89,130,255]},
+    "sp.bars.shadow": {"label":"Shadow Colour","original":[0,0,0,200]}
+  }
+}

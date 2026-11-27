@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2], profile=path.join(path.dirname(output),"visual-conditions-profile")
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -165,7 +165,7 @@ async function run(){
   await inspect(main,"")
   const insertion=await transact("Insert a Container for an actionable child","insert",async()=>{
     await button(page,"Add Element").click()
-    await button(page.getByRole("dialog"),"Container").click()
+    await elementOption(page,"Container").click()
   })
   const container=insertion.history.at(-1).element
   await inspect(start,"Parent")
@@ -219,7 +219,7 @@ async function run(){
   await inspect(main,"")
   const unbound=await transact("Create an unbound Button","insert",async()=>{
     await button(page,"Add Element").click()
-    await button(page.getByRole("dialog"),"Menu Text Button").click()
+    await elementOption(page,"Menu Text Button").click()
   })
   const id=unbound.history.at(-1).element
   await inspect(id)
@@ -236,7 +236,7 @@ async function authoredVisuals(){
     await inspect(main,"")
     const addition=await transact("Create a decorative "+label,"insert",async()=>{
       await button(page,"Add Element").click()
-      await button(page.getByRole("dialog",{name:"Add Element"}),label).click()
+      await elementOption(page,label).click()
     })
     const id=addition.history.at(-1).element
     owners.push(id)

@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import {createHash} from "node:crypto"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const areaName=path.basename(output,".json"),linkedJourney=areaName==="linked-caption-modes"
@@ -378,7 +378,7 @@ async function linkedTranslations(){
   await button(page,"Add Element").click()
   const picker=page.getByRole("dialog",{name:"Add Element"})
   await picker.getByLabel("Search Element Types").fill("Menu Text Button")
-  const inserted=await commit("Insert a caption with a creation baseline","insert",()=>button(picker,"Menu Text Button").click())
+  const inserted=await commit("Insert a caption with a creation baseline","insert",()=>picker.getByRole("option",{name:"Menu Text Button",exact:true}).click())
   const created=inserted.history.at(-1).element
   await link(created,active.name)
   await captionAt(created,"Literal Text")
@@ -534,7 +534,7 @@ async function constrainedFallbackReset(){
   const name="Fallback width",wide="Une destination personnalisée pour ce menu et chaque personne",inset=157
   const english="~b~Independent English button wording~s~"
   await select(main);await button(page,"Add Element").click()
-  const inserted=await commit("Insert a French Button","insert",()=>button(page.getByRole("dialog"),"Button").click())
+  const inserted=await commit("Insert a French Button","insert",()=>elementOption(page,"Button").click())
   const owner=inserted.history.at(-1).element
   await select(owner)
   async function sizing(label){

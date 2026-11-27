@@ -1,0 +1,14 @@
+{
+  "screens": ["MENUPAGE_CHOOSE_LOAD_SLOT","MENUPAGE_CHOOSE_DELETE_SLOT","MENUPAGE_CHOOSE_SAVE_SLOT"],
+  "fill": [49,101,148,130],
+  "fields": {
+    "sp.slot.panel.p1.x": {"label":"Corner 1 X","original":38,"min":-640,"max":1280},
+    "sp.slot.panel.p1.y": {"label":"Corner 1 Y","original":85,"min":-448,"max":896},
+    "sp.slot.panel.p2.x": {"label":"Corner 2 X","original":615,"min":-640,"max":1280},
+    "sp.slot.panel.p2.y": {"label":"Corner 2 Y","original":75,"min":-448,"max":896},
+    "sp.slot.panel.p3.x": {"label":"Corner 3 X","original":30,"min":-640,"max":1280},
+    "sp.slot.panel.p3.y": {"label":"Corner 3 Y","original":320,"min":-448,"max":896},
+    "sp.slot.panel.p4.x": {"label":"Corner 4 X","original":605,"min":-640,"max":1280},
+    "sp.slot.panel.p4.y": {"label":"Corner 4 Y","original":330,"min":-448,"max":896}
+  }
+}

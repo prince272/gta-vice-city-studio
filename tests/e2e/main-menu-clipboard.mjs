@@ -6,7 +6,7 @@ import {randomUUID} from "node:crypto"
 import {once} from "node:events"
 import {createInterface} from "node:readline"
 import {fileURLToPath} from "node:url"
-import {button,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -70,7 +70,7 @@ const logo=main+"/image/vc_logo",backdrop=main+"/backdrop",image=backdrop+"/imag
 const item=name=>page.getByRole("menuitem",{name,exact:true})
 async function insert(parent,label){
   await select(parent);await button(page,"Add Element").click()
-  const state=await commit("Insert "+label,"insert",()=>button(page.getByRole("dialog"),label).click())
+  const state=await commit("Insert "+label,"insert",()=>elementOption(page,label).click())
   if(await tree(parent).getAttribute("aria-expanded")==="false")await tree(parent).locator(".disclosure").click()
   return state.history.at(-1).element
 }

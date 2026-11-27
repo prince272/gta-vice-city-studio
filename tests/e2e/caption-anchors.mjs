@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -118,7 +118,7 @@ async function checkSource(owner,id){
 async function insert(parent,label){
   await select(parent);await search("")
   await button(page,"Add Element").click()
-  const state=await commit("Insert "+label,"insert",()=>button(page.getByRole("dialog"),label).click())
+  const state=await commit("Insert "+label,"insert",()=>elementOption(page,label).click())
   const id=state.history.at(-1).element
   if(await tree(parent).getAttribute("aria-expanded")==="false")await tree(parent).locator(".disclosure").click()
   assert.equal(state.overrides[id]["core.instance"].parent,parent)

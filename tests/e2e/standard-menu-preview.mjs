@@ -5,7 +5,7 @@ import {readFile,writeFile} from "node:fs/promises"
 import path from "node:path"
 import {createInterface} from "node:readline"
 import {fileURLToPath} from "node:url"
-import {chooseZoom,connect,designRaster,editorFailure,journal,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,chooseZoom,connect,designRaster,editorFailure,journal,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2], directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -40,6 +40,12 @@ async function selectRow(label,y,id,double=false){
   }
 }
 
+async function sample(name){
+  await button(page,"View Options").press("Enter")
+  await page.getByRole("menuitem",{name:"Preview State",exact:true}).press("ArrowRight")
+  await page.getByRole("menuitemradio",{name,exact:true}).press("Enter")
+}
+
 try{
   const parent=await journal()
   const [line]=await Promise.race([once(ready,"line"),fixtureClosed.then(([code])=>{
@@ -64,6 +70,33 @@ try{
   assert.equal(new Set([optionsHash,startHash,pauseHash]).size,3)
   assert.deepEqual(await readFile(record),before)
   evidence.checks.push({optionsHash,startHash,pauseHash,resumeStayedInDesign:true,pauseToStart:true})
+
+  const emptyBriefs=await open("MENUPAGE_BRIEFS","Brief Design canvas")
+  await sample("Mission Message Sample")
+  await until(async()=>await designRaster(page)!==emptyBriefs,"sample brief text painted")
+  const populatedBriefs=await designRaster(page)
+  await sample("Empty History")
+  await until(async()=>await designRaster(page)===emptyBriefs,"empty brief history restored")
+  const pausedStats=await open("MENUPAGE_STATS","Stats Design canvas")
+  await sample("Scrolling Sample")
+  await until(async()=>await designRaster(page)!==pausedStats,"isolated statistics scroll")
+  await sample("Paused Sample")
+  assert.deepEqual(await readFile(record),before)
+  evidence.checks.push({emptyBriefs,populatedBriefs,pausedStats,providerViewJournalUnchanged:true})
+  for(const id of ["MENUPAGE_CHOOSE_LOAD_SLOT","MENUPAGE_CHOOSE_DELETE_SLOT","MENUPAGE_CHOOSE_SAVE_SLOT"]){
+    const row=id+"/entry/0"
+    await page.getByLabel("Search Elements",{exact:true}).fill(row)
+    await tree(row).click()
+    await page.locator(`canvas[data-standard-screen="${id}"][data-drawn=true]`).waitFor()
+    const empty=await designRaster(page)
+    await sample("Occupied Slot")
+    await until(async()=>await designRaster(page)!==empty,"occupied physical slot name and date")
+    await sample("Corrupt Slot")
+    await until(async()=>await designRaster(page)===empty,"corrupt slot uses the source fallback")
+    assert.deepEqual(await readFile(record),before)
+    evidence.checks.push({id,row,empty,corruptFallback:true})
+    await page.getByLabel("Search Elements",{exact:true}).fill("")
+  }
 
   await tree("MENUPAGE_DISPLAY_SETTINGS").click()
   await page.getByText("Design preview is unavailable for Display.",{exact:false}).waitFor()

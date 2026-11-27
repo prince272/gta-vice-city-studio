@@ -33,13 +33,7 @@ export const highlightNumbers={
 }
 export const highlightShadowNumbers=highlight.shadowNumbers
 
-export const highlightEntries=[
-  {id:"MENUPAGE_START_MENU/entry/0",label:"Start Game"},
-  {id:"MENUPAGE_START_MENU/entry/1",label:"Options"},
-  {id:"MENUPAGE_START_MENU/entry/2",label:"Quit Game"},
-]
-
-export type HighlightReadout={entry:string;phase:number;bounds:readonly number[]}
+export type HighlightReadout={entry:string;label:string;phase:number;bounds:readonly number[]}
 
 export function highlightOffsets(values:Record<string,number|undefined>):FramePoint[] {
   const [left,top,right,bottom]=highlightInsets.map(field=>values[field]??0)

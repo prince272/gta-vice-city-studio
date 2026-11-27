@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -133,9 +133,53 @@ async function permission(id,label,key,scope){
   await commit("Reset "+label+" for "+id,"reset",()=>button(properties,"Reset "+label+" to "+scope).click())
   await orderHas(id,true);record("Interaction permission and contextual Reset",{owner:id,field:key})
 }
+async function artworkInsets(id,baseline){
+  await tree(id).click();await inspector("Properties")
+  const properties=()=>page.getByRole("region",{name:"Selected properties"})
+  const search=()=>properties().getByLabel("Search Properties")
+  await search().fill("Hit Area")
+  const mode=()=>properties().getByRole("combobox",{name:"Hit Area",exact:true})
+  assert.equal(await mode().innerText(),"Element Bounds")
+  await mode().click()
+  assert.equal(await page.getByRole("option",{name:"Source",exact:true}).count(),0)
+  await commit("Use the bound artwork's Insets","set",()=>page.getByRole("option",{name:"Insets",exact:true}).click())
+  const centre=async()=>{const b=await page.locator(".design-hit-region").boundingBox();assert.ok(b);return {x:b.x+b.width/2,y:b.y+b.height/2}}
+  const former=await centre()
+  await numeric(id,"input.insetLeft","Hit Inset Left",85)
+  const inside=await centre()
+  if(id!==logo){
+    const saved=await lease.journal()
+    await editor.close();await open()
+    assert.deepEqual(await lease.journal(),saved)
+    await tree(id).click()
+    const reopened=await centre()
+    assert.ok(Math.hypot(inside.x-reopened.x,inside.y-reopened.y)<1,"The rotated rectangle reopens at the same position")
+  }
+  await setPreview(true)
+  await page.mouse.dblclick(former.x,former.y)
+  assert.equal(await tab(main).getAttribute("aria-selected"),"true","The former centre is outside the authored hit rectangle")
+  await page.mouse.dblclick(inside.x,inside.y)
+  await until(async()=>await tab(target).getAttribute("aria-selected")==="true","The transformed inset rectangle opens Options")
+  await tree(main).click();await setPreview(false)
+  await tree(id).click();await inspector("Properties")
+  await search().fill("Hit Inset Left")
+  await commit("Restore the artwork's left inset","reset",()=>button(properties(),"Reset Hit Inset Left to "+baseline).click())
+  const undone=await commit("Undo the hit inset Reset","reset",()=>button(page,"Undo").click(),-1)
+  assert.equal(undone.overrides[id]["input.insetLeft"],85)
+  await commit("Redo the hit inset Reset","reset",()=>button(page,"Redo").click())
+  await search().fill("Hit Area")
+  await commit("Restore the artwork's Element Bounds","reset",()=>button(properties(),"Reset Hit Area to "+baseline).click())
+  assert.equal(await mode().innerText(),"Element Bounds")
+  record("Former and current hit locations on bound artwork",{owner:id,former,inside,baseline})
+  for(const field of ["input.hitBounds","input.insetLeft"])
+    record("Edited and restored the bound artwork's hit rectangle",{id:"property-observations",owner:id,field,state:"normal",scope:"instance",
+      verified:["control","effective-value","setter","design","single-commit","scoped-reset",
+        ...(field==="input.insetLeft"?["undo-redo"]:[]),...(id!==logo?["reopen"]:[])],
+      ...(field==="input.hitBounds" && {options:["Element Bounds","Insets"]})})
+}
 async function insert(label){
   await tree(main).click();await button(page,"Add Element").click()
-  const state=await commit("Insert "+label,"insert",()=>button(page.getByRole("dialog"),label).click())
+  const state=await commit("Insert "+label,"insert",()=>elementOption(page,label).click())
   return state.history.at(-1).element
 }
 try{
@@ -147,7 +191,7 @@ try{
   await setPreview(true);await page.mouse.dblclick(point.x,point.y)
   assert.equal(await tab(main).getAttribute("aria-selected"),"true");assert.deepEqual(await lease.journal(),original)
   await setPreview(false);record("Unassigned stock artwork has no activation")
-  await assign(logo);await activate(logo)
+  await assign(logo);await activate(logo);await artworkInsets(logo,"Original")
   await permission(logo,"Focusable","focus.eligible","Original")
   await select(logo)
   await commit("Reset stock Logo Action","reset",()=>button(actions(),"Reset Action to Original").click())
@@ -160,7 +204,7 @@ try{
   await numeric(image,"layout.x","Location",325)
   await numeric(image,"layout.y","Location",315)
   await numeric(image,"transform.rotation","Rotation",27)
-  await assign(image);await activate(image,true)
+  await assign(image);await activate(image,true);await artworkInsets(image,"Creation Defaults")
   await permission(image,"Runtime Enabled","runtime.enabled","Creation Defaults")
   await assign(heading);await activate(heading,true)
   await permission(heading,"Runtime Enabled","runtime.enabled","Original")
@@ -201,10 +245,13 @@ try{
   await select(heading)
   await commit("Unlock Heading","lock",()=>tree(heading).locator("..").getByRole("button",{name:/^Unlock Element/}).click())
   record("Mixed source and authored Actions, individual baselines and locked selection verified")
-  for(const id of [main+"/backdrop",main+"/cursor",main+"/entry/0"]){
+  for(const id of [main+"/backdrop",main+"/cursor"]){
     await select(id);assert.equal(await picker("Action").count(),0)
   }
-  record("Decorative groups and genuine source commands preserve their roles")
+  await select(main+"/entry/0")
+  assert.equal(await picker("Action").innerText(),"Change Menu")
+  assert.equal(await picker("Target Screen").innerText(),"Start Game")
+  record("Decorative groups retain their roles and Start Game retains its own assigned destination")
   const saved=await lease.journal(),raster=await designRaster(page)
   await editor.close();await open()
   assert.deepEqual(await lease.journal(),saved)

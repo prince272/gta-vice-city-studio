@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],run=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -129,7 +129,7 @@ try{
   await tree(main).click()
   async function insert(preset){
     await button(page,"Add Element").click()
-    const result=await transaction("insert",()=>button(page.getByRole("dialog"),preset).click())
+    const result=await transaction("insert",()=>elementOption(page,preset).click())
     return result.history[result.cursor-1].element
   }
   const parent=await insert("Container")

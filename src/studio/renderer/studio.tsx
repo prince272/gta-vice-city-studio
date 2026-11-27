@@ -1,9 +1,13 @@
+import {CanvasLayers,SourceCanvas} from "./canvas-layers"
 import {ContextMenuItem} from "@/components/ui/context-menu"
-import {Copy,ClipboardPaste,Trash2,BringToFront,SendToBack,RotateCcw} from "lucide-react"
+import {AlignStartVertical,AlignCenterVertical,AlignEndVertical,AlignStartHorizontal,AlignCenterHorizontal,AlignEndHorizontal,
+  AlignHorizontalSpaceBetween,AlignVerticalSpaceBetween} from "lucide-react"
+import {arrangementCommands,arrangementLabels,type Arrangement,type ArrangementControls,type ArrangementRestrictions} from "../../designer/selection-arrangement"
+import {Copy,ClipboardPaste,Trash2,BringToFront,SendToBack,RotateCcw,Plus} from "lucide-react"
 import {cornerRadiusFields,isCornerRadius,requiredRadius,rectangleRadius,type CornerRadiusField} from "../../core/rectangle-radius"
 import {groupedColours,type SelectionPaint} from "./selection-colours"
 import type {ColourMembers} from "../../core/menu-document"
-import {canResetHierarchyOrder,canResetHierarchyParents,hierarchyAncestors,hierarchyOrderGroups,hierarchyPaintOrder,isContainerPreset,sourceLayoutPoint} from "../../core/menu-document"
+import {isVisualCommand,registeredVisualCommands,canResetHierarchyOrder,canResetHierarchyParents,eligiblePresets,hierarchyAncestors,hierarchyOrderGroups,hierarchyPaintOrder,isContainerPreset,resolveDesignNavigationTarget,sourceLayoutPoint} from "../../core/menu-document"
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import {usePanelRef,type Layout,type LayoutChangedMeta} from "react-resizable-panels"
@@ -13,7 +17,7 @@ import { AppWindow, ChevronDown,ChevronUp, CircleAlert, CopyPlus, File, FolderOp
 import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,DropdownMenuRadioGroup,
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,DropdownMenuRadioGroup,DropdownMenuSeparator,
   DropdownMenuCheckboxItem,DropdownMenuGroup,DropdownMenuRadioItem,DropdownMenuSub,DropdownMenuSubTrigger,DropdownMenuSubContent } from "@/components/ui/dropdown-menu"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable"
 import { ScrollArea, ScrollAreaContent } from "@/components/ui/scroll-area"
@@ -21,6 +25,24 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Spinner } from "@/components/ui/spinner"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { ConnectDialog } from "./connect-dialog"
+import {DrawingGuideOptions} from "./drawing-guides"
+import {MouseSampleMenu} from "./mouse-sample-menu"
+import {GraphicsSampleMenu} from "./graphics-sample-menu"
+import {legacyFlag,legacyScreens,legacyValueParts} from "../../core/legacy-menu"
+import {standardMenuLayout,ordinaryScreenSpecs,standardMenuLayoutError} from "../../core/standard-menu-preview"
+import {defaultGraphicsSample,graphicsHelperAlpha,graphicsHelperKey,graphicsScreen,graphicsValueOwners,focusGraphicsSample,resetGraphicsSample,type GraphicsSample} from "../../core/graphics-settings"
+import {controllerHelperKey,controllerScreen,resetControllerSample} from "../../core/controller-settings"
+import {helperFadeAlpha} from "../../core/menu-helper"
+import {hasMenuEditorFlags,highlightOwners,ordinaryHighlight} from "../../core/standard-menu-parts"
+import {boundSetting,sourceSetting,settingRegistry,settingSample,adjustSetting} from "../../core/setting-assignments"
+import {barChange,barLayout} from "../../core/segmented-slider"
+import {defaultDisplaySample,displayScreen,stepDisplaySample,settingSliders,displayValueOwners,type DisplaySample} from "../../core/display-settings"
+import {audioAvailability,audioHelperAlpha,audioHelperKey,audioScreen,audioValueOwners,defaultAudioSample,radioField,radioLayout,radioMotion,radioOwner,radioSettled,radioStations,selectedStationArt,stationProperty,isRadioRootField,type AudioSample} from "../../core/audio-settings"
+import {displaySliderBox} from "../../designer/display-slider"
+import {isStandardRow,standardPlacementDraft} from "../../core/standard-menu-preview"
+import {helperMessageParents,helperMessages} from "../../core/standard-menu-preview"
+import {helperCaption} from "../../designer/standard-menu-text"
+import {defaultMouseSample,mouseScreen,mouseValueOwners,type MouseSample} from "../../core/mouse-settings"
 import { useDocuments, DocumentsBar, PersistDocumentWorkspace } from "./documents"
 import {arrangeHierarchy,axisPolicy,containerEdges} from "../../designer/container-scene"
 import {OutroDesignCanvas} from "./outro-stage"
@@ -33,30 +55,38 @@ import {CursorPreviewMenu,type CursorSample} from "./cursor-preview"
 import {cursorWidth,cursorHeight,cursorHotspotX,cursorHotspotY,cursorShadowX,cursorShadowY,cursorTint,
   cursorShadowTint,cursorVisible,cursorCondition,mainCursor,mainCursorSprite,mainCursorShadow,
   type CursorAppearance} from "../../core/menu-cursor"
-import { ElementActions, ElementProperties, GameLanguageProperty, SelectionProperties, SharedDesignProperties, SharedDesignPicker, SharedDesignUses, type SurfaceItem } from "./element-properties"
+import { ElementActions, ElementProperties, GameLanguageProperty, SelectionProperties, SharedDesignProperties, SharedDesignPicker, SharedDesignUses, type SurfaceItem, type VisualStateSource } from "./element-properties"
 import {Workflow,Ellipsis} from "lucide-react"
 import {lazy,Suspense} from "react"
-import {navigationGraph} from "../../core/navigation-graph"
+import {effectiveMenuAction,navigationGraph,stoppedEntryOnArrival,stoppedMenuDestination} from "../../core/navigation-graph"
 import type {GraphView,MapCommands} from "./navigation-map"
 import { AssetsBrowser, type AssetSelection } from "./assets-browser"
 import {History} from "./history"
 import { formatStudioNumber,normalizeAuthoredNumber } from "../../core/number-format"
-import { authoredInstance, canAssignMenuNavigation, mainMenuInteractionOwner, mainHeading, mainBackdrop, mainBackground, mainFrames, mainMenuPadding,
+import { authoredInstance, emptyScreenHierarchy, screenHierarchy, canAssignMenuNavigation, mainMenuInteractionOwner, mainHeading, mainBackdrop, mainBackground, mainFrames, mainMenuPadding,
   containerLayout,HitArea, hitAreaError, hitInsetFields, paddedSize, paddingFields, paddingAxisFields, isPaddingField, type PaddingField, surfaceOpacity, textureAddress, textureFilter, imageFit, imageAlignX, imageAlignY, buttonStateImages,buttonLayoutError,buttonCrop,buttonCropLimits,imageCrop, imageCropError, imageCropLimit, imageCropFields, ImageFit,
   stockImageLayout, supportsCaptionTypography, imageTransformFor, imageOverflow, aspectLock, lockedDimensionEdit, imageSizeBounds, imageSizeLimits, isImageSizeLimit,
   surfaceCorner, surfaceRadius, layoutAnchorX, layoutAnchorY, LayoutAnchor, editorVisibility, runtimeVisibility, sharedImageOwner, sharedImageTarget, surfaceBackingError, isImageSurfaceField,
   sourceStyleKind,sourceStyleKinds,isSourceStyleDefinition, mainMenu, mainMenuRowPermission, interactionReferences, previewFocusOrder, previewSelectionFocusOrder, focusOrder, focusInitial, runtimeCondition,
   focusDirections, settledMenuCondition, mainMenuLayout, mainMenuLayoutError, defaultMenuTextMargin,
-  type CaptionTypographyOwner, type ImageCrop, type ImageLayout, type ImageOverflow, type LayoutBox } from "../../core/menu-document"
+  type CaptionTypographyOwner, type ImageCrop, type ImageLayout, ImageOverflow, type LayoutBox } from "../../core/menu-document"
 import { captionContent, captionError, defaultMenuFontSize, headingNumberFields, headingShadowX, headingShadowY,
   type CaptionFallback, captionWordingFields, isCaptionField, isCaptionWordingField, isLocalizedCaptionField, isTranslationField, localizeCaption, projectCaptionTreatment, resolveCaption, studioCaptionResources, textSize, translationFields,
   type CaptionField, type CaptionValues } from "../../core/menu-caption"
 import {captionEffectColours,captionEffectNumbers,headingPassOffsets,isCaptionEffect} from "../../core/caption-effects"
 import {alignmentFraction,captionTypography,captionTypographyFields,selectionCaptionMetrics,sharedCaptionLayoutFields,isSharedCaptionLayoutField,type SharedCaptionLayoutField,isCaptionWrapField,captionWrapError,usesAuthoredCaptionTypography,textBackground,textBackgroundOnly,textOutlineWidth,textShadowOffset,TextAlign,TextWrap,
   typographyValue,lineSpacingError,type TypographyField} from "../../core/caption-typography"
-import { defaultGameLanguage, dictionaryAssets, gameLanguage, type GameTextInventory } from "../../core/game-text"
+import { defaultGameLanguage, dictionaryAssets, gameLanguage, type GameTextInventory,type MissionTables } from "../../core/game-text"
+import {isToggleImage,isValueLayoutField,settingCaptionLabels,togglePresentation,toggleRow,valueLayoutSpecs} from "../../core/setting-value-captions"
 import {defaultFaceIds, menuEntryTextRole, sourceFontRole, unavailableAssignedFace, textFace, type FontFaceId, type StudioFontFace } from "../../core/font-resources"
-import { fileMessageKey,hasStandardMenuPreview, optionsScreen, hasSourcePrompt, promptKey, promptCaptionOwner, promptCaptionContext, promptStates, sampledPromptState, standardMenuTextRole, type PromptSamples } from "../../core/standard-menu-preview"
+import {isSkinResource,skinLayout,skinListValue,skinScreen,skinTextOwners,type SkinResource} from "../../core/skin-setup"
+import {initialMap,isMapHeadingField,mapLegendHeading,mapLayout,mapOwner,mapScreen,mapTextOwners,mapView,stadiumPoint,tileOwner,type MapSample} from "../../core/game-map"
+import {readMapSave,type RadarSnapshot} from "../../core/map-radar"
+import type {GameMapPreview} from "../../designer/game-map"
+import {defaultKeyboardSample,keyboardCell,keyboardFitSample,keyboardFocus,keyboardFocusOwner,keyboardMissingBinding,keyboardScreen,keyboardTextOwners,type KeyboardSample} from "../../core/keyboard-controls"
+import {KeyboardSampleMenu} from "./keyboard-sample-menu"
+import {useSkinPreview} from "./skin-preview"
+import { briefMessageOwners,briefsScreen,briefText,sampleBriefs,type BriefSample,statisticTextOwners,statsScreen,fileMessageKey,hasStandardMenuPreview,helperOwner,helperSourceKey,isHelperInset, optionsScreen, hasSourcePrompt, promptKey, promptCaptionOwner, promptCaptionContext, promptStates, sampledPromptState, standardMenuTextRole,standardRowGeometry,type PromptSamples } from "../../core/standard-menu-preview"
 import { hudBankFontSize, hudBankOwners, hudBankScale, hudScreen } from "../../core/hud-bank-captions"
 import { installImageCatalogue, imageMaskError, imageRepeatable, imageTileError, imageWrapError, imageOwner, frontendImages, frontendMasks, isImageResourceField, resolveImage, type ImageId, type MaskId,
   type ImageResourceField, type ImageResourceValues } from "../../core/image-resources"
@@ -66,8 +96,8 @@ import { appearanceSamples, appearanceStates, colourChannels, colourHex, fieldSt
 import {buttonAppearance,buttonReferences,buttonArtworkReference,buttonCoordinatesOutsideClamp,buttonArtworkMapping,buttonArtworkSize,buttonContentEnvelope,buttonImage,buttonSampler,buttonImageWrapError,isButtonArtworkField,isButtonResource,ButtonTreatment,type ButtonArrangement,
   type ButtonEasing,type ButtonTransition,type ButtonResourceField} from "../../core/menu-button"
 import { mainLogo,movable,elementNumbers,lockingOwner,fitView,zoomPresets,offsetPosition,mainMenuGeometry,mainMenuSize,mainMenuHitSettings,selectionLayoutEdit,PlacementMode,SizingMode,TextureAddress,TextureFilter,
-  nameValidationMessage,validInstanceName,type SizeMeasurement,type FieldValues,type MenuTextRow,type MovableElement,type Point,type CanvasView,type AuthoredRevision,type EditCommand,
-  isTransformField,type SharedCaptionField,type SharedCaptionFields } from "../../core/menu-document"
+  nameValidationMessage,validInstanceName,type SizeMeasurement,type FieldValues,type MenuEntry,type MenuTextRow,type MovableElement,type Point,type CanvasView,type AuthoredRevision,type EditCommand,
+  isTransformField,isSourceStyleField,type CanvasGeometryGesture,type TransformCommand,type SharedCaptionField,type SharedCaptionFields } from "../../core/menu-document"
 import {commonReading} from "../../core/inspector-presentation"
 import {clampUvError,editedOutsideClamp,frameCornerColour,frameCorners,framePoints,frameTexture,frameUvFields,frameUvs,frameVertexFields,spriteUvValues,spriteUvBias,spriteUvNumbers,type FrameNumbers,type FramePoint} from "../../core/menu-frame"
 import {backdropMotionNumbers,backdropPreviousScreens,fadeIncrement,fadeThreshold,motionStyle,motionStyles,targetSpan} from "../../core/menu-backdrop"
@@ -75,6 +105,10 @@ import {highlightEnabledShadow,highlightFade,highlightFill,highlightMotion,highl
   highlightShadowOffset,mainHighlight,mainHighlightShadow,type HighlightReadout} from "../../core/menu-highlight"
 import previewSizes from "../../../resources/catalogue/preview-sizes.json"
 import { Elements } from "./features/interface-tool/elements/elements"
+import {placementViewport,presetDragFormat,type PresetGesture,type PresetTransport} from "./preset-insertion"
+import {PanSurface} from "./pan-surface"
+import {physicalSlot,slotPanel,slotSample,slotSamples,slotScreen} from "../../core/file-slots"
+import {Hand,MousePointer2} from "lucide-react"
 import { Field,FieldError,FieldGroup,FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import "./styles/studio.css"
@@ -149,10 +183,13 @@ function Menu({ label, children, name, tooltip, overlay, triggerClassName }: {
     <DropdownMenuContent finalFocus={overlay?false:undefined} align="start" className="w-max min-w-36">
     {children}</DropdownMenuContent></DropdownMenu>
 }
-function CanvasViewCommands({zoom,changeZoom,fit,previewId,changePreview,canZoom,mapOpen,canOpen,switchMap,trigger}:{
+const arrangementIcons={left:AlignStartVertical,center:AlignCenterVertical,right:AlignEndVertical,
+  top:AlignStartHorizontal,middle:AlignCenterHorizontal,bottom:AlignEndHorizontal,
+  horizontal:AlignHorizontalSpaceBetween,vertical:AlignVerticalSpaceBetween}
+function CanvasViewCommands({zoom,changeZoom,fit,previewId,changePreview,canZoom,mapOpen,canOpen,switchMap,trigger,arrange,restrictions}:{
   zoom:number;changeZoom:(value:number)=>void;fit:()=>void;previewId?:keyof typeof previewSizes
   changePreview:(value:keyof typeof previewSizes)=>void;canZoom:boolean;mapOpen:boolean;canOpen:boolean
-  switchMap:()=>void;trigger:React.RefObject<HTMLButtonElement|null>
+  switchMap:()=>void;trigger:React.RefObject<HTMLButtonElement|null>;arrange?:(command:Arrangement)=>void;restrictions:ArrangementRestrictions
 }){
   const host=useRef<HTMLDivElement>(null),widths=useRef(new Map<string,number>())
   const [overflow,setOverflow]=useState<0|1|2>(0)
@@ -173,7 +210,7 @@ function CanvasViewCommands({zoom,changeZoom,fit,previewId,changePreview,canZoom
         return keys.reduce((sum,k)=>sum+(widths.current.get(k)??widths.current.get("map")??0),0)+gap*Math.max(0,keys.length-1)
       }
       const levels=canZoom?["zoom","fit"]:[]
-      const all=[...(previewId?["size"]:[]),...levels,"map"]
+      const all=[...(arrange?["align"]:[]),...(previewId?["size"]:[]),...levels,"map"]
       setOverflow(width(all)<=available?0:width([...levels,"more"])<=available?1:2)
     }
     measure()
@@ -181,14 +218,29 @@ function CanvasViewCommands({zoom,changeZoom,fit,previewId,changePreview,canZoom
     observer.observe(workspace);observer.observe(group)
     for(const el of bar.children)if(el!==group)observer.observe(el)
     return ()=>observer.disconnect()
-  },[canZoom,previewId,mapOpen,zoom,overflow])
+  },[canZoom,previewId,mapOpen,zoom,overflow,!!arrange])
+  const unavailable=[...new Set(Object.values(restrictions))]
+  const arrangeItems=arrange && <>
+    {([["Alignment",arrangementCommands.slice(0,6)],["Distribution",arrangementCommands.slice(6)]] as const).map(([label,commands],index)=>
+      <DropdownMenuGroup key={label} aria-label={label}>
+        {!!index && <DropdownMenuSeparator/>}
+        {commands.map(command=>{
+          const Icon=arrangementIcons[command],reason=restrictions[command]
+          return <DropdownMenuItem key={command} disabled={!!reason} aria-description={reason} title={reason}
+            onClick={()=>arrange(command)}><Icon/>{arrangementLabels[command]}</DropdownMenuItem>
+        })}
+      </DropdownMenuGroup>)}
+    {unavailable.map(reason=><div key={reason} role="status" className="max-w-64 px-2 py-1 text-xs text-muted-foreground">{reason}</div>)}
+  </>
   const zoomItems=zoomPresets.filter(level=>!mapOpen||level<=3).map(level=>
     <DropdownMenuItem key={level} onClick={()=>changeZoom(level)}>{formatStudioNumber(level*100)}%</DropdownMenuItem>)
   const sizeItems=previewId && <DropdownMenuRadioGroup value={previewId} onValueChange={value=>{
     if(value==="standard"||value==="wide")changePreview(value)
   }}>{Object.entries(previewSizes).map(([id,size])=><DropdownMenuRadioItem key={id} value={id} closeOnClick>
     {formatStudioNumber(size.width)} × {formatStudioNumber(size.height)}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup>
-  return <div ref={host} className="ms-auto flex shrink-0 items-center gap-1">
+  return <div ref={host} className="flex flex-1 items-center justify-end gap-1">
+    {!overflow && arrange && <span data-command="align" className="me-auto"><Menu name="Align" label={<><AlignStartVertical/>Align<ChevronDown/></>}>
+      {arrangeItems}</Menu></span>}
     {!overflow && previewId && <span data-command="size"><Menu name="Preview Size" label={<><Monitor/>
       {formatStudioNumber(previewSizes[previewId].width)} × {formatStudioNumber(previewSizes[previewId].height)}<ChevronDown/></>}>{sizeItems}</Menu></span>}
     {canZoom && overflow!==2 && <><span data-command="zoom"><Menu name="Zoom" label={<><ZoomIn/>
@@ -198,6 +250,8 @@ function CanvasViewCommands({zoom,changeZoom,fit,previewId,changePreview,canZoom
       <Workflow/></TooltipTrigger><TooltipContent>Navigation Map</TooltipContent></Tooltip>:
       <DropdownMenu><DropdownMenuTrigger render={<Button data-command="more" ref={trigger} variant="ghost" size="icon-sm" aria-label="More"/>}>
         <Ellipsis/></DropdownMenuTrigger><DropdownMenuContent align="end">
+          {arrange && <DropdownMenuSub><DropdownMenuSubTrigger><AlignStartVertical/>Align</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>{arrangeItems}</DropdownMenuSubContent></DropdownMenuSub>}
           {previewId && <DropdownMenuSub><DropdownMenuSubTrigger>Preview Size</DropdownMenuSubTrigger>
             <DropdownMenuSubContent>{sizeItems}</DropdownMenuSubContent></DropdownMenuSub>}
           {canZoom && overflow===2 && <><DropdownMenuSub><DropdownMenuSubTrigger>Zoom</DropdownMenuSubTrigger>
@@ -258,6 +312,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const activeFolder=useRef("")
   const dialogLease=useRef<string|null>(null)
   const [name, setName] = useState("")
+  const [inventoryHash,setInventoryHash]=useState("")
   const [identity,setIdentity] = useState("")
   const [imageResizeDraft,setImageResizeDraft]=useState<{identity:string;element:MovableElement;box:LayoutBox}>()
   const previewImageResize=useCallback((element?:MovableElement,box?:LayoutBox)=>{
@@ -328,11 +383,17 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   },[identity,fontOverrides,originalFonts,stateFonts,originalStateFonts,playing,rememberDesignFace])
   const englishSourceDigest=useRef("")
   const [english,setEnglish] = useState<Readonly<Record<string,string>>>({})
+  const [englishMissions,setEnglishMissions]=useState<MissionTables>()
   const [inventory,setInventory] = useState<GameTextInventory>(emptyGameText)
   const pendingGameText=useRef<{identity:string;gameText:GameTextInventory}|null>(null)
   const owner=useRef<{identity:string;state:AuthoredRevision}|null>(null)
   const edits=useRef(Promise.resolve())
   const pendingEdit=useRef<Promise<boolean>|null>(null)
+  const [persistence,setPersistence]=useState<StudioPersistence>()
+  const writeNotice=useRef<StudioPersistence|undefined>(undefined)
+  type SubmittedWrite={identity:string;revision:number;submit:(retryToken?:string)=>Promise<boolean>}
+  const submittedWrite=useRef<SubmittedWrite|undefined>(undefined)
+  const failedWrite=useRef<SubmittedWrite|undefined>(undefined)
   const [message, setMessage] = useState("")
   const [elementClipboard,setElementClipboard]=useState<{identity:string;token:string}>()
   const pendingCopy=useRef<{identity:string;ready:Promise<string|undefined>}|undefined>(undefined)
@@ -356,6 +417,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const docs = useDocuments(identity,setMessage,()=>pendingEdit.current,authored?.editor,localized,authored?.instances,authored?.bindings,authored?.hierarchy,activeShared)
   const focusAfterPartOpen=useRef<string|null>(null)
   const {selectionBatch,setSelectionBatch}=docs
+  const activeHierarchy=screenHierarchy(authored?.hierarchy,docs.active)
+  const canvasHierarchy=useMemo(()=>activeHierarchy??emptyScreenHierarchy(docs.active),[activeHierarchy,docs.active])
   const locked=(element:string)=>!!lockingOwner(element,authored?.editor,authored?.hierarchy)
   const preview=previewSizes[docs.previewSize]
   const [busy, setBusy] = useState(false)
@@ -370,9 +433,15 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const navigationOpen=!!identity && navigationSession===identity
   const navigationViews=useRef(new Map<string,GraphView>())
   const mapCommands=useRef<MapCommands|null>(null),mapTrigger=useRef<HTMLButtonElement>(null)
+  const arrangementControls=useRef<ArrangementControls|null>(null)
+  const [arrangementRestrictions,setArrangementRestrictions]=useState<ArrangementRestrictions>({})
   const [mapZoom,setMapZoom]=useState(1)
-  const graph=useMemo(()=>navigationOpen?navigationGraph(docs.screens,docs.owners,authored?.editor,authored?.bindings,authored??undefined):undefined,
-    [navigationOpen,docs.screens,docs.owners,authored])
+  const graph=useMemo(()=>{
+    if(!navigationOpen)return
+    const wording=captionsFor(authored)
+    return navigationGraph(docs.screens,docs.owners,authored?.editor,authored?.bindings,authored??undefined,
+      id=>authored?.captionOriginals[id]?caption(id,wording[id]).text:undefined)
+  },[navigationOpen,docs.screens,docs.owners,authored,captionLanguage,dictionary,english,studioResources])
   function closeNavigation(){
     setNavigationSession("")
     requestAnimationFrame(()=>mapTrigger.current?.focus({preventScroll:true}))
@@ -387,6 +456,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     if(await docs.open(id,id))closeNavigation()
   }
   const [browserTab,setBrowserTab]=useState("Elements")
+  const [pickerParent,setPickerParent]=useState<string>()
+  useEffect(()=>setPickerParent(undefined),[identity,docs.active,map,playing,busy])
   const [assetTarget,setAssetTarget]=useState<HTMLDivElement|null>(null)
   const [assetContext,setAssetContext]=useState<{asset:AssetSelection;session:string;navigation:number}>()
   const asset=assetContext?.session===identity && assetContext.navigation===docs.navigation.current && browserTab==="Assets"?
@@ -402,6 +473,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   }
   function changeBrowserTab(tab:string){
     if(tab==="Elements"){docs.navigation.current++;setAssetContext(undefined)}
+    else setPickerParent(undefined)
     setBrowserTab(tab)
   }
   const [sharedChoice,setSharedChoice]=useState<{owner:string;design:string}>()
@@ -409,14 +481,128 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const composingNewName=useRef<HTMLInputElement|null>(null)
   const [sharedDraft,setSharedDraft]=useState<{design:string;field:string;value:number|string|Rgba8|null;language?:string}>()
   const [fitZoom,setFitZoom]=useState(0.5)
+  const insertionSurface=useRef<HTMLCanvasElement>(null)
+  const [presetGesture,setPresetGesture]=useState<PresetGesture>()
   const [appearanceSample,setAppearanceSample]=useState<{identity:string;selection:string;sample:AppearanceSample}|null>(null)
   const [interactionPreviewFor,setInteractionPreviewFor]=useState("")
+  const [mapSample,setMapSample]=useState<{identity:string;value:MapSample}>()
+  const [mapSave,setMapSave]=useState<{identity:string;value:RadarSnapshot}>()
+  const mapLoadRequest=useRef(0)
+  useEffect(()=>{mapLoadRequest.current++},[identity])
+  function chooseMapSave(){
+    const entry=document.createElement("input")
+    entry.type="file";entry.accept=".b,.sav"
+    const ticket=++mapLoadRequest.current
+    entry.onchange=async()=>{
+      const file=entry.files?.[0]
+      if(!file)return
+      try{
+        if(file.size>4*1024*1024)throw Error("Choose a Vice City PC save of at most 4 MiB.")
+        const value=readMapSave(new Uint8Array(await file.arrayBuffer()),file.name)
+        if(ticket===mapLoadRequest.current){setMapSave({identity,value});setMapSample({identity,value:initialMap})}
+      }catch(error){if(ticket===mapLoadRequest.current)setMessage(String(error))}
+    }
+    entry.click()
+  }
+  const ordinaryFocusOwner=ordinaryHighlight(docs.active)
+  const ordinaryInteraction=!!ordinaryFocusOwner && interactionPreviewFor===identity+docs.active
+  const sampledGraph=useMemo(()=>interactionPreviewFor===identity+docs.active || docs.active===mainMenu && interactionPreviewFor===identity?
+    navigationGraph(docs.screens,docs.owners,authored?.editor,authored?.bindings,authored??undefined):undefined,
+    [identity,interactionPreviewFor,docs.active,docs.screens,docs.owners,authored])
+  const [sampledArrival,setSampledArrival]=useState<{session:string;screen:string;state:"loaded"|"unloaded";entry?:string}>()
+  const [keyboardPreview,setKeyboardPreview]=useState<{session:string;sample:KeyboardSample}>()
   const [outroImageDraft,setOutroImageDraft]=useState<{identity:string;revision:number;value:StageImageRef}>()
+  const [skinResourceDraft,setSkinResourceDraft]=useState<{identity:string;revision:number;owner:string;field:SkinResource;value:string}>()
+  useEffect(()=>setSkinResourceDraft(undefined),[identity,docs.selected,docs.active,activeShared,map,playing])
   useEffect(()=>setOutroImageDraft(undefined),[identity,docs.selected,docs.active,map,playing])
   const [outroPreview,setOutroPreview]=useState<{session:string;id:string}>()
   const [messagePreview,setMessagePreview]=useState<{session:string;states:PromptSamples}>()
+  const [mousePreview,setMousePreview]=useState<{session:string;sample:MouseSample}>()
+  const mouseSample=mousePreview?.session===identity?mousePreview.sample:defaultMouseSample
+  const [controllerNotice,setControllerNotice]=useState<{session:string;started:number;alpha:number}>()
+  const controllerStarted=controllerNotice?.session===identity?controllerNotice.started:undefined
+  useEffect(()=>{
+    if(controllerStarted===undefined)return
+    if(docs.active!==controllerScreen){setControllerNotice(undefined);return}
+    const timer=window.setInterval(()=>{
+      const alpha=helperFadeAlpha(controllerStarted,performance.now())
+      setControllerNotice(current=>current?.started===controllerStarted?
+        (alpha===0?undefined:current.alpha===alpha?current:{...current,alpha}):current)
+    },11)
+    return ()=>window.clearInterval(timer)
+  },[identity,docs.active,controllerStarted])
+  function restoreControllerDefaults(){
+    setMousePreview({session:identity,sample:resetControllerSample(mouseSample)})
+    setKeyboardPreview(undefined)
+    if(docs.active===controllerScreen)setControllerNotice({session:identity,started:performance.now(),alpha:255})
+  }
+  const [displayPreview,setDisplayPreview]=useState<{session:string;sample:DisplaySample}>()
+  const displaySample=displayPreview?.session===identity?displayPreview.sample:defaultDisplaySample
+  const changeDisplaySample=(sample:DisplaySample)=>setDisplayPreview({session:identity,sample})
+  const [graphicsPreview,setGraphicsPreview]=useState<{session:string;sample:GraphicsSample}>()
+  const graphicsSample=graphicsPreview?.session===identity?graphicsPreview.sample:defaultGraphicsSample
+  const changeGraphicsSample=(sample:GraphicsSample)=>setGraphicsPreview({session:identity,sample})
+  const [graphicsNow,setGraphicsNow]=useState(0)
+  useEffect(()=>{
+    if(graphicsSample.restoredAt===undefined)return
+    const timer=window.setInterval(()=>{
+      const now=performance.now()
+      setGraphicsNow(now)
+      if(!graphicsHelperAlpha(graphicsSample,now))changeGraphicsSample({...graphicsSample,restoredAt:undefined})
+    },11)
+    return ()=>window.clearInterval(timer)
+  },[identity,graphicsSample])
+  const [audioPreview,setAudioPreview]=useState<{session:string;sample:AudioSample}>()
+  const audioSample=audioPreview?.session===identity?audioPreview.sample:defaultAudioSample
+  const providers=useMemo(()=>settingRegistry(docs.screens),[docs.screens])
+  const samples={mouse:mouseSample,display:displaySample,audio:audioSample,graphics:graphicsSample}
+  const [legacyPreview,setLegacyPreview]=useState<{session:string;values:Record<string,boolean>}>()
+  const legacyValues=legacyPreview?.session===identity?legacyPreview.values:{}
+  function providerFor(entry:MenuEntry){
+    return boundSetting(entry,authored?.settingBindings??{},providers)
+  }
+  const inspectedEntry=docs.screen?.entries.find(entry=>entry.id===docs.selected || docs.selected.startsWith(entry.id+"/"))
+  const inspectedProvider=inspectedEntry && providerFor(inspectedEntry)
+  const inspectedBinding=sourceSetting(inspectedProvider)
+  function selectedSettingSample(entry:MenuEntry){
+    const provider=providerFor(entry)
+    return provider && settingSample(provider,samples)
+  }
+  function adjustBoundSetting(entry:MenuEntry,input:"select"|1|-1){
+    const provider=providerFor(entry)
+    if(!provider)return
+    adjustSetting(provider,input,samples,{mouse:sample=>setMousePreview({session:identity,sample}),
+      display:changeDisplaySample,audio:changeAudioSample,graphics:sample=>{
+        if(ordinaryInteraction && docs.active===graphicsScreen && input==="select" && sample.applied["setting.resolution"]!==graphicsSample.applied["setting.resolution"]){
+          const next=docs.screen?.entries.find(candidate=>candidate.slot===5)
+          if(next)highlightPreview.select(next.id)
+        }
+        changeGraphicsSample(sample)
+      }})
+  }
+  const changeAudioSample=(sample:AudioSample)=>setAudioPreview({session:identity,sample})
+  const [radioNow,setRadioNow]=useState(0)
+  const radioValues={...authored?.sharedInherited[radioOwner],...authored?.overrides[radioOwner]} as Record<string,number>
+  const radioPitch=radioField(radioValues,"sp.radio.size")+radioField(radioValues,"sp.radio.gap")
+  useEffect(()=>{
+    const moving=audioSample.radioStarted!==undefined
+    const fading=audioSample.helperStarted!==undefined && !!audioSample.helper && audioSample.helper!=="apply"
+    if(!moving && !fading)return
+    if(docs.active!==audioScreen && docs.active!==displayScreen){changeAudioSample({...audioSample,
+      radioStarted:undefined,direction:undefined,helper:undefined,helperStarted:undefined});return}
+    const timer=window.setInterval(()=>{
+      const now=performance.now()
+      setRadioNow(now)
+      const settled=moving && radioSettled(audioSample,now,radioPitch),expired=fading && !audioHelperAlpha(audioSample,now)
+      if(settled || expired)changeAudioSample({...audioSample,...(settled && {radioStarted:undefined,direction:undefined}),
+        ...(expired && {helper:undefined,helperStarted:undefined})})
+    },fading?11:18)
+    return ()=>window.clearInterval(timer)
+  },[identity,docs.active,audioSample,radioPitch])
   const [optionsAudioUnavailableFor,setOptionsAudioUnavailableFor]=useState<string|null>(null)
   const camera=views[docs.active]??fitView
+  const [panPreview,setPanPreview]=useState<{view:CanvasView;position:Point}>()
+  const paintedCamera=panPreview?.view===camera?{...camera,panX:panPreview.position.x,panY:panPreview.position.y}:camera
   const [sharedSample,setSharedSample]=useState<AppearanceSample>("normal")
   const sharedDefinition=activeShared?authored?.sharedDesigns[activeShared]:undefined
   const selectedShared=authored?.sharedLinks[docs.selected]
@@ -438,30 +624,88 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     if(sharedEditing && sharedEditing.identity===identity){
       const {screen,element,view}=sharedEditing
       if((screen!==docs.active || element!==docs.selected) && !(await docs.open(screen,element)))return
-      setViews(previous=>({...previous,[screen]:view}))
-      void window.studio.camera(identity,screen,view).catch(error=>setMessage(String(error)))
+      const restored={...(views[screen]??view),zoom:view.zoom,panX:view.panX,panY:view.panY}
+      setViews(previous=>({...previous,[screen]:restored}))
+      void window.studio.camera(identity,screen,restored).catch(error=>setMessage(String(error)))
     }
     setSharedEditing(undefined)
     setSharedDraft(undefined)
   }
   const zoom=camera.zoom??fitZoom
-  const sourcePromptStates=promptStates(docs.active)
+  const slotEntry=slotScreen(docs.active)?docs.screen?.entries.find(entry=>entry.id===docs.selected || entry.id+"/date"===docs.selected):undefined
+  const slotIndex=physicalSlot(slotEntry)
+  const sourcePromptStates=slotIndex!==undefined?slotSamples:promptStates(docs.active)
   const promptSamples=messagePreview?.session===identity?messagePreview.states:undefined
-  const sourcePromptState=sampledPromptState(docs.active,promptSamples)
+  const methodState=mouseSample.classic?"classicControls":"standardControls"
+  const sourcePromptState=docs.active===keyboardScreen || docs.active===controllerScreen?methodState:
+    slotIndex!==undefined && slotEntry?promptSamples?.[slotEntry.id]??"empty":sampledPromptState(docs.active,promptSamples)
+  const keyboardMode=sourcePromptState==="classicControls"?"classicControls":"standardControls"
+  const keyCell=keyboardCell(docs.selected,keyboardMode)
+  const keyState=keyboardFitSample(keyboardPreview?.session===identity?keyboardPreview.sample:defaultKeyboardSample,keyboardMode)
+  const keyboardSample=keyboardFocus(keyState,keyCell?.row??keyState.row,keyCell?.column??keyState.column,docs.selected===keyboardScreen+"/back")
+  const changeKeySample=(sample:KeyboardSample)=>setKeyboardPreview({session:identity,sample})
+  const keyboardInteraction=docs.active===keyboardScreen && interactionPreviewFor===identity+keyboardScreen
+  async function interactWithMenu(owner:string){
+    if(!sampledGraph || owner.split("/")[0]!==docs.active)return
+    const action=authored?.bindings[owner]?.["behavior.action"]
+    if(action && isVisualCommand(action)){
+      const source=docs.owners.get(registeredVisualCommands[action].sourceOwners[0])?.entry
+      if(source)changeDisplaySample(stepDisplaySample(source,displaySample,1))
+      return
+    }
+    const retained=sampledArrival
+    const inherited=retained?.session===identity && retained.screen===docs.active?retained.state:undefined
+    const root=docs.active==="MENUPAGE_PAUSE_MENU"?"loaded":docs.active==="MENUPAGE_START_MENU"?"unloaded":undefined
+    const roots=sampledGraph.nodes.find(node=>node.id===docs.active)?.roots
+    const gameState=sourcePromptState==="loaded" || sourcePromptState==="unloaded"?sourcePromptState:
+      root??inherited??(roots?.includes("MENUPAGE_PAUSE_MENU") && !roots.includes(mainMenu)?"loaded":"unloaded")
+    const state=promptSamples?.[owner]??"empty"
+    const slot=state==="occupied" || state==="corrupt"?state:"empty"
+    const target=stoppedMenuDestination(sampledGraph,owner,{gameState,slot,audioAvailable:!optionsAudioUnavailable,
+      bindingsComplete:!keyboardMissingBinding(keyboardSample,keyboardMode)})
+    const destination=docs.screens.find(screen=>screen.id===target)
+    if(!destination || !target || !(await docs.open(target)))return
+    const back=sampledGraph.edges.some(edge=>edge.owner===owner && edge.target===target && edge.kind==="back")
+    setSampledArrival({session:identity,screen:target,state:gameState,entry:stoppedEntryOnArrival(destination,docs.active,back,authored?.bindings)})
+    setInteractionPreviewFor(target===mainMenu?identity:identity+target)
+    const choices=promptStates(target)
+    const sample=choices?.find(item=>item.id===(target==="MENUPAGE_SAVE_OVERWRITE_CONFIRM"?slot:gameState))
+    if(sample)setMessagePreview(previous=>({session:identity,states:{...(previous?.session===identity?previous.states:{}),[target]:sample.id}}))
+  }
+  const briefSamples=useMemo(()=>{
+    const samples=new Map<string,BriefSample>()
+    if(docs.active===briefsScreen && sourcePromptState==="sampleBriefs"){
+      for(const [slot,entry] of sampleBriefs.entries()){
+        const sample=briefText(entry,dictionary,english,action=>action==="PED_ANSWER_PHONE"?dictionary.FEC_TAB??english.FEC_TAB:undefined,
+          effective?.missionTables,englishMissions)
+        if(sample)samples.set(briefMessageOwners[slot],sample)
+      }
+    }
+    return samples
+  },[docs.active,sourcePromptState,dictionary,english,effective?.missionTables,englishMissions])
+  const selectedBrief=briefSamples.get(docs.selected)
+  const selectedSlot=slotIndex!==undefined?{index:slotIndex,...slotSample(sourcePromptState,slotIndex,dictionary,english)}:undefined
   const selectedCaptionOwner=promptCaptionOwner(docs.selected,sourcePromptState)??docs.selected
+  const settingLabels=[...settingCaptionLabels(docs.selected),...helperMessages(docs.selected)]
+  const helpSelection=helperMessageParents.get(docs.selected)??(helperSourceKey(docs.selected)?docs.selected:undefined)
+  const selectedHelperSlot=docs.active===audioScreen || docs.active===controllerScreen?inspectedEntry?.slot:undefined
+  const lastHelperSlot=useRef<{identity:string;screen:string;slot:number}|null>(null)
+  useEffect(()=>{if(selectedHelperSlot!==undefined)lastHelperSlot.current={identity,screen:docs.active,slot:selectedHelperSlot}},[identity,docs.active,selectedHelperSlot])
+  const inspectedHelperSlot=selectedHelperSlot??(lastHelperSlot.current?.identity===identity && lastHelperSlot.current.screen===docs.active?lastHelperSlot.current.slot:0)
+  const valueLayoutOwner=[docs.selected,docs.selected+"/value",docs.selected+"/date"].find(id=>Object.hasOwn(valueLayoutSpecs(id),"value.align"))
   const fieldOwner=(field:string|undefined)=>isCaptionField(field)?selectedCaptionOwner:docs.selected
   const selectedStatusKey=docs.selected===docs.active+"/small-message/text"?fileMessageKey(docs.active):undefined
-  const selectedPromptKey=selectedStatusKey??(docs.screen && docs.selectedOwner?.entry?.action==="MENUACTION_LABEL" && hasSourcePrompt(docs.screen)?
+  const selectedPromptKey=selectedStatusKey??promptCaptionContext(selectedCaptionOwner)?.key??(docs.screen && docs.selectedOwner?.entry?.action==="MENUACTION_LABEL" && hasSourcePrompt(docs.screen)?
     promptKey(docs.screen,sourcePromptState):undefined)
   const selectedPrompt=selectedPromptKey?resolveCaption({"text.key":selectedPromptKey},dictionary,english):undefined
   const optionsActive=docs.active===optionsScreen
-  const optionsAudioSelected=optionsActive && docs.selectedOwner?.entry?.action==="MENUACTION_LOADRADIO"
+  const optionsAudioSelected=optionsActive && (docs.selectedOwner?.entry?.action==="MENUACTION_LOADRADIO" || docs.selected===helperOwner(docs.active))
   const optionsAudioUnavailable=optionsAudioUnavailableFor===identity
   const outroActive=docs.active===outroScreen
   const outroSample=outroSamples.find(sample=>outroPreview?.session===identity && sample.id===outroPreview.id)??outroSamples[2]
   const standardMenuActive=hasStandardMenuPreview(docs.screen)
   const hudActive=docs.active===hudScreen
-  const hasCanvas=!!name && !navigationOpen && !map && !playing && !busy && (hudActive || standardMenuActive || outroActive || docs.active==="MENUPAGE_START_MENU")
+  const hasCanvas=!!name && !navigationOpen && !map && !playing && !busy && !!docs.screen
   function changeView(view:CanvasView){
     if(!hasCanvas) return
     setViews(all=>({...all,[docs.active]:view}))
@@ -534,7 +778,20 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     return images
   }
   const committedImages=imagesFor(authored)
-  function applyNumber(fields:FieldValues,element:string,field:string,value:number){
+  function applyNumber(fields:FieldValues,element:string,field:string,value:number,localPlacement=true){
+    if(barLayout.owners.includes(element) && Object.hasOwn(barLayout.fields,field)){
+      fields[element]=barChange(fields[element],field,value)
+      return
+    }
+    if(localPlacement && field==="layout.placement" && isStandardRow(element)){
+      const at=standardRowGeometry(docs.owners.get(element)?.screen,element,fields)
+      const limit=elementNumbers(element)
+      if(at && limit){
+        const {captured,error}=standardPlacementDraft(at,fields[element],value,limit)
+        if(!error)fields[element]={...fields[element],...captured,[field]:value}
+        return
+      }
+    }
     const edges=paddingAxisFields(field)
     if(edges.length){
       fields[element]={...fields[element],...Object.fromEntries(edges.map(edge=>[edge,value]))}
@@ -558,7 +815,44 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   }
   const design={...committed}
   const gestureFields=transformDraft?.identity===identity && transformDraft.revision===authored?.revision?transformDraft.fields:undefined
-  for(const [element,fields] of Object.entries(gestureFields??{}))design[element]={...design[element],...fields}
+  function geometryFields(owner:string,proposed:Record<string,number>,saved:AuthoredRevision){
+    const numbers=saved===authored?committed:designNumbers(saved)
+    const before={...saved.originals[owner],...numbers[owner]}
+    const result:Record<string,number>={}
+    const at=movable(owner)?mainMenuGeometry(owner,numbers,saved.originals,saved.hierarchy):
+      standardRowGeometry(docs.owners.get(owner)?.screen,owner,numbers)
+    for(const [field,value] of Object.entries(proposed)){
+      const original=field==="layout.x" && at?at.x:field==="layout.y" && at?at.y:before[field]
+      if(value!==original && Object.hasOwn(before,field))result[field]=value
+    }
+    if(at && (at.placement===PlacementMode.Automatic && ("layout.x" in result || "layout.y" in result) ||
+        at.placement===PlacementMode.AutomaticY && "layout.y" in result)){
+      result["layout.placement"]=PlacementMode.Explicit
+      if(at.placement===PlacementMode.Automatic){
+        result["layout.x"]??=at.x
+        result["layout.y"]??=at.y
+      }
+    }
+    return result
+  }
+  function canvasBoxFields(box:LayoutBox){
+    return {"layout.x":box.x,"layout.y":box.y,"layout.width":box.width,"layout.height":box.height}
+  }
+  const moving=motionDraft?.identity===identity && motionDraft.revision===authored?.revision?motionDraft.positions[docs.selected]:undefined
+  const resizedBox=imageResizeDraft?.identity===identity && imageResizeDraft.element===docs.selected?imageResizeDraft.box:undefined
+  const proposedShared=activeShared && (gestureFields?.[docs.selected]??(resizedBox?canvasBoxFields(resizedBox):moving?{"layout.x":moving.x,"layout.y":moving.y}:undefined))
+  const sharedGeometry=proposedShared && authored && authored.sharedLinks[docs.selected]===activeShared?
+    geometryFields(docs.selected,proposedShared,authored):undefined
+  if(activeShared && sharedGeometry && authored){
+    for(const [owner,designId] of Object.entries(authored.sharedLinks)){
+      if(designId!==activeShared || owner===docs.selected && !gestureFields)continue
+      const inheritedFields=Object.fromEntries(Object.entries(sharedGeometry).filter(([field])=>
+        Object.hasOwn(originals?.[owner]??{},field) && inherits(owner,field)))
+      design[owner]={...design[owner],...inheritedFields}
+    }
+  }else if(!activeShared){
+    for(const [element,fields] of Object.entries(gestureFields??{}))design[element]={...design[element],...fields}
+  }
   const designAppearance={...committedAppearance}
   const designImages={...committedImages}
   if(colourPreview && colourPreview.identity===identity && colourPreview.design===(activeShared||undefined) && colourPreview.selection===selectionKey &&
@@ -575,7 +869,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const {field,value}=selectionDraft
     for(const element of selectionIds){
       if(typeof value==="number")applyNumber(design,element,field,value)
-      else if(isImageResourceField(field))designImages[element]={...designImages[element],[field]:value as ImageId|MaskId|null}
+      else if(isImageResourceField(field))designImages[element]={...designImages[element],[stationProperty(element,field)]:value as ImageId|MaskId|null}
       else if(isAppearanceField(field) && Array.isArray(value))designAppearance[element]={...designAppearance[element],[field]:value}
     }
   }
@@ -589,14 +883,19 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         }
         continue
       }
-      const target=sharedDefinition?.kind==="image"?sharedImageTarget(element,field):field
-      if(!target || isPaddingField(target) && !Object.hasOwn(originals?.[element]??{},target))continue
+      const target=sharedDefinition?.kind==="image"?sharedImageTarget(element,field):stationProperty(element,field)
+      if((target===togglePresentation || isToggleImage(target)) && toggleRow(element)!==element)continue
+      if(isValueLayoutField(target) && !Object.hasOwn(originals?.[element]??{},target))continue
+      if(!target || (isPaddingField(target) || isHelperInset(target)) && !Object.hasOwn(originals?.[element]??{},target))continue
+      if(isMapHeadingField(target) && element!==mapLegendHeading)continue
+      if(isRadioRootField(target) && element!==radioOwner)continue
       const resource=isImageResourceField(target)
       const local=resource?authored.imageOverrides[element]:typeof value==="number"?authored.overrides[element]:authored.appearanceOverrides[element]
       if(field===textColour && !authored.appearanceOriginals[element]?.[textColour] ||
           (field===surfaceOpacity || isSharedCaptionLayoutField(field)) && !Object.hasOwn(originals?.[element]??{},field))continue
       if(isCaptionEffect(field) && !(isAppearanceField(field)?authored.appearanceOriginals[element]?.[field] ||
-          captionEffectColours.some(item=>fieldState(field,item.field) && authored.appearanceOriginals[element]?.[item.field] && mainMenuInteractionOwner(element,authored.instances[element]?.preset)):
+          captionEffectColours.some(item=>fieldState(field,item.field) && authored.appearanceOriginals[element]?.[item.field] &&
+            (mainMenuInteractionOwner(element,authored.instances[element]?.preset) || element===mainHeading || authored.instances[element]?.preset==="text")):
           Object.hasOwn(originals?.[element]??{},field)))continue
       if((field==="layout.width" || field==="layout.height" || field==="layout.sizing") && originals?.[element]?.["layout.sizing"]===undefined)continue
       if((field==="layout.x" || field==="layout.y" || field==="layout.placement" || isTransformField(field) || isImageSizeLimit(field) || field===layoutAnchorX || field===layoutAnchorY) && !Object.hasOwn(originals?.[element]??{},field))continue
@@ -607,7 +906,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           if(field==="image.source" && value===null)delete draft[target as ImageResourceField]
           designImages[element]=draft
         }
-        else if(typeof value==="number")applyNumber(design,element,target,value)
+        else if(typeof value==="number")applyNumber(design,element,target,value,false)
         else if(isAppearanceField(target) && Array.isArray(value))
           designAppearance[element]={...designAppearance[element],[target]:value}
       }
@@ -626,7 +925,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   }
   if(imageDraft?.identity===identity && imageDraft.element===docs.selected)
     designImages[imageDraft.element]={...designImages[imageDraft.element],[imageDraft.field]:imageDraft.value}
-  if(!multiple && typed?.identity===identity && typed.element===fieldOwner(typed.field) && (!typed.language || typed.language===captionLanguage)){
+  if(!multiple && typed?.identity===identity && (typed.element===fieldOwner(typed.field) || settingLabels.some(label=>label.owner===typed.element) ||
+    isValueLayoutField(typed.field) && typed.element===valueLayoutOwner) && (!typed.language || typed.language===captionLanguage)){
     if(typeof typed.value==="number")
       applyNumber(design,typed.element,typed.field,typed.value)
     else if(typeof typed.value==="string")
@@ -638,16 +938,48 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const motionPositions=motionDraft?.identity===identity && motionDraft.revision===authored?.revision?motionDraft.positions:undefined
   const selectedGeometry=originals && movable(docs.selected)?{
     ...mainMenuGeometry(docs.selected,gestureFields?design:committed,originals,authored?.hierarchy),...motionPositions?.[docs.selected],...(resizeDraft && {x:resizeDraft.x,y:resizeDraft.y}),
-  }:undefined
-  const originalGeometry=originals && movable(docs.selected)?mainMenuGeometry(docs.selected,{},originals):undefined
+  }:standardRowGeometry(docs.screen,docs.selected,design)
+  const originalGeometry=originals && movable(docs.selected)?mainMenuGeometry(docs.selected,{},originals):standardRowGeometry(docs.screen,docs.selected)
   const logo=originals && mainMenuGeometry(mainLogo,design,originals,authored?.hierarchy)
   const paintValue=(id:string,field:string)=>design[id]?.[field]??originals?.[id]?.[field]
   const mainMenuDesign=hasCanvas && docs.active==="MENUPAGE_START_MENU"
   const screenLayout=originals && mainMenuLayout(design,originals)
   const validateRowLayout=originals && (docs.selected===mainMenu || !!docs.selectedOwner?.entry && mainMenuDesign)?
     (field:string,value:number)=>mainMenuLayoutError({...committed,
-      [docs.selected]:{...committed[docs.selected],[field]:value}},originals,authored?.hierarchy):undefined
+      [docs.selected]:{...committed[docs.selected],[field]:value}},originals,authored?.hierarchy):
+    (isStandardRow(docs.selected) || ordinaryScreenSpecs(docs.selected))?(field:string,value:number)=>{
+      const at=standardRowGeometry(docs.screen,docs.selected,committed),limits=elementNumbers(docs.selected)
+      const capture=at && limits && field==="layout.placement"?standardPlacementDraft(at,committed[docs.selected],value,limits):undefined
+      return capture?.error??standardMenuLayoutError(docs.screen,{...committed,
+        [docs.selected]:{...committed[docs.selected],...capture?.captured,[field]:value}})
+    }:undefined
   const interactionPreview=mainMenuDesign && interactionPreviewFor===identity
+  const placementContext=JSON.stringify([identity,docs.active,docs.selected,docs.navigation.current,authored?.revision,
+    docs.previewSize,zoom,camera.panX,camera.panY,game.saved,browserTab,navigationOpen,activeShared,interactionPreview,map,playing,busy])
+  const placementEnabled=hasCanvas && camera.tool!=="pan" && !navigationOpen && !activeShared && !interactionPreview && !map && !playing && !busy && !!availableLanguage
+  useEffect(()=>{
+    if(!presetGesture)return
+    const cancel=()=>setPresetGesture(undefined)
+    if(!placementEnabled || presetGesture.context!==placementContext){cancel();return}
+    window.addEventListener("blur",cancel)
+    window.addEventListener("dragend",cancel)
+    return ()=>{window.removeEventListener("blur",cancel);window.removeEventListener("dragend",cancel)}
+  },[presetGesture,placementContext,placementEnabled])
+  const presetTransport:PresetTransport|undefined=placementEnabled?{
+    start(data,source){
+      const surface=insertionSurface.current
+      if(!surface || !authored)return false
+      const definition=source.sharedDesign?authored.sharedDesigns[source.sharedDesign]:undefined
+      const fields=definition?.kind==="caption" || definition?.kind==="button-caption" || definition?.kind==="image"?definition.fields:undefined
+      const token=crypto.randomUUID()
+      data.setData(presetDragFormat,token)
+      data.effectAllowed="copy"
+      setPresetGesture({...source,context:placementContext,token,surface,viewport:placementViewport(surface),
+        anchorX:fields?.[layoutAnchorX]??LayoutAnchor.Start,anchorY:fields?.[layoutAnchorY]??LayoutAnchor.Start,consumed:false})
+      return true
+    },
+    end:()=>setPresetGesture(undefined),
+  }:undefined
   const backdropPreview=useBackdropPreview(identity,mainMenuDesign,
     paintValue(mainBackdrop,fadeIncrement)??backdropMotionNumbers[fadeIncrement].original,
     paintValue(mainBackdrop,fadeThreshold)??backdropMotionNumbers[fadeThreshold].original)
@@ -677,14 +1009,15 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   }
   const interactionOwners=new Set(authored?.focusOrder)
   for(const owner of docs.owners.values()){
-    if(canAssignMenuNavigation(owner.id,owner.instance))interactionOwners.add(owner.id)
+    if(owner.screen?.id===mainMenu && canAssignMenuNavigation(owner.id,owner.instance))interactionOwners.add(owner.id)
   }
   const rowInteraction=new Map([...interactionOwners].map(id=>{
     const permission=mainMenuRowPermission(id,design,originals??{})
-    const bound=!!docs.owners.get(id)?.entry || !!authored?.bindings[id]
+    const owner=docs.owners.get(id)
+    const bound=!!owner && !!effectiveMenuAction(owner,authored?.bindings[id])
     const guard=interactionFor(id)[runtimeCondition]===settledMenuCondition && !menuSettled
     const shown=permission.visible && !hiddenInDesign(id)
-    const hiddenByParent=authored && hierarchyAncestors(id,authored.hierarchy.parents).some(parent=>paintValue(parent,runtimeVisibility)===0)
+    const hiddenByParent=authored && hierarchyAncestors(id,screenHierarchy(authored.hierarchy,id.split("/",1)[0])?.parents??{}).some(parent=>paintValue(parent,runtimeVisibility)===0)
     const usable=permission.visible && !hiddenByParent && permission.enabled && bound
     return [id,{...permission,bound,shown,usable,guard}] as const
   }))
@@ -788,14 +1121,17 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   }:undefined
   const frameTint=colourValue(mainBackdrop,"sp.backdrop.frameTint")
   const moveIncrement="sp.highlight.step",moveThreshold="sp.highlight.interval"
-  const highlightPreview=useHighlightPreview(identity,mainMenuDesign,
-    paintValue(mainHighlight,moveIncrement)??highlightMotion[moveIncrement].original,
-    paintValue(mainHighlight,moveThreshold)??highlightMotion[moveThreshold].original)
   const [highlightReadout,setHighlightReadout]=useState<{identity:string;value:HighlightReadout}>()
+  const [focusClips,setFocusClips]=useState<{identity:string;ids:readonly string[]}>()
+  const clippedFocus=focusClips?.identity===identity?focusClips.ids:[]
+  const inspectFocusClips=useCallback((ids:readonly string[])=>{
+    setFocusClips(previous=>previous?.identity===identity && previous.ids.length===ids.length &&
+      ids.every((id,i)=>id===previous.ids[i])?previous:{identity,ids})
+  },[identity])
   const inspectHighlight=useCallback((value:HighlightReadout|undefined)=>{
     setHighlightReadout(previous=>{
       if(!value) return previous?.identity===identity?undefined:previous
-      if(previous?.identity===identity && value.entry===previous.value.entry && value.phase===previous.value.phase &&
+      if(previous?.identity===identity && value.entry===previous.value.entry && value.label===previous.value.label && value.phase===previous.value.phase &&
         value.bounds.every((coordinate,index)=>coordinate===previous.value.bounds[index])) return previous
       return {identity,value}
     })
@@ -806,20 +1142,13 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     return {selection:{image,mask:null},uvs:frameUvs({...originals?.[id],...design[id]}),
       linear:paintValue(id,textureFilter)===TextureFilter.Linear,wrap:paintValue(id,textureAddress)===TextureAddress.Wrap}
   }
-  const shadowColour=colourValue(mainHighlightShadow,highlightShadowColour)
-  const shadow=!hiddenInDesign(mainHighlightShadow) && paintValue(mainHighlightShadow,highlightEnabledShadow)===1 && shadowColour?{
-    x:paintValue(mainHighlightShadow,highlightShadowOffset[0])!,
-    y:paintValue(mainHighlightShadow,highlightShadowOffset[1])!,colour:shadowColour,
+  const focusOwner=ordinaryFocusOwner??mainHighlight,shadowOwner=focusOwner+"/shadow"
+  const shadowColour=colourValue(shadowOwner,highlightShadowColour)
+  const shadow=!hiddenInDesign(shadowOwner) && paintValue(shadowOwner,highlightEnabledShadow)===1 && shadowColour?{
+    x:paintValue(shadowOwner,highlightShadowOffset[0])!,
+    y:paintValue(shadowOwner,highlightShadowOffset[1])!,colour:shadowColour,
   }:undefined
-  const selectionFill=colourValue(mainHighlight,highlightFill)
-  const highlight=originals && selectionFill && !hiddenInDesign(mainHighlight)?{
-    ...highlightPreview.preview,offsets:highlightOffsets({...originals[mainHighlight],...design[mainHighlight]}),
-    fill:paintValue(mainHighlight,"surface.fill")===0?null:selectionFill,opacity:opacity(mainHighlight),
-    followFade:paintValue(mainHighlight,highlightFade)===1,shadow,
-    jitterX:paintValue(mainHighlight,"sp.highlight.jitterX")!,jitterY:paintValue(mainHighlight,"sp.highlight.jitterY")!,
-    style:motionStyles.find(option=>option.value===paintValue(mainHighlight,motionStyle))?.value??0,
-    texture:polygonTexture(mainHighlight),stroke:surfaceStroke(mainHighlight),
-  }:undefined
+  const selectionFill=colourValue(focusOwner,highlightFill)
   function frameFill(mode:number|undefined,appearance:AppearanceValues|undefined,tint:Rgba8){
     return mode===0?null:appearance?.["surface.color"]??(mode===2?[255,255,255,255] as const:tint)
   }
@@ -840,24 +1169,76 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     return typeof face==="number"?face:id?null:undefined
   }
   const previousDocument=mainMenuDesign?docs.screens.find(screen=>screen.id===previousCaptionScreen):undefined
-  const previousPromptState=previousDocument && sampledPromptState(previousDocument.id,promptSamples)
+  const skinResources={...authored?.skinResources}
+  if(skinResourceDraft?.identity===identity && skinResourceDraft.revision===authored?.revision && skinResourceDraft.owner===docs.selected){
+    skinResources[docs.selected]={...skinResources[docs.selected],[skinResourceDraft.field]:skinResourceDraft.value}
+  }
+  if(sharedDraft && activeShared===sharedDraft.design && isSkinResource(sharedDraft.field) && typeof sharedDraft.value==="string"){
+    for(const [owner,design] of Object.entries(authored?.sharedLinks??{})){
+      if(design===activeShared && inherits(owner,sharedDraft.field))skinResources[owner]={...skinResources[owner],[sharedDraft.field]:sharedDraft.value}
+    }
+  }
+  const skins=useSkinPreview(identity,hasCanvas && docs.active===skinScreen,skinListValue(design[skinLayout.list],"sp.skin.rows"),skinResources)
+  const sessionMap=mapSample?.identity===identity?mapSample.value:initialMap
+  const gameMap:GameMapPreview|undefined=docs.active===mapScreen?{
+    sample:sessionMap,view:mapView(preview.width,preview.height,design[mapOwner],sessionMap),
+    snapshot:mapSave?.identity===identity?mapSave.value:{name:"Stadium",player:{...stadiumPoint,z:0},traces:[]},
+    tiles:mapLayout.tiles.map(id=>{
+      const owner=tileOwner(id)
+      return {id,image:selectedImage(owner,designImages)!,layout:imageLayout(owner),
+        opacity:paintValue(owner,surfaceOpacity)??1,filter:design[owner]?.["image.filter"]}
+    }),legend:!!displaySample["setting.mapLegend"],interact:interactionPreviewFor===identity+mapScreen,
+    change:value=>setMapSample({identity,value}),toggleLegend:()=>changeDisplaySample({...displaySample,"setting.mapLegend":displaySample["setting.mapLegend"]?0:1}),
+    back:()=>void interactWithMenu(mapScreen+"/entry/0")
+  }:undefined
+  const previousPromptState=previousDocument && (previousDocument.id===controllerScreen || previousDocument.id===keyboardScreen?
+    methodState:sampledPromptState(previousDocument.id,promptSamples))
   const standardDocument=standardMenuActive?docs.screen:previousDocument
+  const documentHelper=standardDocument && helperOwner(standardDocument.id)
   const standardType=Object.fromEntries((standardDocument?
-    [standardDocument.id+"/heading",...standardDocument.entries.map(row=>row.id),...(fileMessageKey(standardDocument.id)?[standardDocument.id+"/small-message/text"]:[])]:[]).map(id=>{
+    [standardDocument.id+"/heading",...standardDocument.entries.map(row=>row.id),...(documentHelper?[documentHelper]:[]),...(legacyScreens.has(standardDocument.id)?legacyValueParts(standardDocument.id).map(part=>standardDocument.id+"/"+part.path):standardDocument.id===mapScreen?mapTextOwners:standardDocument.id===keyboardScreen?keyboardTextOwners:standardDocument.id===skinScreen?skinTextOwners:standardDocument.id===displayScreen?displayValueOwners:standardDocument.id===graphicsScreen?graphicsValueOwners:standardDocument.id===audioScreen?audioValueOwners:standardDocument.id===mouseScreen?mouseValueOwners:
+      standardDocument.id===briefsScreen?briefMessageOwners:standardDocument.id===statsScreen?statisticTextOwners:slotScreen(standardDocument.id)?standardDocument.entries.filter(row=>physicalSlot(row)!==undefined).map(row=>row.id+"/date"):[]),...(fileMessageKey(standardDocument.id)?[standardDocument.id+"/small-message/text"]:[])]:[]).map(id=>{
     const resource=promptCaptionOwner(id,standardMenuActive?sourcePromptState:previousPromptState)??id
+    const settingEntry=standardDocument?.entries.find(entry=>entry.id===id)
     const reference=fontOverrides?.[id],status=fontStatus(reference)
+    const measured=settingSliders.has(id) && design[id]?.["layout.sizing"]===SizingMode.Fixed?measureSettingSlider(id,design,designCaptions):undefined
+    const fixed=measured && {x:measured.x,y:measured.y,width:design[id]?.["layout.width"]??originals?.[id]["layout.width"]??measured.width,
+      height:design[id]?.["layout.height"]??originals?.[id]["layout.height"]??measured.height,clip:(design[id]?.[imageOverflow]??originals?.[id][imageOverflow])===ImageOverflow.Clip}
     const colour=designAppearance[id]?.[textColour]??authored?.appearanceOriginals[id]?.[textColour]
-    return [id,{colour:colour && colourHex(colour),size:design[id]?.[textSize]??originals?.[id]?.[textSize]??defaultMenuFontSize,
+    const localColour=designAppearance[id]?.[textColour]
+    return [id,{colour:colour && colourHex(colour),localColour:localColour && colourHex(localColour),size:design[id]?.[textSize]??originals?.[id]?.[textSize]??defaultMenuFontSize,
+      rightInset:design[id]?.["sp.helper.right"],bottomInset:design[id]?.["sp.helper.bottom"],fixed,
+      setting:settingEntry && (legacyFlag(settingEntry)?{
+        key:legacyValues[settingEntry.id]?"FEM_ON":"FEM_OFF",text:undefined,progress:undefined,graphics:undefined,
+        disabled:false,adjustable:false,repeatArrow:false,
+      }:selectedSettingSample(settingEntry)),
+      brief:briefSamples.get(id),
+      valueAlign:design[id]?.["value.align"],valueGap:design[id]?.["value.gap"],
+      toggle:toggleRow(id)===id?{mode:design[id]?.[togglePresentation]??0,
+        checkedImage:designImages[id]?.["toggle.checkedImage"] as ImageId|null|undefined,
+        uncheckedImage:designImages[id]?.["toggle.uncheckedImage"] as ImageId|null|undefined}:undefined,
+      optionCaptions:id.endsWith("/value") || id===documentHelper?Object.fromEntries(
+        (id===documentHelper?helperMessages(id):settingCaptionLabels(id)).map(part=>[part.key,caption(part.owner,designCaptions[part.owner])])):undefined,
       face:fontHandle(reference),pending:!!reference && status===undefined,
       caption:authored?.captionOriginals[resource]?caption(resource,designCaptions[resource]):undefined}]
   }))
   const rowSelection=movable(docs.selected) && docs.selected!==mainLogo && docs.selected!==mainBackdrop && docs.selected!==mainBackground && !isHeading(docs.selected) && !isContainer(docs.selected) && !isAuthoredImage(docs.selected)
     ?docs.selected:undefined
   const buttonSelection=rowSelection && mainMenuInteractionOwner(rowSelection,authored?.instances[rowSelection]?.preset)?rowSelection:undefined
-  const sampleSelection=buttonSelection && selectionIds.every(id=>mainMenuInteractionOwner(id,authored?.instances[id]?.preset))
-    ?selectionIds:buttonSelection?[buttonSelection]:[]
+  const boundVisual=(id:string)=>!!rowInteraction.get(id)?.bound && (id===mainLogo || id===mainHeading ||
+    authored?.instances[id]?.preset==="image" || authored?.instances[id]?.preset==="text")
+  const stateOwner=(id:string)=>mainMenuInteractionOwner(id,authored?.instances[id]?.preset) || boundVisual(id)
+  const sampleSelection=selectionIds.every(stateOwner)?selectionIds:stateOwner(docs.selected)?[docs.selected]:[]
   const activeSample=appearanceSample?.identity===identity && appearanceSample.selection===selectionKey?appearanceSample.sample:"normal"
   const sampleFor=(element:string)=>sampleSelection.includes(element)?activeSample:"normal"
+  function visualStates(id:string,focused?:string,hovered?:string,pressed?:string):readonly AppearanceState[]{
+    if(!stateOwner(id))return []
+    const row=rowInteraction.get(id)
+    const disabled=!!row && (!row.enabled || row.bound && row.guard)
+    if(!interactionPreview)return sampleLayers(disabled?"disabled":sampleFor(id))
+    return [...(focused===id?["selected","focused"] as const:[]),...(hovered===id?["hovered"] as const:[]),
+      ...(pressed===id?["pressed"] as const:[]),...(disabled?["disabled"] as const:[])]
+  }
   const resolvedFace=(element:string,sample=sampleFor(element))=>
     resolveSampleField(fontOverrides?.[element],textFace,stateFonts?.[element],sample,originalStateFonts?.[element])
   const resolvedSize=(element:string,fields:FieldValues,sample=sampleFor(element))=>
@@ -871,7 +1252,78 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       : undefined
     return resolveCaption(effectiveValues,dictionary,english,translation,studioResources)
   }
-  const selectedFaceId=resolvedFace(docs.selected)
+  function measureSettingSlider(id:string,fields:FieldValues,captions:Record<string,CaptionValues>,face=fontOverrides?.[id],images=designImages){
+    const screen=docs.owners.get(id)?.screen
+    const position=standardRowGeometry(screen,id,fields),stock=standardRowGeometry(screen,id)
+    const source=originals?.[id]
+    const activeFace=fontHandle(face),originalFace=fontHandle(originalFonts?.[id])
+    if(!settingSliders.has(id) || !position || !stock || !source || !content?.measure || !content.meter ||
+        face && activeFace==null || originalFonts?.[id] && originalFace==null)return
+    const activeText=caption(id,captions[id]),stockText=caption(id)
+    if(activeText.unavailable || stockText.unavailable)return
+    const measure=content.measure
+    const label=measure(activeText.lines,"row",fields[id]?.[textSize]??source[textSize],activeFace,0.6)
+    const originalLabel=measure(stockText.lines,"row",source[textSize],originalFace,0.6)
+    const box=displaySliderBox(content.meter,position,label,fields[id+"/bars"],images[id+"/bars"])
+    const original=displaySliderBox(content.meter,stock,originalLabel)
+    return {...box,originalWidth:original.width,originalHeight:original.height}
+  }
+  function displayExtent(id:string,fields:FieldValues,captions:Record<string,CaptionValues>){
+    const source=originals?.[id]
+    if(!source || !settingSliders.has(id))return
+    const sizing:SizingMode=fields[id]?.["layout.sizing"]??source["layout.sizing"]
+    if(sizing===SizingMode.Fixed)return {sizing,width:fields[id]?.["layout.width"]??source["layout.width"],
+      height:fields[id]?.["layout.height"]??source["layout.height"]}
+    const box=measureSettingSlider(id,fields,captions)
+    if(box)return {sizing,width:box.width,height:box.height}
+  }
+  function currentScreenDictionaries(){
+    const languages=new Set<string>()
+    if(!docs.screen || !authored)return languages
+    function include(resolved:ReturnType<typeof resolveCaption>){
+      if(resolved.mode!=="gxt" || resolved.unavailable || studioResources.has(resolved.key))return
+      const language=resolved.usedEnglishFallback?defaultGameLanguage:captionLanguage
+      const installed=inventory.languages.find(item=>item.normalizedId===language)
+      if(installed && Object.hasOwn(installed.strings,resolved.key))languages.add(language)
+    }
+    const registered=new Set<string>()
+    for(const id of Object.keys(authored.captionOriginals)){
+      const root=id.split("/caption/")[0]
+      if(docs.owners.get(root)?.screen?.id!==docs.active)continue
+      include(caption(id,committedCaptions[id]))
+      registered.add(root)
+    }
+    const source=(owner:string,key:string)=>{
+      if(key && !registered.has(owner))include(resolveCaption({"text.key":key},dictionary,english))
+    }
+    source(docs.active+"/heading",docs.screen.titleKey)
+    for(const row of docs.screen.entries){
+      source(row.id,row.captionKey)
+      const settingKey=selectedSettingSample(row)?.key
+      if(settingKey && !Object.hasOwn(authored.captionOriginals,row.id+"/value/caption/"+settingKey))
+        include(resolveCaption({"text.key":settingKey},dictionary,english))
+    }
+    for(const sample of briefSamples.values())languages.add(sample.usedEnglishFallback?defaultGameLanguage:captionLanguage)
+    if(hudActive)for(const [id,sample] of hudBankOwners)source(id,sample.key)
+    return languages
+  }
+  const inspectedSample=inspectedProvider && settingSample(inspectedProvider,samples)
+  const assignedSetting=inspectedEntry && inspectedProvider && inspectedBinding && inspectedSample?{
+    ...inspectedBinding,entry:inspectedProvider,sample:inspectedSample,reassigned:inspectedProvider.id!==inspectedEntry.id,
+    optionText:(value:string)=>value.startsWith("FE")?standardType[inspectedEntry.id+"/value"]?.optionCaptions?.[value]?.text??
+      resolveCaption({"text.key":value},dictionary,english).text:value,
+    text:inspectedEntry.action==="MENUACTION_CTRLMETHOD" && inspectedBinding.id==="setting.controlMethod"?
+      standardType[inspectedEntry.id]?.caption?.text:inspectedSample.key?standardType[inspectedEntry.id+"/value"]?.optionCaptions?.[inspectedSample.key]?.text??
+      resolveCaption({"text.key":inspectedSample.key},dictionary,english).text:inspectedSample.text,
+    adjust:(input:"select"|1|-1)=>adjustBoundSetting(inspectedEntry,input)
+  }:undefined
+  const settingRow=docs.screen?.entries.find(entry=>docs.selected===entry.id+"/value" || docs.selected.startsWith(entry.id+"/value/caption/"))
+  const audioLabel=settingRow && selectedSettingSample(settingRow)
+  const activeOptionKey=settingRow && legacyFlag(settingRow)?(legacyValues[settingRow.id]?"FEM_ON":"FEM_OFF"):audioLabel?.key
+  const valueOwner=settingRow?.id && settingRow.id+"/value"
+  const activeOption=valueOwner && activeOptionKey?standardType[valueOwner]?.optionCaptions?.[activeOptionKey]??
+    resolveCaption({"text.key":activeOptionKey},dictionary,english):undefined
+  const selectedFaceId=resolvedFace(helpSelection??valueOwner??docs.selected)
   const selectedFontStatus=fontStatus(selectedFaceId)
   const hudCaptions=hudActive?hudBankOwners.map(([id,sample])=>({
     id,...sample,...resolveCaption({"text.key":sample.key},dictionary,english),
@@ -883,21 +1335,20 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const standardEntry=standardMenuActive && docs.screen?.entries.find(entry=>entry.id===docs.selected)
   const standardHeading=standardMenuActive && (docs.screen?.id===docs.selected || docs.screen?.id+"/heading"===docs.selected)
   const standardKey=selectedStatusKey??(standardEntry?standardEntry.captionKey:standardHeading?docs.screen?.titleKey:undefined)
-  const coverageText=!playing && (!selectedFaceId || typeof selectedFontStatus==="number")
-    ?(standardType[docs.selected]?.caption?.lines??(standardKey?resolveCaption({"text.key":standardKey},dictionary,english):selectedCaption)?.lines)?.flat().map(run=>run.text).join(""):undefined
-  const glyphCoverage=useDesignGlyphCoverage(identity,coverageText,
-    hudSelection?"bank":standardHeading || isHeading(docs.selected)?"heading":standardEntry?menuEntryTextRole(standardEntry):selectedStatusKey?"status":"row",exactFont(docs.selected))
   const faceRecovery=typeof selectedFontStatus==="string"?unavailableAssignedFace:undefined
-  function usesAuthoredTypography(element:string,captions:Record<string,CaptionValues>):element is CaptionTypographyOwner {
-    const original=authored?.captionOriginals[element]
-    return supportsCaptionTypography(element,authored?.instances[element]?.preset) && !!original &&
-      usesAuthoredCaptionTypography(original,captions[element],authoredInstance(element),isHeading(element)?docs.screen?.titleKey:undefined)
+  function hasCaptionLayout(element:string):element is CaptionTypographyOwner {
+    return supportsCaptionTypography(element,authored?.instances[element]?.preset) && !!authored?.captionOriginals[element]
   }
   function textLayout(element:MovableElement,fields:FieldValues,
                       captions:Record<string,CaptionValues>,anchorX:number):TextLayout|undefined {
-    if(!usesAuthoredTypography(element,captions) || !originals?.[element])return
-    const {left,right}=mainMenuPadding(element,fields,originals)
+    if(!hasCaptionLayout(element) || !originals?.[element] || !authored)return
     const values=fields[element], source=originals[element]
+    const authoredWording=usesAuthoredCaptionTypography(authored.captionOriginals[element],captions[element],
+      authoredInstance(element),isHeading(element)?docs.screen?.titleKey:undefined)
+    const changedLayout=sharedCaptionLayoutFields.some(field=>field!=="text.scaleX" && field!=="text.scaleY" &&
+      values?.[field]!==undefined && values[field]!==source[field])
+    if(!authoredWording && !changedLayout)return
+    const {left,right}=mainMenuPadding(element,fields,originals)
     const fixed=(values?.["layout.sizing"]??source["layout.sizing"])===SizingMode.Fixed
     const menuCoordinates=!isHeading(element)
     const typography=captionTypography(values,source)
@@ -911,7 +1362,9 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         typography.align===TextAlign.Right?Math.max(typography.bound,leftEdge):
         Math.min(typography.bound,Math.max(0,2*Math.min(anchorX-leftEdge,rightEdge-anchorX)))
     }
-    return {...typography,anchorX,paddingX:left+right,menuCoordinates,
+    const sourceCentered=menuCoordinates && !authoredWording && typography.align===TextAlign.Center &&
+      typography.proportional && typography.characterSpacing===0 && source["text.align"]===TextAlign.Center
+    return {...typography,sourceCentered,anchorX,paddingX:left+right,menuCoordinates,
       boxWidth:fixed && menuCoordinates?values?.["layout.width"]??source["layout.width"]:undefined}
   }
   function buttonColour(element:string,field:ButtonColourField,active:readonly AppearanceState[]) {
@@ -936,6 +1389,14 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       background:effectValue(textBackground)===1 && backgroundColour?
         {colour:colourHex(backgroundColour),tight:effectValue(textBackgroundOnly)===1}:undefined,
     }
+  }
+  function resolveVisualStyle(id:MovableElement,focused?:string,hovered?:string,pressed?:string){
+    if(!boundVisual(id))return
+    const active=visualStates(id,focused,hovered,pressed)
+    const opacity=resolveStateField(1,surfaceOpacity,design[id],active,originals?.[id])
+    const colour=buttonColour(id,textColour,active)
+    return {opacity,colour:colour && colourHex(colour),effects:colour?captionEffects(id,active):undefined,
+      tint:buttonColour(id,imageTint,active),fill:buttonColour(id,"surface.color",active),stroke:buttonColour(id,"surface.borderColor",active)}
   }
   function measure(element:MovableElement,fields:FieldValues,captions:Record<string,CaptionValues>,sample:AppearanceSample="normal",
                    size=resolvedSize(element,fields,sample),font?:{id?:FontFaceId;handle:number|null|undefined}) {
@@ -1009,17 +1470,17 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       buttonMinimumSide({...originals[id],...fields[id]}))
   }
   const paintOrder=useMemo(()=>{
-    if(!authored?.hierarchy)return []
+    if(!authored)return []
     const preview=activeRank?.field==="core.order"?activeRank:undefined
-    return hierarchyPaintOrder(authored.hierarchy,preview?.ids,preview?.index)
-  },[authored,activeRank])
-  const arranging=mainMenuDesign && authored && originals && content?.arrange &&
+    return hierarchyPaintOrder(canvasHierarchy,preview?.ids,preview?.index)
+  },[authored,activeRank,canvasHierarchy])
+  const arranging=hasCanvas && authored && originals && content?.arrange &&
     Object.keys(authored.instances).some(id=>Object.hasOwn(originals[id]??{},"layout.flow"))?
-    arrangeHierarchy(authored.hierarchy,design,originals,id=>{
+    arrangeHierarchy(canvasHierarchy,design,originals,id=>{
       if(!movable(id) || !originals[id])return
       const source=originals[id],fields=design[id]??{}
       const point=mainMenuGeometry(id,design,originals,authored.hierarchy)
-      if(authored.hierarchy.children[id])return {...point,width:0,height:0}
+      if(canvasHierarchy.children[id])return {...point,width:0,height:0}
       const natural=measure(id,design,designCaptions,sampleFor(id))
       if(!natural)return
       const contentSize=rowSize(id,design,natural)
@@ -1040,13 +1501,15 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   function arrangementOwner(id:string){
     if(!originals || !authored || !movable(id))return
     const specs=elementNumbers(id,authored.instances[id]?.preset)
-    const parent=authored.hierarchy.parents[id],parentValues=committed[parent]??{},parentDefaults=originals[parent]??{}
+    const hierarchy=screenHierarchy(authored.hierarchy,id.split("/",1)[0])
+    if(!hierarchy)return
+    const parent=hierarchy.parents[id],parentValues=committed[parent]??{},parentDefaults=originals[parent]??{}
     const parentContainer=Object.hasOwn(parentDefaults,"layout.flow")
     const parentArranges=(parentValues["layout.flow"]??parentDefaults["layout.flow"]??0)>0
     const container=!!specs["layout.flow"],child=parentArranges && !!specs["layout.absolute"]
     if(!container && !child)return
     const local=committed[id]??{},baseline=originals[id]??{},values={...baseline,...local}
-    const children=authored.hierarchy.children[id]??[]
+    const children=hierarchy.children[id]??[]
     function canFill(axis:"width"|"height"){
       return parentContainer && (!parentArranges || values["layout.absolute"]!==1) && axisPolicy(parentValues,parentDefaults,axis)!==0
     }
@@ -1063,7 +1526,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     return {specs,values,preview:{...values,...design[id]},size:arranging?.sizes.get(id),position:arranging?.origins.get(id),child,
       canFill:{width:canFill("width"),height:canFill("height")},hasFillChild:{width:hasFillChild("width"),height:hasFillChild("height")}}
   }
-  const authoredImages:DesignImageDraw[]=originals && mainMenuDesign?Object.entries(authored?.instances??{}).flatMap(([id,item])=>{
+  const authoredImages:DesignImageDraw[]=originals && hasCanvas?Object.entries(authored?.instances??{}).flatMap(([id,item])=>{
     if(!(item.preset==="image" || isContainerPreset(item.preset)) || !authoredInstance(id) || (item.screen??item.parent)!==docs.active)return []
     const size=layoutSize(id,extent(id,design,designCaptions))
     if(!size)return []
@@ -1080,12 +1543,60 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       !!(image.selection || surface?.fill?.[3] || surface?.background || surface?.stroke?.colour[3] && surface.stroke.width>0)
   }
   const previewEligible=previewOrder.filter(id=>eligible.has(id) && hasPreviewVisual(id) && rowInteraction.get(id)!.shown && !rowInteraction.get(id)!.guard)
+  const highlightStep=paintValue(focusOwner,moveIncrement)??highlightMotion[moveIncrement].original
+  const highlightInterval=paintValue(focusOwner,moveThreshold)??highlightMotion[moveThreshold].original
+  const highlightChoices=ordinaryFocusOwner && docs.screen?docs.screen.entries.filter(row=>row.action!=="MENUACTION_LABEL" && row.action!=="MENUACTION_NOTHING" && !!row.captionKey)
+    .map(row=>({id:row.id,label:docs.owners.get(row.id)?.label??row.captionKey})):
+    previewEligible.filter(id=>!clippedFocus.includes(id)).map(id=>({id,label:focusChoices.find(choice=>choice.id===id)?.label??id}))
+  const arrivalFocus=sampledArrival?.session===identity && sampledArrival.screen===docs.active?sampledArrival.entry:undefined
+  const ordinaryDefault=docs.active==="MENUPAGE_CHOOSE_SAVE_SLOT"?docs.screen?.entries.find(row=>row.slot===8)?.id:undefined
+  const highlightPreview=useHighlightPreview(identity+"/"+focusOwner,hasCanvas && (mainMenuDesign || !!ordinaryFocusOwner),
+    highlightStep,highlightInterval,highlightChoices,mainMenuDesign?preferredFocus:arrivalFocus??ordinaryDefault)
+  const focusedEntry=ordinaryInteraction?docs.screen?.entries.find(row=>row.id===highlightPreview.preview.row):inspectedEntry
+  const focusedProviderId=focusedEntry && sourceSetting(providerFor(focusedEntry))?.id
+  useEffect(()=>{
+    const next=focusGraphicsSample(graphicsSample,focusedProviderId)
+    if(next!==graphicsSample)changeGraphicsSample(next)
+  },[identity,focusedProviderId,graphicsSample])
+  useEffect(()=>{
+    if(audioSample.helper==="apply" && focusedProviderId!=="setting.audioProvider")
+      changeAudioSample({...audioSample,pending:audioSample.provider,helper:"reverted",helperStarted:performance.now()})
+  },[identity,focusedProviderId,audioSample])
+  const helperSlot=ordinaryInteraction?focusedEntry?.slot??0:inspectedHelperSlot
+  const sampledHelpKey=docs.active===controllerScreen && helpSelection?controllerHelperKey(docs.screen?.entries[helperSlot]?.action,controllerStarted!==undefined):
+    docs.active===graphicsScreen && helpSelection?graphicsHelperKey(graphicsSample):
+    docs.active===audioScreen && helpSelection?audioHelperKey(helperSlot,audioSample):!optionsActive || optionsAudioUnavailable?helperSourceKey(docs.selected):undefined
+  const activeHelpKey=sampledHelpKey==="FET_MIG" && !standardMenuLayout(docs.active,design).helper?undefined:sampledHelpKey
+  const activeHelp=helpSelection && activeHelpKey?helperCaption(standardType[helpSelection],helpSelection,activeHelpKey):undefined
+  const coverageText=!playing && (!selectedFaceId || typeof selectedFontStatus==="number")
+    ?selectedBrief?.text??(docs.selected===helpSelection?activeHelp?.text:undefined)??(docs.selected===valueOwner?audioLabel?.text:undefined)??(standardType[docs.selected]?.caption?.lines??(docs.selected===valueOwner?activeOption?.lines:undefined)??(standardKey?resolveCaption({"text.key":standardKey},dictionary,english):selectedCaption)?.lines)?.flat().map(run=>run.text).join(""):undefined
+  const glyphCoverage=useDesignGlyphCoverage(identity,coverageText,
+    hudSelection?"bank":selectedBrief?"sample":standardHeading || isHeading(docs.selected)?"heading":standardEntry?menuEntryTextRole(standardEntry):helpSelection?"helper":selectedStatusKey?"status":"row",exactFont(helpSelection??valueOwner??docs.selected))
+  const highlight=originals && selectionFill && !hiddenInDesign(focusOwner)?{
+    ...highlightPreview.preview,step:highlightStep,interval:highlightInterval,
+    offsets:highlightOffsets({...originals[focusOwner],...design[focusOwner]}),
+    fill:paintValue(focusOwner,"surface.fill")===0?null:selectionFill,opacity:opacity(focusOwner),
+    followFade:paintValue(focusOwner,highlightFade)===1,shadow,
+    jitterX:paintValue(focusOwner,"sp.highlight.jitterX")!,jitterY:paintValue(focusOwner,"sp.highlight.jitterY")!,
+    style:motionStyles.find(option=>option.value===paintValue(focusOwner,motionStyle))?.value??0,
+    texture:polygonTexture(focusOwner),stroke:surfaceStroke(focusOwner),
+  }:undefined
   const canPreviewActivate=(id:string)=>{
     const row=rowInteraction.get(id)
     if(hiddenInDesign(id) || interactionPreview && (!menuSettled || !hasPreviewVisual(id)))return false
-    return row?row.shown && row.usable && !row.guard:!!authored?.bindings[id]
+    return row?row.shown && row.usable && !row.guard:!!authored?.bindings[id]?.["behavior.action"]
   }
-  const selectedSize=movable(docs.selected)?extent(docs.selected,gestureFields?design:committed,committedCaptions,activeSample):undefined
+  function assignedScreenCommand(target:string){
+    const owner=docs.owners.get(target)
+    if(!owner || owner.screen?.id!==docs.active)return
+    const destination=resolveDesignNavigationTarget(docs.screens,owner,authored?.bindings[target])
+    if(destination.status==="none")return
+    return <ContextMenuItem onClick={()=>void docs.navigate(docs.active,target)}>
+      <AppWindow/>Open Assigned Screen
+    </ContextMenuItem>
+  }
+  const selectedSize=movable(docs.selected)?extent(docs.selected,gestureFields?design:committed,committedCaptions,activeSample):
+    displayExtent(docs.selected,design,designCaptions)
   const selectedAppearance=authored?.appearanceOriginals[docs.selected]
   function paintColour(element:string, sample:AppearanceSample="normal"){
     const source=authored?.appearanceOriginals[element]?.[textColour]
@@ -1094,14 +1605,14 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   function headingDraw(element:MovableElement){
     const headingColour=paintColour(element)
     const headingShadow=colourValue(element,headingShadowColour)
-    if(element===mainLogo || !mainMenuDesign || hiddenInDesign(element) || !headingColour || !headingShadow || !originals)return
+    if(element===mainLogo || !hasCanvas || hiddenInDesign(element) || !headingColour || !headingShadow || !originals)return
     const value=(field:typeof textSize|typeof headingShadowX|typeof headingShadowY|"text.scaleX"|"text.scaleY")=>
       paintValue(element,field)??headingNumberFields[field].original
     const lines=caption(element,designCaptions[element]).lines
     const size=value(textSize),scale=value("text.scaleX"),verticalScale=value("text.scaleY"),face=exactFont(element)
     const position=mainMenuGeometry(element,design,originals,authored?.hierarchy)
     const typography=textLayout(element,design,designCaptions,sourceLayoutPoint(element,position,authored?.hierarchy).x)
-    const effects=typography && captionEffects(element)
+    const effects=captionEffects(element)
     function measureAt(anchorX:number) {
       const options=typography && {...typography,anchorX}
       const measured=content?.measure?.(lines,"heading",size,face,scale,verticalScale,options)
@@ -1113,23 +1624,24 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       measureAt,position,
       padding:mainMenuPadding(element,design,originals)}
   }
-  const headings=new Map([mainHeading,...Object.keys(authored?.instances??{}).filter(isHeading)].filter(movable).flatMap(id=>{
+  const headings=new Map([...(mainMenuDesign?[mainHeading]:[]),...Object.keys(authored?.instances??{}).filter(id=>isHeading(id) && authored?.instances[id]?.screen===docs.active)].filter(movable).flatMap(id=>{
     const draw=headingDraw(id)
     return draw?[[id,draw] as const]:[]
   }))
   const paddedSelection=movable(docs.selected) && docs.selected!==mainLogo && (docs.selected===mainBackdrop || isHeading(docs.selected))?docs.selected:rowSelection
-  const hit=buttonSelection && originals?mainMenuHitSettings(buttonSelection,committed,originals):undefined
-  const hitPreview=rowSelection && originals?mainMenuHitSettings(rowSelection,design,originals):undefined
+  const hitOwner=movable(docs.selected) && stateOwner(docs.selected)?docs.selected:undefined
+  const hit=hitOwner && originals?mainMenuHitSettings(hitOwner,committed,originals):undefined
+  const hitPreview=hitOwner && originals?mainMenuHitSettings(hitOwner,design,originals):undefined
   const sourceFields=originals?.[docs.selected]
   const inspectedHeading=movable(docs.selected)?headings.get(docs.selected):undefined
   const headingPreviewSize=inspectedHeading?.measureAt(inspectedHeading.position.x)
-  const rowPreviewSize=rowSelection && usesAuthoredTypography(rowSelection,designCaptions)?
+  const rowPreviewSize=rowSelection && hasCaptionLayout(rowSelection)?
     extent(rowSelection,design,designCaptions,activeSample):undefined
   const imagePreviewSize=selectedSize?.sizing===SizingMode.Content && movable(docs.selected) &&
     (docs.selected===mainLogo || isAuthoredImage(docs.selected))?extent(docs.selected,design,designCaptions):undefined
   const inspectorSize=resizeDraft??(selectedSize?.sizing===SizingMode.Content?
     headingPreviewSize?.box??rowPreviewSize??imagePreviewSize??selectedSize:selectedSize)
-  const sizing=sourceFields?.["layout.sizing"]!==undefined && movable(docs.selected)?{
+  const sizing=sourceFields?.["layout.sizing"]!==undefined && (movable(docs.selected) || settingSliders.has(docs.selected))?{
     mode:committed[docs.selected]?.["layout.sizing"]??sourceFields["layout.sizing"],originalMode:sourceFields["layout.sizing"],
     width:arranging?.sizes.get(docs.selected)?.width??inspectorSize?.width??null,
     height:arranging?.sizes.get(docs.selected)?.height??inspectorSize?.height??null,
@@ -1140,7 +1652,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       const error=captionError(value,field==="text.formatted")
       if(error)return error
     }
-    if(!element || !originals || !movable(element) || !mainMenuInteractionOwner(element,authored?.instances[element]?.preset))return null
+    if(!element || !originals || !movable(element) || !stateOwner(element))return null
     const candidate={...committedCaptions,[element]:{...committedCaptions[element],[field]:value}}
     // An authored button can enter resource mode before its first key is assigned.
     const next={...authored?.captionOriginals[element],...candidate[element]}
@@ -1156,22 +1668,19 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       fields[id]={...fields[id],"layout.placement":PlacementMode.Explicit,"layout.x":point.x,"layout.y":point.y}
     }
     const rows:DesignTextRow[]=[]
-    const ids=[...docs.screen?.entries.map(entry=>entry.id)??[],
+    const ids=[...(mainMenuDesign?docs.screen?.entries.map(entry=>entry.id)??[]:[]),
       ...Object.entries(authored?.instances??{}).filter(([,item])=>(item.screen??item.parent)===docs.active && item.preset!=="container").map(([id])=>id)]
     for(const id of ids){
       if(!movable(id) || id===mainLogo || id===mainHeading || isHeading(id) || isAuthoredImage(id) || isContainer(id)) continue
       const interaction=rowInteraction.get(id)
       if(hiddenInDesign(id) || interaction && !interaction.shown)continue
       const {x,y}=mainMenuGeometry(id,fields,originals,authored?.hierarchy)
-      const disabled=!!interaction && (!interaction.enabled || interaction.bound && interaction.guard)
+      const isButton=mainMenuInteractionOwner(id,authored?.instances[id]?.preset)
+      const disabled=!!interaction && (isButton || interaction.bound) && (!interaction.enabled || interaction.guard)
       const sample=disabled?"disabled":pressed===id?"pressed":focused===id?"focused":hovered===id?"hovered":sampleFor(id)
-      const active:readonly AppearanceState[]=interactionPreview
-        ? [...(focused===id?["selected","focused"] as const:[]),...(hovered===id?["hovered"] as const:[]),
-          ...(pressed===id?["pressed"] as const:[]),...(disabled?["disabled"] as const:[])]
-        : sampleLayers(sample)
+      const active=visualStates(id,focused,hovered,pressed)
       const rgba=buttonColour(id,textColour,active)
       if(!rgba)continue
-      const isButton=mainMenuInteractionOwner(id,authored?.instances[id]?.preset)
       const number=(field:string,fallback:number)=>resolveStateField(fallback,field,fields[id],active,originals[id])
       const treatment=number("button.treatment",ButtonTreatment.Transparent)
       const fill=number("surface.fill",treatment===ButtonTreatment.Filled?1:0)
@@ -1180,7 +1689,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       const artwork=buttonResource(id,"button.art",active)
       const arrangement=number("button.arrange",0) as ButtonArrangement
       const gap=number("button.gap",0)
-      const baseOpacity=disabled && !designAppearance[id]?.[stateTextColour("disabled")]?0.55:1
+      const disabledColour=stateTextColour("disabled")
+      const baseOpacity=disabled && !(designAppearance[id]?.[disabledColour]??authored?.appearanceOriginals[id]?.[disabledColour])?0.55:1
       const opacity=baseOpacity*number("surface.opacity",1)
       const typography=textLayout(id,fields,designCaptions,sourceLayoutPoint(id,{x,y},authored?.hierarchy).x)
       const face=resolveStateField(fontOverrides?.[id],textFace,stateFonts?.[id],active,originalStateFonts?.[id])
@@ -1190,8 +1700,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       const layout=layoutSize(id,stable?mainMenuSize(id,fields,originals,rowSize(id,fields,stable)):undefined)
       const presentation=typography && measured && layout?{
         box:layout,top:measured.top??0,
-        paint:{typography,shadow:null,verticalScale:fields[id]?.["text.scaleY"]??originals[id]["text.scaleY"],
-          ...captionEffects(id,active)},
+        paint:{typography},
       }:undefined
       const button=isButton && layout?{
         layout,top:typography && stable?stable.top??0:0,focusWidth:stable?.width??layout.width,active:sample,
@@ -1213,6 +1722,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         },
       }:undefined
       rows.push({id,sourceSlot:docs.screen?.entries.find(entry=>entry.id===id)?.slot,caption:caption(id,designCaptions[id]).lines,x,y,colour:colourHex(rgba),presentation,opacity,button,
+        effects:captionEffects(id,active),
         scale:fields[id]?.["text.scaleX"]??originals[id]["text.scaleX"],
         verticalScale:fields[id]?.["text.scaleY"]??originals[id]["text.scaleY"],
         size,face:fontHandle(face)})
@@ -1222,6 +1732,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   function edit(request:EditCommand|((saved:AuthoredRevision)=>EditCommand)) {
     const current=owner.current
     if(!current || current.identity!==identity || playing || busy) return Promise.resolve(false)
+    if(writeNotice.current?.state==="save-failed" || writeNotice.current?.state==="recovery-required")return Promise.resolve(false)
     if(typeof request!=="function" && (request.command==="set" || request.command==="reset") &&
       "element" in request && request.element===docs.selected && isCaptionField(request.field) && selectedCaptionOwner!==docs.selected)
       request={...request,element:selectedCaptionOwner}
@@ -1236,6 +1747,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     if(saving) setSavingFields(fields=>[...fields,saving])
     const result=edits.current.then(async()=>{
       if(owner.current!==current) return false
+      if(writeNotice.current?.state==="save-failed" || writeNotice.current?.state==="recovery-required")return false
       let command=typeof request==="function"?request(current.state):request
       if(capturedLanguage!==undefined) command={...command,language:capturedLanguage} as EditCommand
       const scopeField="field" in command?command.field:undefined
@@ -1248,14 +1760,18 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       if(owner.current!==current) return false
       const localSamples:Record<string,Partial<Record<AppearanceSample,SizeMeasurement>>>={}
       const measuredCommand=async(command:EditCommand,selectionFields?:FieldValues,memberFace=selectedFont):Promise<EditCommand>=>{
+        if(command.command==="set" && "element" in command && command.element && settingSliders.has(command.element) && command.field==="layout.sizing" && command.value===SizingMode.Fixed){
+          const measurement=measureSettingSlider(command.element,selectionFields??designNumbers(current.state),captionsFor(current.state))
+          return {...command,measurement}
+        }
         if("element" in command && command.element && movable(command.element) &&
-          (command.command==="set" || command.command==="reset" || command.command==="move" && usesAuthoredTypography(command.element,captionsFor(current.state)))){
+          (command.command==="set" || command.command==="reset" || command.command==="move" && hasCaptionLayout(command.element))){
           const element=command.element
           const fields=selectionFields?{...selectionFields}:designNumbers(current.state)
           const captions=captionsFor(current.state)
           const field=command.field
-          const rowLayout=!isHeading(element) && usesAuthoredTypography(element,captions)
-          const layoutField=field && rowLayout && (field==="layout.placement" || field==="layout.x" || field==="layout.sizing" ||
+          const rowLayout=!isHeading(element) && hasCaptionLayout(element)
+          const layoutField=field && hasCaptionLayout(element) && (field==="layout.placement" || field==="layout.x" || field==="layout.sizing" ||
             field==="layout.width" || field.startsWith("layout.padding") || captionTypographyFields.some(key=>key===field))
           const contentLayout=field==="layout.sizing" || !!field && isPaddingField(field)
           if(field && (contentLayout || field==="input.hitBounds" || field==="text.scaleX" || field==="text.scaleY" || field===textSize || sizeState || layoutField ||
@@ -1280,7 +1796,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             if(position.placement!==PlacementMode.Explicit && command.value===PlacementMode.Explicit)
               next["layout.y"]??=normalizeAuthoredNumber(position.y)
           }
-          if(command.command==="move" && rowLayout && command.position){
+          if(command.command==="move" && hasCaptionLayout(element) && command.position){
             fields[element]={...fields[element],"layout.placement":PlacementMode.Explicit,
               "layout.x":command.position.x,"layout.y":command.position.y}
           }
@@ -1427,6 +1943,11 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           const measurements:Record<string,SizeMeasurement>={}
           const sampleMeasurements:Record<string,Partial<Record<AppearanceSample,SizeMeasurement>>>={}
           for(const id of users){
+            if(settingSliders.has(id)){
+              const measurement=measureSettingSlider(id,fields,captions,prospective.fontOverrides[id]??prospective.sharedInherited[id]?.[textFace],images)
+              if(measurement)measurements[id]=measurement
+              continue
+            }
             if(!movable(id))continue
             const source=snapshot.originals[id]
             if((fields[id]?.["layout.sizing"]??source["layout.sizing"])===SizingMode.Fixed){
@@ -1439,6 +1960,13 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               }
               continue
             }
+            if(boundVisual(id)){
+              const face=captionFaces(prospective,id)("normal")
+              const handle=face?await loadDesignFace(identity,face):undefined
+              const measurement=measure(id,fields,captions,"normal",undefined,{id:face,handle})
+              if(measurement)measurements[id]=measurement
+              continue
+            }
             if(definition.kind!=="button-caption")continue
             const rounded=!!(fields[id]?.[surfaceCorner]??source[surfaceCorner]) &&
               !!requiredRadius(true,fields[id]?.[surfaceRadius]??source[surfaceRadius],{...source,...fields[id]}) && !!(fields[id]?.["button.treatment"]??source["button.treatment"])
@@ -1449,15 +1977,18 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               priorArtwork.length!==nextArtwork.length || priorArtwork.some(image=>!nextArtwork.includes(image))
             const sizingChanged=changedNumber("layout.sizing")
             const scaleChanged=changedNumber("text.scaleX") || changedNumber("text.scaleY")
-            const cornersChanged=rounded && (scaleChanged || changedCaptionUsers.has(id) || sizingChanged || paddingChanged || artworkLayoutChanged || [surfaceRadius,...cornerRadiusFields,surfaceCorner,"button.treatment"].some(changedNumber))
+            const wrappedMove=command.command==="shared-set-fields" && !!command.gesture &&
+              (fields[id]?.["text.wrapRule"]??source["text.wrapRule"])!==TextWrap.NoWrap && hasCaptionLayout(id) &&
+              mainMenuGeometry(id,previousFields,snapshot.originals,snapshot.hierarchy).x!==mainMenuGeometry(id,fields,snapshot.originals,snapshot.hierarchy).x
+            const cornersChanged=rounded && (wrappedMove || scaleChanged || changedCaptionUsers.has(id) || sizingChanged || paddingChanged || artworkLayoutChanged || [surfaceRadius,...cornerRadiusFields,surfaceCorner,"button.treatment"].some(changedNumber))
             if(!cornersChanged && mainMenuHitSettings(id,fields,snapshot.originals).mode===HitArea.Source)continue
             const layoutChanged=sharedCaptionLayoutFields.some(field=>{
               const previous=previousFields[id]?.[field]??source[field]
-              return previous!==(fields[id]?.[field]??source[field]) && (field==="text.scaleX" || field==="text.scaleY" || usesAuthoredTypography(id,captions))
+              return previous!==(fields[id]?.[field]??source[field]) && (field==="text.scaleX" || field==="text.scaleY" || hasCaptionLayout(id))
             })
             const previousFace=captionFaces(snapshot,id),nextFace=captionFaces(prospective,id)
             const affected=new Set(changedSizeSamples(previousFields[id],fields[id],source))
-            for(const {id:sample} of appearanceSamples)if(scaleChanged || changedCaptionUsers.has(id) || sizingChanged || paddingChanged || artworkLayoutChanged || previousFace(sample)!==nextFace(sample))affected.add(sample)
+            for(const {id:sample} of appearanceSamples)if(wrappedMove || scaleChanged || changedCaptionUsers.has(id) || sizingChanged || paddingChanged || artworkLayoutChanged || previousFace(sample)!==nextFace(sample))affected.add(sample)
             const samples=new Set(affected)
             if(layoutChanged || cornersChanged)samples.add("normal")
             const byFaceAndSize=new Map<string,SizeMeasurement>()
@@ -1473,12 +2004,23 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 box={...measured,...rowSize(id,fields,measured,images)}
                 byFaceAndSize.set(key,box)
               }
-              if(sample==="normal" && (layoutChanged || cornersChanged))measurements[id]=box
+              if(sample==="normal" && (layoutChanged || cornersChanged || wrappedMove))measurements[id]=box
               if(affected.has(sample))(sampleMeasurements[id]??={})[sample]=box
             }
           }
           command={...command,measurements,sampleMeasurements}
         }
+      }else if(command.command==="behavior" || command.command==="reset" && command.field==="behavior.action"){
+        const ids="elements" in command && command.elements?command.elements:"element" in command && command.element?[command.element]:[]
+        const measurements:Record<string,SizeMeasurement>={}
+        for(const id of ids){
+          if(!movable(id) || mainMenuInteractionOwner(id,current.state.instances[id]?.preset))continue
+          const face=captionFaces(current.state,id)("normal")
+          const handle=face?await loadDesignFace(identity,face):undefined
+          const size=measure(id,designNumbers(current.state),captionsFor(current.state),"normal",undefined,{id:face,handle})
+          if(size)measurements[id]=size
+        }
+        command={...command,measurements}
       }else if(command.command==="move" && command.moves){
         const moves={...command.moves}
         for(const [element,{position}] of Object.entries(moves)){
@@ -1495,7 +2037,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           if("measurement" in member && member.measurement)measurements[element]=member.measurement
         }
         command={...command,measurements}
-      }else if((command.command==="set" || command.command==="reset") && command.field!=="core.parent" && command.field!=="core.order" && command.field!==focusOrder && !Object.values(focusDirections).some(field=>field===scopeField) && command.field!==runtimeCondition && command.field!==editorVisibility && command.field!==aspectLock && command.field!=="behavior.action" && !isImageSurfaceField(command.field??"") && !isAppearanceField(command.field??"") && command.field!==surfaceOpacity && !fieldState(command.field,surfaceOpacity) && "elements" in command && command.elements){
+      }else if((command.command==="set" || command.command==="reset") && command.field!=="core.parent" && command.field!=="core.order" && command.field!==focusOrder && !Object.values(focusDirections).some(field=>field===scopeField) && command.field!==runtimeCondition && command.field!==editorVisibility && command.field!==aspectLock && !(isImageResourceField(command.field) && "elements" in command && command.elements?.every(id=>radioStations.has(id))) && command.field!=="behavior.action" && !isImageSurfaceField(command.field??"") && !isAppearanceField(command.field??"") && command.field!==surfaceOpacity && !fieldState(command.field,surfaceOpacity) && "elements" in command && command.elements){
         const measurements:Record<string,SizeMeasurement>={}
         const proposal=selectionLayoutEdit(command.elements,command.field!,command.command==="set" && typeof command.value==="number"?command.value:undefined,
           designNumbers(current.state),current.state.originals,current.state.hierarchy)
@@ -1509,52 +2051,60 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         command={...command,measurements}
       }else command=await measuredCommand(command)
       if(owner.current!==current)return false
-      const next=await window.studio.edit({...command,...(Object.keys(localSamples).length?{sampleMeasurements:localSamples}:{}),
-        identity,revision:current.state.revision})
-      if(owner.current===current){
-        // Publish the native handle with the saved reference so the first frame can use the exact face.
-        if(selectedFont && selectedHandle!==undefined)rememberDesignFace(identity,selectedFont,selectedHandle)
-        installImageCatalogue(next.imageAssets,next.imageIssues)
-        setUsedImages(next.imageAssets,next.imageUses,next.imageIssues)
-        const priorHierarchy=current.state.hierarchy
-        current.state=next;setAuthored(next);setMessage("")
-        // A completed write may select its result only while the initiating inspection is still current.
-        const sameInspection=docs.navigation.current===requestedNavigation
-        if(sameInspection && priorHierarchy.parents[docs.selected] && !next.hierarchy.parents[docs.selected]){
-          const parent=hierarchyAncestors(docs.selected,priorHierarchy.parents)
-            .find(key=>key===mainMenu || next.hierarchy.parents[key])??mainMenu
-          setSelectionBatch(undefined)
-          docs.revealInstance(parent,mainMenu,hierarchyAncestors(parent,next.hierarchy.parents))
-          requestAnimationFrame(()=>{
-            if(document.activeElement===document.body)
-              document.querySelector<HTMLElement>('[data-instance-id="'+CSS.escape(parent)+'"]')?.focus()
-          })
-        }
-        if(sameInspection && (command.command==="insert" || command.command==="duplicate" || command.command==="paste")){
-          const last=next.history.at(-1),id=last?.element
-          if(id && Object.hasOwn(next.instances,id)){
-            docs.revealInstance(id,next.instances[id].screen??mainMenu,hierarchyAncestors(id,next.hierarchy.parents))
-            setSelectionBatch(last.roots && last.roots.length>1?{primary:id,ids:last.roots}:undefined)
+      const revision=current.state.revision
+      const input={...command,...(Object.keys(localSamples).length?{sampleMeasurements:localSamples}:{}),identity,revision}
+      const submit=async(retryToken?:string)=>{
+        if(owner.current!==current || current.state.revision!==revision)return false
+        const next=await window.studio.edit(input,retryToken)
+        if(owner.current===current){
+          // Publish the native handle with the saved reference so the first frame can use the exact face.
+          if(selectedFont && selectedHandle!==undefined)rememberDesignFace(identity,selectedFont,selectedHandle)
+          installImageCatalogue(next.imageAssets,next.imageIssues)
+          setUsedImages(next.imageAssets,next.imageUses,next.imageIssues)
+          const priorHierarchy=screenHierarchy(current.state.hierarchy,docs.active)
+          const nextHierarchy=screenHierarchy(next.hierarchy,docs.active)
+          current.state=next;setAuthored(next);setMessage("")
+          // A completed write may select its result only while the initiating inspection is still current.
+          const sameInspection=docs.navigation.current===requestedNavigation
+          if(sameInspection && priorHierarchy?.parents[docs.selected] && !nextHierarchy?.parents[docs.selected]){
+            const parent=hierarchyAncestors(docs.selected,priorHierarchy.parents)
+              .find(key=>key===docs.active || nextHierarchy?.parents[key])??docs.active
+            setSelectionBatch(undefined)
+            docs.revealInstance(parent,docs.active,hierarchyAncestors(parent,nextHierarchy?.parents??{}))
+            requestAnimationFrame(()=>{
+              if(document.activeElement===document.body)
+                document.querySelector<HTMLElement>('[data-instance-id="'+CSS.escape(parent)+'"]')?.focus()
+            })
           }
-        }
-        if(sameInspection && (command.command==="hierarchy" && command.elements.includes(docs.selected) ||
-          command.command==="reset" && command.field==="core.parent" && (command.element===docs.selected || command.elements?.includes(docs.selected)))){
-          docs.revealInstance(docs.selected,mainMenu,hierarchyAncestors(docs.selected,next.hierarchy.parents))
-        }
-        if(command.command==="shared-create" || command.command==="shared-duplicate"){
-          const design=next.history.at(-1)?.element
-          if(design && next.sharedDesigns[design]){
-            setNewSharedName("")
-            setSharedChoice({owner:command.command==="shared-create"?command.element:docs.selected,design})
+          if(sameInspection && (command.command==="insert" || command.command==="duplicate" || command.command==="paste")){
+            const last=next.history.at(-1),id=last?.element
+            if(id && Object.hasOwn(next.instances,id)){
+              const screen=next.instances[id].screen??id.split("/",1)[0]
+              docs.revealInstance(id,screen,hierarchyAncestors(id,screenHierarchy(next.hierarchy,screen)?.parents??{}))
+              setSelectionBatch(last.roots && last.roots.length>1?{primary:id,ids:last.roots}:undefined)
+            }
           }
+          if(sameInspection && (command.command==="hierarchy" && command.elements.includes(docs.selected) ||
+            command.command==="reset" && command.field==="core.parent" && (command.element===docs.selected || command.elements?.includes(docs.selected)))){
+            docs.revealInstance(docs.selected,docs.active,hierarchyAncestors(docs.selected,nextHierarchy?.parents??{}))
+          }
+          if(command.command==="shared-create" || command.command==="shared-duplicate"){
+            const design=next.history.at(-1)?.element
+            if(design && next.sharedDesigns[design]){
+              setNewSharedName("")
+              setSharedChoice({owner:command.command==="shared-create"?command.element:docs.selected,design})
+            }
+          }
+          if(command.command==="shared-set" || command.command==="shared-reset")setSharedDraft(undefined)
         }
-        if(command.command==="shared-set" || command.command==="shared-reset")setSharedDraft(undefined)
+        return owner.current===current
       }
-      return owner.current===current
+      submittedWrite.current={identity,revision,submit}
+      return submit()
     }).catch(error=>{
       if(owner.current===current){
         if(typeof request!=="function" && request.command==="shared-set")setSharedDraft(undefined)
-        setMessage(String(error))
+        if(writeNotice.current?.state!=="save-failed" && writeNotice.current?.state!=="recovery-required")setMessage(String(error))
       }
       return false
     })
@@ -1565,8 +2115,41 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     })
     return result
   }
+  function retryWrite(){
+    const failed=failedWrite.current
+    const current=owner.current
+    if(!current || !persistence?.token || persistence.state!=="save-failed" || busy || playing || pendingEdit.current)return
+    if(current.identity!==persistence.identity || current.state.revision!==persistence.revision)return
+    const token=persistence.token
+    const result=edits.current.then(async()=>{
+      if(failed){
+        submittedWrite.current=failed
+        return failed.submit(token)
+      }
+      const next=await window.studio.edit({identity:current.identity,revision:persistence.revision},token)
+      if(owner.current!==current)return false
+      installImageCatalogue(next.imageAssets,next.imageIssues)
+      setUsedImages(next.imageAssets,next.imageUses,next.imageIssues)
+      current.state=next;setAuthored(next);setMessage("")
+      return true
+    }).catch(error=>{
+      if(owner.current===current)setMessage(String(error))
+      return false
+    })
+    pendingEdit.current=result
+    edits.current=result.then(()=>{if(pendingEdit.current===result)pendingEdit.current=null})
+  }
+  async function discardWrite(){
+    if(!persistence || busy || playing || pendingEdit.current)return
+    const repair=persistence.archive?{archive:persistence.archive}:persistence.token?{discard:persistence.token}:undefined
+    if(!repair)return
+    try{
+      await window.studio.edit({identity,revision:persistence.revision},repair)
+      setMessage("")
+    }catch(error){setMessage(String(error))}
+  }
   function canCopyElements(ids:string[]){
-    return !playing && !busy && !!authored && ids.length>0 && ids.every(id=>authored.hierarchy.duplicable.includes(id))
+    return !playing && !busy && !!authored && ids.length>0 && ids.every(id=>activeHierarchy?.duplicable.includes(id))
   }
   function copyElements(ids:string[]){
     if(!identity || !authored || !canCopyElements(ids))return
@@ -1585,9 +2168,25 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       if(owner.current?.identity===identity && token)setElementClipboard({identity,token})
     })
   }
+  function insertionParent(id:string){
+    const owner=docs.owners.get(id)
+    if(owner?.instance?.preset==="container")return id
+    return owner?.parent && authored?.instances[owner.parent]?.preset==="container"?owner.parent:docs.active
+  }
+  function canOpenElementPicker(parent:string){
+    return !!authored && !!availableLanguage && !playing && !busy && !locked(parent) &&
+      eligiblePresets(parent,authored.instances).length>0
+  }
+  function openElementPicker(parent:string){
+    if(!canOpenElementPicker(parent))return
+    if(browserTab!=="Elements")changeBrowserTab("Elements")
+    setPickerParent(parent)
+  }
   function pasteDestination(id:string){
     if(!authored || !identity || playing || busy)return
-    const h=authored.hierarchy
+    if(docs.owners.get(id)?.kind==="screen")return !locked(id)?id:undefined
+    const h=screenHierarchy(authored.hierarchy,id.split("/",1)[0])
+    if(!h)return
     const dest=id===h.parent || Object.hasOwn(h.children,id)?id:h.duplicable.includes(id)?h.parents[id]:undefined
     return dest && !locked(dest)?dest:undefined
   }
@@ -1605,8 +2204,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     await edit({command:"paste",parent,token})
   }
   function orderingItems(ids:string[],target:string){
-    if(!authored || playing || busy || !ids.length || ids.some(id=>!authored.hierarchy.available.includes(id)))return null
-    const h=authored.hierarchy
+    const h=activeHierarchy
+    if(!authored || !h || playing || busy || !ids.length || ids.some(id=>!h.available.includes(id)))return null
     const groups=hierarchyOrderGroups(h,ids)
     function canMove(edge:"front"|"back"){
       for(const [parent,group] of groups){
@@ -1629,7 +2228,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     </>
   }
   function canDeleteElements(ids:string[]){
-    return !playing && !busy && !!authored && ids.length>0 && ids.every(id=>authored.hierarchy.deletable?.includes(id))
+    return !playing && !busy && !!authored && ids.length>0 && ids.every(id=>activeHierarchy?.deletable?.includes(id))
   }
   function deleteElements(ids:string[]){
     if(authored && canDeleteElements(ids))void edit({command:"delete",elements:ids,expectedRevision:authored.revision})
@@ -1637,10 +2236,52 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   function duplicate(ids:string[]){
     if(canCopyElements(ids))void edit(saved=>({command:"duplicate",elements:ids,expectedRevision:saved.revision}))
   }
+  function sharedGestureEligible(element:string,gesture:CanvasGeometryGesture){
+    if(!activeShared || !sharedDefinition || authored?.sharedLinks[element]!==activeShared || locked(element))return false
+    const fields=gesture==="move"?["layout.x","layout.y"]:gesture==="resize"?
+      ["layout.x","layout.y","layout.width","layout.height"]:["transform.rotation"]
+    if(gesture!=="rotate" && Object.hasOwn(originals?.[element]??{},"layout.placement")){
+      const placement=movable(element)?mainMenuGeometry(element,committed,originals!,authored.hierarchy).placement:
+        standardRowGeometry(docs.owners.get(element)?.screen,element,committed)?.placement
+      if(placement!==undefined && placement!==PlacementMode.Explicit)fields.push("layout.placement")
+    }
+    return fields.every(field=>{
+      if(!Object.hasOwn(originals?.[element]??{},field) || !inherits(element,field))return false
+      if(isSourceStyleDefinition(sharedDefinition))return isSourceStyleField(sharedDefinition.kind,field)
+      if(sharedDefinition.kind==="container")return false
+      return sharedDefinition.kind!=="polygon" || field==="transform.rotation"
+    })
+  }
+  function sharedGesture(design:string,element:string,gesture:CanvasGeometryGesture,fields:Record<string,number>,
+                         saved:AuthoredRevision,expectedRevision:number):EditCommand{
+    return {command:"shared-set-fields",design,element,gesture,fields:geometryFields(element,fields,saved),expectedRevision}
+  }
+  async function moveCanvas(element:string,position:Point,expectedRevision:number){
+    if(activeShared && authored)await edit(sharedGesture(activeShared,element,"move",
+      {"layout.x":position.x,"layout.y":position.y},authored,expectedRevision))
+    else await edit({command:"move",element,position,expectedRevision})
+  }
+  async function resizeCanvas(element:MovableElement,box:LayoutBox,expectedRevision:number){
+    if(activeShared && authored)await edit(sharedGesture(activeShared,element,"resize",canvasBoxFields(box),authored,expectedRevision))
+    else await edit({command:"resize",element,box,expectedRevision})
+  }
+  async function transformCanvas(command:TransformCommand){
+    if(!activeShared){await edit(command);return}
+    if(!authored || command.elements.length!==1)return
+    const [element]=command.elements,transform=command.transforms[element]
+    if(!transform || Object.keys(command.transforms).length!==1)return
+    const fields:Record<string,number>={}
+    if("x" in transform)Object.assign(fields,{"layout.x":transform.x,"layout.y":transform.y})
+    if("width" in transform)Object.assign(fields,{"layout.width":transform.width,"layout.height":transform.height})
+    if("rotation" in transform)fields["transform.rotation"]=transform.rotation
+    await edit(sharedGesture(activeShared,element,command.command==="resize-selection"?"resize":"rotate",fields,authored,command.expectedRevision))
+  }
   async function nudge(element:MovableElement,delta:Point) {
     await edit(saved=>{
       const start=mainMenuGeometry(element,designNumbers(saved),saved.originals,saved.hierarchy)
-      return {command:"move",element,position:offsetPosition(element,start,delta)}
+      const position=offsetPosition(element,start,delta)
+      if(activeShared)return sharedGesture(activeShared,element,"move",{"layout.x":position.x,"layout.y":position.y},saved,saved.revision)
+      return {command:"move",element,position}
     })
   }
   const rect = () => {
@@ -1667,7 +2308,15 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       setUsedImages(current.state.imageAssets,current.state.imageUses,issues)
       setAuthored(current.state)
     })
-    return () => { off(); failed(); stopGameText(); stopIssues() }
+    const stopPersistence=window.studio.persistence(update=>{
+      if(owner.current?.identity!==update.identity)return
+      writeNotice.current=update
+      if(update.state==="save-failed" && submittedWrite.current?.revision===update.revision)
+        failedWrite.current=submittedWrite.current
+      if(update.state==="saved" || update.state==="recovery-required")failedWrite.current=undefined
+      setPersistence(update)
+    })
+    return () => { off(); failed(); stopGameText(); stopIssues(); stopPersistence() }
   }, [])
   useEffect(() => {
     if (!playing || !viewport.current) return
@@ -1678,7 +2327,9 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   useEffect(()=>{
     const area=viewport.current
     if(!area) return
-    const update=()=>setFitZoom(Math.min(area.clientWidth/preview.width,area.clientHeight/preview.height))
+    const update=()=>{
+      if(area.clientWidth>0 && area.clientHeight>0)setFitZoom(Math.min(area.clientWidth/preview.width,area.clientHeight/preview.height))
+    }
     update()
     const resize=new ResizeObserver(update);resize.observe(area)
     return ()=>resize.disconnect()
@@ -1706,7 +2357,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       // Keep the same document point under the pointer as the scale changes.
       const ratio=next/previous.zoom
       const limitPan=(value:number)=>Math.max(-100000,Math.min(100000,value))
-      pending={zoom:next,panX:limitPan(x-(x-previous.panX)*ratio),panY:limitPan(y-(y-previous.panY)*ratio)}
+      pending={...previous,zoom:next,panX:limitPan(x-(x-previous.panX)*ratio),panY:limitPan(y-(y-previous.panY)*ratio)}
       frame??=requestAnimationFrame(()=>{
         frame=undefined
         const view=pending
@@ -1744,6 +2395,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         return
       }
       const canvas=target.matches("canvas.design-surface")
+      const canvasView=canvas || target.classList.contains("design-pan-surface")
       if(!e.shiftKey && (canvas || target.closest('[role="tree"]'))){
         if(key==="c" && canCopyElements(selectionIds)){e.preventDefault();if(!e.repeat)void copyElements(selectionIds);return}
         if(key==="v" && pasteDestination(docs.selected)){e.preventDefault();if(!e.repeat)pasteElements(docs.selected);return}
@@ -1752,13 +2404,13 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         e.preventDefault();if(!e.repeat)duplicate(selectionIds)
         return
       }
-      if(canvas && (key==="+" || key==="=" || key==="-")){
+      if(canvasView && (key==="+" || key==="=" || key==="-")){
         e.preventDefault()
         const next=key==="-"?[...zoomPresets].reverse().find(n=>n<zoom-0.001):zoomPresets.find(n=>n>zoom+0.001)
         if(next) changeView({...camera,zoom:next})
         return
       }
-      if(!canvas && !target.closest(".documents")) return
+      if(!canvasView && !target.closest(".documents")) return
       if(key==="tab" && docs.tabs.length>1){
         e.preventDefault()
         if(!e.repeat){
@@ -1810,7 +2462,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const fill=committed[element]?.["surface.fill"]??originals?.[element]?.["surface.fill"]
     if(!selection && fill!==2)return undefined
     const backing=({...imageOriginals?.[element],...committedImages[element]})[frameTexture] as ImageId|null|undefined
-    const repeatable=isContainer(element) || mainFrames.includes(element) || element===mainHighlight?!!backing && frontendImages[backing].repeatable:selection && imageRepeatable(selection)
+    const repeatable=isContainer(element) || mainFrames.includes(element) || highlightOwners.has(element)?!!backing && frontendImages[backing].repeatable:selection && imageRepeatable(selection)
     const restricted=fill===2 && backing && !frontendImages[backing].repeatable
     return {tileError:!repeatable?imageTileError:restricted?"Tile requires a repeatable Background Image.":null,
       wrapError:!repeatable?imageWrapError:restricted?"Wrap requires a repeatable Background Image.":null,
@@ -1823,7 +2475,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       "surface.borderWidth":committed[element]?.["surface.borderWidth"]??(authoredInstance(element)?originals?.[element]?.["surface.borderWidth"]??1:1)}
     const size=element===mainCursorSprite?cursor?.size:
       movable(element)?extent(element,committed,committedCaptions):undefined
-    const polygon=mainFrames.includes(element) || element===mainHighlight
+    const polygon=mainFrames.includes(element) || highlightOwners.has(element)
     if(mainFrames.includes(element)){
       const tint=frameFill(fields["surface.fill"],committedAppearance[element],frameTint!)
       if(tint)fields["surface.color"]=tint
@@ -1851,6 +2503,12 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     }
     return resolveSampleField(source,textFace,fields,sample,authored.stateFontOriginals[id])??source
   }
+  function visualStateSource(id:string):VisualStateSource|undefined{
+    if(!boundVisual(id))return
+    return {kind:id===mainLogo || isAuthoredImage(id)?"image":"caption",fields:{
+      ...originals?.[id],...committed[id],...authored?.appearanceOriginals[id],...committedAppearance[id],
+    }}
+  }
   const selectedLayouts=selectionIds.flatMap(id=>{
     if(!multiple || !authored || !originals?.[id])return []
     const specs=isHeading(id)?elementNumbers(mainHeading):elementNumbers(id,authored.instances[id]?.preset)
@@ -1873,7 +2531,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const art=buttonResource(id,"button.art",sampleLayers(sampleFor(id)),committedImages)?.image??artImages[0]
     const artValues={...originals[id],...inspected[id]}
     const crop=art?buttonCrop(art,artValues):selected?cropFor(id,inspected,committedImages):undefined
-    return [{arrangement:arrangementOwner(id),geometry,surface:surfaceActive && (specs[imageFit] || specs["surface.fill"])?imageSurface(id):undefined,
+    return [{station:radioStations.has(id)?{normal:selectedImage(id,committedImages)!,art:committedImages[id]?.[selectedStationArt] as ImageId|null|undefined,tints:committedAppearance[id]??{}}:undefined,visualState:visualStateSource(id),arrangement:arrangementOwner(id),geometry,surface:surfaceActive && (specs[imageFit] || specs["surface.fill"])?imageSurface(id):undefined,
       framePaint:fill?{fill,values:committedAppearance[id]??{}}:undefined,
       font:specs[textSize]?(sample:AppearanceSample,target?:"baseline"|"shared")=>inspectorFace(id,sample,target):undefined,
       localFields:[...Object.keys(authored.overrides[id]??{}),...Object.keys(authored.imageOverrides[id]??{}),...Object.keys(authored.appearanceOverrides[id]??{}),
@@ -1890,24 +2548,24 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         committedCaptions,sampleFor(id)):size,
       minimumSize:minimumRadius(id)*2,
       sourceHit:mainMenuInteractionOwner(authored.instances[id]?.source??id),
-      sampling:mainMenuInteractionOwner(id,authored.instances[id]?.preset)?artworkSampling(id):specs[imageFit] || framing || id===mainHighlight?imageSampling(id):undefined,
+      sampling:mainMenuInteractionOwner(id,authored.instances[id]?.preset)?artworkSampling(id):specs[imageFit] || framing || highlightOwners.has(id)?imageSampling(id):undefined,
       explicitSizeLimits:authored.instances[id]?.explicitSizeLimits,
       interaction:rowInteraction.get(id),condition:conditionInspector(id),
-      hit:movable(id) && mainMenuInteractionOwner(id,authored.instances[id]?.preset)?mainMenuHitSettings(id,inspected,originals):undefined,
+      hit:movable(id) && stateOwner(id)?mainMenuHitSettings(id,inspected,originals):undefined,
       captionColours:authored.appearanceOriginals[id]?.[textColour]?
         {original:authored.appearanceOriginals[id],values:committedAppearance[id]??{}}:undefined,
       artworkResources:mainMenuInteractionOwner(id,authored.instances[id]?.preset)?{values:committedImages[id]??{},original:imageOriginals?.[id],
         shared:linkedDesign?.kind==="button-caption"?linkedDesign.fields:undefined}:undefined,
       artworkAt:mainMenuInteractionOwner(id,authored.instances[id]?.preset)?(sample:AppearanceSample)=>buttonResource(id,"button.art",sampleLayers(sample))?.image??null:undefined,
       sharedKind:linkedDesign?.kind,container:isContainer(id),
-      authoredTypography:usesAuthoredTypography(id,committedCaptions),heading:isHeading(id),
+      captionLayout:hasCaptionLayout(id),heading:isHeading(id),
       inherited:authored.sharedInherited[id]??{},
       pinned:authored.sharedBaseline[id]??[],created:!!authored.instances[id]}]
   })
   const selectionDraftKey=(field:string)=>`${isLocalizedCaptionField(field)?field+"@"+captionLanguage:field}@${selectionKey}`
   const editorFlags=multiple?selectionIds.flatMap(id=>{
     const row=docs.owners.get(id)
-    if(!row || row.screen?.id!==mainMenu || row.kind==="screen")return []
+    if(!row || !hasMenuEditorFlags(id) || row.kind==="screen")return []
     let inherited=false,externalLock=false
     for(let parent=row.parent;parent;parent=docs.owners.get(parent)?.parent){
       if(authored?.editor[parent]?.["editor.lock"]){
@@ -1927,16 +2585,26 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     remember:(field,text)=>docs.setFieldDraft(selectionDraftKey(field),text,sortedSelection[0]),
   }:undefined
   const sharedKind=sourceStyleKind(docs.selected)??(mainFrames.includes(docs.selected)?"polygon":isContainer(docs.selected)?"container":sharedImageOwner(docs.selected,sharedOwner?.instance?.preset)?"image":buttonSelection?"button-caption":
-    supportsCaptionTypography(docs.selected,sharedOwner?.instance?.preset) || hudSelection || standardMenuTextRole(docs.selected)?"caption":undefined)
-  const sharedOptions=Object.entries(authored?.sharedDesigns??{}).map(([id,definition])=>({id,name:definition.name,kind:definition.kind,
+    supportsCaptionTypography(docs.selected,sharedOwner?.instance?.preset) || hudSelection || standardMenuTextRole(docs.selected) || authored?.captionOriginals[docs.selected]?"caption":undefined)
+  const sharedOptions=Object.entries(authored?.sharedDesigns??{}).map(([id,definition])=>({id,name:definition.name,kind:definition.kind,fields:definition.fields,
     insertionPreset:definition.kind==="button-caption"?definition.insertionPreset:undefined,
     placement:definition.kind==="caption" || definition.kind==="button-caption"?definition.fields["layout.placement"]:undefined}))
   const choice=sharedChoice?.owner===docs.selected?sharedChoice.design:selectedShared??""
   const chosenDefinition=choice?authored?.sharedDesigns[choice]:undefined
   const isManaging=sharedManager===docs.selected
   const sharedUses=activeShared?Object.entries(authored?.sharedLinks??{}).filter(([element,id])=>id===activeShared && !promptCaptionContext(element)).map(([element])=>element):[]
-  const captionPositionUsers=sharedUses.flatMap(id=>movable(id) && originals?.[id]?.["layout.x"]!==undefined?
-    [mainMenuGeometry(id,committed,originals,authored?.hierarchy)]:[])
+  function sharedVisualSources():VisualStateSource[]{
+    if(!sharedDefinition || !authored || sharedDefinition.kind!=="image" && sharedDefinition.kind!=="caption")return []
+    const kind=sharedDefinition.kind
+    const active=sharedUses.filter(boundVisual)
+    const ids=active.length?active:[kind==="image"?mainLogo:mainHeading]
+    return ids.map(id=>({kind,fields:{...authored.originals[id],...authored.appearanceOriginals[id],...sharedDefinition.fields}}))
+  }
+  const captionPositionUsers=sharedUses.flatMap(id=>{
+    const geometry=movable(id) && originals?.[id]?.["layout.x"]!==undefined?
+      mainMenuGeometry(id,committed,originals,authored?.hierarchy):standardRowGeometry(docs.owners.get(id)?.screen,id,committed)
+    return geometry?[geometry]:[]
+  })
   function sharedFaceIds(fields:SharedCaptionFields){
     const faces=fields as Record<string,FontFaceId>
     if(!sharedUses.length){
@@ -1959,7 +2627,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     .filter((value):value is number=>value!==undefined):[]
   const resetFaces=captionDefinition?sharedFaceIds({...captionDefinition.fields,[sampledField]:captionDefinition.baseline[sampledField]}):[]
   function inherits(element:string,field:string) {
-    const target=sharedDefinition?.kind==="image"?sharedImageTarget(element,field):field
+    const target=sharedDefinition?.kind==="image"?sharedImageTarget(element,field):stationProperty(element,field)
     if(!target)return false
     if(isCaptionWordingField(target))return !!authored?.captionOriginals[element] && !authored.captionLocalFields?.[element]?.includes(target)
       && !authored.sharedBaseline[element]?.includes(target)
@@ -2006,7 +2674,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             if(next[key]===undefined)next[key]=authored?.sharedFixedSizes?.[id]?.[key]??currentBox?.[axis]??source[key]
           }
         }
-        if(Object.hasOwn(source,"input.hitBounds")){
+        if(stateOwner(id) && Object.hasOwn(source,"input.hitBounds")){
           const error=buttonContentError(id,fields)
           if(error)return error
         }else if(!extent(id,fields,committedCaptions))return "Wait for Design to measure the linked caption."
@@ -2029,7 +2697,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       for(const id of sharedUses){
         const source=originals?.[id]
         const affected=edges.filter(edge=>Object.hasOwn(source??{},edge) && inherits(id,edge))
-        if(!source || !affected.length || !movable(id) || !Object.hasOwn(source,"input.hitBounds"))continue
+        if(!source || !affected.length || !movable(id) || !stateOwner(id) || !Object.hasOwn(source,"input.hitBounds"))continue
         const next={...committed[id]}
         for(const edge of affected){
           if(value===undefined)delete next[edge]
@@ -2061,14 +2729,14 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       if(problem)return problem
       const sizeField=isCaptionSizeField(field)
       if(!movable(id) || !measuresSharedCaption(field) ||
-          !sizeField && field!=="text.scaleX" && field!=="text.scaleY" && field!=="button.arrange" && field!=="button.gap" && !usesAuthoredTypography(id,committedCaptions))continue
+          !sizeField && field!=="text.scaleX" && field!=="text.scaleY" && field!=="button.arrange" && field!=="button.gap" && !hasCaptionLayout(id))continue
       const prospective={...committed,[id]:next}
       if(isCaptionWrapField(field)){
         const point=mainMenuGeometry(id,prospective,originals!,authored?.hierarchy)
         const wrapError=captionWrapError({...source,...next},sourceLayoutPoint(id,point,authored?.hierarchy).x)
         if(wrapError)return wrapError
       }
-      if(!Object.hasOwn(source,"input.hitBounds"))continue
+      if(!stateOwner(id) || !Object.hasOwn(source,"input.hitBounds"))continue
       const hit=mainMenuHitSettings(id,prospective,originals!)
       if(hit.mode===HitArea.Source || (next["layout.sizing"]??source["layout.sizing"])===SizingMode.Fixed)continue
       const samples:AppearanceSample[]=sizeField?changedSizeSamples(committed[id],next,source):["normal"]
@@ -2227,6 +2895,17 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     return null
   }
   function sharedResourceError(field:"image.source"|"image.mask",value:ImageId|MaskId|null) {
+    if(sharedDefinition?.kind==="radio-station"){
+      const image=field==="image.source"?value as ImageId|null:sharedDefinition.fields["image.source"]
+      const mask=field==="image.mask"?value as MaskId|null:sharedDefinition.fields["image.mask"]
+      if(image && mask && imageMaskError(image,mask))return imageMaskError(image,mask)
+      for(const station of sharedUses){
+        if(!inherits(station,field))continue
+        const error=resourceError(station,stationProperty(station,field),value,field==="image.source" && value===null)
+        if(error)return error
+      }
+      return null
+    }
     if(!authored || sharedDefinition?.kind!=="image")return null
     const definition={...sharedDefinition.fields,[field]:value}
     const crop=definitionCrop(definition)
@@ -2251,6 +2930,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     return null
   }
   const localFieldIds=Object.keys(authored?.overrides[docs.selected]??{}).concat(
+    Object.keys(authored?.skinResourceOverrides?.[docs.selected]??{}),
     authored?.fontOverrides[docs.selected]?[textFace]:[], Object.keys(authored?.stateFontOverrides[docs.selected]??{}),
     authored?.sharedBaseline[docs.selected]??[],Object.keys(authored?.appearanceOverrides[docs.selected]??{}),
     Object.keys(authored?.imageOverrides[docs.selected]??{}),authored?.captionLocalFields?.[selectedCaptionOwner]??[],authored?.sharedBaseline[selectedCaptionOwner]??[])
@@ -2259,7 +2939,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   }
   const sharedPlacement=chosenDefinition?.kind==="caption" || chosenDefinition?.kind==="button-caption"?
     chosenDefinition.fields["layout.placement"]:undefined
-  const sharedPlacementConflict=sharedPlacement!==undefined && selectedGeometry && !selectedGeometry.choices.includes(sharedPlacement)
+  const sharedPlacementConflict=sharedPlacement!==undefined && selectedGeometry && !selectedGeometry.choices.some(mode=>mode===sharedPlacement)
   const sharedAssociation=sharedKind && <FieldGroup className="gap-2">
     <SharedDesignPicker items={sharedOptions.filter(option=>option.kind===sharedKind)} value={choice}
       select={chooseShared} disabled={sharedScopeDisabled||locked(docs.selected)}/>
@@ -2319,10 +2999,11 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       await edits.current
       await window.studio.disconnect(identity)
       owner.current=null
+      submittedWrite.current=undefined;failedWrite.current=undefined;writeNotice.current=undefined;setPersistence(undefined)
       releaseDesignResources()
       docs.disconnect()
       pendingGameText.current=null
-      setIdentity("");setName("");setAuthored(null);setEnglish({});setInventory(emptyGameText);setViews({});setPlaying(false);setMap(false);setMessage("")
+      setIdentity("");setName("");setAuthored(null);setEnglish({});setEnglishMissions(undefined);setInventory(emptyGameText);setViews({});setPlaying(false);setMap(false);setMessage("")
       requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>(".global-toolbar button")?.focus())
     }catch(e){setMessage(String(e))}
   }
@@ -2332,6 +3013,14 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     </DropdownMenuItem>
     {name && <DropdownMenuItem onClick={disconnect} disabled={busy}><Unplug/>Disconnect Game</DropdownMenuItem>}
   </>
+  const writeState=persistence?.identity===identity?persistence:undefined
+  const writeProblem=writeState?.state==="save-failed" || writeState?.state==="recovery-required"?writeState:undefined
+  const writeLabel={saving:"Saving…",saved:"All Changes Saved","save-failed":"Save Failed","recovery-required":"Recovery Required"}[writeState?.state??"saved"]
+  const repair=writeProblem?.state==="save-failed"?<>
+    <Button variant="outline" size="xs" disabled={playing||busy} onClick={retryWrite}>Retry</Button>
+    <Button variant="ghost" size="xs" disabled={playing||busy} onClick={()=>void discardWrite()}>Discard failed edit</Button></>:
+    writeProblem?.archive?<Button variant="outline" size="xs" disabled={playing||busy} onClick={()=>void discardWrite()}>Keep saved revision and archive edit</Button>:
+    writeProblem?<Button variant="outline" size="xs" disabled={busy} onClick={()=>void connectDialog()}>Reconnect</Button>:undefined
   const themes={light:{label:"Light",Icon:Sun},dark:{label:"Dark",Icon:Moon},system:{label:"System",Icon:Monitor}}
   const ThemeIcon=themes[appearance.theme].Icon
   const themeOverlay:MenuOverlay|undefined=playing?{
@@ -2343,6 +3032,63 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     if(v==="light"||v==="dark"||v==="system") window.studio.theme(v).catch(e=>setMessage(String(e)))
   }}>{Object.entries(themes).map(([value,{Icon,label}])=><DropdownMenuRadioItem key={value} value={value} closeOnClick>
     <Icon/>{label}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup>
+  const authoredCanvas=hasCanvas && logo && originals && authored && (mainMenuDesign || canvasHierarchy.order.length>0 || pickerParent!==undefined || presetGesture) ? <DesignCanvas hierarchy={canvasHierarchy} containerFields={design} containerOriginals={originals!} visualOrder={paintOrder} identity={identity} revision={authored?.revision??0} x={logo.x} y={logo.y}
+                insertionSurface={insertionSurface} presetGesture={placementEnabled && presetGesture?.context===placementContext?presetGesture:undefined}
+                arrangementControls={arrangementControls} onArrangementRestrictions={setArrangementRestrictions}
+                logoOpacity={opacity(mainLogo)}
+                logoAnchorX={paintValue(mainLogo,layoutAnchorX)??LayoutAnchor.Source}
+                logoAnchorY={paintValue(mainLogo,layoutAnchorY)??LayoutAnchor.Source}
+                images={{logo:selectedImage(mainLogo,designImages)!,background:selectedImage(mainBackground,designImages)!}}
+                imageLayouts={{logo:imageLayout(mainLogo),background:imageLayout(mainBackground)}}
+                authoredImages={authoredImages}
+                backdrop={{groupOpacity:hiddenInDesign(mainBackdrop)?0:opacity(mainBackdrop),imageOpacity:opacity(mainBackground),
+                  frameOpacities:mainFrames.map(id=>imageVisible(id)?opacity(id):0),
+                  frameTint,frames,backgroundTint:colourValue(mainBackdrop,"sp.backdrop.textureTint"),sample:mainMenuDesign?backdropSample:undefined}}
+                highlight={highlight}
+                cursor={cursor}
+                samplePointer={mainMenuDesign && cursorSample==="pointer"?sampleCanvasPointer:undefined}
+                measureHighlight={row=>{
+                  const width=content?.measure?.(row.caption,"row",row.size,row.face).width
+                  return width===undefined?undefined:width*row.scale
+                }}
+                inspectHighlight={inspectHighlight}
+                resolveVisualStyle={resolveVisualStyle}
+                headings={headings} dictionary={dictionary} english={english}
+                previousScreen={mainMenuDesign?previousDocument:undefined} previousTypography={standardType} previousPromptState={previousPromptState}
+                previousAudioUnavailable={previousDocument?.id===optionsScreen && optionsAudioUnavailable} sourceFocusRow={highlightPreview.preview.row}
+                arranging={arranging} hidden={hiddenInDesign} resolveRows={resolveRows} extent={element=>layoutSize(element,extent(element,design,designCaptions,sampleFor(element)))} locked={id=>locked(id) || (id===mainBackdrop || !!canvasHierarchy.children[id]) && !canvasHierarchy.available.includes(id)}
+                paddingFor={element=>mainMenuPadding(element,design,originals!)}
+                hitSettings={element=>mainMenuHitSettings(element,design,originals!)} hasHitArea={stateOwner}
+                lineHeight={screenLayout!.spacing}
+                view={paintedCamera} zoom={zoom} preview={preview} changeView={changeView} selected={docs.selected} nudge={nudge}
+                contextCommands={(ids,target)=><>
+                  {ids.length===1 && assignedScreenCommand(target)}
+                  <ContextMenuItem disabled={!canOpenElementPicker(insertionParent(target))}
+                    onClick={()=>openElementPicker(insertionParent(target))}><Plus/>Add Element</ContextMenuItem>
+                  <ContextMenuItem disabled={!canCopyElements(ids)} onClick={()=>copyElements(ids)}><Copy/>Copy</ContextMenuItem>
+                  <ContextMenuItem disabled={!canOfferPaste(target)} onClick={()=>pasteElements(target)}><ClipboardPaste/>Paste</ContextMenuItem>
+                  {orderingItems(ids,target)}
+                  <ContextMenuItem disabled={!canDeleteElements(ids)} onClick={()=>deleteElements(ids)}><Trash2/>Delete</ContextMenuItem>
+                  <ContextMenuItem disabled={!canCopyElements(ids)} onClick={()=>duplicate(ids)}><CopyPlus/>Duplicate</ContextMenuItem>
+                </>} selectionIds={selectionIds}
+                geometryScope={activeShared?{design:activeShared,eligible:sharedGestureEligible}:undefined}
+                move={moveCanvas}
+                moveSelection={async(elements,moves,expectedRevision)=>{await edit({command:"move",elements,moves,expectedRevision})}}
+                resizeImage={resizeCanvas}
+                previewImageResize={previewImageResize} previewTransform={previewTransform} previewMotion={previewMotion}
+                commitTransform={transformCanvas}
+                logoAspectLocked={paintValue(mainLogo,aspectLock)===1}
+                logoMinimumSize={minimumRadius(mainLogo)*2}
+                logoSizeBounds={imageSizeBounds({...originals?.[mainLogo],...design[mainLogo]})}
+                interactionPreview={interactionPreview} eligibleFocus={previewEligible} preferredFocus={arrivalFocus??preferredFocus}
+                clippedFocus={clippedFocus} inspectFocusClips={inspectFocusClips}
+                neighbors={interactionFor} canActivate={canPreviewActivate} focusLabel={id=>focusChoices.find(choice=>choice.id===id)?.label}
+                navigate={id=>interactionPreview?void interactWithMenu(id):void docs.navigate(docs.active,id)}
+                selectMany={ids=>{
+                  const primary=ids.includes(docs.selected)?docs.selected:ids.at(-1)??docs.active
+                  docs.selectBatch(ids.length>1?{primary,ids}:undefined)
+                  docs.revealInstance(primary,docs.active,hierarchyAncestors(primary,canvasHierarchy.parents))
+                }} select={id=>{setSelectionBatch(undefined);docs.selectInstance(id)}}/> : null
   return <>
     <PersistDocumentWorkspace docs={docs}/>
     <header className="caption"><strong><img src={studioMark} width="24" height="24" alt="" />Vice City Studio</strong>
@@ -2363,9 +3109,11 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     <div className="global-toolbar"><Menu triggerClassName="min-w-0 shrink" label={<><Plug/>
       <span className="truncate" title={name || undefined}>{name || "Not Connected"}</span><ChevronDown/></>}>
       {connectionItems}</Menu>
-      <div className="grow"/>
       {!playing && <><Button variant="ghost" size="icon-sm" disabled={!authored?.canUndo} aria-label="Undo" onClick={()=>edit({command:"undo"})}><Undo2/></Button>
         <Button variant="ghost" size="icon-sm" disabled={!authored?.canRedo} aria-label="Redo" onClick={()=>edit({command:"redo"})}><Redo2/></Button></>}
+      {identity && (!playing || writeState && writeState.state!=="saved") && <span role="status" aria-live="polite" title={writeLabel}
+        className="min-w-0 truncate border-l pl-2 text-xs text-muted-foreground">{writeLabel}</span>}
+      <div className="grow"/>
       <Button size="sm" onClick={play} disabled={!name || busy || map}>{busy ? <Spinner/> : playing ? <Pencil/> : <Play/>}
         {playing ? "Return to Design" : "Play Game"}</Button>
     </div>
@@ -2384,10 +3132,14 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         <ResizablePanel id="browser" defaultSize="21%" minSize="12rem"><Pane label="Interface Browser" names={["Elements","Assets"]} selection={{value:browserTab,change:changeBrowserTab}} headerAction={{tab:"Elements",mount:setElementHeader}} content={{
           Elements: name && <Elements header={elementHeader} batch={selectionBatch} setBatch={docs.selectBatch} hierarchy={authored?.hierarchy} revision={authored?.revision} moveHierarchy={playing||busy?undefined:edit} key={identity} screens={docs.screens} editor={authored?.editor} instances={authored?.instances}
             bindings={authored?.bindings}
-            active={docs.active} selected={docs.selected} select={docs.select}
-            insert={playing||busy||!availableLanguage?undefined:(preset,sharedDesign,parent,sharedInsertion)=>edit(
-              {command:"insert",parent:parent??docs.active,preset,language:game.saved,sharedDesign,...(sharedInsertion && {sharedInsertion})})}
-            reusable={sharedOptions}
+            destination={pickerParent??insertionParent(docs.selected)} pickerOpen={pickerParent!==undefined}
+            setPickerOpen={open=>open?openElementPicker(insertionParent(docs.selected)):setPickerParent(undefined)}
+            selected={docs.selected} select={docs.select}
+            transport={presetTransport}
+            insert={playing||busy||!availableLanguage?undefined:(preset,sharedDesign,parent,sharedInsertion,position)=>edit(
+              {command:"insert",parent:parent??docs.active,preset,language:game.saved,sharedDesign,...(sharedInsertion && {sharedInsertion}),
+                ...(position && {position,expectedRevision:authored?.revision})})}
+            reusable={sharedOptions} imageIssues={authored?.imageIssues}
             commands={{ordering:orderingItems,remove:deleteElements,canDelete:canDeleteElements,copy:copyElements,canCopy:canCopyElements,paste:pasteElements,canPaste:canOfferPaste}}
             duplicate={playing||busy?undefined:duplicate}
             manageShared={sharedScopeDisabled?undefined:row=>{
@@ -2406,6 +3158,14 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             navigate={playing||busy?undefined:item=>{if(item.screen) void docs.navigate(item.screen.id,item.id)}}
             expansion={docs.elementsExpansion}/>,
           Assets: name && authored && <AssetsBrowser key={identity} stageTarget={!activeShared && docs.selected===outroArt && !locked(outroArt)} identity={identity} inventory={inventory} englishDigest={englishSourceDigest.current} ownerName={id=>docs.owners.get(id)?.label} inspect={inspectAsset} selection={inspectingAsset?asset:undefined} properties={assetTarget} saved={authored}
+            screen={docs.active} screenLanguages={currentScreenDictionaries}
+            screenImages={new Set(standardMenuActive || outroActive?["FRONTEN1/background","FRONTEN1/vc_logo","FRONTEN1/vc_logom",
+              ...(docs.active===audioScreen?radioLayout.textures.filter(name=>name!=="mp3" || audioSample.mp3).flatMap(name=>["FRONTEN2/"+name,"FRONTEN2/"+name+"a"]):[])]:[])}
+            ownerInfo={id=>{
+              const row=docs.owners.get(id)
+              return {label:row?.label??authored.sharedDesigns[id]?.name,screen:row?.screen?.id,
+                screenName:row?.screen && (authored.editor[row.screen.id]?.["core.name"]??row.screen.name)}
+            }}
             edit={edit} disabled={playing||busy} assignment={(id,mask)=>{
               if(activeShared && (sharedDefinition?.kind==="container" || sharedDefinition?.kind==="polygon" || sharedDefinition?.kind==="highlight")){
                 if(mask)return
@@ -2432,7 +3192,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               }
               const source=imageOwner(element,authored.imageOriginals[element])?.field
               const art=mainMenuInteractionOwner(element,authored.instances[element]?.preset)
-              const polygon=mainFrames.some(frame=>frame===element) || element===mainHighlight
+              const polygon=mainFrames.some(frame=>frame===element) || highlightOwners.has(element)
               const field=source?(mask?"image.mask":source):mask?undefined:art?
                 (activeSample==="normal"?"button.art":`state.${activeSample}.button.art` as const):polygon?frameTexture:undefined
               if(source && field && resourceError(element,field,id))return
@@ -2448,6 +3208,14 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               <ScrollAreaContent className="design-toolbar-content" style={{minWidth:"100%"}}>
                 {!playing && !busy && <div className="pane-tabs design-toolbar">
                   {hasCanvas && <>
+                  <div role="group" aria-label="Canvas tool" className="flex shrink-0 items-center">
+                    {([["selection","Selection",MousePointer2],["pan","Pan",Hand]] as const).map(([tool,label,Icon])=>{
+                      const active=(camera.tool??"selection")===tool
+                      return <Tooltip key={tool}><TooltipTrigger render={<Button variant={active?"secondary":"ghost"} size="icon-sm"
+                        aria-label={label} aria-pressed={active} onClick={()=>{if(!active)changeView({...camera,tool})}}/>}>
+                        <Icon/></TooltipTrigger><TooltipContent>{label}</TooltipContent></Tooltip>
+                    })}
+                  </div>
                   {(activeShared || selectedShared) && <Menu name="Editing Scope" label={<>{activeShared?"Shared Design":"This Screen"}<ChevronDown/></>}>
                     <DropdownMenuRadioGroup value={activeShared?"shared":"screen"} onValueChange={value=>{
                       if(value==="screen")leaveShared()
@@ -2458,33 +3226,81 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                     </DropdownMenuRadioGroup>
                   </Menu>}
                   <Menu name="View Options" label={<><SlidersHorizontal/>View Options<ChevronDown/></>}>
+                  {gameMap && <>
+                    <DropdownMenuSub><DropdownMenuSubTrigger>Radar Sample</DropdownMenuSubTrigger><DropdownMenuSubContent>
+                      <DropdownMenuCheckboxItem checked={mapSave?.identity!==identity} onCheckedChange={()=>{mapLoadRequest.current++;setMapSave(undefined);setMapSample({identity,value:initialMap})}}>Stadium</DropdownMenuCheckboxItem>
+                      <DropdownMenuItem onClick={chooseMapSave}>Open Save Snapshot…</DropdownMenuItem>
+                    </DropdownMenuSubContent></DropdownMenuSub>
+                    <DropdownMenuCheckboxItem checked={gameMap.legend} onCheckedChange={gameMap.toggleLegend}>Show Map Legend</DropdownMenuCheckboxItem>
+                    {!ordinaryFocusOwner && <DropdownMenuCheckboxItem checked={gameMap.interact} closeOnClick
+                      onCheckedChange={value=>setInteractionPreviewFor(value?identity+mapScreen:"")}>Interaction Preview</DropdownMenuCheckboxItem>}
+                  </>}
+                  {docs.active===keyboardScreen && <KeyboardSampleMenu sample={keyboardSample} mode={keyboardMode} change={changeKeySample}
+                    interacting={keyboardInteraction} interact={value=>setInteractionPreviewFor(value?identity+keyboardScreen:"")}/>}
+                  {docs.screen?.id===skinScreen && <>
+                    <DropdownMenuSub><DropdownMenuSubTrigger>Preview Skin</DropdownMenuSubTrigger><DropdownMenuSubContent>
+                      <DropdownMenuRadioGroup value={skins.focus} onValueChange={id=>skins.select(skins.assets.findIndex(item=>item.id===id))}>
+                        {skins.assets.map(item=><DropdownMenuRadioItem key={item.id} value={item.id} closeOnClick>
+                          {item.key?resolveCaption({"text.key":item.key},dictionary,english).text.replace(/\.bmp$/i,""):item.name}
+                        </DropdownMenuRadioItem>)}
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuSubContent></DropdownMenuSub>
+                    <DropdownMenuCheckboxItem checked={interactionPreviewFor===identity+skinScreen} closeOnClick
+                      onCheckedChange={value=>setInteractionPreviewFor(value?identity+skinScreen:"")}>Interaction Preview</DropdownMenuCheckboxItem></>}
+                  {ordinaryFocusOwner && <DropdownMenuCheckboxItem checked={ordinaryInteraction} closeOnClick
+                    onCheckedChange={value=>{
+                      if(value && inspectedEntry && highlightChoices.some(item=>item.id===inspectedEntry.id))highlightPreview.select(inspectedEntry.id)
+                      setInteractionPreviewFor(value?identity+docs.active:"")
+                    }}><MousePointer2 aria-hidden/>Interaction Preview</DropdownMenuCheckboxItem>}
+                  {docs.screen?.id===audioScreen && <>
+                    <DropdownMenuCheckboxItem checked={audioSample.hardware} onCheckedChange={hardware=>changeAudioSample(audioAvailability(audioSample,hardware,audioSample.mp3))}>Audio Hardware Available</DropdownMenuCheckboxItem>
+                    <DropdownMenuCheckboxItem checked={audioSample.mp3} onCheckedChange={mp3=>changeAudioSample(audioAvailability(audioSample,audioSample.hardware,mp3))}>MP3 Channel Available</DropdownMenuCheckboxItem>
+                    <DropdownMenuCheckboxItem checked={audioSample.failedApply} onCheckedChange={failedApply=>changeAudioSample({...audioSample,failedApply})}>Device Apply Failure</DropdownMenuCheckboxItem>
+                  </>}
+                  {docs.screen?.id===mouseScreen && <MouseSampleMenu entries={docs.screen.entries} sample={mouseSample}
+                    change={sample=>setMousePreview({session:identity,sample})} restore={restoreControllerDefaults}/>}
+                  {docs.active===graphicsScreen && <GraphicsSampleMenu sample={graphicsSample} change={changeGraphicsSample}/>}
+                  {legacyScreens.has(docs.active) && docs.screen?.entries.some(entry=>legacyFlag(entry)) && <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>Source Value Samples</DropdownMenuSubTrigger><DropdownMenuSubContent>
+                      {docs.screen.entries.filter(entry=>legacyFlag(entry)).map(entry=><DropdownMenuCheckboxItem key={entry.id}
+                        checked={!!legacyValues[entry.id]} onCheckedChange={value=>setLegacyPreview({session:identity,values:{...legacyValues,[entry.id]:value}})}>
+                        {docs.owners.get(entry.id)?.label}
+                      </DropdownMenuCheckboxItem>)}
+                    </DropdownMenuSubContent></DropdownMenuSub>}
                   <DropdownMenuSub>
-                    <DropdownMenuSubTrigger disabled={!buttonSelection && !optionsAudioSelected && !sourcePromptStates && !outroActive}>Preview State</DropdownMenuSubTrigger>
+                    <DropdownMenuSubTrigger disabled={!sampleSelection.length && !optionsAudioSelected && !sourcePromptStates && !outroActive}>Preview State</DropdownMenuSubTrigger>
                     <DropdownMenuSubContent><DropdownMenuRadioGroup
                       value={outroActive?outroSample.id:sourcePromptState??(optionsActive?(optionsAudioUnavailable?"disabled":"normal"):activeSample)} onValueChange={value=>{
                         if(outroActive){setOutroPreview({session:identity,id:value});return}
                         const prompt=sourcePromptStates?.find(state=>state.id===value)
                         if(prompt){
+                          if(docs.active===keyboardScreen || docs.active===controllerScreen){
+                            setMousePreview({session:identity,sample:{...mouseSample,classic:prompt.id==="classicControls"}})
+                            return
+                          }
                           setMessagePreview(previous=>({session:identity,states:{
-                            ...(previous?.session===identity?previous.states:{}),[docs.active]:prompt.id,
+                            ...(previous?.session===identity?previous.states:{}),[slotIndex!==undefined && slotEntry?slotEntry.id:docs.active]:prompt.id,
                           }}))
                           return
                         }
                         if(optionsAudioSelected){setOptionsAudioUnavailableFor(value==="disabled"?identity:null);return}
                         const sample=appearanceSamples.find(sample=>sample.id===value)
-                        if(buttonSelection && sample)setAppearanceSample({identity,selection:selectionKey,sample:sample.id})
+                        if(sampleSelection.length && sample)setAppearanceSample({identity,selection:selectionKey,sample:sample.id})
                       }}>{(outroActive?outroSamples:sourcePromptStates??(optionsActive?optionsAudioSamples:appearanceSamples)).map(sample=><DropdownMenuRadioItem key={sample.id} value={sample.id} closeOnClick>
                       {sample.label}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup></DropdownMenuSubContent>
                   </DropdownMenuSub>
                   {mainMenuDesign && <DropdownMenuGroup><DropdownMenuCheckboxItem checked={camera.smartGuides!==false} closeOnClick
                     onCheckedChange={value=>changeView({...camera,smartGuides:value})}>Smart Guides</DropdownMenuCheckboxItem>
+                    <DrawingGuideOptions view={camera} changeView={changeView} preview={preview} zoom={zoom} editing={!interactionPreview}/>
                     <DropdownMenuCheckboxItem checked={interactionPreview} closeOnClick
                     onCheckedChange={value=>setInteractionPreviewFor(value?identity:"")}>Interaction Preview</DropdownMenuCheckboxItem></DropdownMenuGroup>}
                   {mainMenuDesign && <BackdropPreviewMenu {...backdropPreview}/>}
-                  {mainMenuDesign && <HighlightPreviewMenu {...highlightPreview}/>}
+                  {(mainMenuDesign || ordinaryFocusOwner) && <HighlightPreviewMenu {...highlightPreview}/>}
                   {mainMenuDesign && <CursorPreviewMenu sample={cursorSample} select={selectCursorSample}/>}
                 </Menu></>}
                   <CanvasViewCommands canZoom={hasCanvas||navigationOpen} zoom={navigationOpen?mapZoom:zoom}
+                    arrange={hasCanvas && !activeShared && logo && (mainMenuDesign || canvasHierarchy.order.length)?command=>arrangementControls.current?.run(command):undefined}
+                    restrictions={arrangementRestrictions}
                     changeZoom={value=>navigationOpen?mapCommands.current?.zoomTo(value):changeView({...camera,zoom:value})}
                     fit={()=>navigationOpen?mapCommands.current?.fit():changeView({...camera,...fitView})}
                     previewId={hasCanvas?docs.previewSize:undefined} changePreview={docs.setPreviewSize}
@@ -2500,71 +3316,57 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 <EmptyTitle role="heading" aria-level={1}>No Game Connected</EmptyTitle>
                 <EmptyDescription>Choose Connect Game from the Not Connected menu to select your Vice City folder.</EmptyDescription>
               </EmptyHeader></Empty>}{busy && <p role="status"><Spinner/>Starting game…</p>}
-              {!playing && !busy && docs.screen && <TabsContent value={docs.active} className={graph?"absolute inset-0 min-h-0":"flex-none"}>
+              {!playing && !busy && docs.screen && <TabsContent value={docs.active} inert={hasCanvas && camera.tool==="pan"} className={graph?"absolute inset-0 min-h-0":"flex-none"}>
                 {graph?<Suspense fallback={<p role="status">Opening Navigation Map…</p>}><NavigationMap graph={graph}
                   view={navigationViews.current.get(activeFolder.current)!} commands={mapCommands} onZoom={setMapZoom}
-                  close={closeNavigation} open={id=>void openMappedScreen(id)}/></Suspense>:docs.active === "MENUPAGE_START_MENU" && logo ? <DesignCanvas hierarchy={authored!.hierarchy} containerFields={design} containerOriginals={originals!} visualOrder={paintOrder} identity={identity} revision={authored?.revision??0} x={logo.x} y={logo.y}
-                logoOpacity={opacity(mainLogo)}
-                logoAnchorX={paintValue(mainLogo,layoutAnchorX)??LayoutAnchor.Source}
-                logoAnchorY={paintValue(mainLogo,layoutAnchorY)??LayoutAnchor.Source}
-                images={{logo:selectedImage(mainLogo,designImages)!,background:selectedImage(mainBackground,designImages)!}}
-                imageLayouts={{logo:imageLayout(mainLogo),background:imageLayout(mainBackground)}}
-                authoredImages={authoredImages}
-                backdrop={{groupOpacity:hiddenInDesign(mainBackdrop)?0:opacity(mainBackdrop),imageOpacity:opacity(mainBackground),
-                  frameOpacities:mainFrames.map(id=>imageVisible(id)?opacity(id):0),
-                  frameTint,frames,backgroundTint:colourValue(mainBackdrop,"sp.backdrop.textureTint"),sample:backdropSample}}
-                highlight={highlight}
-                cursor={cursor}
-                samplePointer={cursorSample==="pointer"?sampleCanvasPointer:undefined}
-                measureHighlight={row=>{
-                  const width=content?.measure?.(row.caption,"row",row.size,row.face).width
-                  return width===undefined?undefined:width*row.scale
-                }}
-                inspectHighlight={inspectHighlight}
-                headings={headings} dictionary={dictionary} english={english}
-                previousScreen={previousDocument} previousTypography={standardType} previousPromptState={previousPromptState}
-                previousAudioUnavailable={previousDocument?.id===optionsScreen && optionsAudioUnavailable} sourceFocusRow={highlightPreview.preview.row}
-                arranging={arranging} hidden={hiddenInDesign} resolveRows={resolveRows} extent={element=>layoutSize(element,extent(element,design,designCaptions,sampleFor(element)))} locked={id=>locked(id) || (id===mainBackdrop || !!authored?.hierarchy.children[id]) && !authored!.hierarchy.available.includes(id)}
-                paddingFor={element=>mainMenuPadding(element,design,originals!)}
-                hitSettings={element=>mainMenuHitSettings(element,design,originals!)}
-                lineHeight={screenLayout!.spacing}
-                view={camera} zoom={zoom} preview={preview} changeView={changeView} selected={docs.selected} nudge={nudge}
-                contextCommands={(ids,target)=><>
-                  <ContextMenuItem disabled={!canCopyElements(ids)} onClick={()=>copyElements(ids)}><Copy/>Copy</ContextMenuItem>
-                  <ContextMenuItem disabled={!canOfferPaste(target)} onClick={()=>pasteElements(target)}><ClipboardPaste/>Paste</ContextMenuItem>
-                  {orderingItems(ids,target)}
-                  <ContextMenuItem disabled={!canDeleteElements(ids)} onClick={()=>deleteElements(ids)}><Trash2/>Delete</ContextMenuItem>
-                  <ContextMenuItem disabled={!canCopyElements(ids)} onClick={()=>duplicate(ids)}><CopyPlus/>Duplicate</ContextMenuItem>
-                </>} selectionIds={selectionIds}
-                move={async(element,position)=>{await edit({command:"move",element,position})}}
-                moveSelection={async(elements,moves,expectedRevision)=>{await edit({command:"move",elements,moves,expectedRevision})}}
-                resizeImage={async (element,box)=>{await edit({command:"resize",element,box})}}
-                previewImageResize={previewImageResize} previewTransform={previewTransform} previewMotion={previewMotion}
-                commitTransform={async command=>{await edit(command)}}
-                logoAspectLocked={paintValue(mainLogo,aspectLock)===1}
-                logoMinimumSize={minimumRadius(mainLogo)*2}
-                logoSizeBounds={imageSizeBounds({...originals?.[mainLogo],...design[mainLogo]})}
-                interactionPreview={interactionPreview} eligibleFocus={previewEligible} preferredFocus={preferredFocus}
-                neighbors={interactionFor} canActivate={canPreviewActivate} focusLabel={id=>focusChoices.find(choice=>choice.id===id)?.label}
-                navigate={id=>void docs.navigate(docs.active,id)}
-                selectMany={ids=>{
-                  const primary=ids.includes(docs.selected)?docs.selected:ids.at(-1)??mainMenu
-                  docs.selectBatch(ids.length>1?{primary,ids}:undefined)
-                  docs.revealInstance(primary,mainMenu,hierarchyAncestors(primary,authored!.hierarchy.parents))
-                }} select={id=>{setSelectionBatch(undefined);docs.selectInstance(id)}}/> : hudActive ?
+                  close={closeNavigation} open={id=>void openMappedScreen(id)}/></Suspense>:mainMenuDesign ? authoredCanvas : <CanvasLayers key={docs.active}>{hudActive ?
                 <HudBankDesignCanvas identity={identity} captions={hudCaptions} selected={docs.selected}
-                  preview={preview} view={camera} zoom={zoom} select={docs.selectInstance} changeView={changeView}/> : outroActive ?
-                <OutroDesignCanvas identity={identity} preview={preview} view={camera} zoom={zoom} selected={docs.selected}
+                  preview={preview} view={paintedCamera} zoom={zoom} select={docs.selectInstance} changeView={changeView}/> : outroActive ?
+                <OutroDesignCanvas identity={identity} preview={preview} view={paintedCamera} zoom={zoom} selected={docs.selected}
                   image={docs.selected===outroArt && outroImageDraft?.identity===identity && outroImageDraft.revision===authored?.revision?outroImageDraft.value:authored?.outroImage??stockOutroImage}
                   alpha={outroSample.alpha} colours={designAppearance} select={docs.selectInstance} changeView={changeView}/> : standardMenuActive ?
                 <StandardMenuDesignCanvas key={docs.screen.id} identity={identity} screen={docs.screen} dictionary={dictionary} english={english}
-                  preview={preview} view={camera} zoom={zoom} selected={docs.selected} measure={content?.measure}
+                  focus={ordinaryFocusOwner?{owner:ordinaryFocusOwner,style:highlight,row:highlightPreview.preview.row,interact:ordinaryInteraction,
+                    label:highlightChoices.find(item=>item.id===highlightPreview.preview.row)?.label??"",choose:highlightPreview.select,inspect:inspectHighlight}:undefined}
+                  gameMap={gameMap} interact={id=>void interactWithMenu(id)}
+                  graphics={graphicsSample} graphicsAlpha={graphicsHelperAlpha(graphicsSample,graphicsNow)}
+                  restoreGraphics={docs.active===graphicsScreen?()=>changeGraphicsSample(resetGraphicsSample(graphicsSample)):undefined}
+                  keyboard={docs.active===keyboardScreen?keyboardSample:undefined}
+                  keyboardInteraction={keyboardInteraction?{change:sample=>{
+                    changeKeySample(sample)
+                    const owner=keyboardFocusOwner(sample)
+                    if(owner!==docs.selected)docs.selectInstance(owner)
+                  },back:()=>void interactWithMenu(keyboardScreen+"/back")}:undefined}
+                  skin={docs.active===skinScreen?skins:undefined} skinLanguage={captionLanguage} interactSkin={interactionPreviewFor===identity+skinScreen}
+                  mouse={mouseSample} display={displaySample} barImages={designImages} barColours={designAppearance} barProgress={
+                    Object.fromEntries(docs.screen.entries.flatMap(entry=>{
+                      const progress=selectedSettingSample(entry)?.progress
+                      return progress===undefined?[]:[[entry.id+"/bars",progress]]
+                    }))} adjustSetting={adjustBoundSetting}
+                  controller={docs.active===controllerScreen?{
+                    restore:restoreControllerDefaults,
+                    slot:helperSlot,noticeAlpha:controllerStarted!==undefined?controllerNotice?.alpha:undefined,
+                  }:undefined}
+                  changeDisplay={docs.screen.id===displayScreen && interactionPreviewFor===identity+displayScreen?changeDisplaySample:undefined}
+                  audio={audioSample} audioHelperSlot={helpSelection && docs.active===audioScreen?helperSlot:undefined} radioNow={radioNow} changeAudio={docs.screen.id===audioScreen && interactionPreviewFor===identity+audioScreen?changeAudioSample:undefined}
+                  rowFields={design} rowPlacement={{revision:authored?.revision??-1,scope:activeShared||undefined,
+                    eligible:id=>!!authored && !playing && !busy && camera.tool!=="pan" && !locked(id) &&
+                      isStandardRow(id) && (!activeShared || sharedGestureEligible(id,"move")),
+                    preview:(id,point)=>{
+                      if(authored)previewTransform(authored.revision,id && point?
+                        {[id]:geometryFields(id,{"layout.x":point.x,"layout.y":point.y},authored)}:undefined)
+                    },
+                    commit:moveCanvas}}
+                  preview={preview} view={paintedCamera} zoom={zoom} selected={docs.selected} measure={content?.measure}
                   changeView={changeView}
-                  typography={standardType} statusFill={designAppearance[docs.screen.id+"/small-message"]?.["surface.color"]} promptState={sourcePromptState} audioUnavailable={optionsActive && optionsAudioUnavailable} select={docs.selectInstance}
+                  typography={standardType} slotStates={promptSamples} slotValues={design[slotPanel(docs.screen.id)]} slotFill={designAppearance[slotPanel(docs.screen.id)]?.["surface.color"]} statsValues={design[docs.screen.id+"/statistics"]} statsFill={designAppearance[docs.screen.id+"/statistics/background"]?.["surface.color"]} englishLayout={captionLanguage===defaultGameLanguage} briefValues={design[docs.screen.id+"/previous-messages"]} statusFill={designAppearance[docs.screen.id+"/small-message"]?.["surface.color"]} promptState={sourcePromptState} audioUnavailable={optionsActive && optionsAudioUnavailable} select={docs.selectInstance}
                   navigate={id=>void docs.navigate(docs.active,id)}/> :
-                <p className="p-4 text-muted-foreground">Design preview is unavailable for {docs.screen.name}. Select an entry in Elements to inspect its source properties.</p>}
+                <SourceCanvas aria-label={docs.screen.name+" Design canvas"} tabIndex={0} className="design-surface" width={preview.width} height={preview.height}
+                  style={{transform:`translate(-50%, -50%) translate(${paintedCamera.panX}px,${paintedCamera.panY}px) scale(${zoom})`}}/>}{authoredCanvas}</CanvasLayers>}
               </TabsContent>}
-              {(docs.blocked||message) && <Alert variant="destructive" className="absolute inset-x-0 top-0 z-10 wrap-anywhere">
+              {hasCanvas && camera.tool==="pan" && <PanSurface key={identity+"/"+docs.active+"/"+docs.previewSize} view={camera}
+                preview={position=>setPanPreview(position?{view:camera,position}:undefined)} commit={changeView}/>}
+              {(docs.blocked||message) && !writeProblem && <Alert variant="destructive" className="absolute inset-x-0 top-0 z-10 wrap-anywhere">
                 <CircleAlert aria-hidden="true" />
                 <AlertDescription className="text-xs">{docs.blocked||message}</AlertDescription>
               </Alert>}</div>
@@ -2585,7 +3387,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                   [field,authored.originals[sourceStyleKinds[sharedDefinition.kind].owner][field]])),
                 ...authored.overrides[sourceStyleKinds[sharedDefinition.kind].owner],
               }:{},
-            }:undefined} captionContent={{language:captionLanguage,ready:!!availableLanguage,
+            }:undefined} keyboardCells={!!sharedUses.length && sharedUses.every(id=>standardMenuTextRole(id)==="binding-cell")}
+            visualSources={sharedVisualSources()} captionContent={{language:captionLanguage,ready:!!availableLanguage,
               resources,uses:sharedUses.filter(id=>authored?.captionOriginals[id]).map(id=>({...authored?.captionOriginals[id],...committedCaptions[id]})),
               validate:(field,value)=>{
                 if(field==="text.literal" || field==="text.formatted" || field==="text.fallback"){
@@ -2610,10 +3413,11 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             frameTint={frameTint!} polygonUses={field=>sharedUses.filter(id=>inherits(id,field)).map(id=>({
               numbers:{...originals![id],...committed[id],"surface.borderWidth":committed[id]?.["surface.borderWidth"]??1},paint:committedAppearance[id]??{},
               image:(({...imageOriginals?.[id],...committedImages[id]})[frameTexture] as ImageId|null|undefined)??null
-            }))} design={activeShared} definition={sharedDefinition} headingUse={sharedUses.some(isHeading)}
+            }))} design={activeShared} definition={sharedGeometry?
+              Object.assign({},sharedDefinition,{fields:{...sharedDefinition.fields,...sharedGeometry}}):sharedDefinition} headingUse={sharedUses.some(isHeading)}
             sizeUsers={sharedUses.flatMap(id=>{
-              if(!movable(id) || !originals?.[id] || !(captionDefinition?originals[id]["layout.sizing"]!==undefined:sharedImageTarget(id,"layout.sizing")))return []
-              const measured=extent(id,committed,committedCaptions)
+              if(!originals?.[id] || !(captionDefinition?originals[id]["layout.sizing"]!==undefined:sharedImageTarget(id,"layout.sizing")))return []
+              const measured=movable(id)?extent(id,committed,committedCaptions):displayExtent(id,committed,committedCaptions)
               const effective={...originals[id],...committed[id]}
               const fixed=(axis:"width"|"height")=>{
                 const field=`layout.${axis}` as const
@@ -2653,13 +3457,13 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               previewOrder={index=>previewRank("core.order",index)} previewFocus={index=>previewRank(focusOrder,index)}
               navigation={selectionIds.every(id=>rowInteraction.has(id))?{order:order.filter(id=>eligible.has(id)),choices:focusChoices,
                 members:selectionIds.map(id=>({id,values:interactionFor(id),local:authored.interactionOverrides[id],ordered:authored.focusOrderOverrides.includes(id)}))}:undefined}
-              hierarchyInspector={{hierarchy:authored.hierarchy,ids:selectionIds,owners:docs.owners,editor:authored.editor,revision:authored.revision,edit}}
+              hierarchyInspector={{hierarchy:activeHierarchy??authored.hierarchy,ids:selectionIds,owners:docs.owners,editor:authored.editor,revision:authored.revision,edit}}
               fonts={fontCatalogue?.session===identity?fontCatalogue.faces:undefined}
               assignFaces={(field,faceValues,resetTarget)=>edit({command:"set",elements:selectionIds,expectedRevision:authored.revision,field,faceValues,resetTarget})}
               installation={identity} previewSurface={(field,value)=>setSelectionPreview(value===undefined?null:
                 {identity,selection:selectionKey,field,value,revision:authored.revision})}
               layouts={selectedLayouts} editorFlags={editorFlags} changeLock={value=>void edit({command:"lock",elements:selectionIds,value,expectedRevision:authored.revision})}
-              locked={selectionIds.some(id=>locked(id) || authored.hierarchy.movable.includes(id) && !authored.hierarchy.available.includes(id))} readOnly={playing||busy}
+              locked={selectionIds.some(id=>locked(id) || !!activeHierarchy?.movable.includes(id) && !activeHierarchy.available.includes(id))} readOnly={playing||busy}
               captionEditing={{language:captionLanguage,available:!!availableLanguage,resources,
                 validate:(field,value)=>selectionIds.map(id=>validateCaptionFor(id,field,value)).find(Boolean)??null,
                 preview:(field,value)=>setSelectionPreview(value===null?null:{identity,selection:selectionKey,revision:authored.revision,language:captionLanguage,field,value}),
@@ -2696,17 +3500,50 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               pair={fields=>edit({command:"set-fields",elements:selectionIds,expectedRevision:authored.revision,fields})}
               changeCondition={value=>value===undefined?edit({command:"reset",elements:selectionIds,expectedRevision:authored.revision,field:runtimeCondition}):
                 edit({command:"set",elements:selectionIds,expectedRevision:authored.revision,field:runtimeCondition,value})}
-              change={(field,value,resetTarget)=>edit({command:value===undefined?"reset":"set",elements:selectionIds,expectedRevision:authored.revision,field,value,resetTarget})}/>) || sharedOwner && <ElementProperties localFields={localFieldIds} paint={paint} key={identity+"/"+selectedCaptionOwner} installation={identity} owner={sharedOwner} hierarchy={authored?.hierarchy} hierarchyRows={docs.owners} hierarchyEditor={authored?.editor} revision={authored?.revision??0} previewOrder={index=>previewRank("core.order",index)}
+              change={(field,value,resetTarget)=>edit({command:value===undefined?"reset":"set",elements:selectionIds,expectedRevision:authored.revision,field,value,resetTarget})}/>) || sharedOwner && <ElementProperties gameMap={gameMap} localFields={localFieldIds} paint={paint} key={identity+"/"+selectedCaptionOwner} installation={identity} owner={sharedOwner} hierarchy={activeHierarchy} hierarchyRows={docs.owners} hierarchyEditor={authored?.editor} revision={authored?.revision??0} previewOrder={index=>previewRank("core.order",index)}
             focusAfterOpen={focusAfterPartOpen} openChild={id=>{
               const child=docs.owners.get(id)
-              if(!child?.screen || child.parent!==docs.selected)return
+              if(!child?.screen || child.parent!==docs.selected && !settingLabels.some(part=>part.owner===id))return
               focusAfterPartOpen.current=id
               docs.selectBatch(undefined)
-              docs.revealInstance(id,child.screen.id,[docs.selected,...hierarchyAncestors(docs.selected,authored?.hierarchy.parents??{})])
+              docs.revealInstance(id,child.screen.id,[...(child.parent?[child.parent]:[]),docs.selected,...hierarchyAncestors(docs.selected,activeHierarchy?.parents??{})])
             }}
             game={game} condition={conditionInspector(docs.selected)}
             stageImage={docs.selected===outroArt && authored?{value:authored.outroImage,preview:value=>setOutroImageDraft(value?{value,identity,revision:authored.revision}:undefined)}:undefined}
-            hudSample={hudSelection} outroAlpha={outroActive?outroSample.alpha:undefined} sourcePrompt={selectedPromptKey && selectedPrompt?{key:selectedPromptKey,text:selectedPrompt.unavailable?"Unavailable":selectedPrompt.text}:undefined}
+            effectiveHelperKey={activeHelpKey} effectiveHelperCaption={activeHelpKey!==helperSourceKey(helpSelection??"")?activeHelp?.text:undefined}
+            valueLayoutEditor={valueLayoutOwner && authored?{owner:valueLayoutOwner,gap:Object.hasOwn(valueLayoutSpecs(valueLayoutOwner),"value.gap"),
+              align:committed[valueLayoutOwner]?.["value.align"]??2,spacing:committed[valueLayoutOwner]?.["value.gap"],
+              enhanced:!!committed[toggleRow(valueLayoutOwner)??""]?.[togglePresentation] || (committed[valueLayoutOwner]?.["value.align"]??2)!==2,
+              locked:locked(valueLayoutOwner),linked:!!authored.sharedLinks[valueLayoutOwner],inherited:inherited?.[valueLayoutOwner]??{},
+              local:[...Object.keys(authored.overrides[valueLayoutOwner]??{}),...authored.sharedBaseline[valueLayoutOwner]??[]],
+              partial:docs.numericDrafts[valueLayoutOwner]?.["value.gap"],remember:text=>docs.setFieldDraft("value.gap",text,valueLayoutOwner),
+              preview:value=>setTyped(previous=>value===null?previous?.element===valueLayoutOwner && previous.field==="value.gap"?null:previous:
+                {identity,element:valueLayoutOwner,field:"value.gap",value})}:undefined}
+            settingLabelEditors={authored && !(design[toggleRow(docs.selected)??""]?.[togglePresentation]) && settingLabels.map(part=>{
+              const id=part.owner,stored=committedCaptions[id]??{}
+              const key=(field:string)=>isTranslationField(field)?field+"@"+captionLanguage:field
+              return {...part,stored,values:{...authored.captionOriginals[id],...stored},resolved:caption(id,designCaptions[id]),
+                resources,available:!!availableLanguage,linked:!!authored.sharedLinks[id],locked:locked(id),
+                modified:!!authored.captionOverrides[id] || !!authored.localizedCaptions[id] || !!authored.sharedLinks[id],
+                local:[...authored.captionLocalFields?.[id]??[],...authored.sharedBaseline[id]??[]],inherited:inherited?.[id]??{},
+                validate:(field,value)=>validateCaptionFor(id,field,value),
+                partial:field=>docs.numericDrafts[id]?.[key(field)],remember:(field,value)=>docs.setFieldDraft(key(field),value,id),
+                preview:(field,value)=>setTyped(previous=>value===null?previous?.element===id && previous.field===field?null:previous:
+                  {identity,element:id,field,value,language:captionLanguage})}
+            }) || undefined}
+            assignedSetting={assignedSetting}
+            audioEditor={docs.active===audioScreen?{sample:audioSample,change:changeAudioSample,offset:radioMotion(audioSample,radioNow,radioPitch),
+              text:(key,entry)=>entry?standardType[entry.id+"/value"]?.optionCaptions?.[key]?.text??resolveCaption({"text.key":key},dictionary,english).text:
+                resolveCaption({"text.key":key},dictionary,english).text}:undefined}
+            displayEditor={docs.active===displayScreen?{sample:displaySample,change:changeDisplaySample,
+              text:(key,entry)=>entry?standardType[entry.id+"/value"]?.optionCaptions?.[key]?.text??resolveCaption({"text.key":key},dictionary,english).text:
+                resolveCaption({"text.key":key},dictionary,english).text}:undefined}
+            keyboard={docs.active===keyboardScreen?{sample:keyboardSample,mode:keyboardMode,wording:key=>dictionary[key]??english[key]??key}:undefined}
+            skin={docs.active===skinScreen?skins:undefined} previewSkinResource={(field,value)=>setSkinResourceDraft(value && authored?
+              {identity,revision:authored.revision,owner:docs.selected,field,value}:undefined)}
+            mouseSample={docs.active===mouseScreen?mouseSample:undefined} fileSlot={selectedSlot} hudSample={hudSelection} outroAlpha={outroActive?outroSample.alpha:undefined}
+            sourcePrompt={selectedBrief??(docs.selected===valueOwner && audioLabel?.text?{key:"Audio provider",text:audioLabel.text}:docs.selected===valueOwner && activeOptionKey && activeOption?{key:activeOption.mode==="gxt"?activeOption.key:activeOptionKey,
+              text:activeOption.unavailable?"Unavailable":activeOption.text}:selectedPromptKey && selectedPrompt?{key:selectedPromptKey,text:selectedPrompt.unavailable?"Unavailable":selectedPrompt.text}:undefined)}
             fonts={fontCatalogue?.session===identity?fontCatalogue:undefined}
             fontFace={designFaceOverrides[docs.selected]}
             originalFace={authored?.fontOriginals[docs.selected]} resetFaceFor={(sample,target)=>inspectorFace(docs.selected,sample,target)}
@@ -2737,10 +3574,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             contentAtFontSize={rowSelection?(size,sample)=>measure(rowSelection,committed,committedCaptions,sample,size):undefined}
             validateButtonContent={buttonSelection?changes=>
               buttonContentError(buttonSelection,{...committed,[buttonSelection]:{...committed[buttonSelection],...changes}}):undefined}
-            contentAtFields={rowSelection?changes=>
-              extent(rowSelection,{...committed,[rowSelection]:{...committed[rowSelection],...changes}},committedCaptions,activeSample):undefined}
-            validateHitBounds={rowSelection?hit=>validateButtonBounds(rowSelection,committed,committedCaptions,hit):undefined}
-            hitSize={rowSelection?extent(rowSelection,design,designCaptions,activeSample):undefined}
+            contentAtFields={paddedSelection?changes=>
+              extent(paddedSelection,{...committed,[paddedSelection]:{...committed[paddedSelection],...changes}},committedCaptions,activeSample):undefined}
+            validateHitBounds={hitOwner?hit=>validateButtonBounds(hitOwner,committed,committedCaptions,hit):undefined}
+            hitSize={hitOwner?extent(hitOwner,design,designCaptions,activeSample):undefined}
             captionFields={authored?.captionOriginals[selectedCaptionOwner] && {
               ownerModified:selectedCaptionOwner!==docs.selected && Object.keys(authored.captionOriginals).some(resource=>
                 promptCaptionContext(resource)?.owner===docs.selected && (!!authored.captionOverrides[resource] || !!authored.sharedLinks[resource])),
@@ -2749,10 +3586,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
               resolved:caption(selectedCaptionOwner,designCaptions[selectedCaptionOwner]),resources,validate:(field,value)=>validateCaptionFor(rowSelection,field,value),
               generatedKey:authored.localizedCaptions[selectedCaptionOwner]?.key, availableLanguage:!!availableLanguage,
             }}
-            appearance={selectedAppearance && {originals:selectedAppearance,values:committedAppearance[docs.selected]??{},hasStates:!!buttonSelection}}
+            appearance={selectedAppearance && {originals:selectedAppearance,values:committedAppearance[docs.selected]??{},hasStates:!!buttonSelection,visualState:visualStateSource(docs.selected)}}
             backdropAlpha={backdropSample?.alpha??255}
             headingExtent={headingPreviewSize?.extent}
-            highlightReadout={highlightReadout?.identity===identity?highlightReadout.value:undefined}
+            highlightReadout={highlightReadout?.identity===identity && highlightReadout.value.entry.startsWith(docs.active+"/")?highlightReadout.value:undefined}
             cursorReadout={cursor}
             cursorConditionValue={authored?.cursorCondition}
             frame={mainFrames.includes(docs.selected)?{preview:design[docs.selected],tint:frameTint!,
@@ -2767,7 +3604,17 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             {inspectingAsset && <ScrollArea className="h-full"><div className="asset-properties p-2" ref={setAssetTarget}/></ScrollArea>}</>,
           Actions: !activeShared && sharedOwner && authored && selectionIds.every(id=>docs.owners.has(id)) &&
             <ElementActions key={identity+"/"+selectionKey} revision={authored.revision} screens={docs.screens} editor={authored.editor}
-            selection={selectionIds.map(id=>({owner:docs.owners.get(id)!,binding:authored.bindings[id],originalBinding:authored.bindingOriginals[id]}))}
+            selection={selectionIds.map(id=>{
+              const interaction=mainMenuDesign?rowInteraction.get(id):undefined
+              const restrictions=interaction && [
+                !interaction.shown && "Hidden in Design",
+                !interaction.enabled && "Runtime disabled",
+                conditionFor(id)===settledMenuCondition && "Requires a settled menu",
+                !hasPreviewVisual(id) && "No visible artwork",
+              ].filter(Boolean).join(" · ")
+              return {owner:docs.owners.get(id)!,binding:authored.bindings[id],originalBinding:authored.bindingOriginals[id],settingOverride:authored.settingBindings?.[id],
+                previewRestriction:restrictions}
+            })}
             disabled={playing||busy||selectionIds.some(locked)}
             edit={edit} navigate={playing||busy?undefined:()=>void docs.navigate(docs.active,docs.selected)}/>,
         }}/></ResizablePanel>
@@ -2780,15 +3627,21 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
           </TabsList><Button size="icon-xs" variant="ghost" onClick={toggleDock}
             aria-label={dockClosed?"Expand output dock":"Collapse output dock"} aria-expanded={!dockClosed}>
             {dockClosed?<ChevronUp/>:<ChevronDown/>}</Button></div>
-          {!dockClosed && <><TabsContent value="History" className="min-h-0 overflow-hidden"><History key={identity} authored={authored} owners={docs.owners}/></TabsContent>
+          {!dockClosed && <><TabsContent value="History" className="min-h-0 overflow-hidden"><History key={identity} authored={authored} owners={docs.owners} edit={edit} disabled={playing||busy} inventoryHash={inventoryHash}/></TabsContent>
             <TabsContent value="Build Output" className="studio-native-scroll min-h-0 overflow-auto"/>
             <TabsContent value="Diagnostics" className="studio-native-scroll min-h-0 overflow-auto p-3">
-              {message||info}
+              {authored && <p>Persisted authoring revision {authored.revision}</p>}
+              {writeProblem?<p>{writeProblem.detail}</p>:message||info}
               {[...(faceRecovery?[faceRecovery]:[]),...glyphCoverage??[]].map(diagnostic=><p key={diagnostic}>{diagnostic}</p>)}
             </TabsContent></>}
         </Tabs>
       </ResizablePanel>
     </ResizablePanelGroup>}</main>
+    {writeProblem && <Alert variant="destructive" className="about max-w-full">
+      <CircleAlert aria-hidden="true"/>
+      <AlertDescription className="min-w-0 wrap-anywhere text-xs">{writeProblem.detail}</AlertDescription>
+      <AlertAction className="flex gap-1">{repair}</AlertAction>
+    </Alert>}
     {info && <Alert role="status" className="about">
       <AlertDescription className="flex items-center gap-2 text-xs"><img src={studioMark} width="40" height="40" alt="" />{info}</AlertDescription>
       <AlertAction><Button variant="ghost" size="icon-xs" aria-label="Dismiss" onClick={() => setInfo("")}><X/></Button></AlertAction>
@@ -2803,6 +3656,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       connected={value => {
         dialogLease.current=null
         owner.current={identity:value.identity,state:value.authored}
+        submittedWrite.current=undefined;failedWrite.current=undefined
+        writeNotice.current=value.pendingWrite;setPersistence(value.pendingWrite)
         activeFolder.current=folder
         releaseDesignResources()
         docs.connect(value.screens,value.documents)
@@ -2810,9 +3665,11 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
         pendingGameText.current=null
         installImageCatalogue(value.authored.imageAssets,value.authored.imageIssues)
         setUsedImages(value.authored.imageAssets,value.authored.imageUses,value.authored.imageIssues)
-        englishSourceDigest.current=value.gameText.languages.find(language=>language.normalizedId===defaultGameLanguage)?.sha256??""
+        const sourceEnglish=value.gameText.languages.find(language=>language.normalizedId===defaultGameLanguage)
+        englishSourceDigest.current=sourceEnglish?.sha256??""
+        setEnglishMissions(sourceEnglish?.missionTables)
         setIdentity(value.identity);setViews(value.views);setAuthored(value.authored);setEnglish(value.englishText)
-        setName(value.name);setPlaying(false);setMap(false);setMessage("")
+        setName(value.name);setInventoryHash(value.inventoryHash);setPlaying(false);setMap(false);setMessage("")
       }}/>
   </>
 }

@@ -2,8 +2,9 @@ import fs from "node:fs"
 import {createHash} from "node:crypto"
 import test from "node:test"
 import assert from "node:assert/strict"
-import {navigationGraph,resolveDesignNavigationTarget} from "../../src/core/navigation-graph.ts"
-import {fileMessageKey,hasStandardMenuPreview,standardMenuTextRole} from "../../src/core/standard-menu-preview.ts"
+import {navigationGraph,resolveDesignNavigationTarget,stoppedEntryOnArrival} from "../../src/core/navigation-graph.ts"
+import {menuSourceOwners} from "../e2e/menu-source-owners.mjs"
+import {hasStandardMenuPreview,standardMenuTextRole} from "../../src/core/standard-menu-preview.ts"
 import {menuEntryTextRole,sourceFontRole} from "../../src/core/font-resources.ts"
 const catalogue=new URL("../../resources/catalogue/",import.meta.url)
 const menu=JSON.parse(fs.readFileSync(new URL("wasm-menus.json",catalogue)))
@@ -29,24 +30,44 @@ test("Menu font provenance follows the compiled entry and the CFont source role"
   assert.equal(sourceFontRole({id:"created",instance:{preset:"text"}}),undefined)
 })
 test("Every standard menu text owner has the role used by the stopped renderer",()=>{
-  const expected={}
-  for(const screen of screens.filter(hasStandardMenuPreview)){
-    expected[screen.id+"/heading"]="heading"
-    if(fileMessageKey(screen.id))expected[screen.id+"/small-message/text"]="message"
-    for(const entry of screen.entries)expected[entry.id]=entry.action==="MENUACTION_LABEL"?"prompt":"row"
+  const expected={},dedicatedText={}
+  for(const screen of screens){
+    const {roles,partRoles}=menuSourceOwners(screen)
+    assert.equal(hasStandardMenuPreview(screen),Object.keys(roles).length>0,screen.id)
+    Object.assign(expected,roles)
+    Object.assign(dedicatedText,partRoles)
   }
   const projection=JSON.parse(fs.readFileSync(new URL("standard-menu-text.json",catalogue)))
   assert.deepEqual(projection.owners,expected)
-  assert.deepEqual(projection.conditionalCaptionKeys,{"MENUPAGE_EXIT/entry/0":{unloaded:"FEQ_SRW",loaded:"FEQ_SRE"}})
+  assert.deepEqual(projection.conditionalCaptionKeys,{
+    "MENUPAGE_CONTROLLER_PC/entry/0":{standardControls:"FET_STI",classicControls:"FET_CTI"},
+    "MENUPAGE_KEYBOARD_CONTROLS/heading":{standardControls:"FET_STI",classicControls:"FET_CTI"},
+    "MENUPAGE_EXIT/entry/0":{unloaded:"FEQ_SRW",loaded:"FEQ_SRE"},
+    "MENUPAGE_LOAD_SLOT_CONFIRM/entry/0":{unloaded:"FES_LCG",loaded:"FESZ_QL"},
+    "MENUPAGE_SAVE_OVERWRITE_CONFIRM/entry/0":{empty:"FESZ_QZ",occupied:"FESZ_QO",corrupt:"FESZ_QZ"},
+    "MENUPAGE_SAVE_CUSTOM_WARNING/heading":{deleteFailed:"FES_DEL",saveFailed:"FET_SG"},
+    "MENUPAGE_SAVE_CUSTOM_WARNING/entry/0":{deleteFailed:"FES_DEE",saveFailed:"FES_CMP"},
+  })
   assert.deepEqual(projection.fileMessages,{MENUPAGE_LOADING_IN_PROGRESS:"FELD_WR",MENUPAGE_DELETING_IN_PROGRESS:"FEDL_WR",MENUPAGE_SAVING_IN_PROGRESS:"FESZ_WR"})
   assert.deepEqual(projection.normalColour,[255,150,225,255])
   assert.deepEqual(projection.statusPanelColour,[50,50,50,210])
-  assert.equal(Object.keys(expected).length,70)
-  for(const [id,role] of Object.entries(expected))assert.equal(standardMenuTextRole(id),role)
+  for(const [id,role] of Object.entries({...expected,...dedicatedText}))assert.equal(standardMenuTextRole(id),role)
   assert.equal(standardMenuTextRole("MENUPAGE_DISABLED/heading"),undefined)
 })
 const main="MENUPAGE_START_MENU",options="MENUPAGE_OPTIONS",pause="MENUPAGE_PAUSE_MENU",image=main+"/image/vc_logo"
 const rows=new Map([[image,{screen:screens.find(s=>s.id===main),label:"Vice City Logo"}]])
+test("Options reassigns compiled navigation rows without losing specialized Audio dispatch",()=>{
+  const screen=screens.find(page=>page.id===options),entry=screen.entries[0]
+  const row={id:entry.id,label:"Controls",screen,entry}
+  const binding={"behavior.action":"MENUACTION_CHANGEMENU","behavior.trigger":"activate","behavior.target":"MENUPAGE_GRAPHICS_SETTINGS"}
+  const graph=navigationGraph(screens,new Map([[entry.id,row]]),{}, {[entry.id]:binding})
+  assert.deepEqual(graph.edges.filter(edge=>edge.owner===entry.id).map(edge=>edge.target),[binding["behavior.target"]])
+  assert.equal(resolveDesignNavigationTarget(screens,row,binding).screen.id,binding["behavior.target"])
+  assert.equal(stoppedEntryOnArrival(screen,binding["behavior.target"],true,{[entry.id]:binding}),entry.id)
+  assert.ok(graph.edges.some(edge=>edge.owner===screen.entries[1].id && edge.condition==="Audio provider available"))
+  const cleared=navigationGraph(screens,new Map([[entry.id,row]]),{}, {[entry.id]:{"behavior.action":null}})
+  assert.ok(!cleared.edges.some(edge=>edge.owner===entry.id))
+})
 test("Compiled menu routes, conditional Back, and authored target identity",()=>{
   const graph=navigationGraph(screens,rows)
   assert.equal(graph.nodes.length,41);assert.equal(graph.edges.length,129)
@@ -110,6 +131,23 @@ test("Effective runtime permissions, parent conditions and incompatible saved ta
   })
   assert.ok(bad.notices.find(n=>n.owner===image))
   assert.ok(!bad.edges.some(e=>e.owner===image))
+})
+
+test("A stock Button has one effective route across target, command, clear and Reset",()=>{
+  const screen=screens.find(item=>item.id===main)
+  const entry=screen.entries.find(item=>item.target===options)
+  const row={id:entry.id,entry,screen,label:"Options"}
+  const owners=new Map([[row.id,row]])
+  const edited={"behavior.action":"MENUACTION_CHANGEMENU","behavior.trigger":"activate","behavior.target":"MENUPAGE_EXIT"}
+  for(const [binding,target] of [[edited,"MENUPAGE_EXIT"],[{"behavior.action":null},undefined],
+    [{"behavior.action":"MENUACTION_LEGENDS","behavior.trigger":"activate"},undefined],[undefined,options]]){
+    const bindings=binding?{[row.id]:binding}:{}
+    const graph=navigationGraph(screens,owners,{},bindings,undefined,()=>"Wording")
+    const routes=graph.edges.filter(edge=>edge.owner===row.id)
+    assert.deepEqual(routes.map(edge=>edge.target),target?[target]:[])
+    assert.equal(resolveDesignNavigationTarget(screens,row,binding).screen?.id,target)
+    if(target)assert.equal(routes[0].caption,"Wording")
+  }
 })
 
 test("Design opens only an unambiguous registered source or authored destination",()=>{

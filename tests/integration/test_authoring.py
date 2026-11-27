@@ -3,6 +3,8 @@ import hashlib
 import json
 import math
 import os
+import shutil
+import struct
 import sys
 import tempfile
 import unittest
@@ -13,7 +15,7 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/"src/services"))
 from authoring import (AUTOMATIC, AUTOMATIC_Y, CONTENT, ELEMENT_BOUNDS, EXPLICIT, FIXED,
                        FRAME_AXES, FRAME_OWNERS, FRAME_UVS, HIGHLIGHT_OWNER,
-                       HEIGHT, HIT_AREA, INSET_BOTTOM, INSET_HIT, INSET_LEFT, INSET_RIGHT,
+                       HEIGHT, HIT_AREA, MENU_SCREENS, INSET_BOTTOM, INSET_HIT, INSET_LEFT, INSET_RIGHT,
                        INSET_TOP, MAIN, PAD_BOTTOM, PAD_LEFT, PAD_RIGHT, PAD_TOP, PADDING,
                        PLACEMENT, ROW_IDS, SIZING, SOURCE_HIT, SOURCE_LAYOUT, WIDTH, X, Y,
                        apply, geometry, hierarchy_projection, open_record, source_originals, transaction, verify_record)
@@ -39,6 +41,200 @@ class AuthoringTransactions(unittest.TestCase):
             return result
 
         return folder, edit
+
+    def test_named_checkpoint_retains_branch_and_editor_only_rollback(self):
+        folder, edit = self.journal_fixture("checkpoints")
+        owner = ROW_IDS[0]
+        edit("rename", element=owner, value="First")
+        point = edit("checkpoint-create", name="Original label")
+        self.assertEqual(point["runtimeRevision"], 0)
+        self.assertEqual(point["checkpoints"][0]["changes"], [])
+        with self.assertRaises(ValueError):
+            edit("checkpoint-create", name="original label")
+        edit("undo")
+        changed = edit("rename", element=owner, value="Second")
+        delta, = changed["checkpoints"][0]["changes"]
+        self.assertEqual((delta["owner"], delta["scope"]), (owner, "editor"))
+        self.assertEqual(delta["fields"][0]["checkpoint"], "First")
+        with self.assertRaises(ValueError):
+            edit("checkpoint-rollback", name="Original label", expectedRevision=point["revision"])
+        restored = edit("checkpoint-rollback", name="Original label")
+        self.assertEqual(restored["editor"][owner]["core.name"], "First")
+        self.assertEqual(restored["runtimeRevision"], 0)
+        edit("checkpoint-remove", name="Original label")
+        self.assertEqual(edit("undo")["editor"][owner]["core.name"], "Second")
+        self.assertEqual(edit("redo")["editor"][owner]["core.name"], "First")
+        saved = open_record(folder, "checkpoints")
+        self.assertEqual(saved["history"][-1]["command"], "checkpoint-rollback")
+        self.assertEqual(len(saved["design-snapshots"]), 2)
+
+    def test_source_navigation_targets_remain_scoped_to_the_declaring_page(self):
+        folder, edit = self.journal_fixture("screen-bindings")
+        screen = "MENUPAGE_OPTIONS"
+        entry = next(row for page in MENU_SCREENS if page["id"] == screen
+                     for row in page["entries"] if row["action"] == "MENUACTION_CHANGEMENU")
+        owner = entry["id"]
+        cleared = edit("behavior", element=owner, target=None)
+        self.assertEqual(cleared["bindings"][owner], {"behavior.action":None})
+        with self.assertRaisesRegex(ValueError, "supported by this source screen"):
+            edit("behavior", element=owner, target="MENUPAGE_EXIT")
+        state = edit("behavior", element=owner, action="MENUACTION_LEGENDS")
+        self.assertNotIn(owner, state["focusOrder"])
+        self.assertEqual(open_record(folder, "screen-bindings")["overrides"][owner]["behavior.action"], "MENUACTION_LEGENDS")
+        restored = edit("reset", element=owner, field="behavior.action")
+        self.assertNotIn(owner, restored["bindings"])
+        self.assertEqual(edit("undo")["bindings"][owner], state["bindings"][owner])
+
+    def test_compiled_screen_origin_spacing_and_explicit_slot_survive_reopen(self):
+        folder, edit = self.journal_fixture("standard-layout")
+        screen = "MENUPAGE_GRAPHICS_SETTINGS"
+        row = screen + "/entry/9"
+        edit("set", element=screen, field="menu.startY", value=200)
+        result = edit("set", element=screen, field="menu.lineHeight", value=31)
+        self.assertEqual(geometry(row, result["overrides"], result["originals"]), (AUTOMATIC, 40, 479))
+        edit("set", element=row, field=PLACEMENT, value=EXPLICIT)
+        edit("reset", element=screen, field="menu.lineHeight")
+        state = open_record(folder, "standard-layout")
+        self.assertEqual(geometry(row, state["overrides"], state["originals"]), (EXPLICIT, 40, 479))
+        before = (folder / "installation.json").read_bytes()
+        with self.assertRaisesRegex(ValueError, "automatic row Y"):
+            edit("set", element=screen, field="menu.startY", value=65535)
+        self.assertEqual((folder / "installation.json").read_bytes(), before)
+        slots = "MENUPAGE_CHOOSE_LOAD_SLOT"
+        result = edit("set", element=slots, field="menu.lineHeight", value=32)
+        self.assertEqual(geometry(slots+"/entry/7", result["overrides"], result["originals"]), (AUTOMATIC, 40, 314))
+        with self.assertRaises(ValueError):
+            edit("set", element=slots, field="menu.borderPolicy", value=0)
+        edit("undo")
+        self.assertNotIn(slots, open_record(folder, "standard-layout")["overrides"])
+
+    def test_briefs_layout_reset_checkpoint_and_reopen(self):
+        folder, edit = self.journal_fixture("briefs")
+        owner = "MENUPAGE_BRIEFS/previous-messages"
+        def change(field, value):
+            return edit("set", element=owner, field="sp.briefs."+field, value=value)
+
+        change("top", 144.75)
+        edit("checkpoint-create", name="Brief layout")
+        for field, value in [("bottom", 144.75), ("wrapRight", 540), ("lineHeight", 0)]:
+            with self.assertRaises(ValueError):
+                change(field, value)
+        change("gap", 6.25)
+        restored = edit("checkpoint-rollback", name="Brief layout")
+        self.assertEqual(restored["overrides"][owner], {"sp.briefs.top":144.75})
+        self.assertEqual(edit("undo")["overrides"][owner]["sp.briefs.gap"], 6.25)
+        edit("redo")
+        edit("reset", element=owner, field="sp.briefs.top")
+        self.assertNotIn(owner, open_record(folder, "briefs")["overrides"])
+
+    def test_statistic_fade_and_columns_keep_a_valid_layout_after_reset(self):
+        folder, edit = self.journal_fixture("stats")
+        owner = "MENUPAGE_STATS/statistics"
+        def change(field, value):
+            return edit("set", element=owner, field="sp.stats."+field, value=value)
+
+        change("fadeLength", 20)
+        change("fadeBottom", 185)
+        with self.assertRaises(ValueError):
+            edit("reset", element=owner, field="sp.stats.fadeLength")
+        with self.assertRaises(ValueError):
+            change("right", 530)
+        change("elapsed", 41)
+        with self.assertRaises(ValueError):
+            change("elapsed", 40.5)
+        edit("undo")
+        self.assertEqual(open_record(folder,"stats")["overrides"][owner],{"sp.stats.fadeLength":20,"sp.stats.fadeBottom":185})
+
+    def test_typed_setting_bindings_reject_incompatible_controls_and_replay_each_owner(self):
+        folder, edit = self.journal_fixture("setting-bindings")
+        mouse = "MENUPAGE_MOUSE_CONTROLS/entry/"
+        display = "MENUPAGE_DISPLAY_SETTINGS/entry/"
+        field = "behavior.setting"
+        for owner, value in [(mouse+"0", "setting.subtitles"), (mouse+"1", "setting.radarMode"),
+                             (display+"7", "setting.absent"), (mouse+"1/value", "setting.hudVisible")]:
+            with self.assertRaises(ValueError):
+                edit("set", element=owner, field=field, value=value)
+        both = [mouse+"1", mouse+"2"]
+        linked = edit("set", elements=both, field=field, value="setting.hudVisible")
+        self.assertEqual(linked["settingBindings"], {owner:"setting.hudVisible" for owner in both})
+        edit("set", element=mouse+"0", field=field, value="setting.musicVolume")
+        edit("checkpoint-create", name="Authored settings")
+        for bad in [[mouse+"0",mouse+"1"],[mouse+"1",display+"4"]]:
+            with self.assertRaises(ValueError):
+                edit("set", elements=bad, field=field, value="setting.subtitles")
+        cleared = edit("reset", elements=both, field=field)
+        self.assertEqual(cleared["settingBindings"], {mouse+"0":"setting.musicVolume"})
+        edit("undo")
+        self.assertEqual(open_record(folder, "setting-bindings")["overrides"][mouse+"1"][field], "setting.hudVisible")
+        edit("redo")
+        restored = edit("checkpoint-rollback", name="Authored settings")
+        self.assertEqual(restored["settingBindings"], {**linked["settingBindings"], mouse+"0":"setting.musicVolume"})
+        # Reassigning exactly the compiled setting uses the sparse source baseline.
+        self.assertNotIn(mouse+"0", edit("set", element=mouse+"0", field=field, value="setting.mouseSensitivity")["settingBindings"])
+
+    def test_mouse_meter_originals_pitch_dependencies_history_and_recovery(self):
+        folder, edit = self.journal_fixture("mouse-bars")
+        owner = "MENUPAGE_MOUSE_CONTROLS/entry/0/bars"
+        def change(key, value):
+            return edit("set", element=owner, field="sp.bars." + key, value=value)
+
+        for key,value in (("startX",460.25), ("width",123.5), ("smallHeight",3.75), ("bigHeight",21),
+                          ("barWidth",4.25), ("shadowOffset",-0.75), ("count",10),
+                          ("fill",[97,255,160,0]), ("empty",[127,17,35,120]), ("shadow",[50,45,8,255])):
+            with self.subTest(key=key):
+                change(key,value)
+                self.assertEqual(open_record(folder,"mouse-bars")["overrides"][owner]["sp.bars."+key],value)
+                edit("reset",element=owner,field="sp.bars."+key)
+        change("count", 8)
+        change("barWidth", 12.5)
+        for key, value in (("count", 8.5), ("count", 0), ("count", 257), ("width", 99.99),
+                           ("smallHeight", 0), ("bigHeight", 0), ("startX", -1), ("shadowOffset", -16385)):
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                change(key, value)
+        with self.assertRaises(ValueError):
+            edit("reset", element=owner, field="sp.bars.count")
+        change("fill", [0, 128, 255, 111])
+        edit("checkpoint-create", name="Eight wide segments")
+        change("shadowOffset", -2.75)
+        edit("checkpoint-rollback", name="Eight wide segments")
+        snapshot = open_record(folder, "mouse-bars")
+        self.assertEqual(snapshot["overrides"][owner],
+                         {"sp.bars.count": 8, "sp.bars.barWidth": 12.5, "sp.bars.fill": [0, 128, 255, 111]})
+        edit("undo")
+        self.assertEqual(open_record(folder, "mouse-bars")["overrides"][owner]["sp.bars.shadowOffset"], -2.75)
+        edit("redo")
+        for key in ("barWidth", "count", "fill"):
+            edit("reset", element=owner, field="sp.bars." + key)
+        self.assertFalse(open_record(folder, "mouse-bars")["overrides"].get(owner))
+
+    def test_shared_slider_updates_preserve_other_bindings_and_validate_local_overrides(self):
+        folder, edit = self.journal_fixture("shared-meters")
+        first = "MENUPAGE_MOUSE_CONTROLS/entry/0/bars"
+        second = "MENUPAGE_DISPLAY_SETTINGS/entry/0/bars"
+        design = edit("shared-create",element=first,value="Meter treatment")["history"][-1]["element"]
+        edit("shared-apply",element=first,design=design)
+        edit("shared-apply",element=second,design=design)
+        edit("shared-set",design=design,field="sp.bars.count",value=10)
+        edit("set",element=second,field="sp.bars.barWidth",value=9)
+        revision = (folder/"installation.json").read_bytes()
+        with self.assertRaises(ValueError):
+            edit("shared-set",design=design,field="sp.bars.count",value=20)
+        self.assertEqual((folder/"installation.json").read_bytes(),revision)
+        state = edit("shared-set",design=design,field="meter.gap",value=2.25)
+        self.assertEqual(state["sharedInherited"][second]["meter.gap"],2.25)
+        state = edit("set",element=second,field="sp.bars.width",value=95)
+        self.assertNotIn("meter.gap",state["sharedInherited"].get(second,{}))
+        self.assertEqual(state["sharedInherited"][first]["meter.gap"],2.25)
+        state = edit("reset",element=second,field="sp.bars.width",resetTarget="shared")
+        self.assertEqual(state["sharedInherited"][second]["meter.gap"],2.25)
+        edit("shared-set",design=design,field="meter.presentation",value=1)
+        with self.assertRaises(ValueError):
+            edit("set",element=first,field="sp.bars.count",value=9)
+        edit("shared-set",design=design,field="meter.orientation",value=1)
+        edit("shared-set",design=design,field="meter.direction",value=1)
+        restored = open_record(folder,"shared-meters")
+        self.assertEqual(restored["sharedDesigns"][design]["fields"]["meter.direction"],1)
+        self.assertEqual(restored["overrides"][second]["sp.bars.barWidth"],9)
 
     def test_every_registered_numeric_owner_and_preset_domain(self):
         from authoring import FIELDS, PRESETS, numeric_fields, validate_number
@@ -351,13 +547,46 @@ class AuthoringTransactions(unittest.TestCase):
         self.assertEqual(edit("undo")["overrides"], result["overrides"])
         self.assertEqual(edit("redo")["sharedInherited"], result["sharedInherited"])
 
+    def test_visual_hit_insets_follow_bound_geometry_and_creation_defaults(self):
+        from authoring import HEADING, LOGO
+        folder, edit = self.journal_fixture("bound-hit")
+        journal = folder / "installation.json"
+        owners = [LOGO, HEADING]
+        heading_size = {"width": 117, "height": 34, "originalWidth": 117, "originalHeight": 34}
+        with self.assertRaisesRegex(ValueError, "Assign an Action"):
+            edit("set", element=LOGO, field=HIT_AREA, value=INSET_HIT)
+        edit("behavior", elements=owners, target="MENUPAGE_OPTIONS", measurements={HEADING: heading_size})
+        edit("set", elements=owners, field=HIT_AREA, value=INSET_HIT, measurements={HEADING: heading_size})
+        edit("set", elements=owners, field=INSET_LEFT, value=16.375, measurements={HEADING: heading_size})
+        saved = journal.read_bytes()
+        for field, value, reason in ((HIT_AREA, SOURCE_HIT, "Unsupported Hit Area"),
+                                     (INSET_RIGHT, 102, "positive hit width")):
+            with self.assertRaisesRegex(ValueError, reason):
+                edit("set", elements=owners, field=field, value=value, measurements={HEADING: heading_size})
+            self.assertEqual(journal.read_bytes(), saved)
+        design = edit("shared-create", element=LOGO, value="Bound artwork")["history"][-1]["element"]
+        edit("shared-apply", element=LOGO, design=design)
+        with self.assertRaisesRegex(ValueError, "positive hit width"):
+            edit("shared-set", design=design, field=WIDTH, value=16)
+        copy = edit("duplicate", element=LOGO)["history"][-1]["element"]
+        edit("set", element=copy, field=INSET_LEFT, value=35)
+        reset = edit("reset", element=copy, field=INSET_LEFT)
+        self.assertEqual(reset["originals"][copy][INSET_LEFT], 16.38)
+        self.assertNotIn(INSET_LEFT, reset["overrides"].get(copy, {}))
+        edit("behavior", element=HEADING, target=None)
+        with self.assertRaisesRegex(ValueError, "positive hit width"):
+            edit("behavior", element=HEADING, target="MENUPAGE_OPTIONS", measurements={HEADING: {"width":16, "height":34}})
+        restored = edit("undo")
+        self.assertEqual(restored["bindings"][HEADING]["behavior.target"], "MENUPAGE_OPTIONS")
+        self.assertEqual(open_record(folder, "bound-hit")["overrides"][HEADING][INSET_LEFT], 16.38)
+
     def test_registered_visual_commands_preserve_types_and_recover_atomically(self):
-        from authoring import VISUAL_COMMANDS, LOGO, HEADING, ROW_IDS
+        from authoring import VISUAL_COMMANDS, LOGO, HEADING, BACKGROUND_IMAGE, ROW_IDS
         self.assertEqual(set(VISUAL_COMMANDS), {"MENUACTION_SUBTITLES","MENUACTION_LEGENDS"})
         folder,edit=self.journal_fixture("visual-commands")
         text=edit("insert",parent=MAIN,preset="text")["history"][-1]["element"]
         image=edit("insert",parent=MAIN,preset="image")["history"][-1]["element"]
-        owners=[LOGO,HEADING,text,image]
+        owners=[LOGO,HEADING,text,image,ROW_IDS[0]]
         journal=folder/"installation.json"
         for command in VISUAL_COMMANDS:
             prior=open_record(folder,"visual-commands")
@@ -378,7 +607,7 @@ class AuthoringTransactions(unittest.TestCase):
                 edit("behavior",elements=owners,**fields)
             self.assertEqual(journal.read_bytes(),stable)
         with self.assertRaises(ValueError):
-            edit("behavior",elements=[LOGO,ROW_IDS[0]],action="MENUACTION_SUBTITLES")
+            edit("behavior",elements=[LOGO,BACKGROUND_IMAGE],action="MENUACTION_SUBTITLES")
         self.assertEqual(journal.read_bytes(),stable)
         clone=edit("duplicate",elements=[image])["history"][-1]["element"]
         bound=edit("behavior",element=clone,target="MENUPAGE_OPTIONS")
@@ -391,6 +620,28 @@ class AuthoringTransactions(unittest.TestCase):
         self.assertEqual(edit("redo")["bindings"],cleared["bindings"])
         verify_record(open_record(folder,"visual-commands"),"visual-commands")
 
+    def test_stock_button_reset_and_copy_use_their_own_binding_baselines(self):
+        from authoring import ACTION, TARGET, SOURCE_BINDINGS
+
+        folder, edit = self.journal_fixture("stock-menu-actions")
+        row = ROW_IDS[0]
+        edited = edit("behavior", element=row, target="MENUPAGE_OPTIONS")
+        self.assertEqual(edited["bindings"][row][TARGET], "MENUPAGE_OPTIONS")
+        clone = edit("duplicate", elements=[row])["history"][-1]["element"]
+        cleared = edit("behavior", elements=[row, clone], target=None)
+        self.assertEqual(cleared["bindings"][row], {ACTION: None})
+        self.assertNotIn(clone, cleared["bindings"])
+        unbound_copy = edit("duplicate", elements=[row])["history"][-1]["element"]
+        current = edit("reset", elements=[row, clone], field=ACTION)
+        self.assertNotIn(row, current["bindings"])
+        self.assertEqual(current["bindings"][clone], edited["bindings"][row])
+        self.assertNotIn(unbound_copy, current["bindingOriginals"])
+        previous = edit("undo")
+        self.assertEqual(previous["bindings"], cleared["bindings"])
+        self.assertEqual(edit("redo")["bindings"], current["bindings"])
+        self.assertEqual(edit("behavior", element=row, target=SOURCE_BINDINGS[row][TARGET])["bindings"], current["bindings"])
+        verify_record(open_record(folder, "stock-menu-actions"), "stock-menu-actions")
+
     def test_standard_menu_typography_and_sparse_shared_links(self):
         from authoring import STANDARD_MENU_TEXT, STANDARD_WORDING_KEYS
         identity = "c" * 64
@@ -398,13 +649,15 @@ class AuthoringTransactions(unittest.TestCase):
         row = "MENUPAGE_OPTIONS/entry/0"
         prompt = "MENUPAGE_EXIT/entry/0"
         heading = "MENUPAGE_EXIT/heading"
-        self.assertEqual(len(STANDARD_MENU_TEXT), 70)
+        self.assertEqual(len(STANDARD_MENU_TEXT), 140)
         for operation in ("LOADING", "DELETING", "SAVING"):
             self.assertEqual(STANDARD_MENU_TEXT[f"MENUPAGE_{operation}_IN_PROGRESS/small-message/text"], "message")
         self.assertEqual([STANDARD_MENU_TEXT[key] for key in (row, prompt, heading)], ["row", "prompt", "heading"])
         original = open_record(folder, identity)
         for owner in STANDARD_MENU_TEXT:
             baseline = {"text.size": 21, "text.color": [255,150,225,255]}
+            if STANDARD_MENU_TEXT[owner] in ("brief", "stat", "slot", "slot-date"):
+                baseline["text.color"] = [0,0,0,255]
             if owner in STANDARD_WORDING_KEYS:
                 baseline.update({"text.mode": "gxt", "text.key": STANDARD_WORDING_KEYS[owner],
                                  "text.literal": "", "text.formatted": "", "text.fallback": ""})
@@ -430,8 +683,11 @@ class AuthoringTransactions(unittest.TestCase):
         edit("undo")
         edit("redo")
         self.assertEqual(open_record(folder, identity)["overrides"][heading]["text.size"],42)
+        warning = "MENUPAGE_SAVE_CUSTOM_WARNING/entry/0"
+        edit("set", element=warning, field="text.size", value=25)
+        self.assertEqual(open_record(folder, identity)["overrides"][warning]["text.size"], 25)
         with self.assertRaises(ValueError):
-            edit("set", element="MENUPAGE_SAVE_CUSTOM_WARNING/entry/0", field="text.size", value=25)
+            edit("set", element=warning + "/caption/FES_DEE", field="text.size", value=25)
         edit("reset",element=heading,field="text.size",resetTarget="baseline")
         changed = edit("reset",element=heading,field="text.size",resetTarget="shared")
         self.assertEqual(changed["sharedInherited"][heading]["text.size"],45)
@@ -545,6 +801,140 @@ class AuthoringTransactions(unittest.TestCase):
         self.assertEqual(open_record(folder, identity)["editor"][LOGO]["core.name"], "\ufeff")
         self.assertEqual(journal.read_bytes(), legacy)
 
+    def test_document_creation_nesting_copy_and_replay_keep_their_screen(self):
+        folder, edit = self.journal_fixture("screen-placement")
+        screen, other = "MENUPAGE_OPTIONS", "MENUPAGE_STATS"
+        parent = edit("insert", parent=screen, preset="container")["history"][-1]["element"]
+        result = edit("insert", parent=parent, preset="image")
+        image = result["history"][-1]["element"]
+        self.assertEqual(result["instances"][image]["screen"], screen)
+        self.assertEqual(result["hierarchy"]["screens"][screen]["parents"][image], parent)
+        self.assertNotIn(parent, result["hierarchy"]["parents"])
+        journal = folder / "installation.json"
+        initial = journal.read_bytes()
+        with self.assertRaises(ValueError):
+            edit("hierarchy", elements=[image], parent=other, index=0)
+        self.assertEqual(journal.read_bytes(), initial)
+        clip = apply(folder.parent, dict(command="copy-elements", identity="screen-placement",
+                     revision=result["revision"], elements=[parent]))
+        result = edit("paste", parent=other, clipboard=clip)
+        duplicate = result["history"][-1]["element"]
+        child, = result["hierarchy"]["screens"][other]["children"][duplicate]
+        self.assertEqual(result["instances"][child]["screen"], other)
+        self.assertEqual(result["instances"][child]["parent"], duplicate)
+        self.assertTrue(child.startswith(other + "/instance/"))
+        self.assertNotIn(duplicate, edit("undo")["instances"])
+        self.assertEqual(edit("redo")["instances"][child]["screen"], other)
+        edit("delete", elements=[parent])
+        self.assertEqual(open_record(folder, "screen-placement")["overrides"][child]["core.instance"]["parent"], duplicate)
+        restored = edit("undo")
+        self.assertEqual(restored["hierarchy"]["screens"][screen]["children"][parent], [image])
+        self.assertEqual(restored["hierarchy"]["screens"][other]["children"][duplicate], [child])
+
+    def test_canvas_insert_captures_position_and_rejects_stale_or_invalid_drops(self):
+        folder, edit = self.journal_fixture("canvas-insertion")
+        panel = edit("insert", preset="container", parent=MAIN)
+        parent = panel["history"][-1]["element"]
+        before = (folder / "installation.json").read_bytes()
+        for point, revision in (({"x": 20}, 1), ({"x": False, "y": 1}, 1),
+                                ({"x": 20000, "y": 0}, 1), ({"x": 12, "y": 2}, 0)):
+            with self.assertRaises(ValueError):
+                edit("insert", preset="image", parent=parent, position=point, expectedRevision=revision)
+            self.assertEqual((folder / "installation.json").read_bytes(), before)
+        result = edit("insert", preset="image", parent=parent, expectedRevision=1, position={"x": 37.125, "y": 25.623})
+        owner = result["history"][-1]["element"]
+        saved = open_record(folder, "canvas-insertion")["overrides"][owner]["core.instance"]
+        self.assertEqual((saved["parent"], saved["creation"][X], saved["creation"][Y]), (parent, 37.13, 25.62))
+        self.assertEqual((result["revision"], len(result["history"])), (2, 2))
+        self.assertNotIn(owner, edit("undo")["instances"])
+        self.assertIn(owner, edit("redo")["instances"])
+        edit("move", element=owner, position={"x": 13, "y": 24})
+        edit("reset", element=owner, field=X)
+        local = open_record(folder, "canvas-insertion")["overrides"][owner]
+        self.assertEqual((local.get(X, local["core.instance"]["creation"][X]), local[Y]), (37.13, 24))
+
+    def test_canvas_drop_into_arranging_parent_captures_absolute_placement(self):
+        folder, edit = self.journal_fixture("canvas-flow-placement")
+        parent = edit("insert", preset="container", parent=MAIN)["history"][-1]["element"]
+        for flow in (1, 2, 3):
+            with self.subTest(flow=flow):
+                edit("set", element=parent, field="layout.flow", value=flow)
+                ordinary = edit("insert", preset="image", parent=parent)
+                sibling = ordinary["history"][-1]["element"]
+                journal = open_record(folder, "canvas-flow-placement")
+                self.assertEqual(journal["overrides"][sibling]["core.instance"]["creation"]["layout.absolute"], 0)
+                placed = edit("insert", preset="image", parent=parent, position={"x": 41.25, "y": 22.5},
+                              expectedRevision=ordinary["revision"])
+                owner = placed["history"][-1]["element"]
+                snapshot = open_record(folder, "canvas-flow-placement")["overrides"][owner]["core.instance"]["creation"]
+                self.assertEqual((snapshot["layout.absolute"], snapshot[X], snapshot[Y]), (1, 41.25, 22.5))
+                self.assertEqual(placed["revision"], ordinary["revision"] + 1)
+                self.assertNotIn(owner, edit("undo")["instances"])
+                self.assertIn(owner, edit("redo")["instances"])
+                edit("move", element=owner, position={"x": 19, "y": 23})
+                edit("reset", element=owner, field=X)
+                current = open_record(folder, "canvas-flow-placement")["overrides"][owner]
+                self.assertEqual((current.get(X, snapshot[X]), current[Y]), (41.25, 23))
+
+    def test_image_button_bound_artwork_and_creation_reset(self):
+        import struct
+        from authoring import BUTTON_ART, INSTANCE
+        from image_resources import DICTIONARY, IMAGES
+
+        folder, edit = self.journal_fixture("image-button")
+        journal = folder / "installation.json"
+        def chunk(kind, data):
+            return struct.pack("<III", kind, len(data), 0) + data
+        entries = []
+        for resource in IMAGES.values():
+            header = bytearray(88)
+            struct.pack_into("<I", header, 0, 8)
+            name = resource["entry"].encode("ascii")
+            mask = (resource["embeddedMask"] or "").split("/")[-1].encode("ascii")
+            header[8:8+len(name)] = name
+            header[40:40+len(mask)] = mask
+            width, height, compression = resource["width"], resource["height"], resource["compression"]
+            struct.pack_into("<IIHHBBBB", header, 72, 0x100, bool(mask), width, height, 16, 1, 4, compression)
+            length = (width // 4) * (height // 4) * (8 if compression == 1 else 16)
+            entries.append(chunk(21, chunk(1, header + struct.pack("<I", length) + bytes(length))))
+        dictionary = folder.parent / DICTIONARY
+        dictionary.parent.mkdir()
+        payload = chunk(22, b"".join(entries))
+        dictionary.write_bytes(payload)
+        digest = hashlib.sha256(payload).hexdigest()
+        container = edit("insert", parent=MAIN, preset="container")["history"][-1]["element"]
+        before = journal.read_bytes()
+        for version in (None, "0" * 64):
+            with self.assertRaises(ValueError):
+                edit("insert", parent=container, preset="image-button", imageDictionary=version)
+            self.assertEqual(journal.read_bytes(), before)
+        placed = edit("insert", parent=container, preset="image-button", imageDictionary=digest)
+        owner = placed["history"][-1]["element"]
+        item = open_record(folder, "image-button")["overrides"][owner][INSTANCE]
+        self.assertEqual((item["preset"], item["parent"]), ("image-button", container))
+        self.assertNotIn("binding", item)
+        self.assertEqual((item["creation"][BUTTON_ART], item["creation"]["button.gap"]), ("FRONTEN1/vc_logo", 4))
+        self.assertEqual(placed["imageOriginals"][owner][BUTTON_ART], "FRONTEN1/vc_logo")
+        with self.assertRaisesRegex(ValueError, "compatible image"):
+            edit("set", element=owner, field=BUTTON_ART, value="FRONTEN1/missing")
+        cleared = edit("set", element=owner, field=BUTTON_ART, value=None, imageDictionary=digest)
+        self.assertIsNone(cleared["imageOverrides"][owner][BUTTON_ART])
+        restored = edit("reset", element=owner, field=BUTTON_ART, imageDictionary=digest)
+        self.assertNotIn(BUTTON_ART, restored["imageOverrides"].get(owner, {}))
+        copy = edit("duplicate", element=owner, imageDictionary=digest)["history"][-1]["element"]
+        copied = open_record(folder, "image-button")["overrides"][copy][INSTANCE]
+        self.assertEqual(copied["creation"][BUTTON_ART], "FRONTEN1/vc_logo")
+        self.assertNotEqual(copied["caption"]["key"], item["caption"]["key"])
+        edit("undo")
+        before = journal.read_bytes()
+        dictionary.write_bytes(payload[:-1] + bytes([1]))
+        with self.assertRaisesRegex(ValueError, "changed"):
+            edit("redo", imageDictionary=digest)
+        self.assertEqual(journal.read_bytes(), before)
+        dictionary.write_bytes(payload)
+        self.assertIn(copy, edit("redo", imageDictionary=digest)["instances"])
+        self.assertEqual(open_record(folder, "image-button")["overrides"][copy][INSTANCE], copied)
+
     def test_reusable_independent_insert_captures_creation_defaults_in_one_revision(self):
         folder,edit=self.journal_fixture("independent-reusable")
         self.enterContext(patch("authoring.verified_english",return_value=("fixture",{"FEP_STG":"Start Game"})))
@@ -627,7 +1017,7 @@ class AuthoringTransactions(unittest.TestCase):
             self.assertEqual({f:v for f,v in after["overrides"][key].items() if not f.startswith("behavior.")},
                              before["overrides"].get(key,{}))
         stable=journal.read_bytes()
-        for protected in (BACKGROUND_IMAGE,CURSOR_OWNER,ROW_IDS[0]):
+        for protected in (BACKGROUND_IMAGE,CURSOR_OWNER):
             with self.assertRaises(ValueError):edit("behavior",elements=[image,protected],target="MENUPAGE_NEW_GAME")
             self.assertEqual(journal.read_bytes(),stable)
         edit("set",element=LOGO,field=FOCUSABLE,value=0)
@@ -1013,6 +1403,7 @@ class AuthoringTransactions(unittest.TestCase):
             self.assertEqual(state["hierarchy"]["parents"][other],dest)
             self.assertEqual(record["overrides"][button][X],125)
             caption=record["overrides"][child][TEXT_CAPTION]["key"]
+            self.assertEqual(state["captionOriginals"][child]["text.key"], caption)
             self.assertNotIn(caption,copied);copied.append(caption)
             self.assertEqual(record["revision"],before["revision"]+1)
             before=record
@@ -1177,8 +1568,34 @@ class AuthoringTransactions(unittest.TestCase):
     def test_all_source_style_fields_capture_clone_and_recover_without_changing_the_source_tree(self, dictionary):
         from authoring import SOURCE_STYLE,APPEARANCE_FIELDS
         folder,edit=self.journal_fixture("source-style-capture")
+        # Build a small private archive from the original player clumps. The
+        # selected member and the stock Reset member exercise the real reader.
+        models=folder.parent/"models"
+        models.mkdir()
+        source=ROOT/"game-data"/"models"
+        shutil.copyfile(source/"fronten2.txd",models/"fronten2.txd")
+        with (source/"gta3.img").open("rb") as installed, (models/"gta3.img").open("wb") as archive, (models/"gta3.dir").open("wb") as directory:
+            for sector,count,name in struct.iter_unpack("<II24s",(source/"gta3.dir").read_bytes()):
+                if name.split(b"\0")[0].lower() not in (b"player.dff",b"player2.dff"):
+                    continue
+                installed.seek(sector*2048)
+                directory.write(struct.pack("<II24s",archive.tell()//2048,count,name))
+                archive.write(installed.read(count*2048))
         journal=folder/"installation.json"
         checked=set()
+        skin_sample={
+            "layout.x":20, "layout.y":30, "layout.width":585.25, "layout.height":395.5,
+            "sp.skin.rowHeight":10.25, "sp.skin.bodyTop":80.5, "sp.skin.dateRight":64,
+            "sp.skin.nameLeft":225, "sp.skin.scrollWidth":20, "sp.skin.buttonHeight":18,
+            "sp.skin.buttonTexture":65, "sp.skin.panel.left":201, "sp.skin.panel.top":59,
+            "sp.skin.panel.right":37, "sp.skin.panel.bottom":96, "sp.skin.rows":22,
+            "sp.skin.preview.fov":48.25, "sp.skin.preview.x":1.57, "sp.skin.preview.y":-0.48,
+            "sp.skin.preview.z":8.63, "sp.skin.preview.turn":-4.25, "sp.skin.preview.tick":13,
+            "sp.skin.preview.clip":0,
+            "sp.skin.model":"models/gta3.img#player2.dff",
+            "sp.skin.upOff.texture":"FRONTEN2/downOn","sp.skin.upOn.texture":"FRONTEN2/downOff",
+            "sp.skin.downOff.texture":"FRONTEN2/upOn","sp.skin.downOn.texture":"FRONTEN2/upOff",
+        }
         for kind,descriptor in SOURCE_STYLE.items():
             owner=descriptor["owner"]
             state=edit("shared-create",element=owner,value="Source "+kind)
@@ -1187,7 +1604,7 @@ class AuthoringTransactions(unittest.TestCase):
             captured={}
             for field in descriptor["fields"]:
                 source=json.loads(journal.read_bytes())["originals"][owner][field]
-                if field=="surface.backImage":
+                if field=="surface.backImage" or kind=="slider" and field in ("meter.trackImage","meter.fillImage","meter.thumbImage"):
                     value="FRONTEN1/background"
                 elif field=="surface.fill" and kind=="highlight":
                     value=2
@@ -1199,6 +1616,8 @@ class AuthoringTransactions(unittest.TestCase):
                     value=0.25
                 elif field in APPEARANCE_FIELDS:
                     value=[115,66,187,223]
+                elif kind in ("skin-list","skin-scrollbar","player-preview","skin-scroll-up","skin-scroll-down"):
+                    value=skin_sample[field]
                 elif field in ("highlight.shadow","motion.style","sp.highlight.fade"):
                     value=1
                 elif field=="surface.opacity":
@@ -1210,6 +1629,8 @@ class AuthoringTransactions(unittest.TestCase):
                 else:
                     value=source+1
                 state=edit("shared-set",design=design,field=field,value=value)
+                if kind=="slider" and field=="meter.gap":
+                    captured.pop("sp.bars.width", None)
                 captured[field]=value
                 self.assertEqual(state["sharedDesigns"][design]["fields"][field],value)
                 self.assertEqual(state["hierarchy"],hierarchy)
@@ -1232,7 +1653,13 @@ class AuthoringTransactions(unittest.TestCase):
             edit("undo")
             self.assertEqual(open_record(folder,"source-style-capture")["sharedDesigns"][copy]["fields"],captured)
         dictionary.assert_called()
-        self.assertEqual(len(checked),76)
+        original_owners = {SOURCE_STYLE[kind]["owner"] for kind in ("backdrop","highlight","highlight-shadow","cursor")}
+        self.assertEqual(sum(owner in original_owners for owner,_ in checked),76)
+        skin_owners={SOURCE_STYLE[kind]["owner"] for kind in ("skin-list","skin-scrollbar","player-preview","skin-scroll-up","skin-scroll-down")}
+        self.assertEqual({field for owner,field in checked if owner in skin_owners},
+                         skin_sample.keys() | {"sp.skin.list","sp.skin.current","sp.skin.applied","sp.skin.normal",
+                                               "sp.skin.track","sp.skin.preview.ambient"})
+        self.assertEqual(checked,{(spec["owner"],field) for spec in SOURCE_STYLE.values() for field in spec["fields"]})
 
     def test_shared_cursor_dimensions_respect_local_aspect_hotspot_and_sprite_geometry(self):
         from authoring import CURSOR_OWNER,ASPECT_LOCK
@@ -1348,6 +1775,66 @@ class AuthoringTransactions(unittest.TestCase):
         edit("undo")
         self.assertEqual(dictionary.read_bytes(),published)
         open_record(folder,"shared-wording-hit")
+
+    def test_copy_source_resource_keeps_translations_interpretation_and_external_key(self):
+        from gxt import main_strings
+        identity = "copy-source-resources"
+        folder, edit = self.journal_fixture(identity)
+        dictionaries = folder.parent / "TEXT"
+        (dictionaries / "FrEnCh.GxT").write_bytes(authored_main({"FEP_STG": "~r~Jouer~s~"}))
+        (dictionaries / "german.gxt").write_bytes(authored_main({"FEP_OPT": "Optionen"}))
+        original_bytes = {p.name: p.read_bytes() for p in dictionaries.iterdir()}
+        self.enterContext(patch("installation.ENGLISH_GXT", hashlib.sha256(original_bytes["american.gxt"]).hexdigest()))
+
+        # A stock key has one formatted French translation and no German one.
+        edit("language", value="german")
+        stock = edit("duplicate", element=ROW_IDS[0])
+        clone = stock["history"][-1]["element"]
+        caption = stock["localizedCaptions"][clone]
+        self.assertEqual(stock["captionOriginals"][clone]["text.key"], "FEP_STG")
+        self.assertEqual(caption["original"], {"language": "american", "field": "text.literal", "value": "Start Game"})
+        self.assertEqual(caption["translations"], {
+            "american": {"field": "text.literal", "values": {"text.literal": "Start Game"}},
+            "french": {"field": "text.formatted", "values": {"text.formatted": "~r~Jouer~s~"}},
+        })
+
+        # A binding to another Studio caption retains each wording channel.
+        edit("language", value="american")
+        inserted = edit("insert", parent=MAIN, preset="text")
+        text = inserted["history"][-1]["element"]
+        edit("set", element=text, field="text.literal", value="~r~ literal")
+        edit("language", value="FrEnCh")
+        edit("set", element=text, field="text.mode", value="formatted")
+        authored = edit("set", element=text, field="text.formatted", value="~r~Rouge~s~")
+        reference = authored["localizedCaptions"][text]
+        bound = edit("set", element=ROW_IDS[1], field="text.key", value=reference["key"])
+        clip = apply(folder.parent, dict(command="copy-elements", identity=identity, revision=bound["revision"], elements=[ROW_IDS[1]]))
+        fresh = {caption["key"], reference["key"]}
+        for operation, fields in (("duplicate", {"element": ROW_IDS[1]}), ("paste", {"clipboard": clip, "parent": MAIN})):
+            copied = edit(operation, **fields)
+            instance = copied["history"][-1]["element"]
+            saved = copied["localizedCaptions"][instance]
+            self.assertNotIn(saved["key"], fresh)
+            fresh.add(saved["key"])
+            self.assertEqual(copied["captionOriginals"][instance]["text.key"], reference["key"])
+            self.assertEqual(saved, {**reference, "key": saved["key"]})
+            published = folder / "assets" / "TEXT"
+            for filename, wording in (("american.gxt", "~r~ literal"), ("FrEnCh.GxT", "~r~Rouge~s~")):
+                self.assertEqual(main_strings((published / filename).read_bytes(), western=False)[1][saved["key"]], wording)
+            self.assertNotIn(instance, edit("undo")["localizedCaptions"])
+            self.assertEqual(edit("redo")["localizedCaptions"][instance], saved)
+            persisted = open_record(folder, identity)["overrides"][instance]
+            self.assertEqual(persisted["core.instance"]["caption"], saved)
+        # This key is provided by the compiled reVC profile when the installed
+        # dictionary has no entry. It is selectable from the connected catalogue.
+        edit("set", element=ROW_IDS[1], field="text.key", value="FET_GFX")
+        extension = edit("duplicate", element=ROW_IDS[1])
+        owner = extension["history"][-1]["element"]
+        self.assertEqual(extension["captionOriginals"][owner]["text.key"], "FET_GFX")
+        self.assertEqual(extension["localizedCaptions"][owner]["translations"], {
+            "american": {"field": "text.literal", "values": {"text.literal": "GRAPHICS SETUP"}},
+        })
+        self.assertEqual({p.name: p.read_bytes() for p in dictionaries.iterdir()}, original_bytes)
 
     def test_captured_multilingual_definition_duplicate_and_dormant_reset(self):
         from authoring import HEADING
@@ -4287,6 +4774,7 @@ class AuthoringTransactions(unittest.TestCase):
         self.assertEqual(translated(english,"american","text.literal"),["Start ~ menu"]*len(owners))
         keys=[english["localizedCaptions"][owner]["key"] for owner in owners]
         self.assertEqual(len(set(keys)),len(owners))
+        self.assertEqual(english["captionOriginals"][created]["text.key"], keys[-1])
         edit("language",value="french")
         change("text.mode","formatted","french")
         french=change("text.formatted","~b~Démarrer~s~","french")
@@ -4314,7 +4802,9 @@ class AuthoringTransactions(unittest.TestCase):
         changed=change("text.mode","gxt","french")
         self.assertEqual(translated(changed,"american","text.literal"),translated(english,"american","text.literal"))
         change("text.key","FEP_OPT","french")
-        reset("text.key","french")
+        restored = reset("text.key","french")
+        self.assertEqual(restored["captionOriginals"][created]["text.key"], keys[-1])
+        self.assertNotIn("text.key", restored["captionOverrides"].get(created, {}))
         stored=open_record(folder,"caption-selection")
         self.assertEqual(stored["history"][-1]["field"],"text.key")
 

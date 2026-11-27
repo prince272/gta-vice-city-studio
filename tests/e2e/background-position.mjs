@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -208,7 +208,7 @@ async function backgroundPosition(){
   await button(page,"Return to Properties").click()
   for(const owner of [image,logo])await applyDesign(owner,name)
   await select(main);await button(page,"Add Element").click()
-  const inserted=await commit("Insert a linked Image","insert",()=>button(page,"Add linked "+name).click())
+  const inserted=await commit("Insert a linked Image","insert",()=>elementOption(page,"Add linked "+name).click())
   const added=inserted.history.at(-1).element
   assert.equal(inserted.overrides[added]["core.instance"].creation["image.source"],null)
   await select(added,"Image")

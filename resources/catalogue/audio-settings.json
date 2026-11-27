@@ -1,0 +1,48 @@
+{
+  "screen":"MENUPAGE_SOUND_SETTINGS",
+  "rows":[
+    {"key":"FEA_MUS","action":"MENUACTION_MUSICVOLUME","id":"setting.musicVolume","type":"Slider","initial":49},
+    {"key":"FEA_SFX","action":"MENUACTION_SFXVOLUME","id":"setting.effectsVolume","type":"Slider","initial":49},
+    {"key":"FEA_MPB","action":"MENUACTION_MP3VOLUMEBOOST","id":"setting.mp3Boost","type":"Slider","initial":0},
+    {"key":"FEA_3DH","action":"MENUACTION_AUDIOHW","id":"setting.audioProvider","type":"Choice Selector"},
+    {"key":"FEA_SPK","action":"MENUACTION_SPEAKERCONF","id":"setting.speakerLayout","type":"Choice Selector","initial":0,"choices":["FEA_2SP","FEA_EAR","FEA_4SP"]},
+    {"key":"FET_DAM","action":"MENUACTION_DYNAMICACOUSTIC","id":"setting.dynamicAcoustics","type":"Toggle","initial":1,"choices":["FEM_OFF","FEM_ON"]},
+    {"key":"FEA_RSS","action":"MENUACTION_RADIO","id":"setting.radioStation","type":"Radio Selector","initial":0,"choices":["FEA_FM0","FEA_FM1","FEA_FM2","FEA_FM3","FEA_FM4","FEA_FM5","FEA_FM6","FEA_FM7","FEA_FM8","FEA_MP3"]},
+    {"key":"FET_DEF","action":"MENUACTION_RESTOREDEF","type":"Button"},
+    {"key":"FEDS_TB","action":"MENUACTION_GOBACK","type":"Button"}
+  ],
+  "radio":{
+    "textures":["wildstyle","flash","kchat","fever","vrock","vcpr","espantoso","emotion","wave103","mp3"],
+    "stationLayout":{
+      "layout.x":{"label":"Slot Offset X","original":0,"min":-16384,"max":16384},
+      "layout.y":{"label":"Slot Offset Y","original":0,"min":-16384,"max":16384},
+      "layout.width":{"label":"Station Width","original":60,"min":0.01,"max":16384},
+      "layout.height":{"label":"Station Height","original":60,"min":0.01,"max":16384}
+    },
+    "polygons":{
+      "icon-panel":{"name":"Icon Panel","points":[[238,285],[428,285],[228,350],[418,350]]},
+      "previous-panel":{"name":"Previous Panel","points":[[178,285],[238,285],[168,350],[228,350]]},
+      "next-panel":{"name":"Next Panel","points":[[428,285],[488,285],[418,350],[478,350]]},
+      "previous-shadow":{"name":"Previous Arrow Shadow","points":[[196,321],[216,307],[216,333]]},
+      "previous-arrow":{"name":"Previous Arrow","points":[[193,318],[213,304],[213,330]]},
+      "next-shadow":{"name":"Next Arrow Shadow","points":[[440,307],[460,321],[440,333]]},
+      "next-arrow":{"name":"Next Arrow","points":[[443,304],[463,318],[443,330]]}
+    },
+    "fields":{
+      "sp.radio.startX":{"label":"First Icon Anchor","original":238,"min":-16384,"max":16384},
+      "sp.radio.iconY":{"label":"Icon Y","original":288,"min":-16384,"max":16384},
+      "sp.radio.panelY":{"label":"Panel Y","original":285,"min":-16384,"max":16384},
+      "sp.radio.height":{"label":"Panel Height","original":65,"min":0.01,"max":16384},
+      "sp.radio.size":{"label":"Icon Extent","original":60,"min":0.01,"max":16384},
+      "sp.radio.gap":{"label":"Icon Gap","original":0,"min":0,"max":16384},
+      "sp.radio.enlarge":{"label":"Selected Enlargement","original":20,"min":0,"max":16384}
+    },
+    "colours":{
+      "sp.radio.inactive":{"label":"Inactive Tint","original":[100,100,255,100]},
+      "sp.radio.selected":{"label":"Selected Tint","original":[255,255,255,255]},
+      "sp.radio.centerFill":{"label":"Icon Area Fill","original":[27,89,130,180]},
+      "sp.radio.sideFill":{"label":"Arrow Panel Fill","original":[27,89,130,255]},
+      "sp.radio.arrowFill":{"label":"Arrow Fill","original":[97,194,247,255]}
+    }
+  }
+}

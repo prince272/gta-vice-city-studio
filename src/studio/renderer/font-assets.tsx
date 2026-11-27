@@ -7,17 +7,23 @@ import { FieldError } from "@/components/ui/field"
 import type { StudioFontFace } from "../../core/font-resources"
 import { formatStudioNumber } from "../../core/number-format"
 import { FontSample } from "./font-family-picker"
+import type {AssetMatch,UsageSearch} from "../../core/asset-search"
 
-export function FontAssets({query,identity,faces,error,selection,inspect,properties,saved,ownerName}:AssetInspection & {
-  query:string;identity:string;faces?:StudioFontFace[];error?:string;saved:AuthoredRevision;ownerName:(id:string)=>string|undefined;
+export function FontAssets({matches,usage,identity,faces,error,selection,inspect,properties,saved,ownerName}:AssetInspection & {
+  matches:AssetMatch;usage:UsageSearch;identity:string;faces?:StudioFontFace[];error?:string;saved:AuthoredRevision;ownerName:(id:string)=>string|undefined;
 }) {
   const selectedId=selection?.kind==="font"?selection.id:undefined
   const [expanded,setExpanded]=useState<string>()
-  const filter=query.trim().toLowerCase()
   const installed=new Map(faces?.map(face=>[face.id as string,face]))
   const unavailable=faces?Object.keys(saved.fontUses).filter(id=>!installed.has(id)):[]
-  const matches=faces?.filter(face=>(face.family+" "+face.style+" "+face.id+" Studio").toLowerCase().includes(filter))
-  const missing=unavailable.filter(id=>("Unavailable font "+id).toLowerCase().includes(filter))
+  const visible=faces?.filter(face=>{
+    const refs=usage(saved.fontUses[face.id]??[])
+    return matches({terms:[face.family,face.style,face.id,"Studio Font",...refs.terms],onScreen:refs.onScreen})
+  })
+  const missing=unavailable.filter(id=>{
+    const refs=usage(saved.fontUses[id])
+    return matches({terms:["Unavailable font",id,...refs.terms],onScreen:refs.onScreen,issue:true})
+  })
   const selected=selectedId?installed.get(selectedId):undefined
   const uses=selectedId?saved.fontUses[selectedId]??[]:[]
   const showUses=!!selectedId && expanded===selectedId
@@ -39,9 +45,9 @@ export function FontAssets({query,identity,faces,error,selection,inspect,propert
         })}</ul>:<p>No uses</p>}</>}
     </section>,properties)}
     {!error && faces?.length===0 && <p role="status">No Studio fonts are available. Restore the bundled font files and reconnect.</p>}
-    {error?<FieldError>{error}</FieldError>:!matches?<p role="status">Loading fonts…</p>:
-      matches.length===0 && !missing.length?(filter && <p className="text-xs text-muted-foreground">No matching fonts</p>):
-      <ul className="grid gap-1">{matches.map(face=><li key={face.id}>
+    {error?<FieldError>{error}</FieldError>:!visible?<p role="status">Loading fonts…</p>:
+      visible.length===0 && !missing.length?(!!faces?.length && <p className="text-xs text-muted-foreground">No matching fonts</p>):
+      <ul className="grid gap-1">{visible.map(face=><li key={face.id}>
         <Button type="button" variant={face.id===selectedId?"default":"ghost"} size="sm"
           className="w-full justify-start" aria-pressed={face.id===selectedId} onClick={()=>inspect({kind:"font",id:face.id})}>
           <span className="truncate">{face.family} {face.style}</span>

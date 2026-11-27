@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2], profile=path.join(path.dirname(output),"main-menu-button-profile")
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -365,7 +365,7 @@ async function auditButtons(){
   await inspect(main,"")
   const inserted=await transaction("Insert Button",async()=>{
     await button(page,"Add Element").click()
-    await button(page,"Button").click()
+    await elementOption(page,"Button").click()
   })
   const authored=inserted.history.at(-1).element
   await inspect(authored,"Button Image")
@@ -454,7 +454,7 @@ async function auditGroupButtonStyle(){
   async function insert(parent,preset){
     await tree(parent).click()
     await button(page,"Add Element").click()
-    const state=await transaction("Insert "+pres[preset].label,()=>button(page.getByRole("dialog"),pres[preset].label).click())
+    const state=await transaction("Insert "+pres[preset].label,()=>elementOption(page,pres[preset].label).click())
     return state.history.at(-1).element
   }
   async function group(ids,text){

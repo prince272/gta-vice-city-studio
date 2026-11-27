@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import {composeNameAcrossBlur} from "./name-composition.mjs"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 import {inspectMainMenuOwners} from "./main-menu-owners.mjs"
 
 const output=process.argv[2],dir=path.dirname(output),main="MENUPAGE_START_MENU"
@@ -26,7 +26,7 @@ async function add(parent,preset){
   await tree(parent).click()
   await button(page,"Add Element").click()
   const before=await lease.store()
-  await button(page.getByRole("dialog"),preset.label).click()
+  await elementOption(page,preset.label).click()
   const created=await until(async()=>{
     const value=await lease.store()
     assert.ok(value.revision<=before.revision+1)
@@ -190,8 +190,8 @@ try{
   await searchTree().fill(main)
   const catalogue=JSON.parse(await fs.readFile(new URL("../../resources/catalogue/element-presets.json",import.meta.url),"utf8"))
   let container
-  for(const parentType of [main,"ContainerElement"]){
-    const parent=parentType===main?main:container
+  for(const parentType of ["Screen","ContainerElement"]){
+    const parent=parentType==="Screen"?main:container
     for(const [key,preset] of Object.entries(catalogue)){
       if(preset.policy!=="public" || !preset.parents.includes(parentType))continue
       const id=await add(parent,preset)

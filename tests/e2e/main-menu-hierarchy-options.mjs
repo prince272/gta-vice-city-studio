@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {isDeepStrictEqual} from "node:util"
-import {button, designRaster, editorFailure, privateAuthoringLease, stoppedEditor, until} from "./stopped-editor.mjs"
+import {button, elementOption, designRaster, editorFailure, privateAuthoringLease, stoppedEditor, until} from "./stopped-editor.mjs"
 
 const output = path.resolve(process.argv[2])
 const main = "MENUPAGE_START_MENU"
@@ -53,7 +53,7 @@ async function insert(parent, preset) {
   evidence.step = {parent, preset, action:"insert"}
   await tree(parent).click()
   await button(page, "Add Element").click()
-  const {entry} = await transaction(() => button(page.getByRole("dialog"), presets[preset].label).click())
+  const {entry} = await transaction(() => elementOption(page,presets[preset].label).click())
   assert.equal(entry.after["core.instance"].parent, parent)
   return entry.element
 }

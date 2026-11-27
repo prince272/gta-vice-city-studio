@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import {createHash} from "node:crypto"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],run=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -178,7 +178,7 @@ async function checkSourceBlend(background){
   await colour(background,light)
   assert.deepEqual(await sample(),light)
   await select(main);await button(page,"Add Element").click()
-  const added=await commit("insert","Add overlapping Container",()=>button(page.getByRole("dialog"),"Container").click())
+  const added=await commit("insert","Add overlapping Container",()=>elementOption(page,"Container").click())
   const foreground=added.history.at(-1).element
   await select(foreground)
   await inspectBlend(foreground,"instance",false)
@@ -208,7 +208,7 @@ async function checkSourceBlend(background){
 async function checkContainerCorners(){
   await select(main)
   await button(page,"Add Element").click()
-  const added=await commit("insert","Add a rectangular Container",()=>button(page.getByRole("dialog"),"Container").click())
+  const added=await commit("insert","Add a rectangular Container",()=>elementOption(page,"Container").click())
   const id=added.history.at(-1).element
   await select(id)
   await search("Location")

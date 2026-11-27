@@ -1,0 +1,11 @@
+{
+  "screen": "MENUPAGE_CONTROLLER_PC",
+  "layout": {"x": 0, "y": 0, "spacing": 29},
+  "rows": [
+    {"key":"FET_STI","action":"MENUACTION_CTRLMETHOD","id":"setting.controlMethod","type":"Choice Selector"},
+    {"key":"FEC_RED","action":"MENUACTION_KEYBOARDCTRLS","type":"Button"},
+    {"key":"FEC_MOU","action":"MENUACTION_CHANGEMENU","type":"Button"},
+    {"key":"FET_DEF","action":"MENUACTION_RESTOREDEF","type":"Button"},
+    {"key":"FEDS_TB","action":"MENUACTION_GOBACK","type":"Button"}
+  ]
+}

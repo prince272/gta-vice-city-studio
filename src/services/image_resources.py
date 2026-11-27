@@ -11,6 +11,8 @@ from storage import linked
 CATALOGUE = json.loads((Path(__file__).resolve().parents[2] /
                         "resources/catalogue/frontend-image-resources.json").read_text(encoding="utf-8"))
 DICTIONARY = CATALOGUE["dictionary"]
+RADIO_DICTIONARY = CATALOGUE["radioDictionary"]
+HUD_DICTIONARY = CATALOGUE["hudDictionary"]
 IMAGES = CATALOGUE["images"]
 imported_catalogue = ContextVar("imported_images", default={})
 
@@ -53,9 +55,11 @@ def resolve_image(owner, values, original):
     return image
 
 
-def validate_dictionary(entries):
+def validate_dictionary(entries, dictionary=DICTIONARY):
     by_name = {entry["name"].lower(): entry for entry in entries}
-    for image in IMAGES.values():
+    for reference, image in IMAGES.items():
+        if reference.split("/")[0].lower() != Path(dictionary).stem:
+            continue
         actual = by_name.get(image["entry"])
         mask = MASKS[image["embeddedMask"]]["entry"] if image["embeddedMask"] else ""
         if (not actual or actual["mask"].lower() != mask
@@ -64,11 +68,17 @@ def validate_dictionary(entries):
             raise ValueError("The installed frontend artwork differs from the supported raster catalogue.")
 
 
-def verify_dictionary(root, expected):
-    path = root / DICTIONARY
-    if any(linked(part.lstat()) for part in (path, path.parent)) or path.resolve() != path:
-        raise ValueError("The frontend texture path changed. Reconnect to refresh it.")
-    data = path.read_bytes()
-    if hashlib.sha256(data).hexdigest() != expected:
-        raise ValueError("The frontend texture dictionary changed. Reconnect to refresh it.")
-    validate_dictionary(textures(data))
+def verify_dictionary(root, expected, references=()):
+    needs_hud = any(isinstance(ref,str) and ref.startswith("HUD/") for ref in references)
+    if isinstance(expected,str) and not needs_hud and not any(isinstance(ref,str) and ref.startswith("FRONTEN2/") for ref in references):
+        expected = {DICTIONARY:expected}
+    elif not isinstance(expected,dict) or set(expected) not in ({DICTIONARY,RADIO_DICTIONARY,HUD_DICTIONARY}, {DICTIONARY,RADIO_DICTIONARY}) or needs_hud and HUD_DICTIONARY not in expected:
+        raise ValueError("Reconnect to validate the installation’s frontend artwork.")
+    for dictionary, digest in expected.items():
+        path = root / dictionary
+        if any(linked(part.lstat()) for part in (path, path.parent)) or path.resolve() != path:
+            raise ValueError("The frontend texture path changed. Reconnect to refresh it.")
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError("The frontend texture dictionary changed. Reconnect to refresh it.")
+        validate_dictionary(textures(data), dictionary)

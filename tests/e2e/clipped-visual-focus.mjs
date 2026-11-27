@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {PNG} from "playwright-core/lib/utilsBundle"
-import {button,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -61,7 +61,7 @@ try{
   const stock=stockMainMenuRaster
   await until(async()=>await designRaster(page)===stock,"Original Design")
   await tree(main).click();await button(page,"Add Element").click()
-  group=(await edit("Insert Container",()=>button(page.getByRole("dialog"),"Container").click())).history.at(-1).element
+  group=(await edit("Insert Container",()=>elementOption(page,"Container").click())).history.at(-1).element
   await tree(logo).click()
   child=(await edit("Duplicate real TXD logo",()=>tree(logo).press("Control+d"))).history.at(-1).element
   await property(child,"Parent");await page.getByRole("combobox",{name:"Parent",exact:true}).click()

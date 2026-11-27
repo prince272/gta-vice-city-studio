@@ -1,0 +1,79 @@
+{
+  "presentation":{"label":"Toggle Presentation","choices":[0,1,2,3],"labels":["On/Off Labels","Checkbox","Switch","State Images"],"min":0,"max":3,"integer":true,"original":0},
+  "images":{"toggle.checkedImage":"Checked Image","toggle.uncheckedImage":"Unchecked Image"},
+  "layout":{
+    "value.align":{"label":"Value Alignment","min":0,"max":2,"integer":true,"choices":[0,1,2],"original":2},
+    "value.gap":{"label":"Label and Value Spacing","min":0,"max":16384,"original":8}
+  },
+  "toggle": [
+    {"key":"FEM_ON","field":"toggle.onLabel","label":"On Label"},
+    {"key":"FEM_OFF","field":"toggle.offLabel","label":"Off Label"}
+  ],
+  "toggleOwners": [
+    "MENUPAGE_DEBUG_MENU/entry/1/value", "MENUPAGE_DEBUG_MENU/entry/2/value", "MENUPAGE_DEBUG_MENU/entry/3/value", "MENUPAGE_CONTROLLER_PC_OLD3/entry/3/value",
+    "MENUPAGE_GRAPHICS_SETTINGS/entry/3/value", "MENUPAGE_GRAPHICS_SETTINGS/entry/4/value",
+    "MENUPAGE_GRAPHICS_SETTINGS/entry/7/value", "MENUPAGE_GRAPHICS_SETTINGS/entry/9/value",
+    "MENUPAGE_MOUSE_CONTROLS/entry/1/value", "MENUPAGE_MOUSE_CONTROLS/entry/2/value", "MENUPAGE_MOUSE_CONTROLS/entry/3/value",
+    "MENUPAGE_DISPLAY_SETTINGS/entry/4/value", "MENUPAGE_DISPLAY_SETTINGS/entry/5/value", "MENUPAGE_DISPLAY_SETTINGS/entry/6/value",
+    "MENUPAGE_DISPLAY_SETTINGS/entry/8/value", "MENUPAGE_DISPLAY_SETTINGS/entry/9/value", "MENUPAGE_SOUND_SETTINGS/entry/5/value"
+  ],
+  "choices": {
+  "MENUPAGE_GRAPHICS_SETTINGS/entry/0/value": [],
+  "MENUPAGE_GRAPHICS_SETTINGS/entry/1/value": [
+    {"key":"FEM_AUT","field":"text.key","label":"Automatic Label"}
+  ],
+  "MENUPAGE_GRAPHICS_SETTINGS/entry/2/value": [
+    {"key":"FED_FLS","field":"text.key","label":"Fullscreen Label"},
+    {"key":"FED_WND","field":"text.key","label":"Windowed Label"}
+  ],
+  "MENUPAGE_GRAPHICS_SETTINGS/entry/5/value": [
+    {"key":"FEM_OFF","field":"text.key","label":"Off Label"}
+  ],
+  "MENUPAGE_GRAPHICS_SETTINGS/entry/6/value": [
+    {"key":"FEM_LOW","field":"text.key","label":"Low Label"},
+    {"key":"FEM_MED","field":"text.key","label":"Medium Label"},
+    {"key":"FEM_HIG","field":"text.key","label":"High Label"}
+  ],
+  "MENUPAGE_GRAPHICS_SETTINGS/entry/8/value": [
+    {"key":"FEM_NON","field":"text.key","label":"None Label"},
+    {"key":"FEM_SIM","field":"text.key","label":"Simple Label"},
+    {"key":"FEM_NRM","field":"text.key","label":"Normal Label"},
+    {"key":"FEM_MOB","field":"text.key","label":"Mobile Label"}
+  ],
+  "MENUPAGE_DISPLAY_SETTINGS/entry/7/value": [
+    {"key":"FED_RDM","field":"text.key","label":"Map and Blips Label"},
+    {"key":"FED_RDB","field":"text.key","label":"Blips Only Label"},
+    {"key":"FEM_OFF","field":"text.key","label":"Off Label"}
+  ],
+  "MENUPAGE_SOUND_SETTINGS/entry/0/value": [
+    {"key":"FEA_NAH","field":"text.key","label":"No Audio Hardware Label"}
+  ],
+  "MENUPAGE_SOUND_SETTINGS/entry/1/value": [
+    {"key":"FEA_NAH","field":"text.key","label":"No Audio Hardware Label"}
+  ],
+  "MENUPAGE_SOUND_SETTINGS/entry/2/value": [
+    {"key":"FEA_NM3","field":"text.key","label":"No MP3 Files Label"}
+  ],
+  "MENUPAGE_SOUND_SETTINGS/entry/3/value": [
+    {"key":"FEA_ADP","field":"text.key","label":"Auto-Detect Hardware Label"},
+    {"key":"FEA_NAH","field":"text.key","label":"No Audio Hardware Label"}
+  ],
+  "MENUPAGE_SOUND_SETTINGS/entry/4/value": [
+    {"key":"FEA_2SP","field":"text.key","label":"Two Speakers Label"},
+    {"key":"FEA_EAR","field":"text.key","label":"Headphones Label"},
+    {"key":"FEA_4SP","field":"text.key","label":"More Than Two Speakers Label"},
+    {"key":"FEA_NAH","field":"text.key","label":"No Audio Hardware Label"}
+  ],
+  "MENUPAGE_SOUND_SETTINGS/entry/6/value": [
+    {"key":"FEA_FM0","field":"text.key","label":"Wildstyle Label"},
+    {"key":"FEA_FM1","field":"text.key","label":"Flash FM Label"},
+    {"key":"FEA_FM2","field":"text.key","label":"K-Chat Label"},
+    {"key":"FEA_FM3","field":"text.key","label":"Fever 105 Label"},
+    {"key":"FEA_FM4","field":"text.key","label":"V-Rock Label"},
+    {"key":"FEA_FM5","field":"text.key","label":"VCPR Label"},
+    {"key":"FEA_FM6","field":"text.key","label":"Espantoso Label"},
+    {"key":"FEA_FM7","field":"text.key","label":"Emotion 98.3 Label"},
+    {"key":"FEA_FM8","field":"text.key","label":"Wave 103 Label"},
+    {"key":"FEA_MP3","field":"text.key","label":"MP3 Player Label"}
+  ]}
+}

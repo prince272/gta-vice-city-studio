@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {PNG} from "playwright-core/lib/utilsBundle"
-import {button,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 import {openEdgeEditor} from "./edge-editor.mjs"
 
 const output=process.argv[2],profile=path.join(path.dirname(output),"containers-profile")
@@ -68,7 +68,7 @@ async function createContainer(parent){
   await row(parent).click()
   const after=await act("Create a Container in "+parent,async()=>{
     await button(page,"Add Element").click()
-    await button(page.getByRole("dialog"),"Container").click()
+    await elementOption(page,"Container").click()
   })
   const id=after.history[after.cursor-1].element
   assert.equal(after.overrides[id]["core.instance"].parent,parent)

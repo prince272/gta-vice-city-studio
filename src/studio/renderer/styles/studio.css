@@ -82,11 +82,44 @@ nav { display: flex; flex-direction: column; align-items: center; flex: 0 0 48px
 .design-detail { position:absolute; pointer-events:none; max-width:none; }
 .design-surface:focus-visible + .design-detail { outline:2px solid var(--ring); outline-offset:-2px; }
 .design-alignment-guide { position:absolute; pointer-events:none; background:var(--ring); }
+.design-guide-overlay { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+.design-guide-sheet { position:absolute; overflow:hidden; }
+.design-guide-sheet[data-grid] {
+  --grid-line:color-mix(in srgb,var(--foreground) 40%,transparent);
+  background-image:linear-gradient(to right,var(--grid-line) 1px,transparent 1px),
+    linear-gradient(to bottom,var(--grid-line) 1px,transparent 1px);
+}
+.design-drawing-guide { position:absolute; pointer-events:auto; touch-action:none; outline:none; }
+.design-drawing-guide.guide-x { top:0; bottom:0; width:9px; transform:translateX(-50%); cursor:col-resize; }
+.design-drawing-guide.guide-y { left:0; right:0; height:9px; transform:translateY(-50%); cursor:row-resize; }
+.design-drawing-guide::before { content:""; position:absolute; background:var(--ring); box-shadow:0 0 0 1px color-mix(in srgb,var(--background) 65%,transparent); }
+.design-drawing-guide.guide-x::before { left:4px; top:0; bottom:0; width:1px; }
+.design-drawing-guide.guide-y::before { left:0; right:0; top:4px; height:1px; }
+.design-drawing-guide[data-locked] { pointer-events:none; }
+.design-drawing-guide:focus-visible::before { box-shadow:0 0 0 2px var(--primary); }
+.design-ruler { position:absolute; overflow:hidden; color:var(--muted-foreground); background:var(--background);
+  font:10px/14px var(--font-mono,monospace); font-variant-numeric:tabular-nums; }
+.design-ruler.ruler-x { inset:0 0 auto; height:16px; border-bottom:1px solid var(--border); }
+.design-ruler.ruler-y { inset:16px auto 0 0; width:16px; border-right:1px solid var(--border); }
+.design-ruler span { position:absolute; white-space:nowrap; }
+.ruler-x span { bottom:0; border-left:1px solid currentColor; padding-left:2px; }
+.ruler-y span { margin-top:-16px; left:0; border-top:1px solid currentColor; padding-top:2px; writing-mode:vertical-rl; }
+@media (forced-colors:active) {
+  .design-drawing-guide::before { background:Highlight; forced-color-adjust:none; }
+  .design-guide-sheet[data-grid] { --grid-line:GrayText; forced-color-adjust:none; }
+}
 .design-marquee { position:absolute; pointer-events:none; border:1px solid var(--primary); background:color-mix(in srgb,var(--primary) 14%,transparent); }
 .design-selection { position:absolute; pointer-events:none; outline:1px solid var(--primary); box-shadow:0 0 0 2px var(--background); }
 .design-resize-handle { position:absolute; width:8px; height:8px; transform:translate(-50%,-50%); pointer-events:auto;
   touch-action:none; border:1px solid var(--primary); background:var(--background); }
-.design-rotation-handle { position:absolute; border:1px solid var(--primary); border-radius:50%; background:var(--background); cursor:grab; touch-action:none; padding:0; }
+.design-resize-frame { position:absolute; pointer-events:none; }
+.design-rotation-handle { position:absolute; display:grid; place-items:center; color:var(--foreground); background:var(--background);
+  border:1px solid var(--foreground); border-radius:50%; cursor:grab; touch-action:none; padding:0; }
+.design-rotation-handle:active { cursor:grabbing; }
+.design-rotation-handle:focus-visible { outline:2px solid var(--ring); outline-offset:2px; }
+.design-rotation-handle svg,.design-rotation-stem { pointer-events:none; }
+.design-rotation-stem { position:absolute; top:calc(100% + 1px); left:50%; width:1px; height:8px; transform:translateX(-50%);
+  background:var(--foreground); box-shadow:0 0 0 1px var(--background); }
 .design-resize-size { position:absolute; bottom:12px; left:50%; transform:translateX(-50%); pointer-events:none;
   padding:2px 6px; border-radius:4px; color:var(--foreground); background:var(--background); font-size:12px; }
 .design-hit-region { position:absolute; pointer-events:none; outline:1px dashed var(--ring); }
@@ -290,6 +323,13 @@ details > summary { cursor:pointer; }
   border-radius:0 0 var(--radius-md) var(--radius-md);
 }
 .font-choice-preview { display:flex; align-items:center; min-width:0; max-width:100%; gap:4px; }
+.font-selected-choice { position:absolute; inset-inline:0.5rem 2rem; overflow:hidden; pointer-events:none; }
+.font-selected-choice .font-choice-preview[data-font-display=specimen] > span { white-space:nowrap; }
+[data-slot=input-group]:has(> .font-selected-choice) input { color:transparent; caret-color:transparent; }
+@media (forced-colors:active) {
+  .font-selected-choice { display:none; }
+  [data-slot=input-group]:has(> .font-selected-choice) input { color:FieldText; caret-color:auto; }
+}
 .property-font-options, .property-resource-options { width:min(max(var(--anchor-width),18rem),var(--available-width)); min-width:0; }
 .property-choice-list { width:max-content; min-width:min(var(--anchor-width),var(--available-width)); max-width:var(--available-width); }
 /* Property menus live in a portal outside the inspector's type scope. */

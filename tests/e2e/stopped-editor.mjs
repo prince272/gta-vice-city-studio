@@ -15,6 +15,8 @@ export const journal = () => fs.readFile(path.join(qa, ".vice-city-studio/instal
 // 800 × 600 with the three source Heading faces. See docs/font-evidence.md.
 export const stockMainMenuRaster = "3780864da8f3c1df8fec4598bf10a2a0995159a827a38a9c4f1b3a9425ad382f"
 export const button = (page, name) => page.getByRole("button", {name, exact:true})
+export const elementOption = (page, name) => page.getByRole("dialog", {name:"Add Element", exact:true})
+  .getByRole("option", {name, exact:true})
 
 // Timings are diagnostic only. Keep each interval around its existing assertions.
 export function profileEditorStep(evidence, name, operation) {

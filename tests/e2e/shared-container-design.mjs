@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import {createHash} from "node:crypto"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2], profile=path.join(path.dirname(output),"shared-panel-profile")
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -46,7 +46,7 @@ async function select(id){
 async function add(label){
   await select(screen)
   await button(page,"Add Element").click()
-  const state=await transaction("Add "+label,"insert",()=>button(page.getByRole("dialog"),label).click())
+  const state=await transaction("Add "+label,"insert",()=>elementOption(page,label).click())
   const id=state.history[state.cursor-1].element
   assert.equal(state.overrides[id]["core.instance"].preset,"container")
   assert.equal(state.overrides[id]["core.instance"].parent,screen)

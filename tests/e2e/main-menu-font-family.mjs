@@ -340,8 +340,8 @@ try {
   await page.getByRole("tab",{name:"Elements",exact:true}).click()
   await button(page,"Add Element").click()
   const insertion=page.getByRole("dialog",{name:"Add Element"})
-  await insertion.getByRole("textbox",{name:"Search Element Types"}).fill("Text")
-  const inserted=await transaction("Insert Text",()=>button(insertion,"Text").press("Enter"),1,null)
+  await insertion.getByRole("combobox",{name:"Search Element Types"}).fill("Text")
+  const inserted=await transaction("Insert Text",()=>insertion.getByRole("combobox",{name:"Search Element Types"}).press("Enter"),1,null)
   const authored=inserted.history.at(-1).element
   await tree(authored).click()
   await properties().getByLabel("Search Properties").fill("Typography")

@@ -81,7 +81,7 @@ async function insert(preset){
     await button(page,"Add Element").click()
     const picker=page.getByRole("dialog",{name:"Add Element"})
     await picker.getByLabel("Search Element Types").fill(preset)
-    await button(picker,preset).press("Enter")
+    await picker.getByRole("combobox",{name:"Search Element Types"}).press("Enter")
   })
   assert.equal(event.command,"insert")
   await tree(event.element).click()
@@ -341,9 +341,9 @@ async function stockCaptionAndAction({key,caption}){
   const actions=page.getByRole("region",{name:"Selected actions"})
   const action=actions.locator('[data-property-id="behavior.action"]')
   assert.equal(await action.getAttribute("data-action-id"),"MENUACTION_CHANGEMENU")
-  assert.equal(await action.locator("dd").innerText(),"Change Menu")
+  assert.equal((await action.getByLabel("Action",{exact:true}).innerText()).trim(),"Change Menu")
   assert.equal(await actions.locator('[data-property-id="behavior.trigger"] dd').innerText(),"Activate")
-  assert.equal(await actions.locator('[data-property-id="behavior.target"] dd').innerText(),caption)
+  assert.equal((await actions.locator('[data-property-id="behavior.target"]').getByLabel("Target Screen",{exact:true}).innerText()).trim(),caption)
   await page.getByRole("tab",{name:"Properties",exact:true}).click()
 }
 
@@ -470,8 +470,14 @@ async function verifyRows(){
     const id=menu+"/entry/"+example.slot
     await tree(id).click()
     await search("Text Alignment")
-    assert.equal(await row("text.align").count(),0)
+    assert.equal((await row("text.align").getByRole("combobox").innerText()).trim(),"Center")
     const resourceRaster=await raster()
+    await choice(id,"text.align","Text Alignment","Left",0)
+    await changed(resourceRaster,"Stock GXT row follows left alignment")
+    await anchored(id,0)
+    await transact("Restore the source row alignment",()=>button(row("text.align"),"Reset Text Alignment to Original").click(),
+      {id,field:"text.align"})
+    await ready(resourceRaster,"Original row pixels restored before changing wording")
     const literal=example.mode==="literal"
     const modeLabel=literal?"Literal Text":"Formatted Text"
     if(resourceMode)await resourceCaption(id,example.key,example.wording.replace(/~[gs]~/g,"").replace("~n~","\n"))
@@ -528,9 +534,12 @@ async function verifyRows(){
       await transact("Reset the assigned resource",()=>button(row("text.key"),"Reset Game Text Resource to Original").click(),
         {id,field:"text.key"})
     }else await choice(id,"text.mode","Text Mode","Game Text Resource",undefined)
-    await ready(resourceRaster,"Resource mode restored its prior presentation")
+    const styledStock=await changed(authoredRaster,"Resource mode restored the stock caption with saved styling")
+    assert.notEqual(styledStock,resourceRaster,"The original GXT caption retains the authored style")
+    await resolvedResourceCaption(page,stockRows[example.slot].caption)
     await search("Text Alignment")
-    assert.equal(await row("text.align").count(),0)
+    assert.equal((await row("text.align").getByRole("combobox").innerText()).trim(),example.alignment)
+    await anchored(id,example.align/2)
     assert.equal((await saved()).overrides[id][example.field],example.bound)
     if(resourceMode)
       await transact("Undo the resource Reset",()=>button(page,"Undo").click(),

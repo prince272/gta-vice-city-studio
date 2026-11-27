@@ -3,7 +3,7 @@ import {execFile} from "node:child_process"
 import {promisify} from "node:util"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -44,7 +44,7 @@ async function instanceScope(){
 async function add(preset){
   await select(main)
   await button(page,"Add Element").click()
-  const added=await commit("Add "+preset,"insert",()=>button(page.getByRole("dialog"),preset).click())
+  const added=await commit("Add "+preset,"insert",()=>elementOption(page,preset).click())
   return added.history.at(-1).element
 }
 async function create(source,name){

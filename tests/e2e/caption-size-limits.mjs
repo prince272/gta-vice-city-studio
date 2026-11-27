@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button, chooseZoom, designRaster, editorFailure, expectedNumber, privateAuthoringLease, stoppedEditor, until} from "./stopped-editor.mjs"
+import {button, elementOption, chooseZoom, designRaster, editorFailure, expectedNumber, privateAuthoringLease, stoppedEditor, until} from "./stopped-editor.mjs"
 
 const output = process.argv[2], profile = path.join(path.dirname(output), "caption-limits-profile")
 const evidence = {outcome:"Failed", gameplaySessionsStarted:null, checks:[]}
@@ -92,7 +92,7 @@ async function reject(id, label, value) {
 async function insert(label, preset) {
   await select(main)
   await button(page, "Add Element").click()
-  const state = await transact("Add " + label, "insert", () => button(page.getByRole("dialog"), label).click())
+  const state = await transact("Add " + label, "insert", () => elementOption(page,label).click())
   const id = state.history[state.cursor - 1].element
   assert.equal(state.overrides[id]["core.instance"].preset, preset)
   return id

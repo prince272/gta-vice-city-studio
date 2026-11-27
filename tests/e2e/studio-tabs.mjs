@@ -150,6 +150,47 @@ async function checkHorizontalScrollbar(page) {
   return {hover:true,horizontalWheel:true,idleHidden:true}
 }
 
+async function tabStripPosition(page) {
+  return page.locator('.documents [data-slot="scroll-area-viewport"]').evaluate(area=>{
+    const tab=area.querySelector('.document-tab[data-active="true"]')
+    const list=area.querySelector('[role="tablist"]')
+    const items=[...list.querySelectorAll('[role="tab"]')]
+    const space=area.getBoundingClientRect(),box=tab.getBoundingClientRect()
+    const style=getComputedStyle(list)
+    return {
+      active:tab.querySelector('[role="tab"]').dataset.screenId,order:items.map(item=>item.dataset.screenId),
+      scroll:area.scrollLeft,maximum:area.scrollWidth-area.clientWidth,
+      left:box.left-space.left-parseFloat(style.paddingLeft),right:space.right-box.right-parseFloat(style.paddingRight),
+      singleRow:items.every(item=>Math.abs(item.closest(".document-tab").getBoundingClientRect().top-box.top)<1),
+    }
+  })
+}
+
+async function rememberTabStrip(page,profile){
+  const id="MENUPAGE_SOUND_SETTINGS"
+  await page.locator('[data-instance-id="'+id+'"]').press("Enter")
+  const selected=await until(async()=>{
+    const position=await tabStripPosition(page)
+    return position.active===id && position.left>=-1 && position.right>=-1 && position
+  },"selected tab, Close and shoulders visible")
+  assert.ok(selected.singleRow)
+  // Move inside the available space so the selected tab stays fully visible.
+  const towardsEnd=Math.min(selected.left,selected.maximum-selected.scroll)
+  const towardsStart=Math.min(selected.right,selected.scroll)
+  const distance=towardsEnd>=towardsStart?Math.min(32,Math.floor(towardsEnd)):-Math.min(32,Math.floor(towardsStart))
+  assert.ok(Math.abs(distance)>1,"no scroll room beside the selected middle tab")
+  await page.locator(".documents").hover()
+  await page.mouse.wheel(distance,0)
+  const file=path.join(profile,"studio-preferences.json")
+  return until(async()=>{
+    const position=await tabStripPosition(page)
+    if(Math.abs(position.scroll-selected.scroll)<=1 || !position.singleRow || position.left < -1 || position.right < -1)return false
+    const prefs=JSON.parse(await fs.readFile(file,"utf8"))
+    return Object.values(prefs.workspaces).some(workspace=>workspace.active===id &&
+      Math.abs(workspace.tabScrollLeft-position.scroll)<1) && position
+  },"tab strip offset saved in installation workspace preferences")
+}
+
 async function checkDesignWorkspaceScrollbar(page) {
   const area = page.locator('.design-workspace[data-slot="scroll-area"]')
   const viewport = area.locator(':scope > [data-slot="scroll-area-viewport"]')
@@ -246,6 +287,17 @@ try {
   evidence.checks.push({designWorkspaceScrollbar:await checkDesignWorkspaceScrollbar(narrow)})
   evidence.checks.push({verticalScrollbar:await checkVerticalScrollbar(narrow)})
   evidence.checks.push({horizontalScrollbar:await checkHorizontalScrollbar(narrow)})
+  const position=await rememberTabStrip(narrow,narrowProfile)
+  await close()
+  const restored=currentPage=await launch(narrowProfile)
+  await lease.connect(restored)
+  const reopened=await until(async()=>{
+    const current=await tabStripPosition(restored)
+    return current.active===position.active && Math.abs(current.scroll-position.scroll)<1 &&
+      current.left>=-1 && current.right>=-1 && current.singleRow && current
+  },"reopen the selected Screen with its tab strip position")
+  assert.deepEqual(reopened.order,position.order)
+  evidence.checks.push({requirements:["TAB-05","TAB-06"],position,reopened})
   await close()
 
   assert.ok((await lease.journal()).equals(before), "The isolated QA journal changed during the Studio tabs check")

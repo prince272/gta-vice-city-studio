@@ -1,18 +1,38 @@
+import {authoredInstance,documentScreens,type InstanceId} from "./document-identity"
+export {authoredInstance,type InstanceId} from "./document-identity"
+import compiledMenus from "../../resources/catalogue/wasm-menus.json" with {type:"json"}
 import visualCommands from "../../resources/catalogue/menu-commands.json" with {type:"json"}
+import {compiledMenuTargets} from "./navigation-graph"
+import {PlacementMode} from "./menu-placement.ts"
+import {displaySetting,settingSliders} from "./display-settings.ts"
+import {graphicsSetting} from "./graphics-settings.ts"
+import {ordinaryScreenSpecs} from "./standard-screen-layout.ts"
+import {legacyFlag,legacyScreens} from "./legacy-menu.ts"
+import {audioSetting,radioLayout,radioOwner,radioPolygons,radioStations,selectedStationArt,stationTints,type RadioField,type RadioColour} from "./audio-settings.ts"
+export {PlacementMode}
 import sourceEntryNames from "../../resources/catalogue/menu-entry-names.json" with {type:"json"}
-import {fileProgressParts,standardMenuTextRole} from "./standard-menu-preview"
+import {briefsLayout,statisticsLayout,fileProgressParts,helperFields,helperMessageParents,isStandardRow,standardMenuTextRole,type HelperInset} from "./standard-menu-preview"
+import {slotLayout,slotPanel} from "./file-slots"
+import {barLayout} from "./segmented-slider"
+import {settingCaptionParents,togglePresentation,toggleSpec,toggleRow,valueLayoutSpecs,type ToggleImage,type ValueLayoutField} from "./setting-value-captions"
+import {mouseSetting} from "./mouse-settings"
+import {controllerSetting} from "./controller-settings.ts"
+import {highlightOwners,highlightParents,highlightShadows,ordinaryHighlightParts} from "./standard-menu-parts.ts"
 import type {RectangleRadius} from "./rectangle-radius"
 import type {FrameColourField,PolygonField} from "./menu-frame"
 import fields from "../../resources/catalogue/main-menu-fields.json"
 import {outroParts,outroScreen} from "./outro-stage"
 import mainMenuParts from "../../resources/catalogue/main-menu-parts.json"
+import {skinLayout,skinStyles,type SkinCameraField,type SkinListField,type SkinColour,type SkinResource,type SkinReferences} from "./skin-setup"
+import {keyboardLayout,keyboardStyle,keyboardTable,type KeyboardField,type KeyboardColour} from "./keyboard-controls"
+import {mapStyles,mapParents,mapFields,mapTiles,mapLegendHeading,type MapHeadingField,type MapField,type MapColour} from "./game-map"
 import presets from "../../resources/catalogue/element-presets.json"
 import appearance from "../../resources/catalogue/main-menu-appearance.json"
 import { formatStudioNumber, normalizeAuthoredNumber } from "./number-format"
 import type {FontFaceId} from "./font-resources"
 import { frameFields, frameGeometryError, framePoints, frameVertexFields, spriteUvNumbers, type FrameNumbers, type FramePoint } from "./menu-frame"
 import { backdropMotionNumbers } from "./menu-backdrop"
-import {highlightNumbers,highlightShadowNumbers,mainHighlight,mainHighlightShadow} from "./menu-highlight"
+import {highlightNumbers,highlightShadowNumbers} from "./menu-highlight"
 import {cursorNumbers,cursorShadowNumbers,cursorSpriteNumbers,cursorTint,cursorShadowTint,cursorShadowX,cursorShadowY,mainCursor,mainCursorShadow,mainCursorSprite,
   type settledCursorCondition} from "./menu-cursor"
 import { hudBankFontSize, hudBankOwner, hudBankOwners, hudScreen } from "./hud-bank-captions"
@@ -45,6 +65,7 @@ export interface MenuDocument {
   screenNumber: number
   titleKey: string
   titleCaption: string | null
+  navigationTargets?:string[]
   entries: MenuEntry[]
 }
 
@@ -119,6 +140,7 @@ export function surfaceBackingError(image:ImageId|null,fields:{"image.fit"?:numb
 }
 export function sharedImageOwner(id:string,preset?:ElementPresetId){return !!imageOwner(id) || preset==="image"}
 export function sharedImageTarget(owner:string,field:string) {
+  if(field.startsWith("state.") && owner!==mainLogo && !authoredInstance(owner))return undefined
   if(["layout.x","layout.y","layout.sizing","layout.width","layout.height"].includes(field) && owner!==mainLogo && owner!==mainBackground && !authoredInstance(owner))return undefined
   if(field===cursorShadowX || field===cursorShadowY)return owner===mainCursorShadow?field:undefined
   if(owner===mainCursorShadow && field!=="image.tint" && field!==surfaceOpacity &&
@@ -252,17 +274,25 @@ export function lockedDimensionEdit(owner:string,field:string,value:number,value
 }
 export const elementPresets = presets
 export type ElementPresetId=keyof typeof elementPresets
-export type InstanceId=`${typeof mainMenu}/instance/${string}`
+export type ButtonPresetId="button"|"image-button"|"menu-text-button"
 export type AuthoredInstance={parent:string;source?:string;screen?:string;preset:ElementPresetId;name:string;
   explicitSizeLimits?:readonly (keyof typeof imageSizeLimits)[]}
 export type AuthoredInstances=Record<string,AuthoredInstance>
 export type AffineFrame=readonly [number,number,number,number,number,number]
 export type MenuHierarchy={
+  screens?:Record<string,MenuHierarchy>
   removed?:string[];deletable?:string[]
   duplicable:string[]
   parent:string;order:string[];baseline:Record<string,number>;movable:string[];available:string[];parts:Record<string,string[]>
   children:Record<string,string[]>;parents:Record<string,string>;preorder:string[];creationParents:Record<string,string>
   containerWorld:Record<string,AffineFrame>;frames:Record<string,AffineFrame>
+}
+export function screenHierarchy(hierarchy:MenuHierarchy|undefined,screen:string){
+  return hierarchy?.parent===screen?hierarchy:hierarchy?.screens?.[screen]
+}
+export function emptyScreenHierarchy(screen:string):MenuHierarchy{
+  return {parent:screen,order:[],baseline:{},duplicable:[],movable:[],available:[],parts:{},
+    children:{[screen]:[]},parents:{},preorder:[],creationParents:{},containerWorld:{[screen]:[1,0,0,1,0,0]},frames:{}}
 }
 export function hierarchyAncestors(id:string,parents:Record<string,string>){
   const result:string[]=[]
@@ -396,12 +426,9 @@ export function hierarchyPaintOrder(hierarchy:MenuHierarchy,owners?:string|strin
   }
   return order
 }
-export function authoredInstance(id:string):id is InstanceId {
-  return /^MENUPAGE_START_MENU\/instance\/[a-f0-9]{32}$/u.test(id)
-}
 export function eligiblePresets(parent:string,instances?:AuthoredInstances) {
   const preset=instances?.[parent]?.preset
-  const contract=preset?elementPresets[preset].type:parent
+  const contract=preset?elementPresets[preset].type:documentScreens.has(parent)?"Screen":""
   return (Object.keys(elementPresets) as ElementPresetId[]).filter(id=>
     elementPresets[id].policy==="public" && elementPresets[id].parents.includes(contract))
 }
@@ -411,8 +438,9 @@ export function isContainerPreset(preset?:ElementPresetId) {
 export function isMenuTextButton(instance?:AuthoredInstance) {
   return instance?.preset==="menu-text-button"
 }
+const navigationRows=new Set(compiledMenus.screens.flatMap(screen=>screen.entries.filter(entry=>entry.action==="MENUACTION_CHANGEMENU").map(entry=>entry.id)))
 export function canAssignMenuNavigation(owner:string,instance?:AuthoredInstance,capability:"registered-navigation"|"registered-command"="registered-navigation") {
-  const preset=instance?.preset??(owner===mainLogo?"image":owner===mainHeading?"text":undefined)
+  const preset=instance?.preset??(navigationRows.has(owner)?"menu-text-button":owner===mainLogo?"image":owner===mainHeading?"text":undefined)
   return !!preset && elementPresets[preset].capabilities.some(value=>value===capability)
 }
 export type NumberSpec={original?:number;min:number;max:number;integer?:boolean}
@@ -482,14 +510,15 @@ export function movable(id:string):id is MovableElement {
 }
 const containerNumbers={...containerLayout.container,...containerLayout.axis,...imageGeometry.overflow,
   ...Object.fromEntries(Object.entries(fields["MENUPAGE_START_MENU/entry/0"]).filter(([field])=>field.startsWith("layout.padding")))}
-const visualPermissions={[runtimeEnabled]:interactionNumbers[runtimeEnabled],[focusable]:interactionNumbers[focusable]}
+const visualPermissions={[runtimeEnabled]:interactionNumbers[runtimeEnabled],[focusable]:interactionNumbers[focusable],
+  ...Object.fromEntries(Object.entries(fields["MENUPAGE_START_MENU/entry/0"]).filter(([key])=>key.startsWith("input.inset")))}
 const childNumbers=containerLayout.child
 const artworkNumbers={
   ...Object.fromEntries(buttonImageLayoutFields.map(key=>[key,fields[mainLogo][key]])),...spriteUvNumbers,
   [textureFilter]:fields[mainLogo][textureFilter],
   [textureAddress]:{...fields[mainLogo][textureAddress],original:TextureAddress.Clamp,choices:[TextureAddress.Clamp,TextureAddress.Wrap]},
 }
-const presetNumbers=Object.fromEntries((Object.keys(presets) as ElementPresetId[]).map(id=>[id,
+export const presetNumbers:Record<string,Record<string,NumberSpec>>=Object.fromEntries((Object.keys(presets) as ElementPresetId[]).map(id=>[id,
   id==="container"?{...containerNumbers,...childNumbers,...Object.fromEntries(Object.entries({...sourceNumbers[mainLogo],...imageAppearanceNumbers,...imageGeometry.aspectLock,...imageSizeLimits})
     .filter(([field])=>Object.hasOwn(presets.container.defaults,field)))}:
   id==="image"?{...visualPermissions,...childNumbers,...sourceNumbers[mainLogo],...imageAppearanceNumbers,...imageGeometry.aspectLock,...imageGeometry.logoAnchors,...imageSizeLimits}:
@@ -500,14 +529,33 @@ export function containerElementNumbers(){return presetNumbers.container}
 export function elementNumbers(id:MovableElement,preset?:ElementPresetId):Record<string,NumberSpec>
 export function elementNumbers(id:string,preset?:ElementPresetId):Record<string,NumberSpec>|undefined
 export function elementNumbers(id:string,preset:ElementPresetId="text"):Record<string,NumberSpec>|undefined {
-  if (standardMenuTextRole(id)) return {"text.size":fields[mainOptions]["text.size"]}
+  const screenSpecs=ordinaryScreenSpecs(id)
+  if(screenSpecs)return screenSpecs
+  if(id===briefsLayout.owner)return briefsLayout.fields
+  if(id===keyboardTable)return keyboardLayout.fields
+  if(mapFields[id])return id===mapLegendHeading?{...mapFields[id],"text.size":fields[mainOptions]["text.size"]}:mapFields[id]
+  if(mapTiles.has(id))return {...imageAppearanceNumbers,...Object.fromEntries(Object.entries(sourceNumbers[mainLogo]).filter(([field])=>!field.startsWith("layout.")))}
+  if(id===skinLayout.list)return skinLayout.fields
+  if(id===skinLayout.preview)return skinLayout.camera
+  if(id===statisticsLayout.owner)return statisticsLayout.fields
+  if(Object.hasOwn(radioPolygons,id))return radioPolygons[id]
+  if(radioStations.has(id))return {...radioLayout.stationLayout,...imageGeometry.transform}
+  if(id===radioOwner)return {...radioLayout.fields,"text.size":fields[mainOptions]["text.size"],
+    "layout.x":fields[mainOptions]["layout.x"],"layout.y":fields[mainOptions]["layout.y"]}
+  if(barLayout.owners.includes(id))return barLayout.fields
+  if(slotLayout.screens.some(screen=>slotPanel(screen)===id))return slotLayout.fields
+  if (standardMenuTextRole(id)) return {"text.size":fields[mainOptions]["text.size"],...valueLayoutSpecs(id),...(toggleRow(id)===id && {[togglePresentation]:toggleSpec}),...(standardMenuTextRole(id)==="helper" && helperFields),...(isStandardRow(id) && {
+    "layout.x":{min:fields[mainOptions]["layout.x"].min,max:fields[mainOptions]["layout.x"].max},
+    "layout.y":{min:fields[mainOptions]["layout.y"].min,max:fields[mainOptions]["layout.y"].max},
+    ...(settingSliders.has(id) && {"layout.width":fields[mainOptions]["layout.width"],"layout.height":fields[mainOptions]["layout.height"],...imageGeometry.overflow}),
+  })}
   if (hudBankOwner(id)) return {"text.size":hudBankFontSize}
   if (authoredInstance(id)) return presetNumbers[preset]
   if (Object.hasOwn(frameFields,id)) return {...sourceNumbers[id],...frameFields[id],...imagePartNumbers}
   if (id===mainBackdrop) return {...sourceNumbers[id],...imageGeometry.overflow,...imageGeometry.aspectLock,...imageSizeLimits,...imageGeometry.logoAnchors,...imageGeometry.transform,...backdropMotionNumbers,...visibilityNumber}
   if (id===mainHeading) return {...visualPermissions,...childNumbers,...imageGeometry.transform,...imageGeometry.overflow,...imageGeometry.logoAnchors,...sourceNumbers[id],...visibilityNumber,...imageSizeLimits,...imageGeometry.aspectLock}
-  if (id===mainHighlight) return {...highlightNumbers,...visibilityNumber}
-  if (id===mainHighlightShadow) return {...highlightShadowNumbers,...visibilityNumber}
+  if (highlightOwners.has(id)) return {...highlightNumbers,...visibilityNumber}
+  if (highlightShadows.has(id)) return {...highlightShadowNumbers,...visibilityNumber}
   if (id===mainCursor) return {...cursorNumbers,...imageGeometry.aspectLock,...imageSizeLimits}
   if (id===mainCursorSprite) return {...cursorSpriteNumbers,...imageAppearanceNumbers}
   if (id===mainCursorShadow) return {...cursorShadowNumbers,...imagePartNumbers}
@@ -518,9 +566,6 @@ export function elementNumbers(id:string,preset:ElementPresetId="text"):Record<s
 }
 export type MenuTextRow={id:Exclude<MovableElement,typeof mainLogo|typeof mainHeading>;caption:CaptionLines;x:number;y:number;scale:number;size:number;colour:string;face?:number|null}
 export interface Point {x:number;y:number}
-// Stable overlay discriminants. The original menu table uses a coordinate
-// sentinel; an explicit authored origin has to survive independently of it.
-export enum PlacementMode { Automatic = 0, Explicit = 1, AutomaticY = 2 }
 export enum SizingMode { Content = 0, Fixed = 1 }
 export enum HitArea { Source = 0, ElementBounds = 1, Insets = 2 }
 export const hitInsetFields = {
@@ -588,11 +633,11 @@ export function mainMenuLayout(overrides:FieldValues, originals:FieldValues) {
 }
 
 export function sourceLayoutPoint(element:string,point:Point,hierarchy?:MenuHierarchy):Point{
-  const frame=hierarchy?.frames[element]
+  const frame=screenHierarchy(hierarchy,element.split("/",1)[0])?.frames[element]
   return frame?new DOMMatrix([...frame]).inverse().transformPoint(point):point
 }
 function localLayoutPoint(element:string,point:Point,hierarchy?:MenuHierarchy):Point{
-  const frame=hierarchy?.frames[element]
+  const frame=screenHierarchy(hierarchy,element.split("/",1)[0])?.frames[element]
   return frame?new DOMMatrix([...frame]).transformPoint(point):point
 }
 
@@ -611,6 +656,13 @@ export function selectionLayoutEdit(owners:readonly string[],field:string,value:
   const fields={...overrides}
   for(const owner of owners){
     if(!originals[owner])return {fields,error:"Select elements with editable properties."}
+    if(radioStations.has(owner) && Object.hasOwn(elementNumbers(owner)??{},field)){
+      const next={...overrides[owner]}
+      if(value===undefined)delete next[field]
+      else next[field]=normalizeAuthoredNumber(value)
+      fields[owner]=next
+      continue
+    }
     if(frameVertexFields.includes(field)){
       if(!Object.hasOwn(frameFields,owner))return {fields,error:"Select framing polygons to edit a source corner."}
       const next={...overrides[owner]}
@@ -633,7 +685,7 @@ export function selectionLayoutEdit(owners:readonly string[],field:string,value:
       const current=mainMenuGeometry(owner,overrides,originals,hierarchy)
       for(const axis of ["x","y"] as const){
         const key="layout."+axis
-        const writable=(mode:PlacementMode)=>mode===PlacementMode.Explicit || axis==="x" && mode===PlacementMode.AutomaticY
+        const writable=(mode:number)=>mode===PlacementMode.Explicit || axis==="x" && mode===PlacementMode.AutomaticY
         if(writable(current.placement) || !writable(value) || Object.hasOwn(next,key))continue
         const spec=elementNumbers(owner)[key],coordinate=current[axis]
         if(coordinate<spec.min || coordinate>spec.max)return {fields,error:
@@ -650,7 +702,7 @@ export function mainMenuGeometry(element:MovableElement, overrides:FieldValues, 
   const source = originals[element]
   const values = overrides[element] ?? {}
   const {Automatic, Explicit, AutomaticY} = PlacementMode
-  const placement = values["layout.placement"] ?? source["layout.placement"]
+  const placement = (values["layout.placement"] ?? source["layout.placement"]) as PlacementMode
   const x = values["layout.x"] ?? source["layout.x"]
   const y = values["layout.y"] ?? source["layout.y"]
   if(element===mainHeading){
@@ -756,6 +808,7 @@ export function offsetPosition(id:MovableElement,start:Point,delta:Point):Point 
 export interface DocumentWorkspace {
   tabs: string[]
   active: string
+  tabScrollLeft?: number
   selection: Record<string,string>
   inspectingScreen?:boolean
   elementsExpanded: string[]
@@ -763,7 +816,12 @@ export interface DocumentWorkspace {
   selectionBatch?:{primary:string;ids:string[]}
   previewSize: keyof typeof import("../../resources/catalogue/preview-sizes.json")
 }
-export interface CanvasView {zoom:number|null;panX:number;panY:number;smartGuides?:boolean}
+export interface CanvasView {
+  tool?:"selection"|"pan"
+  zoom:number|null;panX:number;panY:number;smartGuides?:boolean
+  gridlines?:boolean;rulers?:boolean;snapGrid?:boolean;snapObjects?:boolean;snapGuides?:boolean;guidesVisible?:boolean
+  drawingGuides?:import("./drawing-guides").DrawingGuide[]
+}
 export const fitView:CanvasView={zoom:null,panX:0,panY:0}
 export const zoomPresets=[0.125,0.25,0.5,0.75,1,1.5,2,3,4,8]
 export const changeMenuAction="MENUACTION_CHANGEMENU"
@@ -780,10 +838,14 @@ export type NavigationBinding={
   "behavior.action":VisualCommandId;
   "behavior.trigger":"activate";
   "behavior.target"?:never;
+} | {
+  "behavior.action":null;
+  "behavior.trigger"?:never;
+  "behavior.target"?:never;
 }
 export type NavigationBindings=Record<string,NavigationBinding>
 export function supportedMenuTargets(screens:MenuDocument[],owner:MenuDocument) {
-  const ids=new Set(owner.entries.filter(entry=>entry.action===changeMenuAction).map(entry=>entry.target))
+  const ids=new Set(compiledMenuTargets(owner))
   return screens.filter(screen=>ids.has(screen.id))
 }
 
@@ -796,6 +858,7 @@ export interface AuthoredRevision {
   interactionOverrides:Record<string,InteractionReferences>
   interactionOriginals:Record<string,InteractionReferences>
   focusOrder:string[]
+  documentFocusOrders?:Record<string,string[]>
   focusOrderOverrides:string[]
   revision:number
   runtimeRevision:number
@@ -806,6 +869,11 @@ export interface AuthoredRevision {
   instances:AuthoredInstances
   canUndo:boolean
   canRedo:boolean
+  baselineIdentity?:string
+  designIdentity?:string
+  checkpoints?:{name:string;revision:number;changes:{scope:string;owner:string;fields:{
+    field:string;checkpoint:unknown;current:unknown;hadCheckpoint:boolean;hasCurrent:boolean
+  }[]}[]}[]
   overrides:FieldValues
   originals:FieldValues
   captionIndependent?:Record<string,{values:CaptionValues;caption?:LocalizedCaption}>
@@ -822,6 +890,8 @@ export interface AuthoredRevision {
   imageAssets:Partial<Record<ImageId,import("./image-resources").ImportedImage>>
   imageUses:Record<string,AssetUse[]>
   outroImage:import("./outro-stage").StageImageRef
+  skinResources:Record<string,SkinReferences>
+  skinResourceOverrides:Record<string,SkinReferences>
   fontUses:Record<string,AssetUse[]>
   imageIssues?:Record<string,string>
   imageOverrides:Record<string,ImageResourceValues>
@@ -837,16 +907,17 @@ export interface AuthoredRevision {
   stateFontOriginals:AuthoredRevision["stateFontOverrides"]
   bindings:NavigationBindings
   bindingOriginals:NavigationBindings
+  settingBindings?:import("./setting-assignments").SettingBindings
   history:{element:string;owners?:string[];roots?:string[];command:string;fields:string[];revision:number|null;time:string|null;applied:boolean;resetTarget?:string|null}[]
 }
 export type CaptionPositionField="layout.placement"|"layout.x"|"layout.y"
 type CaptionSizeField="layout.sizing"|"layout.width"|"layout.height"
-export type SharedCaptionField=CaptionWordingField|CaptionPositionField|CaptionSizeField|TransformField|PaddingField|typeof imageOverflow|typeof layoutAnchorX|typeof layoutAnchorY|keyof typeof imageSizeLimits|SharedCaptionLayoutField|CaptionEffectNumber|"header.passColor"|"text.size"|"text.face"|StateField<"text.size">|StateField<"text.face">|SharedButtonField
-export type SharedCaptionFields=Partial<Record<CaptionWordingField,string>> & Partial<Record<CaptionPositionField|CaptionSizeField|TransformField|PaddingField|typeof imageOverflow|typeof layoutAnchorX|typeof layoutAnchorY|keyof typeof imageSizeLimits|SharedCaptionLayoutField|CaptionEffectNumber|"text.size"|StateField<"text.size">|ButtonNumberField|ButtonStateNumber|ButtonSamplerField,number> &
+export type SharedCaptionField=MapHeadingField|RadioField|RadioColour|ValueLayoutField|typeof togglePresentation|ToggleImage|HelperInset|CaptionWordingField|CaptionPositionField|CaptionSizeField|TransformField|PaddingField|typeof imageOverflow|typeof layoutAnchorX|typeof layoutAnchorY|keyof typeof imageSizeLimits|SharedCaptionLayoutField|CaptionEffectNumber|"header.passColor"|"text.size"|"text.face"|StateField<"text.size">|StateField<"text.face">|SharedButtonField
+export type SharedCaptionFields=Partial<Record<RadioColour,Rgba8> & Record<MapHeadingField|RadioField,number> & Record<CaptionWordingField,string>> & Partial<Record<ValueLayoutField|typeof togglePresentation|HelperInset|CaptionPositionField|CaptionSizeField|TransformField|PaddingField|typeof imageOverflow|typeof layoutAnchorX|typeof layoutAnchorY|keyof typeof imageSizeLimits|SharedCaptionLayoutField|CaptionEffectNumber|"text.size"|StateField<"text.size">|ButtonNumberField|ButtonStateNumber|ButtonSamplerField,number> &
   Record<"text.face"|StateField<"text.face">,import("./font-resources").FontFaceId> & Record<SharedButtonColour|"header.passColor",Rgba8> &
-  Record<Exclude<ButtonResourceField,"image.mask"|StateField<"image.mask">>,ImageId|null> & Record<"image.mask"|StateField<"image.mask">,MaskId|null>>
+  Record<ToggleImage|Exclude<ButtonResourceField,"image.mask"|StateField<"image.mask">>,ImageId|null> & Record<"image.mask"|StateField<"image.mask">,MaskId|null>>
 export interface SharedCaptionDesign {
-  insertionPreset?:"button"|"menu-text-button"
+  insertionPreset?:ButtonPresetId
   kind:"caption"|"button-caption"
   name:string
   content?:CaptionTreatment
@@ -860,23 +931,30 @@ type SharedImageValues=Partial<Record<Exclude<SharedImageField,ImageColourField|
 type SharedPolygonValues=Partial<Record<Exclude<PolygonField,FrameColourField|"surface.backImage">,number> &
   Record<FrameColourField,Rgba8> & Record<"surface.backImage",ImageId|null>>
 export type SharedPolygonDesign={kind:"polygon";source:string;name:string;fields:SharedPolygonValues;baseline:SharedPolygonValues}
-export const sourceStyleKinds=appearance.sharedSourceStyles
+export const sourceStyleKinds={...appearance.sharedSourceStyles,...skinStyles,...keyboardStyle,...mapStyles,
+  "radio-station":{owner:radioOwner+"/"+radioLayout.textures[0],fields:[...Object.keys(radioLayout.stationLayout),...Object.keys(imageGeometry.transform),"image.source","image.mask",selectedStationArt,...stationTints]},
+  slider:{owner:barLayout.owners[0],
+  fields:[...Object.keys(barLayout.fields),...Object.keys(barLayout.colours),...Object.keys(barLayout.images)]}}
 export type SourceStyleKind=keyof typeof sourceStyleKinds
 export function isSourceStyleKind(kind:string):kind is SourceStyleKind{return Object.hasOwn(sourceStyleKinds,kind)}
 export function sourceStyleKind(owner:string){
+  if(highlightOwners.has(owner))return "highlight"
+  if(highlightShadows.has(owner))return "highlight-shadow"
+  if(radioStations.has(owner))return "radio-station"
+  if(barLayout.owners.includes(owner))return "slider"
   return (Object.keys(sourceStyleKinds) as SourceStyleKind[]).find(kind=>sourceStyleKinds[kind].owner===owner)
 }
-export type SourceStyleColour="surface.borderColor"|keyof typeof appearance.backdrop.colours|keyof typeof appearance.highlight.colours|keyof typeof appearance.highlight.shadowColours
+export type SourceStyleColour=typeof stationTints[number]|MapColour|KeyboardColour|SkinColour|keyof typeof barLayout.colours|"surface.borderColor"|keyof typeof appearance.backdrop.colours|keyof typeof appearance.highlight.colours|keyof typeof appearance.highlight.shadowColours
 type HighlightCorner="topLeft"|"topRight"|"bottomLeft"|"bottomRight"
-export type SourceStyleNumber=`sp.highlight.${HighlightCorner}.delta${"X"|"Y"}`|`sp.highlight.inset${"Left"|"Top"|"Right"|"Bottom"}`|
+export type SourceStyleNumber=MapField|KeyboardField|SkinCameraField|SkinListField|keyof typeof barLayout.fields|`sp.highlight.${HighlightCorner}.delta${"X"|"Y"}`|`sp.highlight.inset${"Left"|"Top"|"Right"|"Bottom"}`|
   "sp.highlight.geometry"|keyof typeof appearance.frames.numbers|`uv.${HighlightCorner}${"U"|"V"}`|Exclude<CaptionPositionField,"layout.placement">|CaptionSizeField|TransformField|PaddingField|typeof imageOverflow|typeof layoutAnchorX|typeof layoutAnchorY|"motion.style"|"surface.opacity"|keyof typeof appearance.backdrop.motionNumbers|
   keyof typeof appearance.highlight.motionNumbers|keyof typeof appearance.highlight.numbers|
   keyof typeof appearance.highlight.shadowNumbers|Exclude<keyof typeof appearance.cursor.numbers,"runtime.visible">|keyof typeof imageSizeLimits
-export type SourceStyleField=SourceStyleNumber|SourceStyleColour|"surface.backImage"
+export type SourceStyleField="image.source"|"image.mask"|typeof selectedStationArt|SourceStyleNumber|SourceStyleColour|SkinResource|keyof typeof barLayout.images|"surface.backImage"
 export function isSourceStyleField(kind:string,field:string):field is SourceStyleField{
   return isSourceStyleKind(kind) && sourceStyleKinds[kind].fields.includes(field)
 }
-type SourceStyleValues=Partial<Record<SourceStyleNumber,number> & Record<SourceStyleColour,Rgba8> & Record<"surface.backImage",ImageId|null>>
+type SourceStyleValues=SkinReferences & Partial<Record<SourceStyleNumber,number> & Record<SourceStyleColour,Rgba8> & Record<"image.source"|typeof selectedStationArt|"surface.backImage"|keyof typeof barLayout.images,ImageId|null> & Record<"image.mask",MaskId|null>>
 export type SourceStyleDesign={ [K in SourceStyleKind]:{kind:K;name:string;fields:SourceStyleValues;baseline:SourceStyleValues} }[SourceStyleKind]
 export function isSourceStyleDefinition(definition:SharedDesign):definition is SourceStyleDesign{return isSourceStyleKind(definition.kind)}
 export type SharedValues=SourceStyleValues & SharedCaptionFields & SharedImageValues & SharedPolygonValues & Partial<Record<ContainerField,number>>
@@ -885,8 +963,16 @@ export type SharedDesign=SourceStyleDesign | SharedCaptionDesign | SharedPolygon
 export type EditorProperties=Record<string,{"core.name"?:string;"editor.lock"?:true;"editor.visible"?:0;"layout.aspectLock"?:1}>
 const mainPartParents=new Map(mainMenuParts.map(part=>["MENUPAGE_START_MENU/"+part.path,
   part.parent?"MENUPAGE_START_MENU/"+part.parent:"MENUPAGE_START_MENU"]))
+const keyboardParents=new Map(keyboardLayout.parts.map(part=>[keyboardLayout.screen+"/"+part.path,
+  part.parent?keyboardLayout.screen+"/"+part.parent:keyboardLayout.screen]))
+const skinParents=new Map(skinLayout.parts.map(part=>[skinLayout.screen+"/"+part.path,
+  part.parent?skinLayout.screen+"/"+part.parent:skinLayout.screen]))
 export function lockingOwner(id:string, editor?:EditorProperties,hierarchy?:MenuHierarchy):string|undefined {
-  for(let owner:string|undefined=id;owner;owner=hierarchy?.parents[owner]??(authoredInstance(owner)?mainMenu:mainPartParents.get(owner))){
+  const screen=id.split("/",1)[0]
+  const parents=screenHierarchy(hierarchy,screen)?.parents
+  for(let owner:string|undefined=id;owner;owner=parents?.[owner]??(authoredInstance(owner)?screen:
+      radioStations.has(owner) || Object.hasOwn(radioPolygons,owner)?radioOwner:
+      mainPartParents.get(owner)??mapParents.get(owner)??skinParents.get(owner)??keyboardParents.get(owner)??settingCaptionParents.get(owner)??helperMessageParents.get(owner)??highlightParents.get(owner))){
     if(editor?.[owner]?.["editor.lock"])return owner
   }
 }
@@ -896,16 +982,20 @@ export function validInstanceName(name:string) {
 }
 export type SelectionTransform = LayoutBox | (Point & {rotation:number}) | {rotation:number}
 export type TransformCommand = {command:"rotate-selection"|"resize-selection";elements:string[];expectedRevision:number;transforms:Record<string,SelectionTransform>}
+export type CanvasGeometryGesture="move"|"resize"|"rotate"
 export type ColourMembers=Record<string,AppearanceField[]>
 type ReplaceColourCommand={command:"replace-colour";elements:string[];expectedRevision:number;sample:AppearanceSample;source:Rgba8;members:ColourMembers} &
   ({value:Rgba8}|{resetTarget:"baseline"|"shared"})
 type SharedReplaceColourCommand={command:"shared-replace-colour";design:string;sample:AppearanceSample;source:Rgba8;fields:AppearanceField[]} &
   ({value:Rgba8}|{resetTarget:"baseline"})
-export type EditCommand = {command:"set";element:string;field:"sp.loading.outroImage";value:import("./outro-stage").StageImageRef} | SharedReplaceColourCommand | TransformCommand | ReplaceColourCommand | {command:"image-import"} | {command:"image-delete"|"image-replace"|"image-restore";asset:string} | {command:"language";value:string|null} |
+export type EditCommand = {command:"checkpoint-create"|"checkpoint-remove"|"checkpoint-rollback";name:string;expectedRevision:number} |
+  {command:"set";element:string;field:SkinResource;value:string} |
+  ({command:"set";field:"behavior.setting";value:string;expectedRevision:number} & ({element:string}|{elements:string[]})) |
+  {command:"set";element:string;field:"sp.loading.outroImage";value:import("./outro-stage").StageImageRef} | SharedReplaceColourCommand | TransformCommand | ReplaceColourCommand | {command:"image-import"} | {command:"image-delete"|"image-replace"|"image-restore";asset:string} | {command:"language";value:string|null} |
   {command:"set-fields";element:string;fields:Record<string,number>} |
   {command:"set-fields";elements:string[];expectedRevision:number;fields:Record<string,number>} |
-  ({command:"shared-set-fields";design:string;fields:Record<string,number>} & SharedButtonMeasurements) |
-  {command:"resize";element:MovableElement;box:LayoutBox} |
+  ({command:"shared-set-fields";design:string;fields:Record<string,number>;element?:string;gesture?:CanvasGeometryGesture;expectedRevision?:number} & SharedButtonMeasurements) |
+  {command:"resize";element:MovableElement;box:LayoutBox;expectedRevision?:number} |
   {command:"shared-create";element:string;value:string;captionOwner?:string} |
   ({command:"shared-apply";element:string;design:string} & SharedButtonMeasurements) |
   {command:"shared-detach";element:string} |
@@ -920,9 +1010,9 @@ export type EditCommand = {command:"set";element:string;field:"sp.loading.outroI
     faceValues:Record<string,FontFaceId|null>;value?:never;resetTarget?:"baseline"|"shared";measurements?:Record<string,SizeMeasurement>} |
   {command:"set";element:string;field:FocusReference;value:string|null;measurement?:SizeMeasurement} |
   {command:"set";elements:string[];expectedRevision:number;field:FocusNeighbor;value:string|null} |
-  ({command:"behavior"} & ({element:string}|{elements:string[];expectedRevision:number}) &
+  ({command:"behavior";measurements?:Record<string,SizeMeasurement>} & ({element:string;expectedRevision?:number}|{elements:string[];expectedRevision:number}) &
     ({target:string|null;action?:never}|{action:VisualCommandId;target?:never})) |
-  {command:"insert";parent:string;preset:ElementPresetId;language:string;sharedDesign?:string;sharedInsertion?:"linked"|"copy"} |
+  {command:"insert";parent:string;preset:ElementPresetId;language:string;sharedDesign?:string;sharedInsertion?:"linked"|"copy";position?:Point;expectedRevision?:number} |
   {command:"delete";elements:string[];expectedRevision:number} | {command:"duplicate";element:string} | {command:"duplicate";elements:string[];expectedRevision:number} | {command:"paste";parent:string;token:string} |
   {command:"hierarchy";elements:string[];parent:string;index:number;expectedRevision:number} |
   ({command:"order-selection";elements:string[];expectedRevision:number} & ({edge:"front"|"back";index?:never}|{index:number;edge?:never})) |
@@ -960,6 +1050,7 @@ export interface BrowserRow {
   kind: "root" | "workflow" | "screen" | "entry" | "image" | "part" | "instance"
   children: string[]
   screen?: MenuDocument
+  workflow?: string
   entry?: MenuEntry
   part?: typeof mainMenuParts[number]
   hudCaption?: NonNullable<ReturnType<typeof hudBankOwner>>
@@ -970,7 +1061,12 @@ function rowPreset(row:BrowserRow){
   return row.instance?.preset??(row.entry?.action===changeMenuAction?"menu-text-button":undefined)
 }
 export function rowDescriptor(row:BrowserRow) {
-  if(rowPreset(row)==="menu-text-button")return presets["menu-text-button"].visualDescriptor
+  if(legacyFlag(row.entry))return "Toggle"
+  if(row.entry?.action==="MENUACTION_GETKEY")return "Key Capture Field"
+  const setting=mouseSetting(row.entry)??displaySetting(row.entry)??audioSetting(row.entry)??controllerSetting(row.entry)??graphicsSetting(row.entry)
+  if(setting)return setting.type
+  const id=rowPreset(row), preset=id && presets[id]
+  if(preset && "visualDescriptor" in preset)return preset.visualDescriptor
   if(row.hudCaption || row.entry?.action==="MENUACTION_LABEL" || standardMenuTextRole(row.id)==="heading") return "Text"
   if(row.instance) return isContainerPreset(row.instance.preset)?"Container":presets[row.instance.preset].label
   if(row.part) return row.part.type
@@ -984,7 +1080,7 @@ export function sourceProperties(row:BrowserRow, editor?:EditorProperties) {
   if(!row.screen) return []
   const screen=row.screen, entry=row.entry,part=row.part,instance=row.instance
   const sourceLabel=entry?.action==="MENUACTION_LABEL" || standardMenuTextRole(row.id)==="heading"
-  const type=part?.type??(row.hudCaption||sourceLabel?"Text":entry?entry.action==="MENUACTION_CHANGEMENU"?"Button":"Menu Entry":"Screen")
+  const type=part?.type??(legacyFlag(entry)?"Toggle":entry?.action==="MENUACTION_GETKEY"?"KeyCaptureField":undefined)??mouseSetting(entry)?.type??displaySetting(entry)?.type??audioSetting(entry)?.type??controllerSetting(entry)?.type??graphicsSetting(entry)?.type??(row.hudCaption||sourceLabel?"Text":entry?entry.action==="MENUACTION_CHANGEMENU"?"Button":"Menu Entry":"Screen")
   const menuButton=isMenuTextButton(instance)
   const descriptor=menuButton || entry?.action===changeMenuAction?"Text / Menu Text":rowDescriptor(row)
   const source=instance?"Created in Studio":row.hudCaption?.source??part?.source??
@@ -996,6 +1092,9 @@ export function sourceProperties(row:BrowserRow, editor?:EditorProperties) {
     {id:"core.type",label:"Technical Type",value:instance?presets[instance.preset].type:
       type==="Screen"?type:type==="Menu Entry"?"MenuEntry":type+"Element"},
     {id:"core.source",label:"Source Identity",value:source},
+    ...(legacyScreens.has(screen.id)?[{id:"source.route",label:"Game Route",value:"Legacy declaration with no incoming menu row"}]:[]),
+    ...(legacyFlag(entry)?[{id:"source.setting",label:"Source Setting",value:legacyFlag(entry)!.id},
+      {id:"source.provider",label:"Value Source",value:legacyFlag(entry)!.source}]:[]),
     {id:"core.descriptor",label:"Type",value:descriptor},
     ...(instance?[{id:"core.preset",label:"Preset",value:presets[instance.preset].label}]:[]),
     {id:"core.role",label:"Interaction Role",value:role},
@@ -1004,17 +1103,19 @@ export function sourceProperties(row:BrowserRow, editor?:EditorProperties) {
   ]
 }
 
-export function documentRows(screens: MenuDocument[], search: string, editor?:EditorProperties, instances?:AuthoredInstances, hierarchy?:MenuHierarchy) {
+export function documentRows(screens: MenuDocument[], search: string, editor?:EditorProperties, instances?:AuthoredInstances, documentHierarchy?:MenuHierarchy) {
   const root: BrowserRow = {id: "root", label: "Elements", kind: "root", children: []}
   const rows = new Map<string, BrowserRow>([[root.id, root]])
   const query = search.toLowerCase().trim()
   for (const screen of screens) {
+    const hierarchy=screenHierarchy(documentHierarchy,screen.id)
     const [before, after] = screen.name.split(" / ")
     const entries:BrowserRow[] = screen.entries.map(entry => ({
       id: entry.id, label: sourceEntryName(entry),
       kind: "entry" as const, children: [], screen, entry,parent:screen.id,
     }))
-    const sourceParts=screen.id==="MENUPAGE_START_MENU"?mainMenuParts:screen.id===outroScreen?outroParts:fileProgressParts(screen.id)
+    const sourceParts=screen.id==="MENUPAGE_START_MENU"?mainMenuParts:screen.id===outroScreen?outroParts:
+      [...fileProgressParts(screen.id),...ordinaryHighlightParts(screen.id)]
     const parts:BrowserRow[]=sourceParts.map(part=>({
       id:screen.id+"/"+part.path, parent:part.parent?screen.id+"/"+part.parent:screen.id,
       label:part.name,kind:part.type==="Image"?"image":"part",children:[],screen,part,
@@ -1052,18 +1153,15 @@ export function documentRows(screens: MenuDocument[], search: string, editor?:Ed
       }
     }
     const matches=children.filter(item=>visible.has(item.id))
-    const direct=hierarchy?.parent===screen.id?hierarchy.order.filter(id=>visible.has(id)):
-      matches.filter(item=>item.parent===screen.id).map(c=>c.id)
+    const rootChildren=matches.filter(item=>item.parent===screen.id)
+    const direct=hierarchy?[
+      ...rootChildren.filter(item=>!Object.hasOwn(hierarchy.parents,item.id)).map(item=>item.id),
+      ...hierarchy.order.filter(id=>visible.has(id)),
+    ]:rootChildren.map(item=>item.id)
     if (query && !screenMatch && !matches.length) continue
-    let parent = root
-    if (after) {
-      const key = "workflow/" + before
-      parent = rows.get(key) || {id:key, label:before, kind:"workflow", children:[]}
-      if (!rows.has(key)) { rows.set(key,parent); root.children.push(key) }
-    }
-    parent.children.push(screen.id)
+    root.children.push(screen.id)
     rows.set(screen.id, {id:screen.id, label:screenLabel, kind:"screen",
-      children:direct, screen})
+      children:direct, screen, workflow:after?before:undefined})
     for (const child of matches) rows.set(child.id, {...child,children:child.children.filter(id=>visible.has(id))})
   }
   return rows
