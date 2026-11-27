@@ -72,6 +72,8 @@ class EditorTriageTests(unittest.TestCase):
 
     def test_requirement_status_uses_the_matching_original_failed_or_running_attempt(self):
         self.receipt["specification"] = "current spec"
+        self.receipt["baseline"] = studio.BASELINE
+        self.receipt["verificationMode"] = "feedback"
         self.write()
         checks = {self.area: self.receipt}
         inputs = {self.area: self.receipt["dependencies"]}

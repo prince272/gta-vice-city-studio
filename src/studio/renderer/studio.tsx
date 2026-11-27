@@ -902,7 +902,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       if(designId===activeShared && !Object.hasOwn(local??{},target) && !authored.sharedBaseline[element]?.includes(target) &&
           (sharedDefinition?.kind!=="button-caption" || !isButtonArtworkField(field) || mainMenuInteractionOwner(element,authored.instances[element]?.preset))){
         if(resource){
-          const draft={...designImages[element],[target]:value as ImageId|MaskId|null}
+          const draft:ImageResourceValues={...designImages[element],[target]:value as ImageId|MaskId|null}
           if(field==="image.source" && value===null)delete draft[target as ImageResourceField]
           designImages[element]=draft
         }
@@ -2204,8 +2204,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     await edit({command:"paste",parent,token})
   }
   function orderingItems(ids:string[],target:string){
+    if(!authored || !activeHierarchy || playing || busy || !ids.length || ids.some(id=>!activeHierarchy.available.includes(id)))return null
     const h=activeHierarchy
-    if(!authored || !h || playing || busy || !ids.length || ids.some(id=>!h.available.includes(id)))return null
     const groups=hierarchyOrderGroups(h,ids)
     function canMove(edge:"front"|"back"){
       for(const [parent,group] of groups){
@@ -2747,8 +2747,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     }
     return null
   }
-  function definitionCrop(fields:NonNullable<typeof sharedDefinition>["fields"]){
-    if(!("image.source" in fields) || !fields["image.source"])return
+  function definitionCrop(fields:{"image.source"?:ImageId|null} & Partial<Record<(typeof imageCropFields)[keyof ImageCrop],number>>){
+    if(!fields["image.source"])return
     const source=frontendImages[fields["image.source"]]
     return {source,values:{x:fields["image.cropX"]??0,y:fields["image.cropY"]??0,
       width:fields["image.cropWidth"]??source.width,height:fields["image.cropHeight"]??source.height}}
@@ -2768,7 +2768,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       const crops=sharedButtonCropSources(imageCropFields[axis]).map(item=>buttonCrop(item.image,item.fields))
       return commonReading(crops.map(crop=>crop[axis]))
     }
-    const own=sharedDefinition && definitionCrop(sharedDefinition.fields)
+    const fields=sharedDefinition?.fields
+    const own=fields && "image.source" in fields ? definitionCrop(fields) : undefined
     const values=own?[own.values[axis]]:[]
     for(const id of sharedUses){
       if(!inherits(id,imageCropFields[axis]))continue
@@ -2860,7 +2861,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   }
   function resourceError(element:string,field:ImageResourceField,value:ImageId|MaskId|null,revealSource=false) {
     const baseline=imageOriginals?.[element]
-    const values={...committedImages[element],[field]:value}
+    const values:ImageResourceValues={...committedImages[element],[field]:value}
     if(revealSource)delete values[field]
     const selection=resolveImage(element,values,baseline)
     if(!selection && (values["image.mask"]??(Object.hasOwn(values,"image.mask")?null:baseline?.["image.mask"])))return "Assign a source image before choosing a mask."

@@ -49,8 +49,13 @@ async function cancelAssignment(owners,openList){
   const pending=actions().getByText("Choose a target to assign this Action.",{exact:true})
   await pending.waitFor()
   if(openList){
-    await target.click();await page.keyboard.press("Escape")
-    await page.getByRole("listbox").waitFor({state:"hidden"})
+    await target.click()
+    const targetPopupId=await target.getAttribute("aria-controls")
+    assert.ok(targetPopupId,"Target Screen identifies its own popup")
+    const targetPopup=page.locator(`[id=${JSON.stringify(targetPopupId)}][aria-label="Target Screen"]`)
+    await targetPopup.getByRole("listbox").waitFor()
+    await page.keyboard.press("Escape")
+    await targetPopup.waitFor({state:"hidden"})
     assert.ok(await pending.isVisible(),"Closing the target list retains the unfinished assignment")
     await until(()=>target.evaluate(node=>document.activeElement===node),"Return focus to Target Screen")
   }else await action.focus()
@@ -133,6 +138,45 @@ async function permission(id,label,key,scope){
   await commit("Reset "+label+" for "+id,"reset",()=>button(properties,"Reset "+label+" to "+scope).click())
   await orderHas(id,true);record("Interaction permission and contextual Reset",{owner:id,field:key})
 }
+async function focusedOpacity(id,baseline){
+  await tree(id).click();await inspector("Properties")
+  const properties=page.getByRole("region",{name:"Selected properties"})
+  await properties.getByLabel("Search Properties").fill("Appearance States")
+  await choose(properties.getByRole("combobox",{name:"State",exact:true}),"Focused")
+  const field="state.focused.surface.opacity"
+  const control=properties.locator('[data-property-id="'+field+'"] input').first()
+  const point=await ownerPoint(id),normal=await designRaster(page)
+  const prior=await lease.store()
+  async function focusRaster(matches){
+    await setPreview(true)
+    await page.mouse.click(point.x,point.y)
+    await until(async()=>await canvas().getAttribute("data-focused-row")===id,"Focus "+id)
+    const observed=await until(async()=>{
+      const raster=await designRaster(page)
+      return matches(raster) && raster
+    },"Focused opacity raster for "+id)
+    await setPreview(false)
+    await until(async()=>await designRaster(page)===normal,"Restore Normal raster of "+id)
+    return observed
+  }
+  const original=await focusRaster(()=>true)
+  await control.fill("64")
+  const changed=await commit("Set Focused Opacity on "+id,"set",()=>control.press("Enter"))
+  assert.deepEqual(changed.overrides,{...prior.overrides,[id]:{...prior.overrides[id],[field]:0.64}})
+  const dimmed=await focusRaster(raster=>raster!==normal && raster!==original)
+  const undone=await commit("Undo Focused Opacity on "+id,"set",()=>button(page,"Undo").click(),-1)
+  assert.deepEqual(undone.overrides,prior.overrides)
+  await focusRaster(raster=>raster===original)
+  await commit("Redo Focused Opacity on "+id,"set",()=>button(page,"Redo").click())
+  await focusRaster(raster=>raster===dimmed)
+  const restored=await commit("Reset Focused Opacity on "+id,"reset",
+    ()=>button(properties,"Reset Focused Opacity to "+baseline).click())
+  assert.deepEqual(restored.overrides,prior.overrides)
+  await focusRaster(raster=>raster===original)
+  record("Bound visual focus changes only the sampled opacity",{id:"property-observations",owner:id,
+    field:"surface.opacity",state:"focused",scope:"instance",baseline,original,dimmed,
+    verified:["control","effective-value","setter","design","single-commit","scoped-reset","undo-redo","sibling-preserved"]})
+}
 async function artworkInsets(id,baseline){
   await tree(id).click();await inspector("Properties")
   const properties=()=>page.getByRole("region",{name:"Selected properties"})
@@ -143,16 +187,21 @@ async function artworkInsets(id,baseline){
   await mode().click()
   assert.equal(await page.getByRole("option",{name:"Source",exact:true}).count(),0)
   await commit("Use the bound artwork's Insets","set",()=>page.getByRole("option",{name:"Insets",exact:true}).click())
-  const centre=async()=>{const b=await page.locator(".design-hit-region").boundingBox();assert.ok(b);return {x:b.x+b.width/2,y:b.y+b.height/2}}
-  const former=await centre()
-  await numeric(id,"input.insetLeft","Hit Inset Left",85)
-  const inside=await centre()
+  const rectangle=async()=>{const box=await page.locator(".design-hit-region").boundingBox();assert.ok(box);return box}
+  const centre=box=>({x:box.x+box.width/2,y:box.y+box.height/2})
+  const originalBox=await rectangle(),former=centre(originalBox)
+  const edges=Object.entries({Left:85,Top:8,Right:10,Bottom:8})
+  for(const [edge,value] of edges)await numeric(id,"input.inset"+edge,"Hit Inset "+edge,value)
+  const insetBox=await rectangle(),inside=centre(insetBox)
+  assert.ok(insetBox.width<originalBox.width && insetBox.height<originalBox.height,"All four edges shrink the measured hit rectangle")
+  const effective=(await lease.store()).overrides[id]
+  for(const [edge,value] of edges)assert.equal(effective["input.inset"+edge],value)
   if(id!==logo){
     const saved=await lease.journal()
     await editor.close();await open()
     assert.deepEqual(await lease.journal(),saved)
     await tree(id).click()
-    const reopened=await centre()
+    const reopened=centre(await rectangle())
     assert.ok(Math.hypot(inside.x-reopened.x,inside.y-reopened.y)<1,"The rotated rectangle reopens at the same position")
   }
   await setPreview(true)
@@ -162,19 +211,24 @@ async function artworkInsets(id,baseline){
   await until(async()=>await tab(target).getAttribute("aria-selected")==="true","The transformed inset rectangle opens Options")
   await tree(main).click();await setPreview(false)
   await tree(id).click();await inspector("Properties")
-  await search().fill("Hit Inset Left")
-  await commit("Restore the artwork's left inset","reset",()=>button(properties(),"Reset Hit Inset Left to "+baseline).click())
-  const undone=await commit("Undo the hit inset Reset","reset",()=>button(page,"Undo").click(),-1)
-  assert.equal(undone.overrides[id]["input.insetLeft"],85)
-  await commit("Redo the hit inset Reset","reset",()=>button(page,"Redo").click())
+  for(const [edge,value] of edges){
+    const label="Hit Inset "+edge,field="input.inset"+edge
+    await search().fill(label)
+    const restored=await commit("Restore "+label,"reset",()=>button(properties(),"Reset "+label+" to "+baseline).click())
+    assert.equal(restored.overrides[id]?.[field],undefined)
+    const undone=await commit("Undo "+label+" Reset","reset",()=>button(page,"Undo").click(),-1)
+    assert.equal(undone.overrides[id][field],value)
+    const redone=await commit("Redo "+label+" Reset","reset",()=>button(page,"Redo").click())
+    assert.equal(redone.overrides[id]?.[field],undefined)
+  }
   await search().fill("Hit Area")
   await commit("Restore the artwork's Element Bounds","reset",()=>button(properties(),"Reset Hit Area to "+baseline).click())
   assert.equal(await mode().innerText(),"Element Bounds")
   record("Former and current hit locations on bound artwork",{owner:id,former,inside,baseline})
-  for(const field of ["input.hitBounds","input.insetLeft"])
+  for(const field of ["input.hitBounds",...edges.map(([edge])=>"input.inset"+edge)])
     record("Edited and restored the bound artwork's hit rectangle",{id:"property-observations",owner:id,field,state:"normal",scope:"instance",
       verified:["control","effective-value","setter","design","single-commit","scoped-reset",
-        ...(field==="input.insetLeft"?["undo-redo"]:[]),...(id!==logo?["reopen"]:[])],
+        ...(field!=="input.hitBounds"?["undo-redo"]:[]),...(id!==logo?["reopen"]:[])],
       ...(field==="input.hitBounds" && {options:["Element Bounds","Insets"]})})
 }
 async function insert(label){
@@ -191,7 +245,7 @@ try{
   await setPreview(true);await page.mouse.dblclick(point.x,point.y)
   assert.equal(await tab(main).getAttribute("aria-selected"),"true");assert.deepEqual(await lease.journal(),original)
   await setPreview(false);record("Unassigned stock artwork has no activation")
-  await assign(logo);await activate(logo);await artworkInsets(logo,"Original")
+  await assign(logo);await activate(logo);await focusedOpacity(logo,"Original");await artworkInsets(logo,"Original")
   await permission(logo,"Focusable","focus.eligible","Original")
   await select(logo)
   await commit("Reset stock Logo Action","reset",()=>button(actions(),"Reset Action to Original").click())
@@ -204,13 +258,13 @@ try{
   await numeric(image,"layout.x","Location",325)
   await numeric(image,"layout.y","Location",315)
   await numeric(image,"transform.rotation","Rotation",27)
-  await assign(image);await activate(image,true);await artworkInsets(image,"Creation Defaults")
+  await assign(image);await activate(image,true);await focusedOpacity(image,"Creation Defaults");await artworkInsets(image,"Creation Defaults")
   await permission(image,"Runtime Enabled","runtime.enabled","Creation Defaults")
-  await assign(heading);await activate(heading,true)
+  await assign(heading);await activate(heading,true);await focusedOpacity(heading,"Original")
   await permission(heading,"Runtime Enabled","runtime.enabled","Original")
   const text=await insert("Text")
   await numeric(text,"layout.x","Location",205);await numeric(text,"layout.y","Location",285)
-  await assign(text);await activate(text)
+  await assign(text);await activate(text);await focusedOpacity(text,"Creation Defaults")
   await permission(text,"Focusable","focus.eligible","Creation Defaults")
   const blank=await insert("Image");await assign(blank,false)
   await select(text)

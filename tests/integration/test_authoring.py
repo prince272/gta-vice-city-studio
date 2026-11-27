@@ -18,7 +18,7 @@ from authoring import (AUTOMATIC, AUTOMATIC_Y, CONTENT, ELEMENT_BOUNDS, EXPLICIT
                        HEIGHT, HIT_AREA, MENU_SCREENS, INSET_BOTTOM, INSET_HIT, INSET_LEFT, INSET_RIGHT,
                        INSET_TOP, MAIN, PAD_BOTTOM, PAD_LEFT, PAD_RIGHT, PAD_TOP, PADDING,
                        PLACEMENT, ROW_IDS, SIZING, SOURCE_HIT, SOURCE_LAYOUT, WIDTH, X, Y,
-                       apply, geometry, hierarchy_projection, open_record, source_originals, transaction, verify_record)
+                       apply, geometry, hierarchy_projection, open_record, source_originals, state_for_ui, transaction, verify_record)
 from upgrade_saved_project import upgrade_records
 from gxt import authored_main
 
@@ -220,8 +220,17 @@ class AuthoringTransactions(unittest.TestCase):
         with self.assertRaises(ValueError):
             edit("shared-set",design=design,field="sp.bars.count",value=20)
         self.assertEqual((folder/"installation.json").read_bytes(),revision)
+        edit("shared-set",design=design,field="sp.bars.width",value=100)
         state = edit("shared-set",design=design,field="meter.gap",value=2.25)
         self.assertEqual(state["sharedInherited"][second]["meter.gap"],2.25)
+        journal = open_record(folder,"shared-meters")
+        self.assertNotIn("sp.bars.width",journal["sharedDesigns"][design]["fields"])
+        invalid = json.loads(json.dumps(journal))
+        invalid["history"][-1]["after"]["fields"]["sp.bars.startX"] = 123
+        with self.assertRaisesRegex(ValueError,"unrelated property"):
+            verify_record(invalid,"shared-meters")
+        self.assertEqual(edit("undo")["sharedDesigns"][design]["fields"]["sp.bars.width"],100)
+        self.assertEqual(edit("redo")["sharedDesigns"][design]["fields"]["meter.gap"],2.25)
         state = edit("set",element=second,field="sp.bars.width",value=95)
         self.assertNotIn("meter.gap",state["sharedInherited"].get(second,{}))
         self.assertEqual(state["sharedInherited"][first]["meter.gap"],2.25)
@@ -559,7 +568,7 @@ class AuthoringTransactions(unittest.TestCase):
         edit("set", elements=owners, field=HIT_AREA, value=INSET_HIT, measurements={HEADING: heading_size})
         edit("set", elements=owners, field=INSET_LEFT, value=16.375, measurements={HEADING: heading_size})
         saved = journal.read_bytes()
-        for field, value, reason in ((HIT_AREA, SOURCE_HIT, "Unsupported Hit Area"),
+        for field, value, reason in ((HIT_AREA, SOURCE_HIT, "Choose a supported property option"),
                                      (INSET_RIGHT, 102, "positive hit width")):
             with self.assertRaisesRegex(ValueError, reason):
                 edit("set", elements=owners, field=field, value=value, measurements={HEADING: heading_size})
@@ -649,19 +658,32 @@ class AuthoringTransactions(unittest.TestCase):
         row = "MENUPAGE_OPTIONS/entry/0"
         prompt = "MENUPAGE_EXIT/entry/0"
         heading = "MENUPAGE_EXIT/heading"
-        self.assertEqual(len(STANDARD_MENU_TEXT), 140)
+        catalogue = ROOT / "resources/catalogue"
+        roles = json.loads((catalogue / "standard-menu-text.json").read_bytes())["owners"]
+        game_map = json.loads((catalogue / "game-map.json").read_bytes())
+        keyboard = json.loads((catalogue / "keyboard-controls.json").read_bytes())
+        roles.update({f"{game_map['screen']}/{path}":role for path, role in game_map["roles"].items()})
+        roles.update({f"{keyboard['screen']}/{part['path']}":part["face"] for part in keyboard["parts"] if "face" in part})
+        self.assertEqual(STANDARD_MENU_TEXT, roles)
         for operation in ("LOADING", "DELETING", "SAVING"):
             self.assertEqual(STANDARD_MENU_TEXT[f"MENUPAGE_{operation}_IN_PROGRESS/small-message/text"], "message")
         self.assertEqual([STANDARD_MENU_TEXT[key] for key in (row, prompt, heading)], ["row", "prompt", "heading"])
         original = open_record(folder, identity)
         for owner in STANDARD_MENU_TEXT:
             baseline = {"text.size": 21, "text.color": [255,150,225,255]}
-            if STANDARD_MENU_TEXT[owner] in ("brief", "stat", "slot", "slot-date"):
+            role = roles[owner]
+            if role in ("brief", "stat", "slot", "slot-date"):
                 baseline["text.color"] = [0,0,0,255]
+            elif role in ("helper", "binding-cell"):
+                baseline["text.color"] = [255,255,255,255]
+            elif role == "skin-row":
+                baseline["text.color"] = [155,155,155,255]
+            elif owner == "MENUPAGE_SKIN_SELECT/apply-cue":
+                baseline["text.color"] = [255,150,225,120]
             if owner in STANDARD_WORDING_KEYS:
                 baseline.update({"text.mode": "gxt", "text.key": STANDARD_WORDING_KEYS[owner],
                                  "text.literal": "", "text.formatted": "", "text.fallback": ""})
-            self.assertEqual(original["originals"][owner], baseline)
+            self.assertEqual({field:original["originals"][owner][field] for field in baseline}, baseline)
         font = "font:" + hashlib.sha256(next((ROOT/"resources/fonts").rglob("BowlbyOne-Regular.ttf")).read_bytes()).hexdigest() + ":0"
         for owner in (row, prompt, heading):
             with self.assertRaises(ValueError):
@@ -703,16 +725,19 @@ class AuthoringTransactions(unittest.TestCase):
         self.assertEqual(open_record(folder,identity)["revision"],detached["revision"]+2)
         legacy = open_record(folder,identity)
         for key in STANDARD_MENU_TEXT:
-            legacy["originals"].pop(key)
+            for field in ("text.size", "text.color"):
+                legacy["originals"][key].pop(field)
         verify_record(legacy,identity)
-        self.assertEqual(legacy["originals"][prompt]["text.size"],21)
+        self.assertEqual(legacy["originals"], detached["originals"])
 
     def test_file_status_source_paint_and_shared_caption_colour(self):
         from authoring import FILE_STATUS_PANELS, STANDARD_PRESENTATION
         identity = "d" * 64
         folder, edit = self.journal_fixture(identity)
         source = open_record(folder, identity)
-        self.assertEqual(len(FILE_STATUS_PANELS), 3)
+        self.assertEqual(FILE_STATUS_PANELS, {screen + "/small-message" for screen in (
+            "MENUPAGE_LOADING_IN_PROGRESS", "MENUPAGE_DELETING_IN_PROGRESS",
+            "MENUPAGE_SAVING_IN_PROGRESS", "MENUPAGE_KEYBOARD_CONTROLS")})
         rgba = [40, 130, 217, 190]
         for panel in sorted(FILE_STATUS_PANELS):
             label = panel + "/text"
@@ -917,9 +942,15 @@ class AuthoringTransactions(unittest.TestCase):
         self.assertEqual(placed["imageOriginals"][owner][BUTTON_ART], "FRONTEN1/vc_logo")
         with self.assertRaisesRegex(ValueError, "compatible image"):
             edit("set", element=owner, field=BUTTON_ART, value="FRONTEN1/missing")
-        cleared = edit("set", element=owner, field=BUTTON_ART, value=None, imageDictionary=digest)
+        text_box = {"width":80, "height":20, "originalWidth":80, "originalHeight":20}
+        art_box = {**text_box, "width":240, "height":100}
+        before = journal.read_bytes()
+        with self.assertRaisesRegex(ValueError, "Wait for Design to measure the row"):
+            edit("set", element=owner, field=BUTTON_ART, value=None, imageDictionary=digest)
+        self.assertEqual(journal.read_bytes(), before)
+        cleared = edit("set", element=owner, field=BUTTON_ART, value=None, imageDictionary=digest, measurement=text_box)
         self.assertIsNone(cleared["imageOverrides"][owner][BUTTON_ART])
-        restored = edit("reset", element=owner, field=BUTTON_ART, imageDictionary=digest)
+        restored = edit("reset", element=owner, field=BUTTON_ART, imageDictionary=digest, measurement=art_box)
         self.assertNotIn(BUTTON_ART, restored["imageOverrides"].get(owner, {}))
         copy = edit("duplicate", element=owner, imageDictionary=digest)["history"][-1]["element"]
         copied = open_record(folder, "image-button")["overrides"][copy][INSTANCE]
@@ -1191,7 +1222,7 @@ class AuthoringTransactions(unittest.TestCase):
         first, second, third = [edit("insert", parent=group, preset=preset)["history"][-1]["element"]
                                 for preset in ("image", "text", "button")]
         chosen = [third, LOGO, first, HEADING]
-        initial = hierarchy_projection(open_record(folder, "selection-rank"))
+        initial = state_for_ui(open_record(folder, "selection-rank"))["hierarchy"]
         revision = json.loads(journal.read_bytes())["revision"]
         moved = edit("order-selection", elements=chosen, index=1)
         self.assertEqual(moved["revision"], revision + 1)
@@ -1450,7 +1481,7 @@ class AuthoringTransactions(unittest.TestCase):
         self.assertEqual((folder/"installation.json").read_bytes(),raw)
         with patch("authoring.verify_dictionary") as checked:
             result=edit("paste",parent=MAIN,clipboard=clip,imageDictionary="connected")
-            checked.assert_called_with(folder.parent,"connected")
+            checked.assert_called_with(folder.parent,"connected",{"FRONTEN1/vc_logo", "FRONTEN1/vc_logom"})
         pasted=result["history"][-1]["element"]
         record=open_record(folder,"clipboard-art")
         self.assertEqual(record["overrides"][pasted][INSTANCE]["creation"][IMAGE_SOURCE],"FRONTEN1/vc_logo")
@@ -1566,7 +1597,7 @@ class AuthoringTransactions(unittest.TestCase):
 
     @patch("authoring.verify_dictionary")
     def test_all_source_style_fields_capture_clone_and_recover_without_changing_the_source_tree(self, dictionary):
-        from authoring import SOURCE_STYLE,APPEARANCE_FIELDS
+        from authoring import SOURCE_STYLE,APPEARANCE_FIELDS,image_source_field
         folder,edit=self.journal_fixture("source-style-capture")
         # Build a small private archive from the original player clumps. The
         # selected member and the stock Reset member exercise the real reader.
@@ -1596,6 +1627,8 @@ class AuthoringTransactions(unittest.TestCase):
             "sp.skin.upOff.texture":"FRONTEN2/downOn","sp.skin.upOn.texture":"FRONTEN2/downOff",
             "sp.skin.downOff.texture":"FRONTEN2/upOn","sp.skin.downOn.texture":"FRONTEN2/upOff",
         }
+        radio_sample = {"image.source":"FRONTEN2/flash", "image.mask":"FRONTEN2/flasha",
+                        "state.selected.image.source":"FRONTEN2/kchat"}
         for kind,descriptor in SOURCE_STYLE.items():
             owner=descriptor["owner"]
             state=edit("shared-create",element=owner,value="Source "+kind)
@@ -1603,8 +1636,13 @@ class AuthoringTransactions(unittest.TestCase):
             hierarchy=state["hierarchy"]
             captured={}
             for field in descriptor["fields"]:
-                source=json.loads(journal.read_bytes())["originals"][owner][field]
-                if field=="surface.backImage" or kind=="slider" and field in ("meter.trackImage","meter.fillImage","meter.thumbImage"):
+                source_field = image_source_field(owner) if kind == "radio-station" and field == "image.source" else field
+                source=json.loads(journal.read_bytes())["originals"][owner][source_field]
+                if kind == "radio-station" and field in radio_sample:
+                    value = radio_sample[field]
+                elif field == "sp.map.viewportClip":
+                    value = 0
+                elif field=="surface.backImage" or kind=="slider" and field in ("meter.trackImage","meter.fillImage","meter.thumbImage"):
                     value="FRONTEN1/background"
                 elif field=="surface.fill" and kind=="highlight":
                     value=2
@@ -1638,7 +1676,12 @@ class AuthoringTransactions(unittest.TestCase):
             copy=edit("shared-duplicate",design=design,value="Second "+kind)["history"][-1]["element"]
             state=edit("shared-apply",element=owner,design=copy)
             self.assertEqual(state["sharedDesigns"][copy]["baseline"],captured)
-            self.assertEqual(state["sharedInherited"][owner],captured)
+            if kind == "radio-station":
+                expected = {**captured, image_source_field(owner):captured["image.source"]}
+                del expected["image.source"]
+            else:
+                expected = captured
+            self.assertEqual(state["sharedInherited"][owner],expected)
             before=journal.read_bytes()
             with self.assertRaisesRegex(ValueError,"Detach"):
                 edit("shared-delete",design=copy)
@@ -4206,8 +4249,9 @@ class AuthoringTransactions(unittest.TestCase):
             self.assertEqual(reset["overrides"][button]["core.instance"]["creation"][HIT_AREA], ELEMENT_BOUNDS)
             owners.append(MAIN + "/image/vc_logo")
             unchanged = path.read_bytes()
-            for field, value in ((PAD_LEFT, 1), (HIT_AREA, ELEMENT_BOUNDS)):
-                with self.assertRaisesRegex(ValueError, "unavailable"):
+            for field, value, reason in ((PAD_LEFT, 1, "unavailable"),
+                                         (HIT_AREA, ELEMENT_BOUNDS, "Assign an Action before editing the Hit Area")):
+                with self.assertRaisesRegex(ValueError, reason):
                     batch("set", field, value=value)
                 self.assertEqual(path.read_bytes(), unchanged)
 
@@ -4560,7 +4604,7 @@ class AuthoringTransactions(unittest.TestCase):
             reset = edit("reset", element=image, field="core.parent")
             self.assertEqual(reset["hierarchy"]["parents"][image], MAIN)
             reopened = open_record(folder, identity)
-            self.assertEqual(hierarchy_projection(reopened), reset["hierarchy"])
+            self.assertEqual(state_for_ui(reopened)["hierarchy"], reset["hierarchy"])
 
     def test_hierarchy_validates_entire_move_and_persists_one_history_event(self):
         from authoring import BACKDROP_OWNER, LOGO, CURSOR_OWNER, hierarchy_projection
@@ -4838,7 +4882,8 @@ class AuthoringTransactions(unittest.TestCase):
         dictionary=(folder.parent/"TEXT"/"american.gxt").read_bytes()
         self.enterContext(patch("installation.ENGLISH_GXT",hashlib.sha256(dictionary).hexdigest()))
         # These two real instance IDs have the same six-digit first GXT key candidate.
-        with patch("authoring.uuid4",side_effect=[UUID(int=0x72e),UUID(int=0x865)]):
+        # Each successful insertion also generates an independent recovery token.
+        with patch("authoring.uuid4",side_effect=[UUID(int=0x72e), UUID(int=1), UUID(int=0x865), UUID(int=2)]):
             owners=[edit("insert",parent=MAIN,preset="text")["history"][-1]["element"] for _ in range(2)]
         def keys(state):
             return [state["localizedCaptions"][owner]["key"] for owner in owners]
@@ -6618,8 +6663,14 @@ class AuthoringTransactions(unittest.TestCase):
                     with patch("installation.ENGLISH_GXT", hashlib.sha256(stock).hexdigest()):
                         edit("reset", element=ROW_IDS[-1], field="text.key")
                     mixed = [button, ROW_IDS[-1]]
-                    rejected("set", elements=mixed, field=background, value=0)
-                    rejected("reset", elements=mixed, field=background, resetTarget="shared")
+                    before = open_record(folder, identity)["overrides"]
+                    edit("set", elements=mixed, field=background, value=0)
+                    changed = open_record(folder, identity)["overrides"]
+                    self.assertEqual(changed, {**before, **{owner: {**before[owner], background:0} for owner in mixed}})
+                    reset = edit("reset", elements=mixed, field=background, resetTarget="shared")
+                    for owner in mixed:
+                        self.assertEqual(reset["sharedInherited"][owner][background], 1)
+                    self.assertEqual(open_record(folder, identity)["overrides"], before)
                 restored = edit("shared-reset", design=design, field=outline_ink)
                 self.assertNotIn(outline_ink, restored["sharedDesigns"][design]["fields"])
                 self.assertEqual(open_record(folder, identity)["sharedDesigns"], restored["sharedDesigns"])
@@ -7372,7 +7423,7 @@ class AuthoringTransactions(unittest.TestCase):
             for field, value in [(INSET_LEFT, 1), (HIT_AREA, True), (HIT_AREA, 3)]:
                 with self.assertRaises(ValueError):
                     command("set", field, value=value, measurement=content)
-            with self.assertRaisesRegex(ValueError, "no row Hit Area"):
+            with self.assertRaisesRegex(ValueError, "Assign an Action before editing the Hit Area"):
                 command("set", HIT_AREA, element=MAIN+"/image/vc_logo", value=ELEMENT_BOUNDS)
             self.assertEqual(path.read_bytes(), before)
             command("set", HIT_AREA, value=INSET_HIT, measurement=content)

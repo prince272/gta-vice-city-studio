@@ -2296,6 +2296,37 @@
     },
     {
       "treatment": "Read-only",
+      "decision": "Legacy route and value provenance. Report the source declaration's available route, registered setting and provider on the eligible legacy screen or row. A source setting can also have an isolated Design sample.",
+      "fields": [
+        "source.route",
+        "source.setting",
+        "source.provider"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-01"
+    },
+    {
+      "treatment": "Read-only",
+      "decision": "Graphics setting samples. Read the registered choice labels in order, the applied value when the provider stages changes, and the active frame-sync value when supplied. Preserve the distinction between a pending sample, an applied sample and a runtime observation.",
+      "fields": [
+        "choice.options",
+        "value.applied",
+        "setting.frameSync.active"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-05"
+    },
+    {
+      "treatment": "One picker per value",
+      "decision": "Selected Image for a radio station. Edit the selected station's artwork independently of its normal image and tint. Use the eligible image list and contextual source or Shared Design Reset.",
+      "fields": [
+        "state.selected.image.source"
+      ],
+      "firstPhase": 7,
+      "case": "PROP-UX-05"
+    },
+    {
+      "treatment": "Read-only",
       "decision": "Created-element preset. Show the existing source descriptor.",
       "fields": [
         "core.preset"
@@ -2505,6 +2536,7 @@
       "sp.skin.downOn.texture",
       "sp.skin.upOff.texture",
       "sp.skin.upOn.texture",
+      "state.selected.image.source",
       "surface.backImage",
       "toggle.checkedImage",
       "toggle.uncheckedImage"

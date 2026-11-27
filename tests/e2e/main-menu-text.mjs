@@ -37,7 +37,6 @@ let page, owner, baseline
 const tree=id=>page.locator('[data-instance-id="'+id+'"]')
 const panel=()=>page.getByRole("region",{name:"Selected properties"})
 const field=id=>panel().locator('[data-property-id="'+id+'"]')
-const resolved=()=>field("source.resolvedCaption").locator("dd")
 const mode=()=>field("text.mode").getByRole("combobox")
 const edit=(name,perform,step)=>edits.action(owner,name,perform,step)
 const reset=label=>edit("Reset "+label,()=>button(panel(),"Reset "+label+" to Original").click())
@@ -64,7 +63,16 @@ async function reopen() {
   assert.deepEqual(await journal(),saved)
 }
 async function readout(caption) {
-  await until(async()=>await resolved().innerText()===caption,"resolved caption "+JSON.stringify(caption))
+  await until(async()=>{
+    const context=await page.evaluate(()=>({
+      screen:document.querySelector('[role="tab"][data-screen-id][aria-selected="true"]')?.dataset.screenId,
+      owners:Array.from(document.querySelectorAll('[data-instance-id][aria-selected="true"]'),item=>item.dataset.instanceId),
+      revision:document.querySelector('canvas.design-surface')?.dataset.designRevision,
+      caption:document.querySelector('[aria-label="Selected properties"] [data-property-id="source.resolvedCaption"] dd')?.innerText,
+    }))
+    evidence.captionContext={expected:{screen,owner,caption},actual:context}
+    return context.screen===screen && context.owners.length===1 && context.owners[0]===owner && context.caption===caption
+  },"resolved caption for "+owner+": "+JSON.stringify(caption))
 }
 async function raster(expected) {
   await until(async()=>await designRaster(page)===expected,"restored caption raster")

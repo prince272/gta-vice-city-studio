@@ -8,13 +8,11 @@ from pathlib import Path
 from control_contracts import command_contracts
 from control_indirect import indirect_inputs
 from control_journeys import journey_index, stock_counts
-from candidate import current
 from editor_areas import EDITOR_AREAS
-from installation import digest
 from inspector_presentation import field_decisions
-from main_menu_inventory import inventory as main_menu_inventory
+from screen_inventory import inventory as screen_inventory
 from storage import ROOT, save
-from studio import accepted_editor_checks, discover, editor_dependencies, latest_editor_checks
+from studio import discover, editor_snapshot
 
 sys.path.insert(0, str(ROOT / "src/services"))
 import authoring
@@ -539,10 +537,9 @@ def main():
     fields = contracts_by_field(lines, catalogue)
     commands = command_contracts()
     site_coverage(source, fields, commands)
-    menu = main_menu_inventory()
-    specification = digest(ROOT / "Prompt.md")
-    latest = latest_editor_checks(include_feedback=True)
-    matches = accepted_editor_checks(latest, None, specification, editor_dependencies()) if current(True) else {}
+    inventory = screen_inventory()
+    evidence = editor_snapshot()
+    specification, latest, matches = (evidence[key] for key in ("specification", "latest", "development"))
     stock = stock_observation(matches)
     colours = colour_domains()
     indirect = indirect_inputs()
@@ -550,16 +547,17 @@ def main():
         "specification":specification, "reference":"docs/input-validation.md",
         "commands":commands, "sourceSites":source, "indirectInputs":indirect,
         "desktopJourneys":journey_index(latest, matches),
-        "screens":[{"id":screen["id"], "name":screen["name"], "entries":[row["id"] for row in screen["entries"]]}
-                   for screen in [*authoring.MENU_SCREENS, authoring.HUD_CAPTIONS["screen"]]],
+        "evidenceEnvironmentError":evidence["environmentError"],
+        "screens":{id_: {key: screen[key] for key in ("id", "name", "kind", "owners", "bindings", "exclusions")}
+                   for id_, screen in inventory["screens"].items()},
         "fields":fields, "families":catalogue["families"],
         "sourceOwners":owners, "presets":presets, "numericDomains":domains, "colourDomains":colours, "sharedFields":shared,
-        "stockInspector":stock, "mainMenuBindings":menu["bindings"], "mainMenuExclusions":menu["exclusions"],
+        "stockInspector":stock,
         "counts":{"indirectConsumers":len(indirect["rows"]), "numericBindings":sum(map(len, domains.values())), "colourBindings":sum(map(len, colours.values())),
                   "registeredDesktopJourneys":len(EDITOR_AREAS), "matchingDesktopJourneys":len(matches),
                   "inspectorFamilies":len(catalogue["families"]), "stockScreensInspected":len(stock["screens"]),
                   "stockOwnersInspected":sum(len(screen["rows"]) for screen in stock["screens"]),
-                  "mainMenu":menu["counts"], "sourceSites":source["counts"]},
+                  "screenInventory":inventory["counts"], "sourceSites":source["counts"]},
     }
     output = ROOT / "out/input-validation/inventory.json"
     save(output, report)

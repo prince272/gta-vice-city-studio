@@ -534,7 +534,7 @@ export function elementNumbers(id:string,preset:ElementPresetId="text"):Record<s
   if(id===briefsLayout.owner)return briefsLayout.fields
   if(id===keyboardTable)return keyboardLayout.fields
   if(mapFields[id])return id===mapLegendHeading?{...mapFields[id],"text.size":fields[mainOptions]["text.size"]}:mapFields[id]
-  if(mapTiles.has(id))return {...imageAppearanceNumbers,...Object.fromEntries(Object.entries(sourceNumbers[mainLogo]).filter(([field])=>!field.startsWith("layout.")))}
+  if(mapTiles.has(id))return {...imageAppearanceNumbers,...Object.fromEntries(Object.entries(fields[mainLogo]).filter(([field])=>!field.startsWith("layout.")))}
   if(id===skinLayout.list)return skinLayout.fields
   if(id===skinLayout.preview)return skinLayout.camera
   if(id===statisticsLayout.owner)return statisticsLayout.fields
@@ -989,8 +989,9 @@ type ReplaceColourCommand={command:"replace-colour";elements:string[];expectedRe
 type SharedReplaceColourCommand={command:"shared-replace-colour";design:string;sample:AppearanceSample;source:Rgba8;fields:AppearanceField[]} &
   ({value:Rgba8}|{resetTarget:"baseline"})
 export type EditCommand = {command:"checkpoint-create"|"checkpoint-remove"|"checkpoint-rollback";name:string;expectedRevision:number} |
-  {command:"set";element:string;field:SkinResource;value:string} |
-  ({command:"set";field:"behavior.setting";value:string;expectedRevision:number} & ({element:string}|{elements:string[]})) |
+  {command:"set";element:string;field:SkinResource;value:string;measurement?:SizeMeasurement} |
+  ({command:"set";field:"behavior.setting";value:string;expectedRevision:number;measurements?:Record<string,SizeMeasurement>} &
+    ({element:string;measurement?:SizeMeasurement}|{elements:string[]})) |
   {command:"set";element:string;field:"sp.loading.outroImage";value:import("./outro-stage").StageImageRef} | SharedReplaceColourCommand | TransformCommand | ReplaceColourCommand | {command:"image-import"} | {command:"image-delete"|"image-replace"|"image-restore";asset:string} | {command:"language";value:string|null} |
   {command:"set-fields";element:string;fields:Record<string,number>} |
   {command:"set-fields";elements:string[];expectedRevision:number;fields:Record<string,number>} |

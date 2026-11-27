@@ -34,7 +34,7 @@ index 7ce4ebb..2db58c7 100644
  
  if(${PROJECT}_INSTALL)
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index a6a7a5b..236810c 100644
+index a6a7a5b..374b20a 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
 @@ -44,6 +44,15 @@ if(ANDROID)
@@ -791,6 +791,51 @@ index 0000000..ea4b568
 +extern "C" EMSCRIPTEN_KEEPALIVE unsigned StudioTextSubmissions(){return submissions;}
 +#endif
 +#endif
+diff --git a/src/studio/KeyboardGeometry.h b/src/studio/KeyboardGeometry.h
+new file mode 100644
+index 0000000..ffcc104
+--- /dev/null
++++ b/src/studio/KeyboardGeometry.h
+@@ -0,0 +1,39 @@
++#pragma once
++#include "MenuFrame.h"
++
++namespace StudioPresentation {
++struct BindingStyle {
++    float standardHeight, classicHeight, columnWidth, selectedHeight, gap;
++    float backRight, backBottom, backHeight;
++    float left, top, right, bottom, actions, foot, vehicle;
++};
++struct BindingRow {
++    Rect foot, vehicle, footSelection, vehicleSelection;
++};
++struct BindingTable {
++    Rect panel, back;
++    float actions, rowCount;
++    BindingRow rows[32];
++};
++// Coordinates are in the PC menu's 640 by 448 space. Back uses the resolved caption width.
++inline void bindingGeometry(BindingTable& table, const BindingStyle& style, bool classic, float backWidth)
++{
++    table.panel = {style.left, style.top, 640.f - style.right, 448.f - style.bottom};
++    const float right = 640.f - style.backRight, top = 448.f - style.backBottom;
++    table.back = {right - backWidth, top, right, top + style.backHeight};
++    table.actions = style.actions;
++    const int count = classic ? 32 : 27;
++    table.rowCount = float(count);
++    const float pitch = classic ? style.classicHeight : style.standardHeight;
++    const float start = style.top + (classic ? 18.f : 21.f);
++    for (int i = 0; i < count; ++i) {
++        const float row = start + i * pitch;
++        const float highlight = float(int(row + 1.f));
++        const auto box = [&](float left, float y, float height) -> Rect {
++            return {left, y, left + style.columnWidth, y + height};
++        };
++        table.rows[i] = {box(style.foot, row, pitch), box(style.vehicle, row, pitch),
++                         box(style.foot, highlight, style.selectedHeight), box(style.vehicle, highlight, style.selectedHeight)};
++    }
++}
++}
 diff --git a/src/studio/MenuFrame.h b/src/studio/MenuFrame.h
 new file mode 100644
 index 0000000..72329ff
@@ -857,6 +902,50 @@ index 0000000..ebe16ae
 +extern "C" const Glyph* studioGlyphs();
 +extern "C" const Atlas* studioAtlas(unsigned identity);
 +float textWidth(const char* caption, int rasterHeight);
++}
+diff --git a/src/studio/RadioGeometry.h b/src/studio/RadioGeometry.h
+new file mode 100644
+index 0000000..6bb8c94
+--- /dev/null
++++ b/src/studio/RadioGeometry.h
+@@ -0,0 +1,38 @@
++#pragma once
++
++namespace StudioPresentation {
++struct RadioRect {
++    float left, top, right, bottom;
++};
++
++// Coordinates in PrintRadioSelector use MENU_X_LEFT_ALIGNED and MENU_Y.
++// Slot indices keep their native meaning throughout a station change.
++struct RadioGeometry {
++    float anchorX, panelTop, panelScaleX, panelScaleY, scaleX, scaleY;
++    RadioRect previous, next, slots[5];
++};
++
++inline RadioGeometry radioGeometry(float width, float height, float anchor, float iconY,
++        float panelY, float panelHeight, float extent, float gap, float enlarge, float offset, bool moving)
++{
++    const float sx = height / 480.0f, sy = height / 448.0f, pitch = extent + gap;
++    RadioGeometry frame{};
++    frame.scaleX = sx;
++    frame.scaleY = sy;
++    frame.anchorX = width * 0.5f + (anchor - 320.0f) * sx;
++    frame.panelTop = panelY * sy;
++    frame.panelScaleX = pitch * sx / 60.0f;
++    frame.panelScaleY = panelHeight * sy / 65.0f;
++    auto panelX = [&](float source) { return frame.anchorX + (source - 238.0f) * frame.panelScaleX; };
++    const float hitTop = (panelY - 13.0f) * sy, hitBottom = (panelY + panelHeight - 8.0f) * sy;
++    frame.previous = {panelX(177.0f), hitTop, panelX(238.0f), hitBottom};
++    frame.next = {panelX(422.0f), hitTop, panelX(491.0f), hitBottom};
++    for (int slot = 0; slot < 5; ++slot) {
++        const float added = (slot == 2 && !moving) ? enlarge : 0.0f;
++        const float x = frame.anchorX + ((slot - 1) * pitch + offset - added * 0.5f) * sx;
++        const float y = (iconY - added * 0.5f) * sy;
++        frame.slots[slot] = {x, y, x + (extent + added) * sx, y + (extent + added) * sy};
++    }
++    return frame;
++}
 +}
 diff --git a/src/studio/SegmentedMeter.h b/src/studio/SegmentedMeter.h
 new file mode 100644
@@ -1650,93 +1739,4 @@ index 0000000..fa3512e
 +    output.corners = {mix(old.topLeft, target.topLeft), mix(old.topRight, target.topRight),
 +                      mix(old.bottomLeft, target.bottomLeft), mix(old.bottomRight, target.bottomRight)};
 +    return &output;
-+}
-diff --git a/src/studio/RadioGeometry.h b/src/studio/RadioGeometry.h
-new file mode 100644
-index 0000000..6bb8c94
---- /dev/null
-+++ b/src/studio/RadioGeometry.h
-@@ -0,0 +1,38 @@
-+#pragma once
-+
-+namespace StudioPresentation {
-+struct RadioRect {
-+    float left, top, right, bottom;
-+};
-+
-+// Coordinates in PrintRadioSelector use MENU_X_LEFT_ALIGNED and MENU_Y.
-+// Slot indices keep their native meaning throughout a station change.
-+struct RadioGeometry {
-+    float anchorX, panelTop, panelScaleX, panelScaleY, scaleX, scaleY;
-+    RadioRect previous, next, slots[5];
-+};
-+
-+inline RadioGeometry radioGeometry(float width, float height, float anchor, float iconY,
-+        float panelY, float panelHeight, float extent, float gap, float enlarge, float offset, bool moving)
-+{
-+    const float sx = height / 480.0f, sy = height / 448.0f, pitch = extent + gap;
-+    RadioGeometry frame{};
-+    frame.scaleX = sx;
-+    frame.scaleY = sy;
-+    frame.anchorX = width * 0.5f + (anchor - 320.0f) * sx;
-+    frame.panelTop = panelY * sy;
-+    frame.panelScaleX = pitch * sx / 60.0f;
-+    frame.panelScaleY = panelHeight * sy / 65.0f;
-+    auto panelX = [&](float source) { return frame.anchorX + (source - 238.0f) * frame.panelScaleX; };
-+    const float hitTop = (panelY - 13.0f) * sy, hitBottom = (panelY + panelHeight - 8.0f) * sy;
-+    frame.previous = {panelX(177.0f), hitTop, panelX(238.0f), hitBottom};
-+    frame.next = {panelX(422.0f), hitTop, panelX(491.0f), hitBottom};
-+    for (int slot = 0; slot < 5; ++slot) {
-+        const float added = (slot == 2 && !moving) ? enlarge : 0.0f;
-+        const float x = frame.anchorX + ((slot - 1) * pitch + offset - added * 0.5f) * sx;
-+        const float y = (iconY - added * 0.5f) * sy;
-+        frame.slots[slot] = {x, y, x + (extent + added) * sx, y + (extent + added) * sy};
-+    }
-+    return frame;
-+}
-+}
-diff --git a/src/studio/KeyboardGeometry.h b/src/studio/KeyboardGeometry.h
-new file mode 100644
-index 0000000..ffcc104
---- /dev/null
-+++ b/src/studio/KeyboardGeometry.h
-@@ -0,0 +1,39 @@
-+#pragma once
-+#include "MenuFrame.h"
-+
-+namespace StudioPresentation {
-+struct BindingStyle {
-+    float standardHeight, classicHeight, columnWidth, selectedHeight, gap;
-+    float backRight, backBottom, backHeight;
-+    float left, top, right, bottom, actions, foot, vehicle;
-+};
-+struct BindingRow {
-+    Rect foot, vehicle, footSelection, vehicleSelection;
-+};
-+struct BindingTable {
-+    Rect panel, back;
-+    float actions, rowCount;
-+    BindingRow rows[32];
-+};
-+// Coordinates are in the PC menu's 640 by 448 space. Back uses the resolved caption width.
-+inline void bindingGeometry(BindingTable& table, const BindingStyle& style, bool classic, float backWidth)
-+{
-+    table.panel = {style.left, style.top, 640.f - style.right, 448.f - style.bottom};
-+    const float right = 640.f - style.backRight, top = 448.f - style.backBottom;
-+    table.back = {right - backWidth, top, right, top + style.backHeight};
-+    table.actions = style.actions;
-+    const int count = classic ? 32 : 27;
-+    table.rowCount = float(count);
-+    const float pitch = classic ? style.classicHeight : style.standardHeight;
-+    const float start = style.top + (classic ? 18.f : 21.f);
-+    for (int i = 0; i < count; ++i) {
-+        const float row = start + i * pitch;
-+        const float highlight = float(int(row + 1.f));
-+        const auto box = [&](float left, float y, float height) -> Rect {
-+            return {left, y, left + style.columnWidth, y + height};
-+        };
-+        table.rows[i] = {box(style.foot, row, pitch), box(style.vehicle, row, pitch),
-+                         box(style.foot, highlight, style.selectedHeight), box(style.vehicle, highlight, style.selectedHeight)};
-+    }
-+}
 +}

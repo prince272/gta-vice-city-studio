@@ -14,6 +14,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     selection = parser.add_mutually_exclusive_group(required=True)
     selection.add_argument("--areas", nargs="+", metavar="AREA", help="One or more registered test areas")
+    selection.add_argument("--screen", metavar="SCREEN_ID", help="Focused areas observing a source screen")
     selection.add_argument("--changed", action="store_true",
                            help="Print JSON recommending stopped-editor areas for Git changes, without running them")
     parser.add_argument("--paths", nargs="+", metavar="REPO_PATH",
@@ -28,7 +29,7 @@ def main():
     args = parser.parse_args()
     if args.changed:
         if args.acceptance is not None or args.plan:
-            parser.error("--changed is a read-only recommendation. Use --areas for receipt planning and execution.")
+            parser.error("--changed is a read-only recommendation. Use --areas or --screen for receipt planning and execution.")
         try:
             paths = args.paths or working_tree_changes(studio.ROOT)
             report = changed_editor_areas(studio.EDITOR_AREAS, paths)
@@ -40,6 +41,11 @@ def main():
         return 0
     if args.paths:
         parser.error("--paths requires --changed")
+    if args.screen:
+        try:
+            args.areas = studio.screen_batch_areas(args.screen)
+        except (KeyError, ValueError) as error:
+            parser.error(str(error))
     args.acceptance = bool(args.acceptance)
     args.areas = [studio.resolve_editor_area(name, studio.EDITOR_AREAS) for name in args.areas]
     unknown = sorted(set(args.areas) - studio.EDITOR_AREAS.keys())

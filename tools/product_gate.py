@@ -7,6 +7,7 @@ import sys
 import uuid
 
 from candidate import current, verification_identity
+from development_evidence import BASELINE, evidence_path, evidence_report
 from editor_areas import EDITOR_AREAS
 from engine_evidence import can_reuse, records, run_context, source_identity
 from installation import digest, inventory
@@ -77,7 +78,7 @@ def verify_ready(gate, fresh, rows, previous, editor_candidate, identity, valida
         [dict(path="docs/local-state/installation.json", sha256=digest(manifest_path))], same)
     container_service = None
     for suite, result in service_results():
-        path = STATE / (suite.name + "-test.json")
+        path = evidence_path(STATE, suite.name + "-test.json")
         record = service_witness(suite, result)
         save(path, record)
         proof = dict(path=path.relative_to(ROOT).as_posix(),sha256=digest(path))
@@ -160,7 +161,7 @@ def verify_ready(gate, fresh, rows, previous, editor_candidate, identity, valida
     suite_mode="Not Run"
     source = context = nonce = None
     run_root = ROOT / "out/test-runs/embedded-engine"
-    receipt_path=STATE/"embedded-suite-receipt.json"
+    receipt_path=evidence_path(STATE,"embedded-suite-receipt.json")
     source_error=None
     engine_ok = False
     editing_ok = row_ok = drag_ok = camera_ok = inspector_ok = history_ok = False
@@ -198,7 +199,7 @@ def verify_ready(gate, fresh, rows, previous, editor_candidate, identity, valida
             receipt=None
             if same and not fresh and receipt_path.is_file():
                 try:
-                    saved=json.loads(receipt_path.read_text())
+                    saved=evidence_report(STATE,"embedded-suite-receipt.json")
                     if can_reuse(saved,context,run_root,baseline["sha256"]):
                         receipt=saved
                 except (ValueError,KeyError,OSError):
@@ -403,10 +404,10 @@ def verify_ready(gate, fresh, rows, previous, editor_candidate, identity, valida
     if (suite_mode=="Executed" and all([same,player_before==player_after,engine_ok,editing_ok,
             row_ok,camera_ok,design_ok,drag_ok,warm_ok,inspector_ok,history_ok,modal_ok,disconnect_ok,
             commit_guard_ok,english_ok,live_theme_ok,workspace_ok,search_ok,drop_ok,draft_ok,close_ok,sizes_ok,nudge_ok,number_ok,bound_navigation_ok]) and candidate==context["candidate"] and source_identity(built)==source):
-        save(receipt_path,dict(context=context,nonce=nonce,records=records(),warm=warm["after"],
+        save(receipt_path,dict(baseline=BASELINE,context=context,nonce=nonce,records=records(),warm=warm["after"],
              files={Path(entry["path"]).name:entry["sha256"] for entry in engine_proof}))
     protected = dict(playerBefore=player_before,playerAfter=player_after,retailUnchanged=same)
-    protected_path=STATE / "player-integrity.json"
+    protected_path=evidence_path(STATE, "player-integrity.json")
     save(protected_path,protected)
     witness("protected-inputs","Retail installation and ordinary Windows player folder retain their fingerprints across the suite",
             ["tools/protected_inputs.py","tools/installation.py"], engine_test,
@@ -458,26 +459,20 @@ def verify_ready(gate, fresh, rows, previous, editor_candidate, identity, valida
             proof = rows[canonical]
             for field in ("implementation", "tests", "evidence", "result", "next"):
                 row[field] = proof[field]
-    scope_metadata = {"editorScope":previous["editorScope"]} if "editorScope" in previous else {}
-    save(ROOT / "docs/coverage.json", dict(specification=identity,
-         source="Prompt.md (one-based lines; full rows/sections define applicability and expected result)",
-         targets={"A": "Windows Electron Studio, isolated Design and embedded adapted reVC",
-                  "B": "Accepted revision, independently extracted Web ZIP over HTTP(S)"},
-         requirements=rows, **scope_metadata))
     results = {key: value["result"] for key, value in rows.items() if gate == "final" or value["gate"] == gate}
     missing = [key for key in results if not rows[key]["tests"]]
     gate_a = (candidate == editor_candidate and EDITOR_AREAS.keys() <= focused.keys()
               and current() and same
               and verified_rows(rows, "A", ROOT))
     gate_b = gate_a and gate == "final" and verified_rows(rows, "B", ROOT)
-    report = dict(scope=gate, specification=identity,candidate=candidate,embeddedSuite=suite_mode,
+    report = dict(scope=gate, baseline=BASELINE, specification=identity,candidate=candidate,embeddedSuite=suite_mode,
                   source=source,sourceError=source_error,focusedEditorChecks=focused,
                   gateA="Verified" if gate_a else "Incomplete",
                   gateB="Verified" if gate_b else "Incomplete" if gate_a else "Deferred",
                   assetBaselineMatches=same, assetIdentity=observed["sha256"],
                   inputEvidence=str(manifest_path.relative_to(ROOT).as_posix()),
-                  missingExecutableMappings=missing, results=results)
-    save(STATE / "completion.json", report)
+                  missingExecutableMappings=missing, results=results, requirements=rows)
+    save(evidence_path(STATE, "completion.json"), report)
     print(f"Embedded suite: {suite_mode}. Gate A {report['gateA']}; Gate B {report['gateB']}. {len(missing)} missing test mappings. "
           f"Protected installation matches inventory: {same}")
     return 0 if (gate_b if gate == "final" else gate_a) and not missing else 1

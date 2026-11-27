@@ -9,6 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import studio
 import product_gate
+from development_evidence import evidence_path
 
 
 class FocusedAcceptance(unittest.TestCase):
@@ -34,6 +35,7 @@ class FocusedAcceptance(unittest.TestCase):
         self.built = self.enterContext(patch.object(studio, "current", return_value=True))
         self.enterContext(patch.object(studio, "verification_identity", side_effect=lambda: self.candidate))
         self.enterContext(patch.object(studio, "editor_dependencies", side_effect=lambda: self.keys.copy()))
+        self.screen_blockers = self.enterContext(patch.object(studio, "editor_completion_blockers", return_value=[]))
         self.enterContext(patch.object(studio, "player_state", return_value={"sha256": "player"}))
         self.enterContext(patch.object(studio.subprocess, "call", side_effect=self.run_area))
         self.inventory = self.enterContext(patch.object(product_gate, "verify_ready", side_effect=RuntimeError("product stage")))
@@ -59,7 +61,7 @@ class FocusedAcceptance(unittest.TestCase):
         self.assertEqual(latest["first"]["outcome"], "Passed")
         self.assertEqual(latest["second"]["outcome"], "Running")
         self.assertEqual(studio.verify("final"), 1)
-        self.assertEqual(json.loads((self.state/"completion.json").read_bytes())["embeddedSuite"], "Not Run")
+        self.assertEqual(json.loads(evidence_path(self.state, "completion.json").read_bytes())["embeddedSuite"], "Not Run")
         self.interrupt = None
         self.candidate = "candidate-two"
         self.assertEqual(studio.verify_editor("first", "second", "first", resume=True), 0)
@@ -95,8 +97,8 @@ class FocusedAcceptance(unittest.TestCase):
 
     def test_plan_and_stale_build(self):
         self.assertEqual(studio.verify_editor("first", plan=True), 0)
-        self.assertFalse((self.state/"editor-acceptance.json").exists())
-        self.assertFalse((self.state/"editor-feedback.json").exists())
+        self.assertFalse(evidence_path(self.state, "editor-acceptance.json").exists())
+        self.assertFalse(evidence_path(self.state, "editor-feedback.json").exists())
         self.built.return_value = False
         self.assertEqual(studio.verify_editor("first"), 1)
         self.assertEqual(self.runs, [])
@@ -130,7 +132,7 @@ class FocusedAcceptance(unittest.TestCase):
 
     def test_feedback_reuses_formal_evidence_and_keeps_the_formal_index_intact(self):
         self.assertEqual(studio.verify_editor("first", "second", acceptance=True), 0)
-        formal = (self.state/"editor-acceptance.json").read_bytes()
+        formal = evidence_path(self.state, "editor-acceptance.json").read_bytes()
         self.candidate = "candidate-two"
         self.assertEqual(studio.verify_editor("first", "second", resume=True), 0)
         self.assertEqual(self.runs, ["first", "second"])
@@ -143,12 +145,12 @@ class FocusedAcceptance(unittest.TestCase):
         feedback = studio.latest_editor_feedback_report()["focusedChecks"]
         self.assertEqual(feedback["first"]["candidate"], "candidate-two")
         self.assertEqual(feedback["second"]["candidate"], "candidate-one")
-        self.assertEqual((self.state/"editor-acceptance.json").read_bytes(), formal)
+        self.assertEqual(evidence_path(self.state, "editor-acceptance.json").read_bytes(), formal)
 
     def test_feedback_reuses_newer_formal_pass_after_feedback_failure(self):
         self.failed = "first"
         self.assertEqual(studio.verify_editor("first"), 1)
-        feedback_path = self.state/"editor-feedback.json"
+        feedback_path = evidence_path(self.state, "editor-feedback.json")
         old_feedback = feedback_path.read_bytes()
         self.failed = None
         self.assertEqual(studio.verify_editor("first", acceptance=True), 0)
@@ -167,6 +169,19 @@ class FocusedAcceptance(unittest.TestCase):
         self.assertEqual(studio.verify_editor("first", resume=True), 1)
         self.assertEqual(self.runs, ["first"] * 3)
 
+    @patch.object(studio, "inspect_attempt", return_value={"status": "FAIL", "findings": []})
+    def test_current_feedback_failure_requires_fresh_formal_acceptance(self, _inspect):
+        self.assertEqual(studio.verify_editor("first", "second", acceptance=True), 0)
+        self.failed = "first"
+        self.assertEqual(studio.verify_editor("first"), 1)
+        self.assertEqual(studio.verify("A"), 1)
+        self.inventory.assert_not_called()
+        self.failed = None
+        self.assertEqual(studio.verify_editor("first", "second", resume=True, acceptance=True), 0)
+        self.assertEqual(self.runs, ["first", "second", "first", "first"])
+        with self.assertRaisesRegex(RuntimeError, "product stage"):
+            studio.verify("A")
+
     def test_interrupted_formal_attempt_supersedes_matching_feedback_pass(self):
         self.assertEqual(studio.verify_editor("first", "second"), 0)
         self.interrupt = "first"
@@ -177,9 +192,9 @@ class FocusedAcceptance(unittest.TestCase):
         self.assertEqual(self.runs, ["first", "second", "first", "first"])
 
     def remove_attempt_numbers(self):
-        # Reproduce the original receipt format and rewrite the older snapshot last.
+        # Simulate an invalid current index lacking authoritative attempt numbers.
         for store in ["editor-acceptance.json", "editor-feedback.json"]:
-            index = self.state/store
+            index = evidence_path(self.state, store)
             report = json.loads(index.read_bytes())
             for section in ["focusedChecks", "checks"]:
                 report[section]["first"].pop("attempt", None)
@@ -189,15 +204,44 @@ class FocusedAcceptance(unittest.TestCase):
                 studio.save(archive, original)
             studio.save(index, report)
 
-    def test_pre_sequence_receipts_keep_the_order_of_their_original_runs(self):
+    def test_malformed_current_attempts_are_rescheduled(self):
         self.failed = "first"
         self.assertEqual(studio.verify_editor("first"), 1)
         self.failed = None
         self.assertEqual(studio.verify_editor("first", acceptance=True), 0)
         self.remove_attempt_numbers()
         self.assertEqual(studio.verify_editor("first", resume=True), 0)
-        self.assertEqual(self.runs, ["first", "first"])
-        self.assertEqual(studio.latest_editor_checks(True)["first"], studio.latest_editor_report()["checks"]["first"])
+        self.assertEqual(self.runs, ["first", "first", "first"])
+        self.assertEqual(studio.latest_editor_checks(True)["first"], studio.latest_editor_feedback_report()["checks"]["first"])
+
+    def test_historical_index_is_preserved_and_cannot_satisfy_the_new_baseline(self):
+        self.assertEqual(studio.verify_editor("first", "second", acceptance=True), 0)
+        formal = evidence_path(self.state, "editor-acceptance.json")
+        historical = self.state / "editor-acceptance.json"
+        original = formal.read_bytes()
+        formal.rename(historical)
+        self.assertEqual(studio.latest_editor_report(), {})
+        self.assertEqual(studio.verify("A"), 1)
+        self.inventory.assert_not_called()
+        self.assertEqual(studio.verify_editor("first", "second", resume=True, acceptance=True), 0)
+        self.assertEqual(historical.read_bytes(), original)
+        self.assertEqual(self.runs, ["first", "second", "first", "second"])
+
+    def test_feedback_index_copy_cannot_supply_formal_acceptance(self):
+        self.assertEqual(studio.verify_editor("first", "second"), 0)
+        formal = evidence_path(self.state, "editor-acceptance.json")
+        formal.write_bytes(evidence_path(self.state, "editor-feedback.json").read_bytes())
+        self.assertEqual(studio.verify("A"), 1)
+        self.inventory.assert_not_called()
+        self.assertEqual(studio.verify_editor("first", "second", resume=True, acceptance=True), 0)
+        self.assertEqual(self.runs, ["first", "second", "first", "second"])
+
+    def test_complete_area_receipts_cannot_bypass_screen_blockers(self):
+        self.screen_blockers.return_value = ["MENUPAGE_START_MENU", "studio/design"]
+        self.assertEqual(studio.verify_editor(), 1)
+        self.assertEqual(studio.latest_editor_report()["pendingScreenObligations"], self.screen_blockers.return_value)
+        self.assertEqual(studio.verify("A"), 1)
+        self.inventory.assert_not_called()
 
     def test_missing_legacy_attempt_cannot_resurrect_an_earlier_pass(self):
         self.assertEqual(studio.verify_editor("first", acceptance=True), 0)

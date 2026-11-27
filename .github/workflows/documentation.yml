@@ -16,3 +16,56 @@ jobs:
         run: python scripts/check_documentation.py --tracked
       - name: Compare documented input commands with their native and service registrations
         run: python tools/control_contracts.py
+      - name: Check that protected and generated paths stay out of Git
+        shell: pwsh
+        run: |
+          $protectedPaths = @(git ls-files --cached --ignored --exclude-standard)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($protectedPaths.Count) {
+            $protectedPaths | Write-Output
+            throw 'Git tracks paths designated as local or protected.'
+          }
+
+  portable-studio:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+      - name: Install locked portable dependencies
+        run: npm.cmd ci --ignore-scripts
+      - name: Check runtime dependency advisories
+        run: npm.cmd audit --omit=dev --audit-level=high
+      - name: Check registered tests and source-backed screen inventory
+        run: |
+          python tools/studio.py check --list
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/studio.py status --screens
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/studio.py next
+      - name: Run portable service, presenter and verification tests
+        run: >-
+          python tools/studio.py check
+          --suite screen-development --suite focused-acceptance --suite editor-batch
+          --suite editor-change-impact --suite editor-triage --suite project-health
+          --suite service-checks --suite inspector-presentation --suite gxt
+          --suite texture-validation --suite graphics-settings --suite keyboard-controls
+          --suite number-drafts --suite colour-channels --suite canvas-snapping
+          --suite menu-sizing --suite workspace-inputs --json
+      - name: Type-check the Studio renderer
+        run: npm.cmd exec -- tsc --noEmit
+      - name: Check out the pinned browser runtime sources
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: origami-ltd/wasm.com.br
+          ref: 4f050344abea8c2735a9db9269644d1ff2ab130f
+          path: vendors/wasm-com-br
+          persist-credentials: false
+      - name: Build the portable guest host bundle
+        run: npm.cmd exec -- vite build --config vite.guest.config.ts

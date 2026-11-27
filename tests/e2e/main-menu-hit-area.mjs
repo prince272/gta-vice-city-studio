@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button, designRaster, stoppedEditor, trackedEdits, until, privateAuthoringLease} from "./stopped-editor.mjs"
+import {button, designRaster, editorFailure, stoppedEditor, trackedEdits, until, privateAuthoringLease} from "./stopped-editor.mjs"
 
 const output=process.argv[2], profile=path.join(path.dirname(output),"hit-area-profile")
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -60,9 +60,25 @@ async function expectRegion(expected) {
   },"restored Design hit rectangle")
 }
 async function probe(x,y,match) {
-  await row(main).click()
+  const canvas=page.locator("canvas.design-surface[data-drawn=true]")
+  const focus=()=>canvas.getAttribute("data-focused-row")
+  const preview=async enabled=>{
+    await button(page,"View Options").click()
+    await page.getByRole("menuitemcheckbox",{name:"Interaction Preview",exact:true}).click()
+    await until(async()=>Boolean(await focus())===enabled,"Interaction Preview "+enabled)
+  }
+  evidence.step=`Probe ${owner} in Interaction Preview at ${x}, ${y}, expected focus ${match}`
+  await preview(true)
+  if(await focus()===owner){
+    await canvas.press("ArrowDown")
+    await until(async()=>(await focus())!==owner,"Move preview focus off the probed row")
+  }
+  const before=await focus()
   await page.mouse.click(x,y)
-  assert.equal(await row(owner).getAttribute("aria-selected")==="true",match)
+  const actual=await canvas.evaluate(node=>new Promise(resolve=>requestAnimationFrame(()=>resolve(node.dataset.focusedRow))))
+  assert.equal(actual===owner,match,`Preview focus changed from ${before} to ${actual}`)
+  assert.equal(await page.locator('[role="tab"][data-screen-id="'+main+'"]').getAttribute("aria-selected"),"true")
+  await preview(false)
 }
 
 async function editInsetPopover(){
@@ -253,6 +269,9 @@ async function exercise(id) {
   await choice().click()
   assert.deepEqual((await page.getByRole("option").allTextContents()).map(s=>s.trim()),["Source","Element Bounds","Insets"])
   await page.keyboard.press("Escape")
+  await row(main).click()
+  await page.mouse.click(formerX,centreY)
+  assert.notEqual(await row(owner).getAttribute("aria-selected"),"true","Design selection does not pick outside the painted caption")
   await probe(formerX,centreY,true)
   await inspect()
   assert.deepEqual(await journal(),unchanged)
@@ -321,7 +340,8 @@ try {
   evidence.outcome="Passed"
   delete evidence.step
 } catch(error) {
-  evidence.failure=String(error).split("Browser logs:")[0]
+  evidence.failure=String(error.stack??error).split("Browser logs:")[0]
+  evidence.diagnostics=await editorFailure(page).catch(diagnostic=>String(diagnostic))
   process.exitCode=1
   console.error(evidence.step,evidence.failure)
   try {if(page?.isClosed())await launch(false); await edits.restoreFailedEdits(page)}

@@ -11,6 +11,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import candidate
 import project_health as health
+from installation import digest
 
 
 class ProjectHealth(unittest.TestCase):
@@ -66,12 +67,31 @@ class ProjectHealth(unittest.TestCase):
         report = json.loads(output.getvalue())
         self.assertEqual(report["status"], "FAIL")
         rows = {row["id"]: row for row in report["checks"]}
-        for key in ("pin.engine", "pin.sdk", "files.retail", "files.qa", "npm.direct", "build.renderer", "host.node"):
+        for key in ("pin.engine", "pin.sdk", "files.retail", "files.qa", "npm.direct", "build.engine", "build.renderer", "host.node"):
             self.assertEqual(rows[key]["status"], "FAIL")
             self.assertTrue(rows[key]["nextAction"])
         self.assertIn("gta-vc.exe", rows["files.retail"]["missing"])
         self.assertIn(".vice-city-studio/installation.json", rows["files.qa"]["missing"])
         self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_engine_patch_and_design_output_drift(self):
+        build_dir = "out/game-builds/wasm-release"
+        patch_path = "tools/patches/studio-diagnostics.patch"
+        design_path = f"{build_dir}/src/studio-design.wasm"
+        files = [patch_path, design_path, f"{build_dir}/compile_commands.json",
+                 *(f"{build_dir}/src/{name}" for name in ("studio-design.mjs", "reVC.js", "reVC.wasm"))]
+        for index, path in enumerate(files):
+            self.write(path, index)
+        patch_hash, design, flags, loader, game_js, game_wasm = (digest(self.root / path) for path in files)
+        self.write("docs/local-state/engine-build.json", dict(upstream=health.build.PIN, sdk=health.build.SDK_PIN,
+            patch=patch_hash, compileCommands=flags, design=design, designLoader=loader,
+            artifacts={"reVC.js": game_js, "reVC.wasm": game_wasm}))
+        self.assertEqual(health.engine_build_check(self.root)["status"], "PASS")
+        self.write(patch_path, "changed patch")
+        self.assertEqual(health.engine_build_check(self.root)["status"], "FAIL")
+        self.write(patch_path, 0)
+        self.write(design_path, "changed Design")
+        self.assertEqual(health.engine_build_check(self.root)["status"], "FAIL")
 
     def test_renderer_source_and_output_drift(self):
         self.dependencies()

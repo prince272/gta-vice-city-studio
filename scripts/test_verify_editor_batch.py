@@ -12,7 +12,8 @@ from unittest.mock import patch
 import verify_editor_batch as workflow
 import candidate
 import editor_evidence
-import main_menu_inventory
+import screen_inventory
+from development_evidence import BASELINE, evidence_path
 
 
 class DependencyTests(unittest.TestCase):
@@ -23,7 +24,7 @@ class DependencyTests(unittest.TestCase):
             state.mkdir(parents=True)
             for name in ("Prompt.md", "docs/coverage.json"):
                 shutil.copyfile(workflow.studio.ROOT / name, root / name)
-            for module in (workflow.studio, main_menu_inventory):
+            for module in (workflow.studio, screen_inventory):
                 stack.enter_context(patch.object(module, "ROOT", root))
                 stack.enter_context(patch.object(module, "STATE", state))
                 stack.enter_context(patch.object(module, "editor_dependencies",
@@ -32,8 +33,8 @@ class DependencyTests(unittest.TestCase):
             for built in (False, True):
                 if built:
                     (state / "studio-build.json").write_text('{"renderer":{}}', encoding="utf8")
-                with self.subTest(built=built), patch.object(main_menu_inventory, "current", return_value=built):
-                    inventory = main_menu_inventory.inventory()
+                with self.subTest(built=built), patch.object(screen_inventory, "current", return_value=built):
+                    inventory = screen_inventory.inventory(screen_inventory.MAIN_MENU)
                     self.assertGreater(inventory["counts"]["bindings"], 0)
                     self.assertEqual(inventory["counts"]["observedWithValidEvidence"], 0)
                     self.assertEqual(inventory["readoutEvidence"], {"current": False, "receipts": []})
@@ -51,7 +52,7 @@ class DependencyTests(unittest.TestCase):
             for name in ("Prompt.md", "docs/coverage.json"):
                 shutil.copyfile(workflow.studio.ROOT / name, root / name)
             (state / "studio-build.json").write_text('{"renderer":{}}', encoding="utf8")
-            main = main_menu_inventory.SCREEN
+            main = screen_inventory.MAIN_MENU
             accepted = {}
             expected = []
             for area, candidate_id, owner in (("main-menu-source", "first", main),
@@ -65,8 +66,8 @@ class DependencyTests(unittest.TestCase):
             for key, value in (("ROOT", root), ("STATE", state), ("current", lambda *_: True),
                                ("latest_editor_checks", lambda **_: accepted), ("editor_dependencies", lambda: {}),
                                ("accepted_editor_checks", lambda *_: accepted)):
-                stack.enter_context(patch.object(main_menu_inventory, key, value))
-            report = main_menu_inventory.inventory()
+                stack.enter_context(patch.object(screen_inventory, key, value))
+            report = screen_inventory.inventory(screen_inventory.MAIN_MENU)
             self.assertEqual(report["readoutEvidence"], {"current": True, "receipts": expected})
             proven = {row["owner"] for row in report["bindings"] if row["field"] == "core.id" and row["readoutProven"]}
             self.assertEqual(proven, {main, main + "/entry/1"})
@@ -79,7 +80,7 @@ class DependencyTests(unittest.TestCase):
             for name in ("Prompt.md", "docs/coverage.json"):
                 shutil.copyfile(workflow.studio.ROOT / name, root / name)
             (state / "studio-build.json").write_text('{"renderer":{}}', encoding="utf8")
-            main = main_menu_inventory.SCREEN
+            main = screen_inventory.MAIN_MENU
             entry = main + "/entry/0"
             created = main + "/instance/example"
             engine = root / "out/test-runs/embedded-engine"
@@ -102,8 +103,8 @@ class DependencyTests(unittest.TestCase):
             for key, value in (("ROOT", root), ("STATE", state), ("current", lambda *_: True),
                                ("latest_editor_checks", lambda **_: accepted), ("editor_dependencies", lambda: {}),
                                ("accepted_editor_checks", lambda *_: accepted)):
-                stack.enter_context(patch.object(main_menu_inventory, key, value))
-            report = main_menu_inventory.inventory()
+                stack.enter_context(patch.object(screen_inventory, key, value))
+            report = screen_inventory.inventory(screen_inventory.MAIN_MENU)
             by_owner = {(row["field"], row["owner"]): row for row in report["bindings"] if row["scope"] == "editor"}
             logo_x = next(row for row in report["bindings"] if row["owner"] == main + "/image/vc_logo"
                          and row["scope"] == "instance" and row["field"] == "layout.x")
@@ -130,12 +131,13 @@ class DependencyTests(unittest.TestCase):
             state.mkdir(parents=True)
             (root / "Prompt.md").write_text("# Status test\n", encoding="utf8")
             (root / "docs/coverage.json").write_text('{"requirements":{}}', encoding="utf8")
-            receipt = {"outcome": "Passed", "candidate": "candidate", "specification": "spec",
+            receipt = {"outcome": "Passed", "baseline": BASELINE, "attempt": 1,
+                       "candidate": "candidate", "specification": "spec",
                        "dependencies": "dep", "script": "check.mjs"}
-            (state / "editor-acceptance.json").write_text(
-                json.dumps({"focusedChecks": {}}), encoding="utf8")
-            (state / "editor-feedback.json").write_text(
-                json.dumps({"focusedChecks": {"area": receipt}}), encoding="utf8")
+            workflow.studio.save(evidence_path(state, "editor-acceptance.json"),
+                                 {"baseline": BASELINE, "focusedChecks": {}})
+            workflow.studio.save(evidence_path(state, "editor-feedback.json"),
+                                 {"baseline": BASELINE, "focusedChecks": {"area": receipt}})
 
             output = io.StringIO()
             with ExitStack() as stack:
@@ -187,19 +189,20 @@ class DependencyTests(unittest.TestCase):
             state = Path(location)
             formal = {"formal-area": {"candidate": "exact-candidate"}}
             feedback = {"feedback-area": {"candidate": "working-candidate"}}
-            (state / "editor-acceptance.json").write_text(
-                json.dumps({"focusedChecks": formal}), encoding="utf8")
-            (state / "editor-feedback.json").write_text(
-                json.dumps({"focusedChecks": feedback}), encoding="utf8")
+            formal_path = evidence_path(state, "editor-acceptance.json")
+            workflow.studio.save(formal_path, {"baseline": BASELINE, "focusedChecks": formal})
+            workflow.studio.save(evidence_path(state, "editor-feedback.json"),
+                                 {"baseline": BASELINE, "focusedChecks": feedback})
 
             self.assertEqual(workflow.studio.latest_editor_checks(False), formal)
             self.assertEqual(workflow.studio.latest_editor_checks(True), {**formal, **feedback})
-            self.assertEqual(json.loads((state / "editor-acceptance.json").read_text())["focusedChecks"], formal)
+            self.assertEqual(json.loads(formal_path.read_text())["focusedChecks"], formal)
 
     def test_plan_samples_host_only_for_eligible_selected_receipts(self):
         studio = workflow.studio
         areas = {"first": ("first.mjs", ()), "second": ("second.mjs", ())}
-        base = dict(outcome="Passed", specification="spec", candidate="current", dependencies="inputs")
+        base = dict(outcome="Passed", baseline=BASELINE, verificationMode="acceptance", attempt=1,
+                    specification="spec", candidate="current", dependencies="inputs")
         first = dict(base, script="first.mjs")
         second = dict(base, script="second.mjs")
         with ExitStack() as stack:
@@ -246,9 +249,9 @@ class DependencyTests(unittest.TestCase):
             (root / "Prompt.md").write_text("# Isolated test\n", encoding="utf8")
             (root / "docs/coverage.json").write_text('{"requirements":{}}', encoding="utf8")
             (state / "studio-build.json").write_text('{"compiled":"fixture"}', encoding="utf8")
-            formal_path = state / "editor-acceptance.json"
-            formal_original = '{"focusedChecks":{"sentinel":{"outcome":"Preserve"}}}'
-            formal_path.write_text(formal_original, encoding="utf8")
+            formal_path = evidence_path(state, "editor-acceptance.json")
+            workflow.studio.save(formal_path, {"baseline": BASELINE, "focusedChecks": {"sentinel": {"outcome": "Preserve"}}})
+            formal_original = formal_path.read_bytes()
             run_state = {"outcome": "Failed", "candidate": "buggy-candidate"}
 
             def run_area(command, cwd):
@@ -264,6 +267,7 @@ class DependencyTests(unittest.TestCase):
                     (workflow.studio, "current", lambda *_: True),
                     (workflow.studio, "verification_identity", lambda: run_state["candidate"]),
                     (workflow.studio, "editor_dependencies", lambda: {"area": run_state["candidate"]}),
+                    (workflow.studio, "editor_completion_blockers", lambda *_: []),
                     (workflow.studio, "player_state", lambda: {"player": "stable"}),
                     (workflow.studio, "retained", lambda root, name, receipt: receipt.get("outcome") == "Passed"),
                     (workflow.studio.subprocess, "call", run_area),
@@ -271,8 +275,8 @@ class DependencyTests(unittest.TestCase):
                     stack.enter_context(patch.object(target, name, value))
 
                 self.assertEqual(workflow.studio.verify_editor("area", resume=True), 1)
-                feedback = json.loads((state / "editor-feedback.json").read_text(encoding="utf8"))
-                self.assertEqual(formal_path.read_text(encoding="utf8"), formal_original)
+                feedback = json.loads(evidence_path(state, "editor-feedback.json").read_bytes())
+                self.assertEqual(formal_path.read_bytes(), formal_original)
                 self.assertEqual(feedback["scope"], "focused-feedback")
                 self.assertEqual(feedback["editorAcceptance"], "Not evaluated")
                 self.assertEqual(feedback["focusedChecks"]["area"]["outcome"], "Failed")
@@ -282,10 +286,10 @@ class DependencyTests(unittest.TestCase):
 
                 run_state.update(outcome="Passed", candidate="fixed-candidate")
                 self.assertEqual(workflow.studio.verify_editor("area", resume=True), 0)
-                feedback = json.loads((state / "editor-feedback.json").read_text(encoding="utf8"))
+                feedback = json.loads(evidence_path(state, "editor-feedback.json").read_bytes())
                 self.assertEqual(feedback["focusedChecks"]["area"]["candidate"], "fixed-candidate")
                 self.assertEqual(feedback["focusedChecks"]["area"]["outcome"], "Passed")
-                self.assertEqual(formal_path.read_text(encoding="utf8"), formal_original)
+                self.assertEqual(formal_path.read_bytes(), formal_original)
 
                 self.assertEqual(workflow.studio.verify_editor("area", resume=True, acceptance=True), 0)
                 formal = json.loads(formal_path.read_text(encoding="utf8"))

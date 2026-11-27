@@ -11,7 +11,8 @@ if sys.version_info < (3, 12):
 
 from service_checks import SUITES, check, service_results
 
-from editor_areas import EDITOR_AREAS, resolve_editor_area
+from editor_areas import EDITOR_AREAS, resolve_editor_area, screen_editor_areas
+from development_evidence import BASELINE, evidence_path, evidence_report
 from editor_evidence import (LEASED_AREAS, area_identities, desktop_owner, editor_environment,
                              retained, stopped_observation_passed)
 from editor_triage import inspect_attempt
@@ -113,33 +114,11 @@ def discover(lines):
 
 
 def latest_editor_report():
-    path = STATE / "editor-acceptance.json"
-    return json.loads(path.read_bytes()) if path.is_file() else {}
+    return evidence_report(STATE, "editor-acceptance.json")
 
 
 def latest_editor_feedback_report():
-    path = STATE / "editor-feedback.json"
-    return json.loads(path.read_bytes()) if path.is_file() else {}
-
-
-def legacy_attempt_time(name, receipt):
-    # The original area directory is created before its Running checkpoint.
-    # An index may copy an old receipt during a later batch.
-    try:
-        observation = (ROOT / receipt["evidence"]).resolve()
-        if (not observation.is_relative_to((ROOT / "out/test-runs/editor-only").resolve())
-                or observation.name != name + ".json" or observation.parent.name != name):
-            return None
-        birth = getattr(observation.parent.stat(), "st_birthtime_ns", None)
-        if birth is not None:
-            return birth
-        # On hosts without a creation time, completed observations from the
-        # single desktop are ordered by write time. An interruption has none.
-        if receipt.get("outcome") != "Running":
-            return observation.stat().st_mtime_ns
-    except (OSError, KeyError, TypeError, ValueError):
-        pass
-    return None
+    return evidence_report(STATE, "editor-feedback.json")
 
 
 def attempt_number(receipt):
@@ -155,9 +134,7 @@ def latest_attempts(formal, feedback):
             latest[name] = check
             continue
         a, b = attempt_number(other), attempt_number(check)
-        if a == b == 0:
-            a, b = legacy_attempt_time(name, other), legacy_attempt_time(name, check)
-        if a is None or b is None or a == b:
+        if a == b:
             # Conflicting receipts without a reliable order need a fresh run.
             latest.pop(name, None)
         elif b > a:
@@ -178,6 +155,7 @@ def editor_dependencies():
 
 def eligible_editor_receipt(receipt, script, candidate, specification):
     return (isinstance(receipt, dict) and receipt.get("outcome") == "Passed"
+            and receipt.get("baseline") == BASELINE and attempt_number(receipt)
             and receipt.get("dependencies") and receipt.get("script") == script
             and receipt.get("specification") == specification and receipt.get("candidate")
             and (candidate is None or receipt["candidate"] == candidate))
@@ -188,6 +166,13 @@ def accepted_editor_checks(receipts, candidate, specification, dependencies):
     return {name: receipt for name, (script, _) in EDITOR_AREAS.items()
             if eligible_editor_receipt(receipt := receipts.get(name), script, candidate, specification)
             and receipt["dependencies"] == dependencies.get(name) and retained(ROOT, name, receipt)}
+
+
+def formal_editor_checks(formal, feedback, candidate, specification, dependencies):
+    latest = latest_attempts(formal, feedback)
+    problems = current_editor_problems(latest, specification, dependencies)
+    return {name: receipt for name, receipt in accepted_editor_checks(formal, candidate, specification, dependencies).items()
+            if receipt.get("verificationMode") == "acceptance" and name not in problems}
 
 
 def pending_editor_requirements(rows, coverage, checks):
@@ -201,6 +186,23 @@ def pending_editor_requirements(rows, coverage, checks):
                 or any(name not in checks or checks[name]["specification"] != mapping.get("assertions") or key[2:] not in EDITOR_AREAS[name][1] for name in required)):
             pending.append(key)
     return sorted(pending)
+
+
+def editor_completion_blockers(rows, checks):
+    from screen_inventory import inventory as screen_inventory
+    from screen_progress import read_defects
+
+    projection = screen_inventory()
+    screens = projection["screens"]
+    blockers = [screen["id"] for screen in screens.values()
+                if screen["applicability"] != "Not Applicable" and not screen["inventoryComplete"]]
+    blockers.extend(f"studio/{surface['id']}" for surface in projection["surfaces"].values()
+                    if surface["stoppedEditorApplicable"] and not surface["inventoryComplete"])
+    for defect in read_defects(ROOT, rows, EDITOR_AREAS):
+        if (defect["screen"] not in screens or defect["verification"] != "VERIFIED"
+                or defect["regressionArea"] not in checks):
+            blockers.append(f"defect/{defect['id']}")
+    return sorted(blockers)
 
 
 def editor_child(command, output):
@@ -234,7 +236,8 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, accept
     if unknown:
         raise ValueError("Unregistered editor area(s): " + ", ".join(unknown))
     feedback_run = area is not None and not acceptance
-    if not current(feedback_run):
+    built = current(feedback_run)
+    if not built and not plan:
         print("Build the current renderer with npm.cmd run build before verification.")
         return 1
     spec = ROOT / "Prompt.md"
@@ -252,14 +255,16 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, accept
     feedback = latest_editor_feedback_report().get("focusedChecks", {})
     latest = latest_attempts(formal, feedback) if feedback_run else formal
     reuse_candidate = candidate if acceptance else None
-    if plan and not any(eligible_editor_receipt(latest.get(name), EDITOR_AREAS[name][0], reuse_candidate, specification)
-                        for name in selected):
-        print("Host checks deferred to execution. No selected receipt qualifies for reuse.")
+    if plan and (not built or not any(eligible_editor_receipt(latest.get(name), EDITOR_AREAS[name][0], reuse_candidate,
+                                                             specification) for name in selected)):
+        print("Host checks deferred to execution. " + ("Build the current renderer before running."
+              if not built else "No selected receipt qualifies for reuse."))
         dependencies = {}
     else:
         dependencies = editor_dependencies()
     requested_receipts = {name: latest.get(name) for name in selected}
-    matches = accepted_editor_checks(requested_receipts, reuse_candidate, specification, dependencies)
+    matches = (accepted_editor_checks(requested_receipts, reuse_candidate, specification, dependencies) if feedback_run else
+               formal_editor_checks(requested_receipts, feedback, reuse_candidate, specification, dependencies))
     pending = [name for name in selected if not resume or name not in matches]
     print("Candidate", candidate)
     print("Matching receipts", {name: matches[name]["candidate"] for name in selected if name in matches})
@@ -270,15 +275,17 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, accept
         final_candidate = verification_identity()
         if not current(feedback_run):
             return 1
-        confirmed = accepted_editor_checks(latest_editor_checks(feedback_run),
-                                           final_candidate if acceptance else None, digest(spec), editor_dependencies())
+        final_specification, final_dependencies = digest(spec), editor_dependencies()
+        confirmed = (accepted_editor_checks(latest_editor_checks(True), None, final_specification, final_dependencies)
+                     if feedback_run else formal_editor_checks(latest_editor_checks(), feedback,
+                                                               final_candidate, final_specification, final_dependencies))
         return 0 if all(name in confirmed for name in selected) else 1
     run_dir = ROOT / "out/test-runs/editor-only" / uuid.uuid4().hex
     run_dir.mkdir(parents=True)
-    index = STATE / ("editor-feedback.json" if feedback_run else "editor-acceptance.json")
+    index = evidence_path(STATE, "editor-feedback.json" if feedback_run else "editor-acceptance.json")
     scope = ("focused-feedback" if feedback_run else
              "full-editor" if not area else selected[0] if len(selected) == 1 else "editor-areas")
-    report = dict(scope=scope, candidate=candidate, specification=specification, planned=pending,
+    report = dict(scope=scope, baseline=BASELINE, candidate=candidate, specification=specification, planned=pending,
                   checks={}, focusedChecks={**feedback, **latest} if feedback_run else latest,
                   editorAcceptance="Not evaluated" if feedback_run else "Incomplete",
                   build=json.loads((STATE / "studio-build.json").read_bytes()))
@@ -296,7 +303,8 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, accept
         directory.mkdir()
         output = directory / (name + ".json")
         attempt = 1 + max(attempt_number(formal.get(name)), attempt_number(feedback.get(name)))
-        receipt = dict(outcome="Running", attempt=attempt, candidate=area_candidate, specification=specification,
+        receipt = dict(outcome="Running", baseline=BASELINE, verificationMode="feedback" if feedback_run else "acceptance",
+                       attempt=attempt, candidate=area_candidate, specification=specification,
                        dependencies=inputs[name], script=script, evidence=output.relative_to(ROOT).as_posix(),
                        build=json.loads((STATE / "studio-build.json").read_bytes()))
         latest[name] = receipt
@@ -359,19 +367,20 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, accept
         save(index, report)
         print(f"Focused feedback complete. Report {run_dir / 'report.json'}")
         return 0 if ready and all(name in validated for name in selected) else 1
-    accepted = accepted_editor_checks(latest, final_candidate, final_specification, final_dependencies)
+    accepted = formal_editor_checks(latest, feedback, final_candidate, final_specification, final_dependencies)
     missing = sorted(EDITOR_AREAS.keys() - accepted.keys())
     remaining = pending_editor_requirements(rows, coverage, accepted)
-    complete = ready and not missing and not remaining and current()
+    all_checks_pass = ready and not missing and not remaining and current()
+    screen_blockers = editor_completion_blockers(rows, accepted) if all_checks_pass else []
+    complete = all_checks_pass and not screen_blockers
     report.update(finalCandidate=final_candidate, missingEditorAreas=missing,
-                  pendingRequirements=remaining, editorAcceptance="Passed" if complete else "Incomplete",
+                  pendingRequirements=remaining, pendingScreenObligations=screen_blockers,
+                  editorAcceptance="Passed" if complete else "Incomplete",
                   gameplayStayedStopped=stopped_through_batch(report["checks"]))
     save(run_dir / "report.json", report)
     save(index, report)
-    validated = accepted_editor_checks(latest, None if feedback_run else final_candidate,
-                                       final_specification, final_dependencies)
     print(f"Editor acceptance {report['editorAcceptance']}. Report {run_dir / 'report.json'}")
-    return 0 if complete or (area and ready and all(name in validated for name in selected)) else 1
+    return 0 if complete or (area and ready and all(name in accepted for name in selected)) else 1
 
 
 def current_editor_problems(latest, specification, dependencies):
@@ -380,7 +389,7 @@ def current_editor_problems(latest, specification, dependencies):
         receipt = latest.get(area)
         if not isinstance(receipt, dict) or receipt.get("outcome") not in ("Failed", "Running"):
             continue
-        if (not dependencies.get(area) or receipt.get("dependencies") != dependencies[area]
+        if (receipt.get("baseline") != BASELINE or not dependencies.get(area) or receipt.get("dependencies") != dependencies[area]
                 or receipt.get("specification") != specification or receipt.get("script") != script
                 or not isinstance(receipt.get("evidence"), str)):
             continue
@@ -392,17 +401,15 @@ def current_editor_problems(latest, specification, dependencies):
     return problems
 
 
-def requirement_progress(rows, coverage, latest, development, exact, problems):
+def requirement_progress(rows, coverage, latest, development, exact, problems, screen_bindings=()):
     """Separate declared implementation, partial witnesses and stage acceptance."""
     bindings = defaultdict(Counter)
     binding_stages = defaultdict(lambda: defaultdict(Counter))
-    path = STATE / "main-menu-bindings.json"
-    if path.exists():
-        for binding in json.loads(path.read_bytes()).get("bindings", []):
-            key = "A/field/" + binding["field"]
-            bindings[key][binding["editorImplementation"]] += 1
-            for dimension in ("editorVerification", "runtimeIntegration", "runtimeVerification"):
-                binding_stages[key][dimension][binding[dimension]] += 1
+    for binding in screen_bindings:
+        key = binding.get("requirement") or "A/field/" + binding["field"]
+        bindings[key][binding.get("editorImplementation", "Not assessed")] += 1
+        for dimension in ("editorVerification", "runtimeIntegration", "runtimeVerification"):
+            binding_stages[key][dimension][binding.get(dimension, "Not assessed")] += 1
     mapped = defaultdict(list)
     for name, (_, requirements) in EDITOR_AREAS.items():
         for requirement in requirements:
@@ -419,7 +426,7 @@ def requirement_progress(rows, coverage, latest, development, exact, problems):
             if implementation == "Unmapped":
                 implementation = "Partially implemented"
         elif counts and implementation == "Unmapped":
-            implementation = "Not implemented on Main Menu"
+            implementation = "Owner obligations open"
         if "editor" not in hosts:
             status = "Not applicable to editor"
         elif row.get("stageReviewRequired") or prior.get("blocker"):
@@ -437,48 +444,115 @@ def requirement_progress(rows, coverage, latest, development, exact, problems):
             status = "Partially verified"
         else:
             status = "Unverified"
-        records[key] = dict(implementation=implementation, mainMenuBindings=dict(counts),
-                            lastBindingInventory=binding_stages[key], targets=hosts, editorVerification=status, mappedAreas=areas,
+        records[key] = dict(implementation=implementation, screenBindings=dict(counts),
+                            bindingInventory=binding_stages[key], targets=hosts, editorVerification=status, mappedAreas=areas,
                             exactAreas=[a for a in areas if a in exact],
-                            historicalProductResult=prior.get("result", "Not Run"),
                             blocked=prior.get("blocker"), stageVerification={
                                 host: (status if host == "editor" else "Unverified") for host in hosts})
     return records
 
 
-def editor_status(requirement=None):
+def editor_snapshot(screen_bindings=()):
     rows = discover((ROOT / "Prompt.md").read_text(encoding="utf-8-sig").splitlines())
     coverage = json.loads((ROOT / "docs/coverage.json").read_bytes())
     candidate = verification_identity()
     spec = digest(ROOT / "Prompt.md")
     latest = latest_editor_checks(True)
     formal_checks = latest_editor_report().get("focusedChecks", {})
-    dependencies = editor_dependencies() if (latest or formal_checks) and current(True) else {}
+    dependencies, environment_error = {}, None
+    try:
+        if (latest or formal_checks) and current(True):
+            dependencies = editor_dependencies()
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        environment_error = str(error)
     valid = accepted_editor_checks(latest, None, spec, dependencies)
-    exact = accepted_editor_checks(formal_checks, candidate, spec, dependencies)
     problems = current_editor_problems(latest, spec, dependencies)
-    progress = requirement_progress(rows, coverage, latest, valid, exact, problems)
+    exact = {area: receipt for area, receipt in accepted_editor_checks(formal_checks, candidate, spec, dependencies).items()
+             if receipt.get("verificationMode") == "acceptance" and area not in problems}
+    outcomes = {}
+    for name, receipt in latest.items():
+        if name in valid:
+            outcomes[name] = "PASS"
+        elif name in problems:
+            outcomes[name] = "FAIL" if problems[name] == "Failed" else "IN PROGRESS"
+        elif isinstance(receipt, dict) and receipt.get("baseline") == BASELINE and receipt.get("outcome") == "Invalidated":
+            outcomes[name] = "INVALIDATED"
+        elif environment_error:
+            outcomes[name] = "BLOCKED"
+        else:
+            outcomes[name] = "STALE"
+    return dict(baseline=BASELINE, candidate=candidate, specification=spec, root=ROOT, rows=rows,
+                latest=latest, development=valid, exact=exact, outcomes=outcomes, environmentError=environment_error,
+                requirements=requirement_progress(rows, coverage, latest, valid, exact, problems, screen_bindings),
+                pendingRequirements=set(pending_editor_requirements(rows, coverage, exact)))
+
+
+def editor_status(requirement=None):
+    snapshot = editor_snapshot()
+    progress, rows = snapshot["requirements"], snapshot["rows"]
     if requirement:
         if requirement not in progress:
             raise SystemExit("Unknown requirement " + requirement)
         print(json.dumps(dict(progress[requirement], source=rows[requirement]["source"]), indent=2))
     else:
-        print(json.dumps(dict(candidate=candidate, requirements=len(rows), registeredAreas=len(EDITOR_AREAS),
-                              reusableAreas=len(valid), exactAreas=len(exact),
-                              outstandingEditorRequirements=len(pending_editor_requirements(rows, coverage, valid)),
+        print(json.dumps(dict(baseline=BASELINE, candidate=snapshot["candidate"], requirements=len(rows),
+                              registeredAreas=len(EDITOR_AREAS), reusableAreas=len(snapshot["development"]),
+                              exactAreas=len(snapshot["exact"]), outstandingEditorRequirements=len(snapshot["pendingRequirements"]),
                               editorVerification=Counter(r["editorVerification"] for r in progress.values())), indent=2))
+
+
+def screen_batch_areas(screen):
+    areas = screen_editor_areas(screen, EDITOR_AREAS)
+    if areas:
+        return areas
+    from screen_inventory import inventory as screen_inventory
+
+    screen_inventory(screen)
+    raise ValueError(f"No focused stopped-editor areas are registered for {screen}.")
+
+
+def gate_progress(snapshot):
+    report = evidence_report(STATE, "completion.json")
+    if not report:
+        return {"A": "NOT VERIFIED", "B": "DEFERRED"}
+    if report.get("candidate") != snapshot["candidate"] or report.get("specification") != snapshot["specification"]:
+        return {"A": "STALE", "B": "DEFERRED"}
+    from product_gate import verified_rows
+
+    rows = report.get("requirements", {})
+    a = bool(report.get("gateA") == "Verified" and current() and not snapshot["pendingRequirements"]
+             and EDITOR_AREAS.keys() <= snapshot["exact"].keys() and verified_rows(rows, "A", ROOT))
+    b = a and report.get("gateB") == "Verified" and verified_rows(rows, "B", ROOT)
+    return {"A": "VERIFIED" if a else "NOT VERIFIED", "B": "VERIFIED" if b else "NOT VERIFIED" if a else "DEFERRED"}
+
+
+def development_status(screen=None, *, next_only=False):
+    from screen_inventory import inventory as screen_inventory
+    from screen_progress import master_record, next_action, read_defects, screen_record
+
+    projection = screen_inventory(screen)
+    screens = (projection,) if screen else projection["screens"].values()
+    snapshot = editor_snapshot(binding for item in screens for binding in item.get("bindings", []))
+    defects = read_defects(ROOT, snapshot["rows"], EDITOR_AREAS)
+    if screen:
+        result = screen_record(projection, EDITOR_AREAS, snapshot, defects, detailed=True)
+    else:
+        result = master_record(projection, EDITOR_AREAS, snapshot, defects, gate_progress(snapshot))
+        if next_only:
+            result = next_action(result, projection, snapshot["outcomes"])
+    print(json.dumps(result, indent=2))
 
 
 def verify(gate,fresh=False):
     # Publish an incomplete decision before reading inputs or launching suites.
     # An exception or a killed process must never leave yesterday's green gate.
-    path = STATE / "completion.json"
+    path = evidence_path(STATE, "completion.json")
     if path.is_file():
         archive = ROOT / "out/test-runs/product-gates" / (digest(path) + ".json")
         if not archive.exists():
             archive.parent.mkdir(parents=True, exist_ok=True)
             archive.write_bytes(path.read_bytes())
-    decision = dict(scope=gate, gateA="Incomplete", gateB="Deferred", embeddedSuite="Not Run",
+    decision = dict(scope=gate, baseline=BASELINE, gateA="Incomplete", gateB="Deferred", embeddedSuite="Not Run",
                     status="Checking prerequisites")
     save(path, decision)
     try:
@@ -490,8 +564,7 @@ def verify(gate,fresh=False):
 
 
 def verify_product(gate, fresh):
-    editor_path = STATE / "editor-acceptance.json"
-    editor = json.loads(editor_path.read_text(encoding="utf-8")) if editor_path.is_file() else {}
+    editor = latest_editor_report()
     spec = ROOT / "Prompt.md"
     lines = spec.read_text(encoding="utf-8-sig").splitlines()
     rows = discover(lines)
@@ -500,6 +573,7 @@ def verify_product(gate, fresh):
     previous = json.loads(coverage_path.read_text(encoding="utf-8"))
     editor_candidate = verification_identity()
     latest = editor.get("focusedChecks", {})
+    feedback = latest_editor_feedback_report().get("focusedChecks", {})
     dependencies = {}
     environment_error = None
     try:
@@ -508,13 +582,17 @@ def verify_product(gate, fresh):
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         environment_error = str(error)
     valid = accepted_editor_checks(latest, None, identity, dependencies)
-    focused = {name: receipt for name, receipt in valid.items() if receipt["candidate"] == editor_candidate}
+    focused = formal_editor_checks(latest, feedback, editor_candidate, identity, dependencies)
     pending = pending_editor_requirements(rows, previous, focused)
-    if not current() or EDITOR_AREAS.keys() - focused.keys() or pending:
-        missing = sorted(EDITOR_AREAS.keys() - focused.keys())
-        save(STATE / "completion.json", dict(scope=gate, candidate=editor_candidate, specification=identity,
+    missing = sorted(EDITOR_AREAS.keys() - focused.keys())
+    checks_pass = current() and not missing and not pending
+    screen_blockers = editor_completion_blockers(rows, focused) if checks_pass else []
+    if not checks_pass or screen_blockers:
+        save(evidence_path(STATE, "completion.json"), dict(scope=gate, baseline=BASELINE,
+             candidate=editor_candidate, specification=identity,
              gateA="Incomplete", gateB="Deferred", embeddedSuite="Not Run", environmentError=environment_error,
              editorAcceptance="Incomplete", missingEditorAreas=missing, pendingEditorRequirements=pending,
+             pendingScreenObligations=screen_blockers,
              requirements=len(rows), developmentAreas=sorted(valid), formalAreas=sorted(focused),
              resultCounts={"Not Run": len(rows)}))
         print("Gate A Incomplete; Gate B Deferred. Complete the focused stopped-editor checks "
@@ -560,7 +638,10 @@ if __name__ == "__main__":
     triage.add_argument("run", type=Path, help="Run directory under out/test-runs/editor-only")
     triage.add_argument("area", help="Registered stopped-editor area or unique alias")
     triage.add_argument("--json", action="store_true", help="Print bounded machine-readable evidence")
-    sub.add_parser("inventory")
+    inventory_args = sub.add_parser("inventory", help="Record the installation or inspect source screens")
+    inventory_scope = inventory_args.add_mutually_exclusive_group()
+    inventory_scope.add_argument("--screens", action="store_true")
+    inventory_scope.add_argument("--screen", metavar="SCREEN_ID")
     sub.add_parser("build")
     sub.add_parser("doctor", help="Read-only checks of host, dependencies and build prerequisites").add_argument(
         "--json", action="store_true", help="Print the structured environment report")
@@ -569,7 +650,12 @@ if __name__ == "__main__":
                         help="Limit execution to this suite (repeatable)")
     checks.add_argument("--list", action="store_true", help="Show selected suites and check discovery without execution")
     checks.add_argument("--json", action="store_true", help="Print the structured suite report")
-    sub.add_parser("status").add_argument("requirement", nargs="?")
+    status_args = sub.add_parser("status", help="Inspect a requirement, screen or master development progress")
+    status_scope = status_args.add_mutually_exclusive_group()
+    status_scope.add_argument("--screens", action="store_true")
+    status_scope.add_argument("--screen", metavar="SCREEN_ID")
+    status_scope.add_argument("requirement", nargs="?")
+    sub.add_parser("next", help="Show the first unresolved screen obligation")
     verify_args=sub.add_parser("verify")
     verify_mode=verify_args.add_mutually_exclusive_group(required=True)
     verify_mode.add_argument("--gate", choices=["A", "final"])
@@ -604,7 +690,14 @@ if __name__ == "__main__":
         from editor_triage import run
         sys.exit(run(ROOT, args.run, resolve_editor_area(args.area, EDITOR_AREAS), args.json))
     if args.command == "status":
+        if args.screens or args.screen:
+            try:
+                sys.exit(development_status(args.screen))
+            except (KeyError, ValueError) as error:
+                parser.error(str(error))
         sys.exit(editor_status(args.requirement))
+    if args.command == "next":
+        sys.exit(development_status(next_only=True))
     if args.command == "verify":
         args.editor_area = [resolve_editor_area(name, EDITOR_AREAS) for name in (args.editor_area or ())]
         unknown_areas = sorted(set(args.editor_area or ()) - EDITOR_AREAS.keys())
@@ -620,6 +713,14 @@ if __name__ == "__main__":
         with desktop_owner():
             sys.exit(verify(args.gate,args.fresh))
     if args.command == "inventory":
+        if args.screens or args.screen:
+            from screen_inventory import inventory as screen_inventory
+
+            try:
+                print(json.dumps(screen_inventory(args.screen), indent=2))
+            except (KeyError, ValueError) as error:
+                parser.error(str(error))
+            sys.exit(0)
         current = inventory(ROOT / "game-data")
         path = STATE / "installation.json"
         if path.exists():

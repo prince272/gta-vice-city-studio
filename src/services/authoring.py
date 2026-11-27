@@ -1609,6 +1609,17 @@ def set_shared_geometry(request, state, definition, root, dictionaries):
         definition["fields"][key] = shared_value(definition["kind"], key, fields[key], authored=True)
 
 
+SLIDER_SPAN_FIELDS = {"sp.bars.width": "meter.gap", "meter.gap": "sp.bars.width"}
+
+
+def reconcile_slider_span(fields, baseline, field, *, reset):
+    peer = SLIDER_SPAN_FIELDS[field]
+    if field in fields:
+        fields.pop(peer, None)
+    elif reset and peer in baseline:
+        fields[peer] = baseline[peer]
+
+
 def shared_edit(request, state, root, dictionaries):
     definitions = state.get("sharedDesigns", {})
     command = request["command"]
@@ -1931,12 +1942,8 @@ def shared_edit(request, state, root, dictionaries):
         if (command == "shared-set" and before["fields"].get("meter.presentation") == 1
                 and field in ("sp.bars.smallHeight","sp.bars.barWidth","sp.bars.count","meter.gap")):
             raise ValueError("Choose Segments to edit segment geometry.")
-        if field in ("sp.bars.width","meter.gap"):
-            peer = "meter.gap" if field == "sp.bars.width" else "sp.bars.width"
-            if field in fields:
-                fields.pop(peer,None)
-            elif command == "shared-reset" and peer in values["baseline"]:
-                fields[peer] = values["baseline"][peer]
+        if field in SLIDER_SPAN_FIELDS:
+            reconcile_slider_span(fields, values["baseline"], field, reset=command == "shared-reset")
     validate_shared_definition(design, values)
     if values and values["kind"] == "radio-station" and field in (IMAGE_SOURCE,MASK_FIELD):
         resulting = {**definitions,design:values}
@@ -5818,7 +5825,23 @@ def verify_catalogued_record(state, identity):
                     verify_content_edit(before.get("content",{}),after.get("content",{}),language.casefold(),field)
                 else:
                     verify_changed_fields(before, after, {"fields"}, field)
-                    verify_changed_fields(before["fields"], after.get("fields"), {field}, field)
+                    following = after.get("fields")
+                    if before["kind"] == "slider" and field in SLIDER_SPAN_FIELDS:
+                        if not isinstance(following, dict):
+                            raise ValueError("Invalid slider geometry history.")
+                        expected = before["fields"].copy()
+                        reset = event["command"] == "shared-reset"
+                        baseline = before["baseline"]
+                        if reset and field not in baseline:
+                            expected.pop(field, None)
+                        elif not reset and field not in following:
+                            raise ValueError("Invalid slider geometry history.")
+                        else:
+                            expected[field] = (baseline if reset else following)[field]
+                        reconcile_slider_span(expected, baseline, field, reset=reset)
+                        verify_changed_fields(expected, following, set(), field)
+                    else:
+                        verify_changed_fields(before["fields"], following, {field}, field)
             historical_designs[element] = after
         saved_fields(element,after,scope,historical_designs)
         key=(scope,element)

@@ -11,11 +11,11 @@ export function CanvasLayers({children}:{children:ReactNode}){
 
 // The source surface keeps native focus and pointer capture. A press stays with
 // its initial owner even when a drag leaves an element or crosses a sibling.
-export function SourceCanvas(props:CanvasProps){
+export function SourceCanvas({sourceInteraction=false,...props}:CanvasProps & {sourceInteraction?:boolean}){
   const layer=useContext(Layers)
   const pointer=useRef<{id:number;foreground:boolean}|undefined>(undefined)
   const lastClick=useRef(false)
-  const at=(event:{clientX:number;clientY:number})=>layer?.current?.hit(event.clientX,event.clientY)??false
+  const at=(event:{clientX:number;clientY:number})=>!sourceInteraction && (layer?.current?.hit(event.clientX,event.clientY)??false)
   if(!layer)return <canvas {...props}/>
   return <canvas {...props}
     onPointerDown={event=>{
@@ -53,9 +53,9 @@ export function SourceCanvas(props:CanvasProps){
     onPointerLeave={event=>{layer.current?.props.onPointerLeave?.(event);props.onPointerLeave?.(event)}}
     onClick={event=>(lastClick.current?layer.current?.props:props)?.onClick?.(event)}
     onDoubleClick={event=>{if(!lastClick.current)props.onDoubleClick?.(event)}}
-    onKeyDown={event=>(layer.current?.selected?layer.current.props:props).onKeyDown?.(event)}
-    onKeyUp={event=>(layer.current?.selected?layer.current.props:props).onKeyUp?.(event)}
-    onContextMenu={event=>(layer.current?.props??props).onContextMenu?.(event)}
+    onKeyDown={event=>(!sourceInteraction && layer.current?.selected?layer.current.props:props).onKeyDown?.(event)}
+    onKeyUp={event=>(!sourceInteraction && layer.current?.selected?layer.current.props:props).onKeyUp?.(event)}
+    onContextMenu={event=>(sourceInteraction?props:layer.current?.props??props).onContextMenu?.(event)}
     onBlur={event=>{pointer.current=undefined;layer.current?.props.onBlur?.(event);props.onBlur?.(event)}}/>
 }
 

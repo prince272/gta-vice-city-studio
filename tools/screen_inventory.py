@@ -1,15 +1,24 @@
-"""Expand the Main Menu owners against Prompt.md and the verifier's field index."""
+"""Project source screens, owner bindings and Studio surfaces against Prompt.md."""
+import argparse
 import hashlib
 import json
-from collections import Counter
+import re
+import subprocess
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
 from candidate import current, verification_identity
+from development_evidence import evidence_report
 from inspector_presentation import field_decisions
 
 from storage import ROOT, STATE, save
 from studio import discover, accepted_editor_checks, editor_dependencies, latest_editor_checks, EDITOR_AREAS
 
+sys.path.insert(0, str(ROOT / "src/services"))
+import authoring
 
-SCREEN = "MENUPAGE_START_MENU"
+
+MAIN_MENU = "MENUPAGE_START_MENU"
 CATALOGUE = ROOT / "resources/catalogue"
 GEOMETRY_FIELDS = {"layout.placement", "layout.x", "layout.y", "layout.sizing", "layout.width", "layout.height"}
 HIT_FIELDS = {"input.hitBounds", "input.insetLeft", "input.insetTop", "input.insetRight", "input.insetBottom"}
@@ -336,6 +345,28 @@ CAPTION_EFFECT_FIELDS = HEADING_TYPOGRAPHY_COLOURS | {"text.background", "text.b
 HEADING_PASS_FIELDS = {"header.passX", "header.passY", "header.passColor"}
 
 
+def stock_caption_contract(owner, field):
+    source_key = authoring.CAPTION_KEYS[owner]
+    mode = {"text.key": "gxt", "text.fallback": "gxt", "text.literal": "literal",
+            "text.formatted": "formatted"}.get(field)
+    guard = f"Writable caption in {mode} mode" if mode else "Writable caption with no unfinished wording draft"
+    contract = dict(scope="instance", language="Active connected game dictionary",
+                    control="Select" if mode is None else "Game Text Combobox" if field == "text.key" else "Textarea",
+                    default={"text.mode": "gxt", "text.key": source_key}.get(field, ""), sourceKey=source_key,
+                    editableWhen=guard, reset="Restore this owner's original field for the active caption context.",
+                    designEffect="Resolve the active caption and use it for measurement and drawing.")
+    if mode is None:
+        contract["options"] = list(authoring.CAPTION_FORMAT["modes"])
+    elif field == "text.key":
+        contract["domain"] = "An available installed or authored key of 1–7 ASCII letters, digits or underscores."
+    else:
+        contract["maxUtf8Bytes"] = authoring.CAPTION_FORMAT["maxBytes"]
+        contract["draft"] = "Preview valid text, commit with Ctrl+Enter or valid blur, and discard with Escape."
+        if field == "text.formatted":
+            contract["formatTokens"] = sorted(authoring.CAPTION_TOKENS)
+    return contract
+
+
 def caption_effect_contract(field, state, scope, numbers, original, heading):
     shared = scope == "shared-definition"
     is_pass = field in HEADING_PASS_FIELDS
@@ -523,7 +554,7 @@ def load(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
-def inventory():
+def requirement_index():
     spec = ROOT / "Prompt.md"
     lines = spec.read_text(encoding="utf-8-sig").splitlines()
     coverage = load(ROOT / "docs/coverage.json")
@@ -531,7 +562,7 @@ def inventory():
     discovered = discover(lines)
     field_ids = {key for key in discovered if key.startswith("A/field/")}
     if field_ids != {key for key in coverage["requirements"] if key.startswith("A/field/")}:
-        raise ValueError("Reconcile the changed catalogue field IDs before expanding Main Menu properties")
+        raise ValueError("Reconcile the changed catalogue field IDs before expanding screen properties")
     fields = {}
     for key in sorted(field_ids):
         item = discovered[key]
@@ -542,6 +573,13 @@ def inventory():
         line = item["source"][0]
         cells = [cell.strip() for cell in lines[line-1].strip("|").split("|")]
         fields[field] = dict(requirement=key, line=line, domain=cells[1], observation=cells[-1])
+
+    return lines, coverage, specification, discovered, fields
+
+
+def main_menu_details(index, menu):
+    lines, coverage, specification, _, source_fields = index
+    fields = {field: record.copy() for field, record in source_fields.items()}
 
     def prefix(name):
         return {key for key in fields if key.startswith(name+".")}
@@ -578,19 +616,18 @@ def inventory():
         "source.hitPolicy":"Report the original row-band input policy.",
         "source.placement":"Show the original destination anchor of the selected part.",
     }.items()}
-    menu = next(s for s in load(CATALOGUE / "wasm-menus.json")["screens"] if s["id"] == SCREEN)
     entries = {row["id"]: row for row in menu["entries"]}
     face_ids = load(CATALOGUE / "font-roles.json")
     # DrawStandardMenus requests Heading for the title and each ordinary option.
     numbered_save_slots = {f"SAVESLOT_{slot}" for slot in range(1, 9)}
-    font_roles = {SCREEN+"/heading":"Heading", **{
+    font_roles = {MAIN_MENU+"/heading":"Heading", **{
         owner:"Standard" if row["action"]=="MENUACTION_LABEL" or row["saveSlot"] in numbered_save_slots else "Heading"
         for owner,row in entries.items()}}
     parts = load(CATALOGUE / "main-menu-parts.json")
     owners = [dict(path="", name=menu["name"], type="Screen", source=menu["titleKey"])]
     owners += parts
     entry_names = load(CATALOGUE / "menu-entry-names.json")
-    owners += [dict(path=row["id"][len(SCREEN)+1:], parent="", name=entry_names[row["captionKey"]],
+    owners += [dict(path=row["id"][len(MAIN_MENU)+1:], parent="", name=entry_names[row["captionKey"]],
                     type="Button", source=row["captionKey"], target=row["target"]) for row in menu["entries"]]
     assert [row["slot"] for row in menu["entries"]] == [0, 1, 2]
 
@@ -626,7 +663,12 @@ def inventory():
     embedded_check_ids = {check["id"] for check in observations.get("checks", [])}
     actual_build = load(STATE/"studio-build.json") if current(True) else None
     latest = latest_editor_checks(include_feedback=True)
-    accepted = accepted_editor_checks(latest, None, specification, editor_dependencies()) if actual_build and latest else {}
+    accepted, evidence_error = {}, None
+    if actual_build and latest:
+        try:
+            accepted = accepted_editor_checks(latest, None, specification, editor_dependencies())
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            evidence_error = str(error)
     artwork_composition = {"button.arrange", "button.gap", "image.tint"}
     composition_area, composition_checks = editor_evidence(accepted, "A/field/button.arrange", "button-artwork-composition")
     artwork_mask_area, artwork_mask_checks = editor_evidence(accepted, "A/field/image.mask", "button-artwork-mask")
@@ -667,7 +709,7 @@ def inventory():
                               if check.get("id") == "caption-transform" and isinstance(check.get("owner"), str)}
     backdrop_overflow_area, backdrop_overflow_checks = editor_evidence(accepted, "A/field/layout.overflow", "backdrop-overflow")
     backdrop_overflow_observation = next((check for check in backdrop_overflow_checks if check.get("id") == "property-observations"
-                                         and check.get("owner") == SCREEN + "/backdrop" and check.get("field") == "layout.overflow"), {})
+                                         and check.get("owner") == MAIN_MENU + "/backdrop" and check.get("field") == "layout.overflow"), {})
     backdrop_padding_area, backdrop_padding_checks = editor_evidence(accepted, "A/field/layout.paddingLeft", "backdrop-padding")
     backdrop_padding_observations = {check["field"]: check for check in backdrop_padding_checks if check.get("id") == "property-observations"}
     backdrop_size_area, backdrop_size_checks = editor_evidence(accepted, "A/field/layout.sizing", "backdrop-size")
@@ -780,7 +822,7 @@ def inventory():
     visual_condition_observations = shared_property_observations((visual_condition_area, visual_condition_checks))
     interaction_observations = {}
     visual_action_area, visual_action_checks = editor_evidence(accepted, "A/field/behavior.action", "visual-actions")
-    visual_hit_observations = shared_property_observations((visual_action_area, visual_action_checks))
+    visual_action_observations = shared_property_observations((visual_action_area, visual_action_checks))
     for check in [*interaction_checks, *visual_action_checks]:
         for field in check.get("fields", []) or [check.get("field")]:
             interaction_observations.setdefault((check.get("owner"), field), []).append(check["action"])
@@ -923,18 +965,19 @@ def inventory():
     locked_owners={m["id"] for m in lock_run.get("locks",{}).get("owners",[]) if m["restored"]>m["locked"]}
     lock_current = False
     embedded_current = False
-    receipt_path = STATE / "embedded-suite-receipt.json"
+    receipt = evidence_report(STATE, "embedded-suite-receipt.json")
     engine_path = STATE / "engine-build.json"
     installation_path = STATE / "installation.json"
-    if actual_build and all(path.is_file() for path in (receipt_path, observation_path, engine_path, installation_path)):
-        receipt = load(receipt_path)
+    if receipt and actual_build and all(path.is_file() for path in (observation_path, engine_path, installation_path)):
         candidate = verification_identity()
         if receipt.get("context", {}).get("candidate") == candidate and receipt.get("nonce") == observations.get("run"):
             from engine_evidence import can_reuse, run_context, source_identity
             embedded_current = can_reuse(receipt, run_context(candidate, source_identity(load(engine_path))),
                                          observation_path.parent, load(installation_path)["sha256"])
     baseline_fields = load(CATALOGUE / "main-menu-fields.json")
-    heading_specs = baseline_fields[SCREEN+"/heading"]
+    for owner in (authoring.HEADING, authoring.LOGO):
+        baseline_fields[owner].update(authoring.VISUAL_HIT_SPECS)
+    heading_specs = baseline_fields[MAIN_MENU+"/heading"]
     caption_number_fields = HEADING_TYPOGRAPHY_OPTIONS.keys() | HEADING_TYPOGRAPHY_NUMBERS | HEADING_TYPOGRAPHY_SWITCHES
     row_defaults = {"text.align": 1, "text.scaleY": 1, "text.shadowOffset": 2}
     for row in entries:
@@ -945,7 +988,7 @@ def inventory():
     recorded_originals = load(qa_journal).get("originals", {}) if qa_journal.is_file() else {}
     for owner in owners:
         part, family = owner["path"], owner["type"]
-        id_ = SCREEN + ("/"+part if part else "")
+        id_ = MAIN_MENU + ("/"+part if part else "")
         frame_part = part.startswith("backdrop/frame/")
         highlight_part = id_ == highlight_catalogue["owner"]
         highlight_shadow = id_ == highlight_catalogue["shadowOwner"]
@@ -1063,9 +1106,9 @@ def inventory():
                     supported = state=="normal" and scope in {"instance", "screen"} and field in baseline_fields.get(id_,{})
                     registered_interaction = (id_ in entries and field in (INTERACTION_FIELDS.keys() | SOURCE_ACTION_FIELDS)
                                               or visual_navigation and field in visual_interaction_fields
-                                              or id_ == SCREEN and field == "focus.initial")
+                                              or id_ == MAIN_MENU and field == "focus.initial")
                     visual_condition = (field == "runtime.condition" and scope == "instance"
-                                        and id_ != SCREEN and id_ not in entries and part != "cursor")
+                                        and id_ != MAIN_MENU and id_ not in entries and part != "cursor")
                     registered_geometry = (part not in {"backdrop", "backdrop/image"} and state == "normal" and (scope == "instance" or fixed_logo_placement)
                                            and "layout.x" in baseline_fields.get(id_, {}) and (field in GEOMETRY_FIELDS or
                                                part == "heading" and field in PADDING_FIELDS or visual_navigation and field in HIT_FIELDS or
@@ -1224,10 +1267,7 @@ def inventory():
                                         designEffect="Clip the fixed caption at its padded bounds or allow overflow. Preserve dimensions and input bounds.")
                         journey = dict(contract=contract, editorJourney=property_journey(contract, {}))
                     if shared_padding:
-                        specs = baseline_fields[SCREEN+"/entry/0"] if visual_navigation and field in HIT_FIELDS else baseline_fields[id_]
-                        contract = geometry_contract(field, entries.get(id_), specs, recorded_originals.get(id_, {}), part)
-                        if visual_navigation and field in HIT_FIELDS:
-                            contract["editableWhen"] = "Assigned Action on an unlocked visual; edge values require Insets and a positive rectangle."
+                        contract = geometry_contract(field, entries.get(id_), baseline_fields[id_], recorded_originals.get(id_, {}), part)
                         contract.update(scope=scope, default="Instance Value", reset="Reset to Creation Defaults",
                                         editableWhen="Editing a writable caption or Button Shared Design",
                                         designEffect="Pad linked content without changing local overrides or the stock hit band.")
@@ -1261,8 +1301,10 @@ def inventory():
                         observation = tested_fields.get((id_, field), {})
                         journey = dict(contract=contract, editorJourney=property_journey(contract, observation))
                         if field in HIT_FIELDS:
-                            observations = visual_hit_observations if visual_navigation else caption_observations
-                            observation = observations.get((id_, field, state, scope), {})
+                            hit_observations = visual_action_observations if visual_navigation else caption_observations
+                            if visual_navigation:
+                                contract["editableWhen"] = "Assigned Action on an unlocked visual; edge values require Insets and a positive rectangle."
+                            observation = hit_observations.get((id_, field, state, scope), {})
                             if part != "image/vc_logo":
                                 contract["linkedFontSize"] = "Changing an inherited Font Size remeasures the affected Content sample in Element Bounds or Insets. Opposing insets must leave a positive rectangle."
                             journey["editorJourney"] = {**property_journey(contract, observation), "receipts": observation.get("receipts", [])}
@@ -1512,8 +1554,11 @@ def inventory():
                         pending = [facet for facet in required if facet not in field_assertions]
                         linked = linked_modes.get((id_, field, state, scope), {})
                         verified = sorted(set(assertions + field_assertions + linked.get("verified", [])))
+                        receipts = ([caption_area] if field_assertions and caption_area else []) + linked.get("receipts", [])
+                        journey["contract"] = stock_caption_contract(id_, field)
                         journey["editorJourney"] = dict(outcome="Partial" if verified else "Pending",
-                                                       verified=verified, pending=pending, receipts=linked.get("receipts", []))
+                                                       verified=verified, pending=pending, receipts=receipts,
+                                                       testCases=["editor/main-menu-text"])
                     if registered_colour:
                         binding = (id_, state)
                         verified = []
@@ -1538,7 +1583,7 @@ def inventory():
                                 spec = dict(sprite_uvs[field], original=sprite_uvs[field]["original"] - uv_bias)
                                 contract = image_geometry_contract(field, spec, original, scope, part)
                             else:
-                                contract = image_appearance_contract(part, field, baseline_fields[SCREEN + "/image/vc_logo"], original)
+                                contract = image_appearance_contract(part, field, baseline_fields[MAIN_MENU + "/image/vc_logo"], original)
                                 if field == "image.address":
                                     contract.update(default="Clamp", recordedOriginal=original.get(field, 3), options=["Clamp", "Wrap"])
                                 if field.startswith("image.crop"):
@@ -1695,9 +1740,9 @@ def inventory():
                             pending = []
                             if field == "core.order" and mode == "edit":
                                 parents = {c.get("parent") for c in option_checks}
-                                if SCREEN not in parents:
+                                if MAIN_MENU not in parents:
                                     pending.append("Verify the sibling position on the Screen.")
-                                if part != "backdrop" and not any(p and p.startswith(SCREEN + "/instance/") for p in parents):
+                                if part != "backdrop" and not any(p and p.startswith(MAIN_MENU + "/instance/") for p in parents):
                                     pending.append("Verify the sibling position inside a Container.")
                         receipts = []
                         for receipt in ([hierarchy_area] if label else []) + ([container_area] if container_check else []) + [c["receipt"] for c in option_checks]:
@@ -1827,11 +1872,14 @@ def inventory():
                         registered_numeric = field == "surface.opacity"
                         contract = dict(scope=scope, control="PropertyNumberField" if registered_numeric else "ReUI Base Color Picker",
                                         setterKey=f"state.{state}.{field}", default="Inherit lower active state",
+                                        calculatedIn=[],
                                         editableWhen="Eligible Image or Text with an assigned Action, or its reusable definition, with this paint channel enabled.",
                                         reset="Restore Original or Creation Defaults, or remove the instance difference with Reset to Shared.",
                                         designEffect="Apply to this owner in the isolated state sample and the bound focus, pointer or keyboard interaction.")
-                        journey = dict(contract=contract, editorJourney=dict(outcome="Pending", verified=[], receipts=[],
-                                       pending=["Inspect a bound source and inserted peer through states, scopes, reset, recovery and reopen."]))
+                        observation = visual_action_observations.get((id_, field, state, scope), {})
+                        cases = ["editor/visual-actions"] if registered_numeric and state == "focused" and scope == "instance" else []
+                        journey = dict(contract=contract, editorJourney=dict(
+                            property_journey(contract, observation), receipts=observation.get("receipts", []), testCases=cases))
                     bindings.append(dict(owner=id_,field=field,state=state,scope=scope,access=mode,
                         consumer=consumer(family, field, mode),registeredNumericConsumer=registered_numeric,
                         identityReadout=identity_readout,readoutProven=(identity_proven or source_verified or
@@ -1877,8 +1925,9 @@ def inventory():
                 reset="Creation Defaults" if binding["scope"]=="shared-definition" else
                       "Original or Shared" if "shared-definition" in group["scopes"] else "Original",
                 narrow="Stack children in their original order when both number fields no longer fit.")
-    return dict(screen=SCREEN,profile=load(CATALOGUE/"wasm-menus.json")["profile"],
+    return dict(screen=MAIN_MENU,profile=load(CATALOGUE/"wasm-menus.json")["profile"],
         specification=specification,
+        evidenceEnvironmentError=evidence_error,
         historicalCoverageSpecification=coverage.get("productEvidenceSpecification", coverage["specification"]),
         owners=owners,fields={f:fields[f] for f in sorted(used)},bindings=bindings,
         counting="One row per distinct owner, canonical field, applicable state and edit scope. Original/default is the reset source, not another editable slot. Guards in the field's domain still apply.",
@@ -1894,7 +1943,7 @@ def inventory():
             observedWithValidEvidence=sum(b["validatedDevelopmentEvidence"] for b in bindings),
             independentlyObservedNumericEdits=sum(bool(b["observedEdit"]) for b in bindings)),
         numericEvidence=dict(run=observations.get("run"),build=observations.get("studio"),engine=observations.get("engine"),
-            path="out/test-runs/embedded-engine/observations.json",currentStudioBuild=actual_build is not None and observations.get("studio")==actual_build),
+            path="out/test-runs/embedded-engine/observations.json",currentStudioBuild=embedded_current),
         readoutEvidence=dict(current=bool(checked_owners),receipts=identity_receipts),
         sourceEvidence=source_area, placementEvidence=placement_area, captionAnchorEvidence=caption_anchor_area, captionTransformEvidence=transform_area, screenLayoutEvidence=layout_area,
         sizingEvidence=sizing_area, captionBoundsEvidence=caption_bounds_area, hitAreaEvidence=hit_area,
@@ -2009,7 +2058,334 @@ def consumer(family, field, mode):
     return "Document and authoring service → "+family+" presenter → Design and reVC frontend"
 
 
+OWNER_FAMILY = {
+    "Text": 1, "Image": 2, "Panel": 3, "Rectangle": 3, "Polygon": 4, "Shadow": 4,
+    "Button": 5, "Menu Text": 5, "Toggle": 6, "Choice Selector": 7, "Slider": 8,
+    "Segmented Meter": 8, "Progress": 9, "List": 10, "Scrollbar": 11, "Save Slot": 12,
+    "Key Binding Table": 13, "Key Capture Field": 13, "Binding Row": 13, "Skin List": 14,
+    "3D Preview": 14, "Radio Selector": 15, "Statistics": 16, "Briefs": 16, "Game Map": 17,
+    "Map Legend": 17, "Marker Group": 17, "Crosshair": 17, "Controller Diagram": 18,
+    "Message": 19, "Highlight": 20, "Cursor": 21, "Container": 22, "Backdrop": 23,
+    "Stage": 24,
+}
+
+# Studio facilities are developer-owned surfaces, not game documents. Point
+# to their real entry point and keep pending interfaces explicit.
+SURFACES = {
+    "shell": ("Application Window, Menu Bar and Toolbar", "src/studio/renderer/studio.tsx"),
+    "connection": ("Connect Game and Native File Pickers", "src/studio/renderer/connect-dialog.tsx"),
+    "documents": ("Documents and Tabs", "src/studio/renderer/documents.tsx"),
+    "elements": ("Elements", "src/studio/renderer/features/interface-tool/elements/elements.tsx"),
+    "properties": ("Properties and Actions Inspector", "src/studio/renderer/element-properties.tsx"),
+    "assets": ("Assets and Shared Designs", "src/studio/renderer/assets-browser.tsx"),
+    "design": ("Design, Selection, Alignment, Snapping, Zoom and Pan", "src/studio/renderer/design-canvas.tsx"),
+    "navigation": ("Navigation Map", "src/studio/renderer/navigation-map.tsx"),
+    "history": ("History, Persistence and Recovery", "src/studio/renderer/history.tsx"),
+    "insert": ("Add Element", "src/studio/renderer/preset-insertion.ts"),
+    "resources": ("Image and Resource Pickers", "src/studio/renderer/image-resource-picker.tsx"),
+    "fonts": ("Font Picker", "src/studio/renderer/font-family-picker.tsx"),
+    "colour": ("Colour Picker", "src/studio/renderer/components/ui/color-picker.tsx"),
+    "language": ("Game Language", "src/services/connect.py"),
+    "view-options": ("View Options, Preview State and Drawing Guides", "src/studio/renderer/drawing-guides.tsx"),
+    "diagnostics": ("Diagnostics and Service Boundary", "src/studio/main/index.cjs"),
+    "embedded": ("Embedded Play Game", "src/studio/runtime-host/server.cjs"),
+    "export": ("Web ZIP Export", None),
+}
+
+LIFECYCLE = {
+    "LoadingScreen": ("Loading and Startup Artwork", "engine/revc/src/core/main.cpp:653", {
+        "image": ("Image", "LoadSplash", {"sp.loading.image":"LOADSC0 unless RANDOMSPLASH", "sp.loading.imageTint":[255,255,255,255]}),
+        "progress": ("Progress", "NumberOfChunksLoaded / TOTALNUMCHUNKS", {"sp.loading.value":0, "sp.loading.left":40,
+            "sp.loading.right":40, "sp.loading.randomRun":440, "sp.loading.bottom":14, "sp.loading.height":5}),
+        "progress/border": ("Rectangle", "CSprite2d::DrawRect", {"sp.loading.border":[40,53,68,255], "sp.loading.borderThickness":1}),
+        "progress/track": ("Rectangle", "CSprite2d::DrawRect", {"sp.loading.track":[155,50,125,255]}),
+        "progress/fill": ("Rectangle", "CSprite2d::DrawRect", {"sp.loading.fill":[255,150,225,255]}),
+        "status/primary": ("Text", "CHATTYSPLASH str1", {"sp.loading.status1":None, "sp.loading.status":[255,255,255,255]}),
+        "status/secondary": ("Text", "CHATTYSPLASH str2", {"sp.loading.status2":None, "sp.loading.statusGap":22}),
+    }),
+    "LoadingIslandScreen": ("Island Loading Splash", "engine/revc/src/core/main.cpp:761", {
+        "image": ("Image", "LoadSplash(nil)", {"sp.loading.islandImage":"Reuse current splash", "sp.loading.imageTint":[255,255,255,255]}),
+        "background": ("Rectangle", "CSprite2d::DrawRect", {"surface.color":[0,0,0,255]}),
+    }),
+    "PlayMovieInWindow": ("Opening Movies", "engine/revc/src/skel/win/win.cpp:2289", {
+        "movie": ("Movie", "Windows startup lifecycle", {"sp.startup.movie":["movies/Logo.mpg", "movies/GTAtitles.mpg"]}),
+    }),
+}
+
+DEVELOPMENT_SEQUENCE = (
+    MAIN_MENU, "MENUPAGE_NEW_GAME", "MENUPAGE_OPTIONS", "MENUPAGE_SOUND_SETTINGS", "MENUPAGE_DISPLAY_SETTINGS",
+    "MENUPAGE_GRAPHICS_SETTINGS", "MENUPAGE_CONTROLLER_PC", "MENUPAGE_MOUSE_CONTROLS", "MENUPAGE_KEYBOARD_CONTROLS",
+    "MENUPAGE_SKIN_SELECT", "MENUPAGE_PAUSE_MENU", "MENUPAGE_NEW_GAME_RELOAD", "MENUPAGE_CHOOSE_LOAD_SLOT",
+    "MENUPAGE_LOAD_SLOT_CONFIRM", "MENUPAGE_LOADING_IN_PROGRESS", "MENUPAGE_LOAD_FAILED", "MENUPAGE_CHOOSE_SAVE_SLOT",
+    "MENUPAGE_SAVE_OVERWRITE_CONFIRM", "MENUPAGE_SAVING_IN_PROGRESS", "MENUPAGE_SAVE_SUCCESSFUL", "MENUPAGE_SAVE_CUSTOM_WARNING",
+    "MENUPAGE_SAVE_CHEAT_WARNING", "MENUPAGE_SAVE_UNUSED", "MENUPAGE_SAVE_FAILED", "MENUPAGE_SAVE_FAILED_2",
+    "MENUPAGE_CHOOSE_DELETE_SLOT", "MENUPAGE_DELETE_SLOT_CONFIRM", "MENUPAGE_DELETING_IN_PROGRESS", "MENUPAGE_DELETE_SUCCESSFUL",
+    "MENUPAGE_STATS", "MENUPAGE_BRIEFS", "MENUPAGE_MAP", "HUD", "MENUPAGE_MISSION_RETRY", "MENUPAGE_EXIT", "MENUPAGE_OUTRO",
+    *LIFECYCLE,
+)
+
+
+def raw_screen_declarations(lines):
+    start = lines.index('<a id="screen-inventory"></a>')
+    entries = {}
+    current_screen = None
+    for number, line in enumerate(lines[start:], start + 1):
+        if line.startswith("### ") and entries:
+            break
+        marker = re.fullmatch(r"#### `([A-Z][A-Z_0-9]+)`", line)
+        if marker:
+            current_screen = "MENUPAGE_" + marker[1]
+            entries[current_screen] = {"line": number}
+        if current_screen and line.startswith("**Rendered parts.**"):
+            entries[current_screen]["renderer"] = line.removeprefix("**Rendered parts.** ")
+    return entries
+
+
+def binding_record(owner, field, scope, contract, fields, *, access="edit", state="normal", implementation="Source registered"):
+    canonical = fields.get(field, {})
+    runtime = not field.startswith(("core.", "editor."))
+    return dict(owner=owner["id"], field=field, scope=scope, state=state, access=access,
+                requirement=canonical.get("requirement"), specificationLine=canonical.get("line"),
+                contract=contract, consumer=owner.get("source"), editorImplementation=implementation,
+                editorVerification="Pending", runtimeIntegration="Open" if runtime else "Not Applicable",
+                runtimeVerification="Pending" if runtime else "Not Applicable")
+
+
+def owner_bindings(owner, originals, definitions, fields, *, preset=None):
+    id_ = owner["id"]
+    defaults = originals.get(id_, {})
+    output = {}
+
+    def add(field, scope, contract, access="edit", state="normal"):
+        output[field, scope, state] = binding_record(owner, field, scope, contract, fields, access=access, state=state)
+
+    def authored_contract(field, spec, *, shared=False):
+        contract = {key: value for key, value in spec.items() if key != "original"}
+        contract["default"] = defaults.get(field, spec.get("original"))
+        contract["reset"] = ("Reset to Creation Defaults" if preset or shared else "Reset to Original or applicable Shared Design")
+        presentation = definitions.get(field) or definitions.get(field.split(".", 2)[-1] if field.startswith("state.") else field)
+        if presentation:
+            contract["presentation"] = presentation["fields"][0]
+        contract["persistence"] = "Shared Design definition" if shared else "Authoring journal"
+        return contract
+
+    for readout in owner.get("readouts", []):
+        add(readout["id"], "source", {"control": "Readout", "default": readout["value"]}, "read")
+    if preset or id_ in authoring.SOURCE_NAME_OWNERS:
+        add("core.name", "editor", {"default": owner["name"], "reset": "Original or Creation Defaults"}, "editor")
+    if authoring.has_menu_editor_flags(id_) or preset:
+        for field, default in (("editor.lock", False), ("editor.visible", 1)):
+            add(field, "editor", {"default": default, "persistence": "Document editor metadata"}, "editor")
+    domain = authoring.numeric_fields(id_, preset)
+    stored = domain.keys() | defaults.keys()
+    kind = authoring.shared_kind(id_, preset)
+    shared = authoring.shared_fields(kind) if kind else set()
+    if not preset and kind not in authoring.SOURCE_STYLE:
+        if kind == "image":
+            shared = {target for field in shared if (target := authoring.shared_image_target(id_, field))}
+        shared &= stored
+    for field in sorted(stored | shared):
+        spec = domain.get(field, {})
+        state = "normal"
+        canonical = field
+        parts = field.split(".", 2)
+        if len(parts) == 3 and parts[0] == "state":
+            _, state, canonical = parts
+        if canonical not in definitions:
+            continue
+        scope = "screen" if owner["kind"] == "screen" else "instance"
+        if field in stored:
+            add(canonical, scope, authored_contract(field, spec), state=state)
+        if field in shared:
+            add(canonical, "shared-definition", authored_contract(field, spec, shared=True), state=state)
+
+    if setting := authoring.SETTING_ROWS.get(id_):
+        options = [key for key, kind in authoring.SETTING_TYPES.items() if kind == setting["type"]]
+        add(authoring.SETTING_FIELD, "instance", dict(control="Combobox", default=setting["id"], options=options,
+            reset="Reset to Original", provider=setting, setter="src/services/authoring.py#validate_setting_assignment"))
+    if entry := owner.get("entry"):
+        action = entry["action"]
+        if action not in {"MENUACTION_LABEL", "MENUACTION_NOTHING"}:
+            for field in sorted(SOURCE_ACTION_FIELDS):
+                value = {"behavior.action":action, "behavior.target":entry["target"], "behavior.trigger":"activate"}[field]
+                assignable = action == "MENUACTION_CHANGEMENU" and field != "behavior.trigger"
+                contract = interaction_contract(field, entry, "instance") if assignable else {"control": "Readout", "default": value}
+                add(field, "instance", contract, "edit" if assignable else "read")
+    return list(output.values())
+
+
+def owner_record(row, originals, families):
+    family = OWNER_FAMILY.get(row["type"])
+    if row.get("entry", {}).get("saveSlotValue") in range(2, 10):
+        family = 12
+    elif row["type"] == "Menu Entry" and row.get("entry", {}).get("action") not in {None, "MENUACTION_NOTHING"}:
+        family = 5
+    defaults = originals.get(row["id"], {})
+    values = {"creationDefaults" if row["kind"] == "instance" else "sourceDefaults": defaults}
+    return {**row, **values, "family": families[family - 1]["requirement"] if family else None,
+            "availability": "Source registered"}
+
+
+def provider_owner(id_, parent):
+    return dict(id=id_, screen=id_.partition("/")[0], parent=parent, kind="provider",
+                name=id_.rsplit("/", 1)[-1], type="Text" if id_ in authoring.SOURCE_WORDING_KEYS else "",
+                source=authoring.SOURCE_WORDING_KEYS.get(id_), children=[], readouts=[])
+
+
+def authored_owner(id_, parent, preset, name):
+    return dict(id=id_, screen=id_.partition("/")[0], parent=parent, kind="instance", name=name,
+                type=authoring.PRESETS[preset]["type"].removesuffix("Element"), source="Creation Defaults",
+                children=[], readouts=[])
+
+
+def lifecycle_projection(id_, fields, families):
+    name, source, parts = LIFECYCLE[id_]
+    owners = [dict(id=id_, screen=id_, name=name, kind="lifecycle", type="Stage", source=source,
+                   family=families[23]["requirement"], parent=None)]
+    bindings = []
+    readouts = {"sp.loading.value", "sp.loading.status1", "sp.loading.status2", "sp.startup.movie"}
+    for path, (type_, consumer, defaults) in parts.items():
+        owner = f"{id_}/{path}"
+        parent_path = path.rpartition("/")[0]
+        parent = id_ + "/" + parent_path if parent_path in parts else id_
+        record = dict(id=owner, screen=id_, name=path, kind="source-part", type=type_, source=consumer,
+                      family=families[OWNER_FAMILY.get(type_, 24) - 1]["requirement"], parent=parent, sourceDefaults=defaults)
+        owners.append(record)
+        bindings.extend(binding_record(record, field, "source" if field in readouts else "instance",
+                        {"default": default, "renderer": source}, fields, access="read" if field in readouts else "edit",
+                        implementation="Open") for field, default in defaults.items())
+    return owners, bindings
+
+
+def screen_features(owners, bindings, routes):
+    core = defaultdict(set)
+    specific = defaultdict(list)
+    for binding in bindings:
+        prefix = binding["field"].split(".", 1)[0]
+        core[prefix].add(binding["owner"])
+    for owner in owners:
+        if owner.get("family"):
+            specific[owner["family"]].append(owner["id"])
+    return dict(core={key: sorted(values) for key, values in sorted(core.items())}, screenSpecific=dict(specific),
+                crossScreen={route["id"]: route["target"] for route in routes})
+
+
+def inventory(screen_id=None, *, authored_instances=None):
+    index = requirement_index()
+    lines, _, specification, requirements, fields = index
+    catalogue = load(CATALOGUE / "wasm-menus.json")
+    compiled = {row["id"]: row for row in catalogue["screens"]}
+    connected = {**compiled, authoring.HUD_CAPTIONS["screen"]["id"]: authoring.HUD_CAPTIONS["screen"]}
+    declarations = raw_screen_declarations(lines)
+    original_ids = [id_ for id_ in requirements if id_.startswith("A/family/")]
+    presentation = load(CATALOGUE / "inspector-presentation.json")
+    if original_ids != ["A/family/" + family["family"] for family in presentation["families"]]:
+        raise ValueError("Reconcile the screen family projection with the original 24-family order")
+    families = [{**family, "requirement": id_} for family, id_ in zip(presentation["families"], original_ids, strict=True)]
+    definitions = field_decisions(presentation)
+    source = json.loads(subprocess.check_output(["node", "tools/screen_owners.mjs"], cwd=CATALOGUE.parent.parent))
+    originals = authoring.source_originals()
+    owner_rows = {row["id"]: row for row in source["owners"]}
+    parents = {**authoring.PARENTS, **{key: value[0] for key, value in authoring.PROMPT_RESOURCES.items()}}
+    for id_ in sorted(set(parents) | set(originals)):
+        if id_ not in owner_rows and "/" in id_ and id_.partition("/")[0] in connected:
+            owner_rows[id_] = provider_owner(id_, parents.get(id_, id_.rsplit("/", 1)[0]))
+    for id_, instance in (authored_instances or {}).items():
+        if not authoring.authored_instance(id_) or instance.get("preset") not in authoring.PRESETS:
+            raise ValueError("Use a validated Studio authoring snapshot with stable authored owner IDs")
+        owner_rows[id_] = authored_owner(id_, instance["parent"], instance["preset"], instance["name"])
+        owner_rows[id_]["preset"] = instance["preset"]
+        originals[id_] = authoring.creation_defaults({"preset": instance["preset"], "creation": instance.get("creation", {})})
+    by_screen = defaultdict(list)
+    for row in owner_rows.values():
+        by_screen[row["screen"]].append(owner_record(row, originals, families))
+    routes = defaultdict(list)
+    for edge in source["navigation"]["edges"]:
+        routes[edge["source"]].append(edge)
+
+    discovered = dict.fromkeys([*connected, *declarations, "MENUPAGE_DISABLED", *LIFECYCLE])
+    sequence = [id_ for id_ in dict.fromkeys([*DEVELOPMENT_SEQUENCE, *discovered]) if id_ in discovered]
+    if screen_id is not None and screen_id not in discovered:
+        raise ValueError(f"Unknown source screen {screen_id}")
+    screens = {}
+    for order, id_ in enumerate(sequence):
+        if screen_id is not None and id_ != screen_id:
+            continue
+        declaration = declarations.get(id_)
+        menu = connected.get(id_)
+        reason = {"MENUPAGE_LANGUAGE_SETTINGS": "Original Prompt excludes in-game language settings from the adapted product",
+                  "MENUPAGE_NONE": "Source resolver sentinel with no independent screen renderer",
+                  "MENUPAGE_DISABLED": "Source disabled sentinel with no document"}.get(id_)
+        kind = "source-declaration" if not menu else "screen"
+        name = menu["name"] if menu else id_
+        if id_ in LIFECYCLE:
+            kind = "lifecycle"
+            name, source_path, _ = LIFECYCLE[id_]
+            declaration = {"renderer": id_, "source": source_path}
+        applicability = "Not Applicable" if reason else "Applicable" if menu or kind == "lifecycle" else "Review alternate profile"
+        owners = by_screen[id_]
+        status = dict(id=id_, name=name, order=order, kind=kind,
+                      applicability=applicability, applicationReason=reason, inventoryComplete=False,
+                      compiled=id_ in compiled, declaration=declaration, states=source["states"].get(id_, []),
+                      routes=routes[id_])
+        if id_ == MAIN_MENU:
+            details = main_menu_details(index, compiled[MAIN_MENU])
+            # Keep its specialized stock contracts and enrich their owners from the
+            # same selection projection used by every Studio document.
+            stock = {MAIN_MENU + ("/" + entry["path"] if entry["path"] else ""): entry for entry in details.pop("owners")}
+            owners = [{**owner, **stock.get(owner["id"], {}), "parent": owner["parent"]} for owner in owners]
+            bindings = details["bindings"]
+            for binding in bindings:
+                field = details["fields"][binding["field"]]
+                binding["requirement"] = field.get("requirement") or "A/case/" + field["presentation"]["case"]
+            bindings.extend(binding for owner in owners if owner["id"] not in stock
+                            for binding in owner_bindings(owner, originals, definitions, fields, preset=owner.get("preset")))
+            details["counts"].update(bindings=len(bindings), owners=len(owners))
+            screens[id_] = {**details, **status, "owners": owners,
+                            "features": screen_features(owners, bindings, routes[id_])}
+            continue
+        if kind == "lifecycle":
+            owners, bindings = lifecycle_projection(id_, fields, families)
+        else:
+            bindings = [binding for owner in owners for binding in owner_bindings(owner, originals, definitions, fields, preset=owner.get("preset"))]
+        screens[id_] = {**status, "owners": owners, "bindings": bindings,
+            "features": screen_features(owners, bindings, routes[id_]),
+            "exclusions": {"screen": reason} if reason else {},
+            "counts": {"owners": len(owners), "bindings": len(bindings)}}
+    if screen_id:
+        return screens[screen_id]
+    surfaces = {id_: dict(id=id_, name=name, source=path, inventoryComplete=False,
+                          stoppedEditorApplicable=id_ not in {"embedded", "export"},
+                          implementation="Source registered" if path else "Deferred until Gate A")
+                for id_, (name, path) in SURFACES.items()}
+    features = {category: sorted({feature for screen in screens.values() for feature in screen["features"][category]})
+                for category in ("core", "screenSpecific", "crossScreen")}
+    features["system"] = ["installation", "source-catalogue", "authoring-journal", "electron-bridge",
+                          "embedded-host", "diagnostics", "export", "release-verification"]
+    return dict(profile=catalogue["profile"], upstream=catalogue["upstream"], specification=specification,
+                inventoryComplete=False, screens=screens, surfaces=surfaces, families=families,
+                fields=fields, features=features, presets=authoring.PRESETS, navigationNotices=source["navigation"]["notices"],
+                counts=dict(screens=len(screens), compiledScreens=len(compiled), connectedScreens=len(connected),
+                    surfaces=len(surfaces), families=len(families), owners=sum(s["counts"]["owners"] for s in screens.values()),
+                    bindings=sum(s["counts"]["bindings"] for s in screens.values())))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("screen", nargs="?", help="Original screen ID")
+    parser.add_argument("--authored-snapshot", type=Path, help="Explicit isolated authoring snapshot JSON")
+    args = parser.parse_args()
+    snapshot = load(args.authored_snapshot) if args.authored_snapshot else {}
+    instances = {id_: record[authoring.INSTANCE] for id_, record in snapshot.get("overrides", {}).items()
+                 if authoring.INSTANCE in record}
+    report = inventory(args.screen, authored_instances=instances)
+    if args.screen:
+        print(json.dumps(report, indent=2))
+    else:
+        path = STATE / "screen-inventory.json"
+        save(path, report)
+        print(json.dumps({"output": str(path), **report["counts"]}))
+
+
 if __name__ == "__main__":
-    report = inventory()
-    save(STATE / "main-menu-bindings.json",report)
-    print(json.dumps(report["counts"]))
+    main()

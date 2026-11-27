@@ -168,7 +168,8 @@ SHARED_FILES = ("Prompt.md", "package.json", "package-lock.json", "tsconfig.json
 BANK_SAMPLER = "tools/bank_font_fixture.py"
 # Data-only registrations bind each area's own assertions below. The remaining
 # readers operate on finished observations, and never run inside a journey.
-OFFLINE_FILES = {"tools/editor_areas.py", "tools/product_gate.py", "tools/main_menu_inventory.py",
+OFFLINE_FILES = {"tools/editor_areas.py", "tools/product_gate.py", "tools/screen_inventory.py",
+                 "tools/screen_owners.mjs", "tools/screen_progress.py",
                  "tools/control_contracts.py", "tools/control_indirect.py", "tools/control_inventory.py",
                  "tools/control_journeys.py", "tools/control_sites.cjs", "tools/control_sources.py",
                  "tools/editor_triage.py", "scripts/profile_editor_run.py", "scripts/test_verify_editor_batch.py"}

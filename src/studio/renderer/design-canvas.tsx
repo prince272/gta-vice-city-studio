@@ -1577,7 +1577,8 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
     setPreviewFocus({id,preferred:preferredFocus})
   }
   const rows=resolveRows(undefined,focused,invalidHover?undefined:hovered,invalidPress?undefined:pressed)
-  const visualStyles=new Map([...headings.keys(),mainLogo,...authoredImages.map(image=>image.id)].map(id=>
+  const visualOwners:MovableElement[]=[...headings.keys(),mainLogo,...authoredImages.map(image=>image.id)]
+  const visualStyles=new Map(visualOwners.map(id=>
     [id,resolveVisualStyle(id,focused,invalidHover?undefined:hovered,invalidPress?undefined:pressed)] as const))
   const logoProjection=logoViewProjection(preview,logoAnchorX,logoAnchorY)
   const authoredById=new Map<string,DesignImageDraw>(authoredImages.map(image=>[image.id,image]))

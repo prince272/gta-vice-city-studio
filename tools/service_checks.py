@@ -90,7 +90,9 @@ PRODUCT_SUITES = (
 
 SUITES = PRODUCT_SUITES + (
     Suite("focused-acceptance", "Editor acceptance, interrupted runs and retained evidence",
-          "tests/integration/test_focused_acceptance.py", ("tools/studio.py", "tools/product_gate.py")),
+          "tests/integration/test_focused_acceptance.py", ("tools/studio.py", "tools/product_gate.py", "tools/development_evidence.py")),
+    Suite("screen-development", "Screen tracking, focused planning and independent progress",
+          "tests/integration/test_screen_development.py", ("tools/screen_progress.py", "tools/editor_areas.py", "docs/defects.json")),
     Suite("editor-batch", "Feedback isolation, scheduling and area dependencies",
           "scripts/test_verify_editor_batch.py", ("scripts/verify_editor_batch.py", "tools/editor_evidence.py")),
     Suite("editor-change-impact", "Changed paths and the stopped-area dependency graph",

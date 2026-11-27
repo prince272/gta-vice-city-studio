@@ -738,7 +738,7 @@ class AuthoredDictionary(unittest.TestCase):
             owners = [first, second]
             baseline = open_record(folder, "actions")
             self.assertNotEqual(*(baseline["overrides"][key]["behavior.target"] for key in owners))
-            for fields in (dict(elements=[first, ROW_IDS[0]], target=None),
+            for fields in (dict(elements=[first, MAIN + "/cursor"], target=None),
                            dict(elements=owners, target="unregistered"), dict(elements=owners)):
                 with self.assertRaises(ValueError):
                     edit("behavior", expectedRevision=revision, **fields)

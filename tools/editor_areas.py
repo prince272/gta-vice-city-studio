@@ -496,6 +496,88 @@ EDITOR_AREAS = {
 }
 
 
+# Additional screens observed by a journey, including screens built from
+# provider IDs inside the test. A navigation destination alone is insufficient.
+SCREEN_AREA_GROUPS = {
+    "MENUPAGE_START_MENU": (
+        "persistence-recovery", "inspector-appearance-measures", "inspector-selection-colours",
+        "inspector-stroke", "inspector-visual-pickers", "shared-definition-names",
+        "shared-caption-typography", "shared-caption-metrics", "shared-caption-layout",
+        "shared-caption-font-hit", "shared-caption-font-variants", "shared-caption-effects",
+        "shared-heading-passes", "shared-image-cursor-parts", "shared-cursor-shadow-offsets",
+        "shared-image-design", "caption-translations", "caption-upgrade", "game-language", "studio-feedback",
+        "number-format", "canvas-wheel-controls", "source-names", "caption-ink", "design-navigation-targets",
+        "navigation-map", "assets-search", "shared-definition-uses", "authored-caption-typography",
+        "authored-row-typography", "design-text-density", "studio-font-recovery", "element-accessibility",
+        "tree-selection", "element-tree-insertion", "element-search", "shared-container-design",
+        "container-size-limits", "button-artwork-composition", "button-artwork-mask", "button-artwork-layout",
+        "button-artwork-uv", "button-artwork-sampling", "button-artwork-size", "caption-overflow",
+        "shared-caption-padding", "shared-caption-position", "linked-image-precision", "background-position",
+        "backdrop-overflow", "backdrop-padding", "reusable-insertion", "document-transition", "tree-commands",
+        "clipped-visual-focus", "canvas-selection", "source-asset-uses", "font-uses", "previous-screen-language",
+        "previous-screen-typography", "visual-command", "visual-actions", "selection-duplicate",
+        "shared-highlight-paint", "shared-backdrop-layout", "source-part-styles", "shared-caption-content",
+        "linked-caption-modes", "shared-caption-size", "image-size", "backdrop-size", "backdrop-anchors",
+        "backdrop-transforms", "caption-transforms", "caption-anchors", "caption-size-limits", "container-flow",
+        "authored-visual-conditions", "shared-frame-design", "image-visibility-recovery", "cursor-flip-recovery",
+    ),
+    "MENUPAGE_NEW_GAME": ("standard-menu-preview", "previous-screen-typography", "caption-size-limits"),
+    "MENUPAGE_OPTIONS": (
+        "document-insertion", "ordinary-menu-focus", "caption-translations", "game-language", "studio-tabs",
+        "standard-menu-typography", "source-names", "design-navigation-targets", "design-text-density",
+        "studio-font-recovery", "standard-menu-preview", "tree-selection", "document-transition",
+        "clipped-visual-focus", "previous-screen-typography", "visual-actions", "caption-size-limits",
+    ),
+    "MENUPAGE_SOUND_SETTINGS": ("radio-selector", "ordinary-menu-focus", "caption-translations", "studio-tabs"),
+    "MENUPAGE_DISPLAY_SETTINGS": ("standard-menu-preview", "studio-feedback"),
+    "MENUPAGE_GRAPHICS_SETTINGS": ("graphics-settings",),
+    "MENUPAGE_CONTROLLER_PC": ("controller-setup", "ordinary-menu-focus"),
+    "MENUPAGE_MOUSE_CONTROLS": ("mouse-settings",),
+    "MENUPAGE_KEYBOARD_CONTROLS": ("keyboard-controls",),
+    "MENUPAGE_SKIN_SELECT": ("source-names",),
+    "MENUPAGE_PAUSE_MENU": ("standard-menu-preview", "source-names", "shared-definition-uses"),
+    "MENUPAGE_CHOOSE_LOAD_SLOT": ("standard-menu-preview", "source-names"),
+    "MENUPAGE_LOAD_SLOT_CONFIRM": ("confirmation-design",),
+    "MENUPAGE_LOADING_IN_PROGRESS": ("file-progress", "file-status-paint", "element-search"),
+    "MENUPAGE_LOAD_FAILED": ("element-search",),
+    "MENUPAGE_CHOOSE_SAVE_SLOT": ("standard-menu-preview", "confirmation-design", "element-search"),
+    "MENUPAGE_SAVE_OVERWRITE_CONFIRM": ("confirmation-design", "element-search"),
+    "MENUPAGE_SAVING_IN_PROGRESS": ("file-progress", "file-status-paint"),
+    "MENUPAGE_SAVE_CUSTOM_WARNING": ("confirmation-design",),
+    "MENUPAGE_SAVE_UNUSED": ("source-names",),
+    "MENUPAGE_SAVE_FAILED_2": ("confirmation-design", "element-search"),
+    "MENUPAGE_CHOOSE_DELETE_SLOT": ("standard-menu-preview",),
+    "MENUPAGE_DELETING_IN_PROGRESS": ("file-progress", "file-status-paint"),
+    "MENUPAGE_DELETE_SUCCESSFUL": ("element-search",),
+    "MENUPAGE_STATS": ("studio-tabs", "standard-menu-preview", "element-search"),
+    "MENUPAGE_BRIEFS": ("standard-menu-preview",),
+    "MENUPAGE_MAP": ("game-map",),
+    "HUD": ("hud-bank-font",),
+    "MENUPAGE_MISSION_RETRY": ("confirmation-design",),
+    "MENUPAGE_EXIT": (
+        "caption-translations", "standard-menu-typography", "source-names", "confirmation-design",
+        "element-search", "previous-screen-language", "previous-screen-typography", "visual-actions", "caption-size-limits",
+    ),
+    "MENUPAGE_OUTRO": ("source-asset-uses", "stage-asset-use", "outro-image", "outro-paint", "outro-stage"),
+    "MENUPAGE_DEBUG_MENU": ("legacy-menu-design",),
+    "MENUPAGE_CONTROLLER_PC_OLD1": ("legacy-menu-design", "caption-translations"),
+    "MENUPAGE_CONTROLLER_PC_OLD2": ("legacy-menu-design", "element-search"),
+    "MENUPAGE_CONTROLLER_PC_OLD3": ("legacy-menu-design", "source-names"),
+    "MENUPAGE_CONTROLLER_PC_OLD4": ("legacy-menu-design",),
+    "MENUPAGE_CONTROLLER_DEBUG": ("legacy-menu-design",),
+}
+
+CATALOGUE_REGRESSIONS = ("screen-discovery", "stock-control-inventory")
+
+
+def screen_editor_areas(screen, areas=None):
+    """Use stable receipt keys and registry order for focused screen checks."""
+    registry = EDITOR_AREAS if areas is None else areas
+    associated = set(SCREEN_AREA_GROUPS.get(screen, ()))
+    return tuple(area for area in registry if area in associated or
+                 screen == "MENUPAGE_START_MENU" and area.startswith("main-menu-"))
+
+
 def resolve_editor_area(name, areas=None):
     """Resolve an unambiguous screen-neutral alias to its stable receipt key."""
     registry = EDITOR_AREAS if areas is None else areas

@@ -7,6 +7,7 @@ import sys
 
 import build
 import candidate
+from installation import digest
 from storage import ROOT
 
 
@@ -91,6 +92,27 @@ def presence_check(root, identity, paths, action):
                  action, missing=missing)
 
 
+def engine_build_check(root):
+    build_dir = root / "out/game-builds/wasm-release"
+    try:
+        record = metadata(root / "docs/local-state/engine-build.json")
+        expected = {
+            root / "tools/patches/studio-diagnostics.patch": record["patch"],
+            build_dir / "compile_commands.json": record["compileCommands"],
+            build_dir / "src/studio-design.mjs": record["designLoader"],
+            build_dir / "src/studio-design.wasm": record["design"],
+            build_dir / "src/reVC.js": record["artifacts"]["reVC.js"],
+            build_dir / "src/reVC.wasm": record["artifacts"]["reVC.wasm"],
+        }
+        matches = (record["upstream"] == build.PIN and record["sdk"] == build.SDK_PIN
+                   and all(digest(path) == expected_hash for path, expected_hash in expected.items()))
+    except (KeyError, TypeError, ValueError, OSError, RecursionError):
+        matches = False
+    return check("build.engine", matches, "patch, flags and emitted SHA-256",
+                 "Matches engine build record" if matches else "Missing, stale or unreadable engine build",
+                 "Inspect the source patch and run python tools/studio.py build, then refresh the catalogue and Studio build.")
+
+
 def version_output(command, pattern):
     try:
         result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -135,6 +157,7 @@ def health_report():
                                r"([0-9a-f]{40})") if (ROOT / path / ".git").exists() else None)
         checks.append(check("pin." + name, head == pin, "Git HEAD", head or "Checkout identity unavailable",
                             "Inspect the checkout against its build.py pin and preserve local changes.", expected=pin))
+    checks.append(engine_build_check(ROOT))
     try:
         renderer = candidate.current(editor_only=True)
     except (AttributeError, KeyError, ValueError, TypeError, OSError, RecursionError):

@@ -10,12 +10,6 @@ from urllib.parse import unquote, urlsplit
 
 
 ROOT = Path(__file__).resolve().parents[1]
-# This archive is a byte-preserved historical handoff. Its Display Settings link
-# identified a separate worktree belonging to the author of that observation.
-ARCHIVED_WORKTREE = (
-    "docs/continuation-through-2026-11-24.md",
-    "../gta-vice-city-studio-editor-worktrees/design-previews/docs/continuation.md",
-)
 LINK = re.compile(r"""\]\(\s*(?:<([^>]+)>|((?:[^\s()]|\([^()]*\))+))(?:\s+["'][^"']*["'])?\s*\)""")
 DEFINITION = re.compile(r"^ {0,3}\[[^\]]+\]:\s*(?:<([^>]+)>|(\S+))")
 ANCHOR = re.compile(r"""<a\s+(?:id|name)=["']([^"']+)["']""", re.I)
@@ -74,9 +68,6 @@ def audit(root, files):
         target = posixpath.normpath(posixpath.join(posixpath.dirname(source), path)) if path else source
         if url.scheme or path.startswith(("/", "\\")):
             error = "absolute or unsupported link"
-        elif (source, target) == ARCHIVED_WORKTREE:
-            counts["historicalWorktree"] += 1
-            continue
         elif target.startswith("out/"):
             counts["localOutput"] += 1
             continue
@@ -97,11 +88,17 @@ def audit(root, files):
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--tracked", action="store_true", help="exclude untracked, nonignored working-tree additions")
+    parser.add_argument("--tracked", action="store_true",
+                        help="require the tracked file list to match the documentation under review")
     args = parser.parse_args()
     extra = [] if args.tracked else ["--others", "--exclude-standard"]
     inventory = subprocess.check_output(["git", "ls-files", "-z", "--cached", *extra], cwd=ROOT)
     files = {file.decode("utf-8") for file in inventory.split(b"\0") if file}
+    if not args.tracked:
+        # A working-tree deletion removes the source document from review. Any
+        # remaining link to it is still checked and reported as a missing target.
+        deleted = subprocess.check_output(["git", "ls-files", "-z", "--deleted"], cwd=ROOT)
+        files.difference_update(file.decode("utf-8") for file in deleted.split(b"\0") if file)
     report = audit(ROOT, files)
     print(json.dumps(report, indent=2))
     return int(bool(report["problems"]))

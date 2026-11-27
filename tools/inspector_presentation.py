@@ -36,7 +36,7 @@ def check_picker_previews(root, service, assignments, catalogue):
         if owners.get(field.split(".", 2)[2] if field.startswith("state.") else field) != "swatch":
             raise ValueError(f"Register a colour swatch for {field}")
     for field in service.RESOURCE_FIELDS:
-        base = field.split(".", 2)[2] if field.startswith("state.") else field
+        base = field.split(".", 2)[2] if field.startswith("state.") and field not in assignments else field
         if owners.get(base) != ("mask" if base == "image.mask" else "image"):
             raise ValueError(f"Register a resource preview for {field}")
     for line in (root / "Prompt.md").read_text(encoding="utf-8-sig").splitlines():

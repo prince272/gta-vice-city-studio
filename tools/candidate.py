@@ -3,6 +3,7 @@ import hashlib
 import json
 from storage import ROOT, STATE, save
 from installation import digest
+from development_evidence import BASELINE
 
 
 def tree(files):
@@ -39,7 +40,7 @@ def verification_identity():
     coverage = json.loads((ROOT / "docs/coverage.json").read_bytes())["requirements"]
     mappings = {key: {k: row[k] for k in ("requiredAreas", "mapping", "assertions") if k in row}
                 for key, data in coverage.items() if (row := data.get("editorAcceptance"))}
-    return hashlib.sha256((tree(files) + json.dumps(mappings, sort_keys=True)).encode()).hexdigest()
+    return hashlib.sha256((BASELINE + tree(files) + json.dumps(mappings, sort_keys=True)).encode()).hexdigest()
 
 
 def compiled(editor_only=False):

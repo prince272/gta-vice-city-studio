@@ -13,7 +13,7 @@ const legacyScreens=new Set(["MENUPAGE_DEBUG_MENU","MENUPAGE_CONTROLLER_PC_OLD1"
   "MENUPAGE_CONTROLLER_PC_OLD3","MENUPAGE_CONTROLLER_PC_OLD4","MENUPAGE_CONTROLLER_DEBUG"])
 const debugFlags=new Set(["MENUACTION_SETDBGFLAG","MENUACTION_SWITCHBIGWHITEDEBUGLIGHT","MENUACTION_COLLISIONPOLYS","MENUACTION_SHOWHEADBOB"])
 const providers=[audio,display,mouse,graphics,controller]
-const helperScreens=["MENUPAGE_OPTIONS",...providers.map(p=>p.screen)]
+const helperScreens=["MENUPAGE_OPTIONS","MENUPAGE_STATS",...providers.map(p=>p.screen)]
 
 // Derive expected occurrences from compiled rows and each CMenuManager drawer's
 // source contract. This fixture never imports the tree builder or Design evaluator.

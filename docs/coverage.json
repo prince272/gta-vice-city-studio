@@ -1,5 +1,5 @@
 {
-  "specification": "2dafd1f0d63f51c98c0be34facfa10e808804faa5a9431229daa50fe40e1dc74",
+  "specification": "9520e01d83574c2671f54d639db1e7b4e5d4b3bee30241464e75f415144e56ec",
   "source": "Prompt.md (one-based lines; full rows/sections define applicability and expected result)",
   "targets": {
     "A": "Windows Electron Studio, isolated Design and embedded adapted reVC",
@@ -2011,7 +2011,7 @@
         "src/core/menu-document.ts",
         "src/studio/renderer/studio.tsx",
         "resources/catalogue/element-presets.json",
-        "tools/main_menu_inventory.py",
+        "tools/screen_inventory.py",
         "src/core/image-resources.ts"
       ],
       "tests": [
@@ -2021,7 +2021,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Continue remaining controls and owners, and verify the full inspector layouts across the 24 families.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -2801,7 +2800,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Verify nested geometry, clipping, input, per-DPI observations, one-transaction transforms and reVC parity.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -2996,8 +2994,7 @@
       "runtimeAcceptance": {
         "outcome": "Not Applicable",
         "reason": "This case executes in stopped Electron Studio; embedded behavior has its own cases."
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "A/case/FONT-04": {
       "gate": "A",
@@ -3940,13 +3937,8 @@
       "tests": [
         "node tests/e2e/window-layout.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/window-layout/observations.json",
-          "sha256": "fe1e7815896ae8c46176e86ad2b3c23f592ce37440ee86264da50a618af47ace"
-        }
-      ],
-      "result": "Failed",
+      "evidence": [],
+      "result": "Not Run",
       "next": "Recheck official dialog controls, tokens and focus on shell changes.",
       "editorAcceptance": {
         "mapping": "Partial"
@@ -3975,109 +3967,8 @@
         "node tests/e2e/window-layout.mjs",
         "node tests/e2e/embedded-engine.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/window-layout/observations.json",
-          "sha256": "fe1e7815896ae8c46176e86ad2b3c23f592ce37440ee86264da50a618af47ace"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/observations.json",
-          "sha256": "9484b3882aefbacaa2889edf475fa68817623a301452787d283c3adeb77d74f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/registered-menus.json",
-          "sha256": "fbe06a1edd2dea2208e0e4f458bdde424deaf213b3afe3de7acae79535fe7747"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/main-menu.png",
-          "sha256": "32ada697bc7b23f90af0d78bbbb6a070ca2b12291f1ed2873869f2a96dccc8cc"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/options.png",
-          "sha256": "d907690e56745e236b86ce1572f345d960ceb74278d74ac5ea79fd171d7a10ee"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-backdrop.png",
-          "sha256": "3df0ffc6d09ca269033333cdabd503868c51152bd32c6c77c5816b65aed1f5ca"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/document-strip.png",
-          "sha256": "ab086ca033bbf204815fcb7aa2a689c285b9ba2aa3c40656baa12c5a3768693d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-logo-moved.png",
-          "sha256": "328af382af866223efa6dfcb936df511b953ca5589f2b4e04e6e44f83290716e"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-moved.png",
-          "sha256": "ffce676073c4ad65606ed78cd8e04946091a169d12625f071a1bd86ffd3eef72"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restarted.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-typed-position.png",
-          "sha256": "ea138fec82e440e7532fe44c3ed0b3276208880b5a19f1162b9765ea46ccc8df"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-keyboard-move.png",
-          "sha256": "ccdde696a431bca7a97fd3cc2bf8ccf1ada3d8a6bfc034d7d269682bd10573f2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-800x600.png",
-          "sha256": "d1077ae3b814b57acf22e3368c6f3bc74e30cca5a80aeb5cd2ca779624f0681f"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-800x600.png",
-          "sha256": "41027c282746bbdec7f17753add3702b28372e80c2e176477e056809c2d008e3"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-1280x720.png",
-          "sha256": "858a145e106b8c6132b2ddfddc245b45b50db517ee2af4054d1620713989c77b"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-1280x720.png",
-          "sha256": "46971d28220e4a991a3ac1f8b9a520b7ab77ff93ba56bb7ad9ff9e836d14a71d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-edited.png",
-          "sha256": "ec216f8901efe10bcf43d06c2ab48a2c4c7dbb93139b63fe8d62d139c4d815c2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-restored.png",
-          "sha256": "65cb7e79014376e5b14d0c2d06ee8919e265905d7429615d6c02c1383100847a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-edited.png",
-          "sha256": "11f32d0480cb21a478bc77b886f395b05227484b62083a80801aecb81126fc8a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-draft-undo.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-dragged.png",
-          "sha256": "f5a22f4cf6887c4e8b373375ffbb9852bae2646bf40e9ba2d0fba4f73ae099f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-repeat.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-before-disconnect.png",
-          "sha256": "62f3bbe18be488deea83931ef0673bc825d7f38fdb6c11c2468892ed6ff33b60"
-        }
-      ],
-      "result": "Failed",
+      "evidence": [],
+      "result": "Not Run",
       "next": "Repeat the three clean launches, cancellation and commit checks on connection or dialog changes."
     },
     "A/case/CONN-04": {
@@ -4158,105 +4049,8 @@
       "tests": [
         "node tests/e2e/embedded-engine.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/embedded-engine/observations.json",
-          "sha256": "9484b3882aefbacaa2889edf475fa68817623a301452787d283c3adeb77d74f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/registered-menus.json",
-          "sha256": "fbe06a1edd2dea2208e0e4f458bdde424deaf213b3afe3de7acae79535fe7747"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/main-menu.png",
-          "sha256": "32ada697bc7b23f90af0d78bbbb6a070ca2b12291f1ed2873869f2a96dccc8cc"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/options.png",
-          "sha256": "d907690e56745e236b86ce1572f345d960ceb74278d74ac5ea79fd171d7a10ee"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-backdrop.png",
-          "sha256": "3df0ffc6d09ca269033333cdabd503868c51152bd32c6c77c5816b65aed1f5ca"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/document-strip.png",
-          "sha256": "ab086ca033bbf204815fcb7aa2a689c285b9ba2aa3c40656baa12c5a3768693d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-logo-moved.png",
-          "sha256": "328af382af866223efa6dfcb936df511b953ca5589f2b4e04e6e44f83290716e"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-moved.png",
-          "sha256": "ffce676073c4ad65606ed78cd8e04946091a169d12625f071a1bd86ffd3eef72"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restarted.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-typed-position.png",
-          "sha256": "ea138fec82e440e7532fe44c3ed0b3276208880b5a19f1162b9765ea46ccc8df"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-keyboard-move.png",
-          "sha256": "ccdde696a431bca7a97fd3cc2bf8ccf1ada3d8a6bfc034d7d269682bd10573f2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-800x600.png",
-          "sha256": "d1077ae3b814b57acf22e3368c6f3bc74e30cca5a80aeb5cd2ca779624f0681f"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-800x600.png",
-          "sha256": "41027c282746bbdec7f17753add3702b28372e80c2e176477e056809c2d008e3"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-1280x720.png",
-          "sha256": "858a145e106b8c6132b2ddfddc245b45b50db517ee2af4054d1620713989c77b"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-1280x720.png",
-          "sha256": "46971d28220e4a991a3ac1f8b9a520b7ab77ff93ba56bb7ad9ff9e836d14a71d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-edited.png",
-          "sha256": "ec216f8901efe10bcf43d06c2ab48a2c4c7dbb93139b63fe8d62d139c4d815c2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-restored.png",
-          "sha256": "65cb7e79014376e5b14d0c2d06ee8919e265905d7429615d6c02c1383100847a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-edited.png",
-          "sha256": "11f32d0480cb21a478bc77b886f395b05227484b62083a80801aecb81126fc8a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-draft-undo.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-dragged.png",
-          "sha256": "f5a22f4cf6887c4e8b373375ffbb9852bae2646bf40e9ba2d0fba4f73ae099f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-repeat.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-before-disconnect.png",
-          "sha256": "62f3bbe18be488deea83931ef0673bc825d7f38fdb6c11c2468892ed6ff33b60"
-        }
-      ],
-      "result": "Passed",
+      "evidence": [],
+      "result": "Not Run",
       "next": "Recheck actual modal focus, cancellation and accepted transitions after host or connection changes."
     },
     "A/case/CONN-09": {
@@ -4448,17 +4242,8 @@
         "node tests/e2e/window-caption.mjs",
         "tests/e2e/native_caption.py"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/window-caption/observations.json",
-          "sha256": "d457aece335a1d67bb46bc8bd108a6562cec1d9ec571cc0c7c2450cb9e1b73c0"
-        },
-        {
-          "path": "out/test-runs/window-caption/dark.png",
-          "sha256": "a5ea3d28eb04c811d197231965cf3a4203fd62cd65725c2188c96e03dc869375"
-        }
-      ],
-      "result": "Passed",
+      "evidence": [],
+      "result": "Not Run",
       "next": "Recheck on changes to the native window, styling, theme or Electron."
     },
     "A/case/CAPTION-03": {
@@ -4479,17 +4264,8 @@
         "node tests/e2e/window-caption.mjs",
         "tests/e2e/native_caption.py"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/window-caption/observations.json",
-          "sha256": "d457aece335a1d67bb46bc8bd108a6562cec1d9ec571cc0c7c2450cb9e1b73c0"
-        },
-        {
-          "path": "out/test-runs/window-caption/light.png",
-          "sha256": "e1549a6e16ea143074de966f03fa95b0ee19b7db50cd086bc7945cb6e5dfcd02"
-        }
-      ],
-      "result": "Passed",
+      "evidence": [],
+      "result": "Not Run",
       "next": "Recheck on changes to the native window, styling, theme or Electron."
     },
     "A/case/CAPTION-04": {
@@ -4524,33 +4300,8 @@
         "node tests/e2e/window-caption.mjs",
         "tests/e2e/native_caption.py"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/window-caption/observations.json",
-          "sha256": "d457aece335a1d67bb46bc8bd108a6562cec1d9ec571cc0c7c2450cb9e1b73c0"
-        },
-        {
-          "path": "out/test-runs/window-caption/light.png",
-          "sha256": "e1549a6e16ea143074de966f03fa95b0ee19b7db50cd086bc7945cb6e5dfcd02"
-        },
-        {
-          "path": "out/test-runs/window-caption/dark.png",
-          "sha256": "a5ea3d28eb04c811d197231965cf3a4203fd62cd65725c2188c96e03dc869375"
-        },
-        {
-          "path": "out/test-runs/window-caption/system.png",
-          "sha256": "ecb5eb830ace0b781cfe9515fe3302f14eec9b3415638e7a5f17ee8c8e6ce9de"
-        },
-        {
-          "path": "out/test-runs/window-caption/focus.png",
-          "sha256": "50d11afb6332f3cc212e41c11cf1038542d6d65972fc54817b7362cc0ec51621"
-        },
-        {
-          "path": "out/test-runs/window-caption/hover.png",
-          "sha256": "d339f07ba7e43b704cf8ce53ef6a1221aa57867d538d7a749d00528b6307edb8"
-        }
-      ],
-      "result": "Passed",
+      "evidence": [],
+      "result": "Not Run",
       "next": "Repeat the native target and glyph measurements when caption geometry changes.",
       "editorAcceptance": {
         "mapping": "Partial"
@@ -4576,33 +4327,8 @@
         "node tests/e2e/window-caption.mjs",
         "tests/e2e/native_caption.py"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/window-caption/observations.json",
-          "sha256": "d457aece335a1d67bb46bc8bd108a6562cec1d9ec571cc0c7c2450cb9e1b73c0"
-        },
-        {
-          "path": "out/test-runs/window-caption/light.png",
-          "sha256": "e1549a6e16ea143074de966f03fa95b0ee19b7db50cd086bc7945cb6e5dfcd02"
-        },
-        {
-          "path": "out/test-runs/window-caption/dark.png",
-          "sha256": "a5ea3d28eb04c811d197231965cf3a4203fd62cd65725c2188c96e03dc869375"
-        },
-        {
-          "path": "out/test-runs/window-caption/system.png",
-          "sha256": "ecb5eb830ace0b781cfe9515fe3302f14eec9b3415638e7a5f17ee8c8e6ce9de"
-        },
-        {
-          "path": "out/test-runs/window-caption/focus.png",
-          "sha256": "50d11afb6332f3cc212e41c11cf1038542d6d65972fc54817b7362cc0ec51621"
-        },
-        {
-          "path": "out/test-runs/window-caption/hover.png",
-          "sha256": "d339f07ba7e43b704cf8ce53ef6a1221aa57867d538d7a749d00528b6307edb8"
-        }
-      ],
-      "result": "Passed",
+      "evidence": [],
+      "result": "Not Run",
       "next": "Repeat the native target and glyph measurements when caption geometry changes."
     },
     "A/case/CAPTION-07": {
@@ -4651,105 +4377,8 @@
       "tests": [
         "node tests/e2e/embedded-engine.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/embedded-engine/observations.json",
-          "sha256": "9484b3882aefbacaa2889edf475fa68817623a301452787d283c3adeb77d74f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/registered-menus.json",
-          "sha256": "fbe06a1edd2dea2208e0e4f458bdde424deaf213b3afe3de7acae79535fe7747"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/main-menu.png",
-          "sha256": "32ada697bc7b23f90af0d78bbbb6a070ca2b12291f1ed2873869f2a96dccc8cc"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/options.png",
-          "sha256": "d907690e56745e236b86ce1572f345d960ceb74278d74ac5ea79fd171d7a10ee"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-backdrop.png",
-          "sha256": "3df0ffc6d09ca269033333cdabd503868c51152bd32c6c77c5816b65aed1f5ca"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/document-strip.png",
-          "sha256": "ab086ca033bbf204815fcb7aa2a689c285b9ba2aa3c40656baa12c5a3768693d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-logo-moved.png",
-          "sha256": "328af382af866223efa6dfcb936df511b953ca5589f2b4e04e6e44f83290716e"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-moved.png",
-          "sha256": "ffce676073c4ad65606ed78cd8e04946091a169d12625f071a1bd86ffd3eef72"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restarted.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-typed-position.png",
-          "sha256": "ea138fec82e440e7532fe44c3ed0b3276208880b5a19f1162b9765ea46ccc8df"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-keyboard-move.png",
-          "sha256": "ccdde696a431bca7a97fd3cc2bf8ccf1ada3d8a6bfc034d7d269682bd10573f2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-800x600.png",
-          "sha256": "d1077ae3b814b57acf22e3368c6f3bc74e30cca5a80aeb5cd2ca779624f0681f"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-800x600.png",
-          "sha256": "41027c282746bbdec7f17753add3702b28372e80c2e176477e056809c2d008e3"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-1280x720.png",
-          "sha256": "858a145e106b8c6132b2ddfddc245b45b50db517ee2af4054d1620713989c77b"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-1280x720.png",
-          "sha256": "46971d28220e4a991a3ac1f8b9a520b7ab77ff93ba56bb7ad9ff9e836d14a71d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-edited.png",
-          "sha256": "ec216f8901efe10bcf43d06c2ab48a2c4c7dbb93139b63fe8d62d139c4d815c2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-restored.png",
-          "sha256": "65cb7e79014376e5b14d0c2d06ee8919e265905d7429615d6c02c1383100847a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-edited.png",
-          "sha256": "11f32d0480cb21a478bc77b886f395b05227484b62083a80801aecb81126fc8a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-draft-undo.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-dragged.png",
-          "sha256": "f5a22f4cf6887c4e8b373375ffbb9852bae2646bf40e9ba2d0fba4f73ae099f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-repeat.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-before-disconnect.png",
-          "sha256": "62f3bbe18be488deea83931ef0673bc825d7f38fdb6c11c2468892ed6ff33b60"
-        }
-      ],
-      "result": "Passed",
+      "evidence": [],
+      "result": "Not Run",
       "next": "Recheck all theme choices and input ownership in an active embedded session."
     },
     "A/case/CAPTION-10": {
@@ -4815,109 +4444,8 @@
         "node tests/e2e/embedded-engine.mjs",
         "python tests/e2e/warm_inputs.py"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/embedded-engine/observations.json",
-          "sha256": "9484b3882aefbacaa2889edf475fa68817623a301452787d283c3adeb77d74f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/registered-menus.json",
-          "sha256": "fbe06a1edd2dea2208e0e4f458bdde424deaf213b3afe3de7acae79535fe7747"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/main-menu.png",
-          "sha256": "32ada697bc7b23f90af0d78bbbb6a070ca2b12291f1ed2873869f2a96dccc8cc"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/options.png",
-          "sha256": "d907690e56745e236b86ce1572f345d960ceb74278d74ac5ea79fd171d7a10ee"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-backdrop.png",
-          "sha256": "3df0ffc6d09ca269033333cdabd503868c51152bd32c6c77c5816b65aed1f5ca"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/document-strip.png",
-          "sha256": "ab086ca033bbf204815fcb7aa2a689c285b9ba2aa3c40656baa12c5a3768693d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-logo-moved.png",
-          "sha256": "328af382af866223efa6dfcb936df511b953ca5589f2b4e04e6e44f83290716e"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-moved.png",
-          "sha256": "ffce676073c4ad65606ed78cd8e04946091a169d12625f071a1bd86ffd3eef72"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restarted.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-typed-position.png",
-          "sha256": "ea138fec82e440e7532fe44c3ed0b3276208880b5a19f1162b9765ea46ccc8df"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-keyboard-move.png",
-          "sha256": "ccdde696a431bca7a97fd3cc2bf8ccf1ada3d8a6bfc034d7d269682bd10573f2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-800x600.png",
-          "sha256": "d1077ae3b814b57acf22e3368c6f3bc74e30cca5a80aeb5cd2ca779624f0681f"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-800x600.png",
-          "sha256": "41027c282746bbdec7f17753add3702b28372e80c2e176477e056809c2d008e3"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-1280x720.png",
-          "sha256": "858a145e106b8c6132b2ddfddc245b45b50db517ee2af4054d1620713989c77b"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-1280x720.png",
-          "sha256": "46971d28220e4a991a3ac1f8b9a520b7ab77ff93ba56bb7ad9ff9e836d14a71d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-edited.png",
-          "sha256": "ec216f8901efe10bcf43d06c2ab48a2c4c7dbb93139b63fe8d62d139c4d815c2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-restored.png",
-          "sha256": "65cb7e79014376e5b14d0c2d06ee8919e265905d7429615d6c02c1383100847a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-edited.png",
-          "sha256": "11f32d0480cb21a478bc77b886f395b05227484b62083a80801aecb81126fc8a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-draft-undo.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-dragged.png",
-          "sha256": "f5a22f4cf6887c4e8b373375ffbb9852bae2646bf40e9ba2d0fba4f73ae099f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-repeat.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-before-disconnect.png",
-          "sha256": "62f3bbe18be488deea83931ef0673bc825d7f38fdb6c11c2468892ed6ff33b60"
-        },
-        {
-          "path": "docs/local-state/player-integrity.json",
-          "sha256": "76065d580aaf63c7100984b3672fbc81d6197e66d9bafdec06fe71d1ec50d01e"
-        }
-      ],
-      "result": "Passed",
+      "evidence": [],
+      "result": "Not Run",
       "next": "Repeat when engine, resource preparation, drag or session lifecycle inputs change."
     },
     "A/case/CLEAN-02": {
@@ -5360,8 +4888,7 @@
           "element-tree-insertion"
         ],
         "scope": "On a stock connected installation, compare registered menu and HUD documents, stable entry order, registered owned parts, workflow paths and recursive ARIA levels against the catalogue. Check tree imagery, stationary search/header and empty Container insertion. Unregistered renderer-owned parts still require source inventory."
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "A/case/THMB-02": {
       "gate": "A",
@@ -5390,8 +4917,7 @@
           "confirmation-design"
         ],
         "scope": "Check the Lucide Screen glyph and absence of embedded preview imagery in every registered document row. The three required authentic Design comparisons remain open."
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "A/case/THMB-03": {
       "gate": "A",
@@ -5423,8 +4949,7 @@
           "document-transition"
         ],
         "scope": "Exercise pointer, keyboard, filtered selection and document transitions, including primary removal, remaining inspector/canvas owner and reconnect."
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "A/case/THMB-04": {
       "gate": "A",
@@ -5566,8 +5091,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "A/case/THMB-11": {
       "gate": "A",
@@ -5636,8 +5160,7 @@
           "tree-selection"
         ],
         "scope": "Read the labelled tree, selected Start Game row, focused Options row and expanded Main Menu through Windows UI Automation. Measure responsive geometry, tab/search focus, mouse and keyboard disclosure, hierarchy moves, keyboard actions and context menus. Verify focused Space, Ctrl+Space and pointer range selection under the Main Menu ownership rule."
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "A/section/elements-browser-layout-and-hierarchy-measured-ui-acceptance-eltree": {
       "gate": "A",
@@ -5775,8 +5298,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "A/case/ELTREE-04": {
       "gate": "A",
@@ -5913,8 +5435,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "A/case/ELTREE-07": {
       "gate": "A",
@@ -5945,7 +5466,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Verify the four workflow headings and both editable layouts on the stable stopped candidate. Compare original wording through embedded reVC at Gate A.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Complete",
         "requiredAreas": [
@@ -6096,8 +5616,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "A/case/SHARED-02": {
       "gate": "A",
@@ -6169,8 +5688,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "A/case/SHARED-03": {
       "gate": "A",
@@ -6204,8 +5722,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "A/case/ASSET-UX-01": {
       "gate": "A",
@@ -6242,8 +5759,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "A/section/navigation-map-actual-revc-directed-graph-windows-input-and-accessibility-acceptance": {
       "gate": "A",
@@ -6283,7 +5799,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Verify every supported CUSTOM_FRONTEND_OPTIONS profile, removal of effective Language owners/routes with retained reserved IDs, and the source and build-profile hashes at the stopped milestone.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -6316,7 +5831,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Compare every specialized action and lifecycle branch independently with the active dispatcher. Verify supported profiles, real game entry points and each condition.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -6349,7 +5863,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Verify remaining implicit and guarded returns, confirmation/save/delete/load progression, labels for each reachable context and cycle/shared-target integrity on the accepted host.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -6380,7 +5893,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Verify visible workflow grouping, long and translated labels after resource revisions, route overlap and readable arrowheads at the required display scales.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -6410,7 +5922,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Verify placement, wrapping, DPI variants and absence of duplicate or conflicting Tool, folded-map and Play presenters.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -6441,7 +5952,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Exercise non-default inspector scope and Actions, pane sizes and scroll, focus, and independent autosave/history observations in the complete workspace journey.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -6477,7 +5987,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Verify Screen Properties and Elements identity, no duplicate dispatch, valid pending drafts committing once and invalid drafts preserving owner and blocking the switch under each input route.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -6508,7 +6017,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Exercise attempted node drag/relink, middle and Space-drag, double-click threshold, capture loss, native trackpad/pinch and 100/125/150% Windows display scale.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -6539,7 +6047,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Verify traversal from the toolbar to graph controls, accessible menu interaction at each DPI, the full shortcut set and isolation when the embedded game becomes eligible.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -7071,105 +6578,8 @@
         "tests/e2e/document-close.mjs",
         "tests/e2e/document-transition.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/embedded-engine/observations.json",
-          "sha256": "9484b3882aefbacaa2889edf475fa68817623a301452787d283c3adeb77d74f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/registered-menus.json",
-          "sha256": "fbe06a1edd2dea2208e0e4f458bdde424deaf213b3afe3de7acae79535fe7747"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/main-menu.png",
-          "sha256": "32ada697bc7b23f90af0d78bbbb6a070ca2b12291f1ed2873869f2a96dccc8cc"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/options.png",
-          "sha256": "d907690e56745e236b86ce1572f345d960ceb74278d74ac5ea79fd171d7a10ee"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-backdrop.png",
-          "sha256": "3df0ffc6d09ca269033333cdabd503868c51152bd32c6c77c5816b65aed1f5ca"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/document-strip.png",
-          "sha256": "ab086ca033bbf204815fcb7aa2a689c285b9ba2aa3c40656baa12c5a3768693d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-logo-moved.png",
-          "sha256": "328af382af866223efa6dfcb936df511b953ca5589f2b4e04e6e44f83290716e"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-moved.png",
-          "sha256": "ffce676073c4ad65606ed78cd8e04946091a169d12625f071a1bd86ffd3eef72"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restarted.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-typed-position.png",
-          "sha256": "ea138fec82e440e7532fe44c3ed0b3276208880b5a19f1162b9765ea46ccc8df"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-keyboard-move.png",
-          "sha256": "ccdde696a431bca7a97fd3cc2bf8ccf1ada3d8a6bfc034d7d269682bd10573f2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-800x600.png",
-          "sha256": "d1077ae3b814b57acf22e3368c6f3bc74e30cca5a80aeb5cd2ca779624f0681f"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-800x600.png",
-          "sha256": "41027c282746bbdec7f17753add3702b28372e80c2e176477e056809c2d008e3"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-1280x720.png",
-          "sha256": "858a145e106b8c6132b2ddfddc245b45b50db517ee2af4054d1620713989c77b"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-1280x720.png",
-          "sha256": "46971d28220e4a991a3ac1f8b9a520b7ab77ff93ba56bb7ad9ff9e836d14a71d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-edited.png",
-          "sha256": "ec216f8901efe10bcf43d06c2ab48a2c4c7dbb93139b63fe8d62d139c4d815c2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-restored.png",
-          "sha256": "65cb7e79014376e5b14d0c2d06ee8919e265905d7429615d6c02c1383100847a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-edited.png",
-          "sha256": "11f32d0480cb21a478bc77b886f395b05227484b62083a80801aecb81126fc8a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-draft-undo.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-dragged.png",
-          "sha256": "f5a22f4cf6887c4e8b373375ffbb9852bae2646bf40e9ba2d0fba4f73ae099f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-repeat.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-before-disconnect.png",
-          "sha256": "62f3bbe18be488deea83931ef0673bc825d7f38fdb6c11c2468892ed6ff33b60"
-        }
-      ],
-      "result": "Passed",
+      "evidence": [],
+      "result": "Not Run",
       "next": "Recheck pointer and keyboard close, pending edits, empty workspace, reconnect and explicit Play when documents change.",
       "editorAcceptance": {
         "mapping": "Partial",
@@ -7342,8 +6752,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "A/case/PROP-UX-04": {
       "gate": "A",
@@ -7430,8 +6839,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "A/case/PROP-UX-05": {
       "gate": "A",
@@ -7477,8 +6885,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "A/case/PROP-UX-06": {
       "gate": "A",
@@ -7649,8 +7056,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "A/section/whole-product-completion-and-continuation-acceptance": {
       "gate": "A",
@@ -8889,7 +8295,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Exercise the remaining applicable owners, controls and edit scopes, and verify embedded behavior and Design/Play parity.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -8985,7 +8390,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Finish container flow, padding, placement and remaining editor assertions. Carry the accepted authored revision through embedded game behavior and parity.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -9047,7 +8451,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Reconcile remaining Polygon owners and edit scopes, then verify equivalent live drawing, timing and fidelity.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -9097,7 +8500,7 @@
         "src/core/menu-document.ts",
         "src/studio/renderer/element-properties.tsx",
         "src/studio/renderer/studio.tsx",
-        "tools/main_menu_inventory.py"
+        "tools/screen_inventory.py"
       ],
       "tests": [
         "tests/integration/test_authoring.py",
@@ -9108,7 +8511,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Finish remaining editor scopes and verify the registered adapter, source Actions, input and Design/Play parity.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -9818,7 +9220,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Complete arranging controls and edit scopes, then verify nested transforms, clipping and parity with reVC.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -10001,7 +9402,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Verify the remaining source and created owners, edit scopes and applicable runtime assertions at their ordered milestones.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -10057,7 +9457,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Verify the remaining source and created owners, edit scopes and applicable runtime assertions at their ordered milestones.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -10103,7 +9502,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Verify the remaining source and created owners, edit scopes and applicable runtime assertions at their ordered milestones.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -10149,7 +9547,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Verify the remaining source and created owners, edit scopes and applicable runtime assertions at their ordered milestones.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -10195,7 +9592,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Verify the remaining source and created owners, edit scopes and applicable runtime assertions at their ordered milestones.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -10258,8 +9654,7 @@
           "main-menu-editor-names"
         ],
         "scope": "Verify invalid tree Rename recovery through filter and reconnect, explicit cancellation, and a single commit on the intended owner. Rename the remaining owner after a keyboard selection change, undo, redo, reopen and restore its original name. Source entry aliases, physical save slots and prompt names are resolved independently of active game wording. Verify all registered stock rows, explicit authored casing, rename recovery and contextual restoration. Validate editor-only names on all 17 stock Main Menu owners and all public presets placed on the Screen and inside a Container. Check Unicode scalar limits, invalid drafts, unchanged paint and runtime state, one transaction, Undo/Redo, reconnect and both contextual name restoration targets."
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/core.name": {
       "gate": "B",
@@ -10304,7 +9699,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Verify the remaining source and created owners, edit scopes and applicable runtime assertions at their ordered milestones.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -10384,8 +9778,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/core.parent": {
       "gate": "B",
@@ -10445,8 +9838,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/core.order": {
       "gate": "B",
@@ -10520,8 +9912,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/core.shared": {
       "gate": "B",
@@ -10614,7 +10005,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Verify remaining owners and scopes at the stopped-editor milestone and retain applicable host checks at their ordered gates.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -10671,8 +10061,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/runtime.visible": {
       "gate": "B",
@@ -10720,8 +10109,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/runtime.enabled": {
       "gate": "B",
@@ -10763,7 +10151,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Verify visual restrictions, source guards and focus in stopped Design, then carry the authored revision through embedded input and rendering.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -10952,8 +10339,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/layout.width": {
       "gate": "B",
@@ -11004,8 +10390,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/layout.height": {
       "gate": "B",
@@ -11046,8 +10431,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/layout.sizing": {
       "gate": "B",
@@ -11160,8 +10544,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/layout.aspectLock": {
       "gate": "B",
@@ -11245,8 +10628,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/focus.eligible": {
       "gate": "B",
@@ -11295,8 +10677,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/focus.order": {
       "gate": "B",
@@ -11345,8 +10726,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/focus.initial": {
       "gate": "B",
@@ -11398,8 +10778,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/input.hitBounds": {
       "gate": "B",
@@ -11693,8 +11072,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/layout.paddingLeft": {
       "gate": "B",
@@ -11776,8 +11154,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/input.insetLeft": {
       "gate": "B",
@@ -11826,8 +11203,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/focus.left": {
       "gate": "B",
@@ -11872,8 +11248,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/layout.paddingRight": {
       "gate": "B",
@@ -11955,8 +11330,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/input.insetRight": {
       "gate": "B",
@@ -12005,8 +11379,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/focus.right": {
       "gate": "B",
@@ -12051,8 +11424,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/layout.paddingTop": {
       "gate": "B",
@@ -12134,8 +11506,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/input.insetTop": {
       "gate": "B",
@@ -12184,8 +11555,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/focus.up": {
       "gate": "B",
@@ -12230,8 +11600,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/layout.paddingBottom": {
       "gate": "B",
@@ -12313,8 +11682,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/input.insetBottom": {
       "gate": "B",
@@ -12363,8 +11731,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/focus.down": {
       "gate": "B",
@@ -12405,8 +11772,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/layout.minWidth": {
       "gate": "B",
@@ -12447,8 +11813,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/layout.maxWidth": {
       "gate": "B",
@@ -12489,8 +11854,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/layout.minHeight": {
       "gate": "B",
@@ -12531,8 +11895,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/layout.maxHeight": {
       "gate": "B",
@@ -12924,8 +12287,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.mode": {
       "gate": "B",
@@ -12989,8 +12351,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.literal": {
       "gate": "B",
@@ -13049,8 +12410,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.key": {
       "gate": "B",
@@ -13109,8 +12469,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.formatted": {
       "gate": "B",
@@ -13167,8 +12526,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.fallback": {
       "gate": "B",
@@ -13204,7 +12562,7 @@
         "src/services/authoring.py",
         "src/studio/renderer/design-canvas.tsx",
         "src/studio/renderer/studio.tsx",
-        "tools/main_menu_inventory.py"
+        "tools/screen_inventory.py"
       ],
       "tests": [
         "tests/e2e/shared-caption-typography.mjs",
@@ -13217,7 +12575,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Verify read-only source roles in stopped Studio and their corresponding scalable face in embedded reVC.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -13262,7 +12619,7 @@
         "src/studio/renderer/styles/studio.css",
         "src/designer/menu-text.ts",
         "src/studio/renderer/design-canvas.tsx",
-        "tools/main_menu_inventory.py"
+        "tools/screen_inventory.py"
       ],
       "tests": [
         "tests/e2e/shared-caption-typography.mjs",
@@ -13293,8 +12650,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.face": {
       "gate": "B",
@@ -13353,8 +12709,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.scaleX": {
       "gate": "B",
@@ -13411,8 +12766,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.scaleY": {
       "gate": "B",
@@ -13463,8 +12817,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.size": {
       "gate": "B",
@@ -13518,8 +12871,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.weight": {
       "gate": "B",
@@ -13573,8 +12925,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.style": {
       "gate": "B",
@@ -13618,8 +12969,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.charSpace": {
       "gate": "B",
@@ -13663,8 +13013,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.lineHeight": {
       "gate": "B",
@@ -13708,8 +13057,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.lineSpace": {
       "gate": "B",
@@ -13755,8 +13103,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.align": {
       "gate": "B",
@@ -13802,8 +13149,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.wrapRule": {
       "gate": "B",
@@ -13849,8 +13195,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.wrapLeftPath": {
       "gate": "B",
@@ -13896,8 +13241,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.wrapCenter": {
       "gate": "B",
@@ -13943,8 +13287,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.wrapRightPath": {
       "gate": "B",
@@ -13992,8 +13335,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.color": {
       "gate": "B",
@@ -14039,8 +13381,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.proportional": {
       "gate": "B",
@@ -14084,8 +13425,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.slant": {
       "gate": "B",
@@ -14136,8 +13476,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.slantRefX": {
       "gate": "B",
@@ -14188,8 +13527,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.slantRefY": {
       "gate": "B",
@@ -14236,8 +13574,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.background": {
       "gate": "B",
@@ -14284,8 +13621,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.backgroundColor": {
       "gate": "B",
@@ -14332,8 +13668,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.backgroundOnly": {
       "gate": "B",
@@ -14391,8 +13726,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.shadowOffset": {
       "gate": "B",
@@ -14450,8 +13784,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.shadowColor": {
       "gate": "B",
@@ -14509,8 +13842,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.outlineWidth": {
       "gate": "B",
@@ -14568,8 +13900,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/text.outlineColor": {
       "gate": "B",
@@ -14621,8 +13952,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/header.passX": {
       "gate": "B",
@@ -14674,8 +14004,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/header.passY": {
       "gate": "B",
@@ -14721,8 +14050,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/header.passColor": {
       "gate": "B",
@@ -14788,8 +14116,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/image.source": {
       "gate": "B",
@@ -14844,8 +14171,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/image.mask": {
       "gate": "B",
@@ -14895,8 +14221,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/image.fit": {
       "gate": "B",
@@ -14951,8 +14276,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/image.alignX": {
       "gate": "B",
@@ -15007,8 +14331,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/image.alignY": {
       "gate": "B",
@@ -15058,8 +14381,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/image.cropX": {
       "gate": "B",
@@ -15109,8 +14431,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/image.cropY": {
       "gate": "B",
@@ -15160,8 +14481,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/image.cropWidth": {
       "gate": "B",
@@ -15211,8 +14531,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/image.cropHeight": {
       "gate": "B",
@@ -15264,8 +14583,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/image.tint": {
       "gate": "B",
@@ -15317,8 +14635,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/image.address": {
       "gate": "B",
@@ -15370,8 +14687,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/image.filter": {
       "gate": "B",
@@ -15504,8 +14820,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/surface.opacity": {
       "gate": "B",
@@ -15848,8 +15163,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/polygon.topLeftX": {
       "gate": "B",
@@ -15899,8 +15213,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/polygon.topLeftY": {
       "gate": "B",
@@ -15950,8 +15263,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/uv.topLeftU": {
       "gate": "B",
@@ -16001,8 +15313,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/uv.topLeftV": {
       "gate": "B",
@@ -16088,8 +15399,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/polygon.topRightX": {
       "gate": "B",
@@ -16139,8 +15449,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/polygon.topRightY": {
       "gate": "B",
@@ -16190,8 +15499,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/uv.topRightU": {
       "gate": "B",
@@ -16241,8 +15549,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/uv.topRightV": {
       "gate": "B",
@@ -16328,8 +15635,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/polygon.bottomLeftX": {
       "gate": "B",
@@ -16379,8 +15685,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/polygon.bottomLeftY": {
       "gate": "B",
@@ -16430,8 +15735,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/uv.bottomLeftU": {
       "gate": "B",
@@ -16481,8 +15785,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/uv.bottomLeftV": {
       "gate": "B",
@@ -16568,8 +15871,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/polygon.bottomRightX": {
       "gate": "B",
@@ -16619,8 +15921,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/polygon.bottomRightY": {
       "gate": "B",
@@ -16670,8 +15971,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/uv.bottomRightU": {
       "gate": "B",
@@ -16721,8 +16021,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/uv.bottomRightV": {
       "gate": "B",
@@ -16847,7 +16146,7 @@
         "src/studio/renderer/element-properties.tsx",
         "src/studio/renderer/studio.tsx",
         "resources/catalogue/element-presets.json",
-        "tools/main_menu_inventory.py"
+        "tools/screen_inventory.py"
       ],
       "tests": [
         "tests/integration/test_authoring.py",
@@ -16877,8 +16176,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/button.art": {
       "gate": "B",
@@ -16929,8 +16227,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/button.arrange": {
       "gate": "B",
@@ -16981,8 +16278,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/button.gap": {
       "gate": "B",
@@ -18544,7 +17840,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Verify destination caption edits, source conditions, authored geometry, original Actions and the remaining source-owned parts in stopped Studio and embedded reVC.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -19003,7 +18298,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Verify destination caption edits, source conditions, authored geometry, original Actions and the remaining source-owned parts in stopped Studio and embedded reVC.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -19038,7 +18332,6 @@
       "evidence": [],
       "result": "Not Run",
       "next": "Verify destination caption edits, source conditions, authored geometry, original Actions and the remaining source-owned parts in stopped Studio and embedded reVC.",
-      "implementationStatus": "Partially implemented",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
@@ -27569,8 +26862,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/sp.cursor.width": {
       "gate": "B",
@@ -27622,8 +26914,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/sp.cursor.height": {
       "gate": "B",
@@ -27675,8 +26966,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/sp.cursor.hotX": {
       "gate": "B",
@@ -27728,8 +27018,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/sp.cursor.hotY": {
       "gate": "B",
@@ -27781,8 +27070,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/sp.cursor.shadowX": {
       "gate": "B",
@@ -27834,8 +27122,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/sp.cursor.shadowY": {
       "gate": "B",
@@ -27883,8 +27170,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/sp.cursor.tint": {
       "gate": "B",
@@ -27932,8 +27218,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/sp.cursor.shadow": {
       "gate": "B",
@@ -30114,8 +29399,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/sp.cursor.image.texture": {
       "gate": "B",
@@ -31886,13 +31170,8 @@
       "tests": [
         "python tools/studio.py inventory"
       ],
-      "evidence": [
-        {
-          "path": "docs/local-state/installation.json",
-          "sha256": "f5445533ef214502cc750e159ea54ead4844fb643d840c2372b0037f1cb0910c"
-        }
-      ],
-      "result": "Passed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/increment/engine-evidence": {
       "gate": "A",
@@ -31905,13 +31184,8 @@
       "tests": [
         "C:\\Python315\\python.exe tests/integration/test_engine_evidence.py"
       ],
-      "evidence": [
-        {
-          "path": "docs/local-state/engine-evidence-test.json",
-          "sha256": "9ffa6210279a3204d4df18564bbfd226b3d56be023046440a80d0804dbb58624"
-        }
-      ],
-      "result": "Passed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/increment/authoring-journal": {
       "gate": "A",
@@ -31924,13 +31198,8 @@
       "tests": [
         "C:\\Python315\\python.exe tests/integration/test_authoring.py"
       ],
-      "evidence": [
-        {
-          "path": "docs/local-state/authoring-journal-test.json",
-          "sha256": "9cf455497c08c59f8709832473293f336a05e8028580c50fa1d3bb0d94b29ae5"
-        }
-      ],
-      "result": "Passed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/increment/host-resources": {
       "gate": "A",
@@ -31942,13 +31211,8 @@
       "tests": [
         "node --test tests/integration/resource-host.test.cjs"
       ],
-      "evidence": [
-        {
-          "path": "docs/local-state/host-resources-test.json",
-          "sha256": "8d03cc593aa1edd49f6dba6db97893a8d547660c7465785be4836976ef868446"
-        }
-      ],
-      "result": "Passed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/increment/disconnected-shell": {
       "gate": "A",
@@ -31961,13 +31225,8 @@
       "tests": [
         "node tests/e2e/embedded-engine.mjs --shell"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/windows-shell/observations.json",
-          "sha256": "1483ecb06ddc7a38f61746bcffe02e9b2f08519b61d7ea4dec7828336966cb31"
-        }
-      ],
-      "result": "Passed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/increment/window-layout": {
       "gate": "A",
@@ -31980,13 +31239,8 @@
       "tests": [
         "node tests/e2e/window-layout.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/window-layout/observations.json",
-          "sha256": "fe1e7815896ae8c46176e86ad2b3c23f592ce37440ee86264da50a618af47ace"
-        }
-      ],
-      "result": "Failed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/increment/embedded-navigation": {
       "gate": "A",
@@ -31999,105 +31253,8 @@
       "tests": [
         "node tests/e2e/embedded-engine.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/embedded-engine/observations.json",
-          "sha256": "9484b3882aefbacaa2889edf475fa68817623a301452787d283c3adeb77d74f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/registered-menus.json",
-          "sha256": "fbe06a1edd2dea2208e0e4f458bdde424deaf213b3afe3de7acae79535fe7747"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/main-menu.png",
-          "sha256": "32ada697bc7b23f90af0d78bbbb6a070ca2b12291f1ed2873869f2a96dccc8cc"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/options.png",
-          "sha256": "d907690e56745e236b86ce1572f345d960ceb74278d74ac5ea79fd171d7a10ee"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-backdrop.png",
-          "sha256": "3df0ffc6d09ca269033333cdabd503868c51152bd32c6c77c5816b65aed1f5ca"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/document-strip.png",
-          "sha256": "ab086ca033bbf204815fcb7aa2a689c285b9ba2aa3c40656baa12c5a3768693d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-logo-moved.png",
-          "sha256": "328af382af866223efa6dfcb936df511b953ca5589f2b4e04e6e44f83290716e"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-moved.png",
-          "sha256": "ffce676073c4ad65606ed78cd8e04946091a169d12625f071a1bd86ffd3eef72"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restarted.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-typed-position.png",
-          "sha256": "ea138fec82e440e7532fe44c3ed0b3276208880b5a19f1162b9765ea46ccc8df"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-keyboard-move.png",
-          "sha256": "ccdde696a431bca7a97fd3cc2bf8ccf1ada3d8a6bfc034d7d269682bd10573f2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-800x600.png",
-          "sha256": "d1077ae3b814b57acf22e3368c6f3bc74e30cca5a80aeb5cd2ca779624f0681f"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-800x600.png",
-          "sha256": "41027c282746bbdec7f17753add3702b28372e80c2e176477e056809c2d008e3"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-1280x720.png",
-          "sha256": "858a145e106b8c6132b2ddfddc245b45b50db517ee2af4054d1620713989c77b"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-1280x720.png",
-          "sha256": "46971d28220e4a991a3ac1f8b9a520b7ab77ff93ba56bb7ad9ff9e836d14a71d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-edited.png",
-          "sha256": "ec216f8901efe10bcf43d06c2ab48a2c4c7dbb93139b63fe8d62d139c4d815c2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-restored.png",
-          "sha256": "65cb7e79014376e5b14d0c2d06ee8919e265905d7429615d6c02c1383100847a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-edited.png",
-          "sha256": "11f32d0480cb21a478bc77b886f395b05227484b62083a80801aecb81126fc8a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-draft-undo.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-dragged.png",
-          "sha256": "f5a22f4cf6887c4e8b373375ffbb9852bae2646bf40e9ba2d0fba4f73ae099f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-repeat.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-before-disconnect.png",
-          "sha256": "62f3bbe18be488deea83931ef0673bc825d7f38fdb6c11c2468892ed6ff33b60"
-        }
-      ],
-      "result": "Passed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/increment/english-catalogue": {
       "gate": "A",
@@ -32112,105 +31269,8 @@
       "tests": [
         "node tests/e2e/embedded-engine.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/embedded-engine/observations.json",
-          "sha256": "9484b3882aefbacaa2889edf475fa68817623a301452787d283c3adeb77d74f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/registered-menus.json",
-          "sha256": "fbe06a1edd2dea2208e0e4f458bdde424deaf213b3afe3de7acae79535fe7747"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/main-menu.png",
-          "sha256": "32ada697bc7b23f90af0d78bbbb6a070ca2b12291f1ed2873869f2a96dccc8cc"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/options.png",
-          "sha256": "d907690e56745e236b86ce1572f345d960ceb74278d74ac5ea79fd171d7a10ee"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-backdrop.png",
-          "sha256": "3df0ffc6d09ca269033333cdabd503868c51152bd32c6c77c5816b65aed1f5ca"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/document-strip.png",
-          "sha256": "ab086ca033bbf204815fcb7aa2a689c285b9ba2aa3c40656baa12c5a3768693d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-logo-moved.png",
-          "sha256": "328af382af866223efa6dfcb936df511b953ca5589f2b4e04e6e44f83290716e"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-moved.png",
-          "sha256": "ffce676073c4ad65606ed78cd8e04946091a169d12625f071a1bd86ffd3eef72"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restarted.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-typed-position.png",
-          "sha256": "ea138fec82e440e7532fe44c3ed0b3276208880b5a19f1162b9765ea46ccc8df"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-keyboard-move.png",
-          "sha256": "ccdde696a431bca7a97fd3cc2bf8ccf1ada3d8a6bfc034d7d269682bd10573f2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-800x600.png",
-          "sha256": "d1077ae3b814b57acf22e3368c6f3bc74e30cca5a80aeb5cd2ca779624f0681f"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-800x600.png",
-          "sha256": "41027c282746bbdec7f17753add3702b28372e80c2e176477e056809c2d008e3"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-1280x720.png",
-          "sha256": "858a145e106b8c6132b2ddfddc245b45b50db517ee2af4054d1620713989c77b"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-1280x720.png",
-          "sha256": "46971d28220e4a991a3ac1f8b9a520b7ab77ff93ba56bb7ad9ff9e836d14a71d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-edited.png",
-          "sha256": "ec216f8901efe10bcf43d06c2ab48a2c4c7dbb93139b63fe8d62d139c4d815c2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-restored.png",
-          "sha256": "65cb7e79014376e5b14d0c2d06ee8919e265905d7429615d6c02c1383100847a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-edited.png",
-          "sha256": "11f32d0480cb21a478bc77b886f395b05227484b62083a80801aecb81126fc8a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-draft-undo.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-dragged.png",
-          "sha256": "f5a22f4cf6887c4e8b373375ffbb9852bae2646bf40e9ba2d0fba4f73ae099f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-repeat.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-before-disconnect.png",
-          "sha256": "62f3bbe18be488deea83931ef0673bc825d7f38fdb6c11c2468892ed6ff33b60"
-        }
-      ],
-      "result": "Passed",
+      "evidence": [],
+      "result": "Not Run",
       "next": "Historical English-only witness. Replace its obsolete assertions in the product runner during integration with the shared Language and active-dictionary contract; preserve compiled menu identity checks."
     },
     "A/increment/design-backdrop": {
@@ -32224,105 +31284,8 @@
       "tests": [
         "node tests/e2e/embedded-engine.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/embedded-engine/observations.json",
-          "sha256": "9484b3882aefbacaa2889edf475fa68817623a301452787d283c3adeb77d74f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/registered-menus.json",
-          "sha256": "fbe06a1edd2dea2208e0e4f458bdde424deaf213b3afe3de7acae79535fe7747"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/main-menu.png",
-          "sha256": "32ada697bc7b23f90af0d78bbbb6a070ca2b12291f1ed2873869f2a96dccc8cc"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/options.png",
-          "sha256": "d907690e56745e236b86ce1572f345d960ceb74278d74ac5ea79fd171d7a10ee"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-backdrop.png",
-          "sha256": "3df0ffc6d09ca269033333cdabd503868c51152bd32c6c77c5816b65aed1f5ca"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/document-strip.png",
-          "sha256": "ab086ca033bbf204815fcb7aa2a689c285b9ba2aa3c40656baa12c5a3768693d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-logo-moved.png",
-          "sha256": "328af382af866223efa6dfcb936df511b953ca5589f2b4e04e6e44f83290716e"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-moved.png",
-          "sha256": "ffce676073c4ad65606ed78cd8e04946091a169d12625f071a1bd86ffd3eef72"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restarted.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-typed-position.png",
-          "sha256": "ea138fec82e440e7532fe44c3ed0b3276208880b5a19f1162b9765ea46ccc8df"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-keyboard-move.png",
-          "sha256": "ccdde696a431bca7a97fd3cc2bf8ccf1ada3d8a6bfc034d7d269682bd10573f2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-800x600.png",
-          "sha256": "d1077ae3b814b57acf22e3368c6f3bc74e30cca5a80aeb5cd2ca779624f0681f"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-800x600.png",
-          "sha256": "41027c282746bbdec7f17753add3702b28372e80c2e176477e056809c2d008e3"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-1280x720.png",
-          "sha256": "858a145e106b8c6132b2ddfddc245b45b50db517ee2af4054d1620713989c77b"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-1280x720.png",
-          "sha256": "46971d28220e4a991a3ac1f8b9a520b7ab77ff93ba56bb7ad9ff9e836d14a71d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-edited.png",
-          "sha256": "ec216f8901efe10bcf43d06c2ab48a2c4c7dbb93139b63fe8d62d139c4d815c2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-restored.png",
-          "sha256": "65cb7e79014376e5b14d0c2d06ee8919e265905d7429615d6c02c1383100847a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-edited.png",
-          "sha256": "11f32d0480cb21a478bc77b886f395b05227484b62083a80801aecb81126fc8a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-draft-undo.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-dragged.png",
-          "sha256": "f5a22f4cf6887c4e8b373375ffbb9852bae2646bf40e9ba2d0fba4f73ae099f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-repeat.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-before-disconnect.png",
-          "sha256": "62f3bbe18be488deea83931ef0673bc825d7f38fdb6c11c2468892ed6ff33b60"
-        }
-      ],
-      "result": "Passed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/increment/logo-authoring": {
       "gate": "A",
@@ -32336,105 +31299,8 @@
       "tests": [
         "node tests/e2e/embedded-engine.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/embedded-engine/observations.json",
-          "sha256": "9484b3882aefbacaa2889edf475fa68817623a301452787d283c3adeb77d74f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/registered-menus.json",
-          "sha256": "fbe06a1edd2dea2208e0e4f458bdde424deaf213b3afe3de7acae79535fe7747"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/main-menu.png",
-          "sha256": "32ada697bc7b23f90af0d78bbbb6a070ca2b12291f1ed2873869f2a96dccc8cc"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/options.png",
-          "sha256": "d907690e56745e236b86ce1572f345d960ceb74278d74ac5ea79fd171d7a10ee"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-backdrop.png",
-          "sha256": "3df0ffc6d09ca269033333cdabd503868c51152bd32c6c77c5816b65aed1f5ca"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/document-strip.png",
-          "sha256": "ab086ca033bbf204815fcb7aa2a689c285b9ba2aa3c40656baa12c5a3768693d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-logo-moved.png",
-          "sha256": "328af382af866223efa6dfcb936df511b953ca5589f2b4e04e6e44f83290716e"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-moved.png",
-          "sha256": "ffce676073c4ad65606ed78cd8e04946091a169d12625f071a1bd86ffd3eef72"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restarted.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-typed-position.png",
-          "sha256": "ea138fec82e440e7532fe44c3ed0b3276208880b5a19f1162b9765ea46ccc8df"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-keyboard-move.png",
-          "sha256": "ccdde696a431bca7a97fd3cc2bf8ccf1ada3d8a6bfc034d7d269682bd10573f2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-800x600.png",
-          "sha256": "d1077ae3b814b57acf22e3368c6f3bc74e30cca5a80aeb5cd2ca779624f0681f"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-800x600.png",
-          "sha256": "41027c282746bbdec7f17753add3702b28372e80c2e176477e056809c2d008e3"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-1280x720.png",
-          "sha256": "858a145e106b8c6132b2ddfddc245b45b50db517ee2af4054d1620713989c77b"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-1280x720.png",
-          "sha256": "46971d28220e4a991a3ac1f8b9a520b7ab77ff93ba56bb7ad9ff9e836d14a71d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-edited.png",
-          "sha256": "ec216f8901efe10bcf43d06c2ab48a2c4c7dbb93139b63fe8d62d139c4d815c2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-restored.png",
-          "sha256": "65cb7e79014376e5b14d0c2d06ee8919e265905d7429615d6c02c1383100847a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-edited.png",
-          "sha256": "11f32d0480cb21a478bc77b886f395b05227484b62083a80801aecb81126fc8a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-draft-undo.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-dragged.png",
-          "sha256": "f5a22f4cf6887c4e8b373375ffbb9852bae2646bf40e9ba2d0fba4f73ae099f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-repeat.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-before-disconnect.png",
-          "sha256": "62f3bbe18be488deea83931ef0673bc825d7f38fdb6c11c2468892ed6ff33b60"
-        }
-      ],
-      "result": "Passed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/increment/options-row": {
       "gate": "A",
@@ -32449,105 +31315,8 @@
       "tests": [
         "node tests/e2e/embedded-engine.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/embedded-engine/observations.json",
-          "sha256": "9484b3882aefbacaa2889edf475fa68817623a301452787d283c3adeb77d74f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/registered-menus.json",
-          "sha256": "fbe06a1edd2dea2208e0e4f458bdde424deaf213b3afe3de7acae79535fe7747"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/main-menu.png",
-          "sha256": "32ada697bc7b23f90af0d78bbbb6a070ca2b12291f1ed2873869f2a96dccc8cc"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/options.png",
-          "sha256": "d907690e56745e236b86ce1572f345d960ceb74278d74ac5ea79fd171d7a10ee"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-backdrop.png",
-          "sha256": "3df0ffc6d09ca269033333cdabd503868c51152bd32c6c77c5816b65aed1f5ca"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/document-strip.png",
-          "sha256": "ab086ca033bbf204815fcb7aa2a689c285b9ba2aa3c40656baa12c5a3768693d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-logo-moved.png",
-          "sha256": "328af382af866223efa6dfcb936df511b953ca5589f2b4e04e6e44f83290716e"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-moved.png",
-          "sha256": "ffce676073c4ad65606ed78cd8e04946091a169d12625f071a1bd86ffd3eef72"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restarted.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-typed-position.png",
-          "sha256": "ea138fec82e440e7532fe44c3ed0b3276208880b5a19f1162b9765ea46ccc8df"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-keyboard-move.png",
-          "sha256": "ccdde696a431bca7a97fd3cc2bf8ccf1ada3d8a6bfc034d7d269682bd10573f2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-800x600.png",
-          "sha256": "d1077ae3b814b57acf22e3368c6f3bc74e30cca5a80aeb5cd2ca779624f0681f"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-800x600.png",
-          "sha256": "41027c282746bbdec7f17753add3702b28372e80c2e176477e056809c2d008e3"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-1280x720.png",
-          "sha256": "858a145e106b8c6132b2ddfddc245b45b50db517ee2af4054d1620713989c77b"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-1280x720.png",
-          "sha256": "46971d28220e4a991a3ac1f8b9a520b7ab77ff93ba56bb7ad9ff9e836d14a71d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-edited.png",
-          "sha256": "ec216f8901efe10bcf43d06c2ab48a2c4c7dbb93139b63fe8d62d139c4d815c2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-restored.png",
-          "sha256": "65cb7e79014376e5b14d0c2d06ee8919e265905d7429615d6c02c1383100847a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-edited.png",
-          "sha256": "11f32d0480cb21a478bc77b886f395b05227484b62083a80801aecb81126fc8a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-draft-undo.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-dragged.png",
-          "sha256": "f5a22f4cf6887c4e8b373375ffbb9852bae2646bf40e9ba2d0fba4f73ae099f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-repeat.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-before-disconnect.png",
-          "sha256": "62f3bbe18be488deea83931ef0673bc825d7f38fdb6c11c2468892ed6ff33b60"
-        }
-      ],
-      "result": "Passed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/increment/document-camera": {
       "gate": "A",
@@ -32560,105 +31329,8 @@
       "tests": [
         "node tests/e2e/embedded-engine.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/embedded-engine/observations.json",
-          "sha256": "9484b3882aefbacaa2889edf475fa68817623a301452787d283c3adeb77d74f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/registered-menus.json",
-          "sha256": "fbe06a1edd2dea2208e0e4f458bdde424deaf213b3afe3de7acae79535fe7747"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/main-menu.png",
-          "sha256": "32ada697bc7b23f90af0d78bbbb6a070ca2b12291f1ed2873869f2a96dccc8cc"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/options.png",
-          "sha256": "d907690e56745e236b86ce1572f345d960ceb74278d74ac5ea79fd171d7a10ee"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-backdrop.png",
-          "sha256": "3df0ffc6d09ca269033333cdabd503868c51152bd32c6c77c5816b65aed1f5ca"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/document-strip.png",
-          "sha256": "ab086ca033bbf204815fcb7aa2a689c285b9ba2aa3c40656baa12c5a3768693d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-logo-moved.png",
-          "sha256": "328af382af866223efa6dfcb936df511b953ca5589f2b4e04e6e44f83290716e"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-moved.png",
-          "sha256": "ffce676073c4ad65606ed78cd8e04946091a169d12625f071a1bd86ffd3eef72"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restarted.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-typed-position.png",
-          "sha256": "ea138fec82e440e7532fe44c3ed0b3276208880b5a19f1162b9765ea46ccc8df"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-keyboard-move.png",
-          "sha256": "ccdde696a431bca7a97fd3cc2bf8ccf1ada3d8a6bfc034d7d269682bd10573f2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-800x600.png",
-          "sha256": "d1077ae3b814b57acf22e3368c6f3bc74e30cca5a80aeb5cd2ca779624f0681f"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-800x600.png",
-          "sha256": "41027c282746bbdec7f17753add3702b28372e80c2e176477e056809c2d008e3"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-1280x720.png",
-          "sha256": "858a145e106b8c6132b2ddfddc245b45b50db517ee2af4054d1620713989c77b"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-1280x720.png",
-          "sha256": "46971d28220e4a991a3ac1f8b9a520b7ab77ff93ba56bb7ad9ff9e836d14a71d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-edited.png",
-          "sha256": "ec216f8901efe10bcf43d06c2ab48a2c4c7dbb93139b63fe8d62d139c4d815c2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-restored.png",
-          "sha256": "65cb7e79014376e5b14d0c2d06ee8919e265905d7429615d6c02c1383100847a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-edited.png",
-          "sha256": "11f32d0480cb21a478bc77b886f395b05227484b62083a80801aecb81126fc8a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-draft-undo.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-dragged.png",
-          "sha256": "f5a22f4cf6887c4e8b373375ffbb9852bae2646bf40e9ba2d0fba4f73ae099f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-repeat.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-before-disconnect.png",
-          "sha256": "62f3bbe18be488deea83931ef0673bc825d7f38fdb6c11c2468892ed6ff33b60"
-        }
-      ],
-      "result": "Passed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/increment/document-workspace": {
       "gate": "A",
@@ -32672,105 +31344,8 @@
       "tests": [
         "node tests/e2e/embedded-engine.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/embedded-engine/observations.json",
-          "sha256": "9484b3882aefbacaa2889edf475fa68817623a301452787d283c3adeb77d74f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/registered-menus.json",
-          "sha256": "fbe06a1edd2dea2208e0e4f458bdde424deaf213b3afe3de7acae79535fe7747"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/main-menu.png",
-          "sha256": "32ada697bc7b23f90af0d78bbbb6a070ca2b12291f1ed2873869f2a96dccc8cc"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/options.png",
-          "sha256": "d907690e56745e236b86ce1572f345d960ceb74278d74ac5ea79fd171d7a10ee"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-backdrop.png",
-          "sha256": "3df0ffc6d09ca269033333cdabd503868c51152bd32c6c77c5816b65aed1f5ca"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/document-strip.png",
-          "sha256": "ab086ca033bbf204815fcb7aa2a689c285b9ba2aa3c40656baa12c5a3768693d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-logo-moved.png",
-          "sha256": "328af382af866223efa6dfcb936df511b953ca5589f2b4e04e6e44f83290716e"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-moved.png",
-          "sha256": "ffce676073c4ad65606ed78cd8e04946091a169d12625f071a1bd86ffd3eef72"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restarted.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-typed-position.png",
-          "sha256": "ea138fec82e440e7532fe44c3ed0b3276208880b5a19f1162b9765ea46ccc8df"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-keyboard-move.png",
-          "sha256": "ccdde696a431bca7a97fd3cc2bf8ccf1ada3d8a6bfc034d7d269682bd10573f2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-800x600.png",
-          "sha256": "d1077ae3b814b57acf22e3368c6f3bc74e30cca5a80aeb5cd2ca779624f0681f"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-800x600.png",
-          "sha256": "41027c282746bbdec7f17753add3702b28372e80c2e176477e056809c2d008e3"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-1280x720.png",
-          "sha256": "858a145e106b8c6132b2ddfddc245b45b50db517ee2af4054d1620713989c77b"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-1280x720.png",
-          "sha256": "46971d28220e4a991a3ac1f8b9a520b7ab77ff93ba56bb7ad9ff9e836d14a71d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-edited.png",
-          "sha256": "ec216f8901efe10bcf43d06c2ab48a2c4c7dbb93139b63fe8d62d139c4d815c2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-restored.png",
-          "sha256": "65cb7e79014376e5b14d0c2d06ee8919e265905d7429615d6c02c1383100847a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-edited.png",
-          "sha256": "11f32d0480cb21a478bc77b886f395b05227484b62083a80801aecb81126fc8a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-draft-undo.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-dragged.png",
-          "sha256": "f5a22f4cf6887c4e8b373375ffbb9852bae2646bf40e9ba2d0fba4f73ae099f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-repeat.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-before-disconnect.png",
-          "sha256": "62f3bbe18be488deea83931ef0673bc825d7f38fdb6c11c2468892ed6ff33b60"
-        }
-      ],
-      "result": "Passed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/increment/numeric-draft": {
       "gate": "A",
@@ -32784,105 +31359,8 @@
       "tests": [
         "node tests/e2e/embedded-engine.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/embedded-engine/observations.json",
-          "sha256": "9484b3882aefbacaa2889edf475fa68817623a301452787d283c3adeb77d74f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/registered-menus.json",
-          "sha256": "fbe06a1edd2dea2208e0e4f458bdde424deaf213b3afe3de7acae79535fe7747"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/main-menu.png",
-          "sha256": "32ada697bc7b23f90af0d78bbbb6a070ca2b12291f1ed2873869f2a96dccc8cc"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/options.png",
-          "sha256": "d907690e56745e236b86ce1572f345d960ceb74278d74ac5ea79fd171d7a10ee"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-backdrop.png",
-          "sha256": "3df0ffc6d09ca269033333cdabd503868c51152bd32c6c77c5816b65aed1f5ca"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/document-strip.png",
-          "sha256": "ab086ca033bbf204815fcb7aa2a689c285b9ba2aa3c40656baa12c5a3768693d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-logo-moved.png",
-          "sha256": "328af382af866223efa6dfcb936df511b953ca5589f2b4e04e6e44f83290716e"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-moved.png",
-          "sha256": "ffce676073c4ad65606ed78cd8e04946091a169d12625f071a1bd86ffd3eef72"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restarted.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-typed-position.png",
-          "sha256": "ea138fec82e440e7532fe44c3ed0b3276208880b5a19f1162b9765ea46ccc8df"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-keyboard-move.png",
-          "sha256": "ccdde696a431bca7a97fd3cc2bf8ccf1ada3d8a6bfc034d7d269682bd10573f2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-800x600.png",
-          "sha256": "d1077ae3b814b57acf22e3368c6f3bc74e30cca5a80aeb5cd2ca779624f0681f"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-800x600.png",
-          "sha256": "41027c282746bbdec7f17753add3702b28372e80c2e176477e056809c2d008e3"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-1280x720.png",
-          "sha256": "858a145e106b8c6132b2ddfddc245b45b50db517ee2af4054d1620713989c77b"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-1280x720.png",
-          "sha256": "46971d28220e4a991a3ac1f8b9a520b7ab77ff93ba56bb7ad9ff9e836d14a71d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-edited.png",
-          "sha256": "ec216f8901efe10bcf43d06c2ab48a2c4c7dbb93139b63fe8d62d139c4d815c2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-restored.png",
-          "sha256": "65cb7e79014376e5b14d0c2d06ee8919e265905d7429615d6c02c1383100847a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-edited.png",
-          "sha256": "11f32d0480cb21a478bc77b886f395b05227484b62083a80801aecb81126fc8a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-draft-undo.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-dragged.png",
-          "sha256": "f5a22f4cf6887c4e8b373375ffbb9852bae2646bf40e9ba2d0fba4f73ae099f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-repeat.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-before-disconnect.png",
-          "sha256": "62f3bbe18be488deea83931ef0673bc825d7f38fdb6c11c2468892ed6ff33b60"
-        }
-      ],
-      "result": "Passed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/increment/preview-sizes": {
       "gate": "A",
@@ -32896,105 +31374,8 @@
       "tests": [
         "node tests/e2e/embedded-engine.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/embedded-engine/observations.json",
-          "sha256": "9484b3882aefbacaa2889edf475fa68817623a301452787d283c3adeb77d74f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/registered-menus.json",
-          "sha256": "fbe06a1edd2dea2208e0e4f458bdde424deaf213b3afe3de7acae79535fe7747"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/main-menu.png",
-          "sha256": "32ada697bc7b23f90af0d78bbbb6a070ca2b12291f1ed2873869f2a96dccc8cc"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/options.png",
-          "sha256": "d907690e56745e236b86ce1572f345d960ceb74278d74ac5ea79fd171d7a10ee"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-backdrop.png",
-          "sha256": "3df0ffc6d09ca269033333cdabd503868c51152bd32c6c77c5816b65aed1f5ca"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/document-strip.png",
-          "sha256": "ab086ca033bbf204815fcb7aa2a689c285b9ba2aa3c40656baa12c5a3768693d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-logo-moved.png",
-          "sha256": "328af382af866223efa6dfcb936df511b953ca5589f2b4e04e6e44f83290716e"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-moved.png",
-          "sha256": "ffce676073c4ad65606ed78cd8e04946091a169d12625f071a1bd86ffd3eef72"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restarted.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-typed-position.png",
-          "sha256": "ea138fec82e440e7532fe44c3ed0b3276208880b5a19f1162b9765ea46ccc8df"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-keyboard-move.png",
-          "sha256": "ccdde696a431bca7a97fd3cc2bf8ccf1ada3d8a6bfc034d7d269682bd10573f2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-800x600.png",
-          "sha256": "d1077ae3b814b57acf22e3368c6f3bc74e30cca5a80aeb5cd2ca779624f0681f"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-800x600.png",
-          "sha256": "41027c282746bbdec7f17753add3702b28372e80c2e176477e056809c2d008e3"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-1280x720.png",
-          "sha256": "858a145e106b8c6132b2ddfddc245b45b50db517ee2af4054d1620713989c77b"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-1280x720.png",
-          "sha256": "46971d28220e4a991a3ac1f8b9a520b7ab77ff93ba56bb7ad9ff9e836d14a71d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-edited.png",
-          "sha256": "ec216f8901efe10bcf43d06c2ab48a2c4c7dbb93139b63fe8d62d139c4d815c2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-restored.png",
-          "sha256": "65cb7e79014376e5b14d0c2d06ee8919e265905d7429615d6c02c1383100847a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-edited.png",
-          "sha256": "11f32d0480cb21a478bc77b886f395b05227484b62083a80801aecb81126fc8a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-draft-undo.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-dragged.png",
-          "sha256": "f5a22f4cf6887c4e8b373375ffbb9852bae2646bf40e9ba2d0fba4f73ae099f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-repeat.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-before-disconnect.png",
-          "sha256": "62f3bbe18be488deea83931ef0673bc825d7f38fdb6c11c2468892ed6ff33b60"
-        }
-      ],
-      "result": "Passed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/increment/keyboard-move": {
       "gate": "A",
@@ -33008,105 +31389,8 @@
       "tests": [
         "node tests/e2e/embedded-engine.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/embedded-engine/observations.json",
-          "sha256": "9484b3882aefbacaa2889edf475fa68817623a301452787d283c3adeb77d74f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/registered-menus.json",
-          "sha256": "fbe06a1edd2dea2208e0e4f458bdde424deaf213b3afe3de7acae79535fe7747"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/main-menu.png",
-          "sha256": "32ada697bc7b23f90af0d78bbbb6a070ca2b12291f1ed2873869f2a96dccc8cc"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/options.png",
-          "sha256": "d907690e56745e236b86ce1572f345d960ceb74278d74ac5ea79fd171d7a10ee"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-backdrop.png",
-          "sha256": "3df0ffc6d09ca269033333cdabd503868c51152bd32c6c77c5816b65aed1f5ca"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/document-strip.png",
-          "sha256": "ab086ca033bbf204815fcb7aa2a689c285b9ba2aa3c40656baa12c5a3768693d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-logo-moved.png",
-          "sha256": "328af382af866223efa6dfcb936df511b953ca5589f2b4e04e6e44f83290716e"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-moved.png",
-          "sha256": "ffce676073c4ad65606ed78cd8e04946091a169d12625f071a1bd86ffd3eef72"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restarted.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-typed-position.png",
-          "sha256": "ea138fec82e440e7532fe44c3ed0b3276208880b5a19f1162b9765ea46ccc8df"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-keyboard-move.png",
-          "sha256": "ccdde696a431bca7a97fd3cc2bf8ccf1ada3d8a6bfc034d7d269682bd10573f2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-800x600.png",
-          "sha256": "d1077ae3b814b57acf22e3368c6f3bc74e30cca5a80aeb5cd2ca779624f0681f"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-800x600.png",
-          "sha256": "41027c282746bbdec7f17753add3702b28372e80c2e176477e056809c2d008e3"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-1280x720.png",
-          "sha256": "858a145e106b8c6132b2ddfddc245b45b50db517ee2af4054d1620713989c77b"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-1280x720.png",
-          "sha256": "46971d28220e4a991a3ac1f8b9a520b7ab77ff93ba56bb7ad9ff9e836d14a71d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-edited.png",
-          "sha256": "ec216f8901efe10bcf43d06c2ab48a2c4c7dbb93139b63fe8d62d139c4d815c2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-restored.png",
-          "sha256": "65cb7e79014376e5b14d0c2d06ee8919e265905d7429615d6c02c1383100847a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-edited.png",
-          "sha256": "11f32d0480cb21a478bc77b886f395b05227484b62083a80801aecb81126fc8a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-draft-undo.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-dragged.png",
-          "sha256": "f5a22f4cf6887c4e8b373375ffbb9852bae2646bf40e9ba2d0fba4f73ae099f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-repeat.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-before-disconnect.png",
-          "sha256": "62f3bbe18be488deea83931ef0673bc825d7f38fdb6c11c2468892ed6ff33b60"
-        }
-      ],
-      "result": "Passed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/increment/number-entry": {
       "gate": "A",
@@ -33119,105 +31403,8 @@
       "tests": [
         "node tests/e2e/embedded-engine.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/embedded-engine/observations.json",
-          "sha256": "9484b3882aefbacaa2889edf475fa68817623a301452787d283c3adeb77d74f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/registered-menus.json",
-          "sha256": "fbe06a1edd2dea2208e0e4f458bdde424deaf213b3afe3de7acae79535fe7747"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/main-menu.png",
-          "sha256": "32ada697bc7b23f90af0d78bbbb6a070ca2b12291f1ed2873869f2a96dccc8cc"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/options.png",
-          "sha256": "d907690e56745e236b86ce1572f345d960ceb74278d74ac5ea79fd171d7a10ee"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-backdrop.png",
-          "sha256": "3df0ffc6d09ca269033333cdabd503868c51152bd32c6c77c5816b65aed1f5ca"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/document-strip.png",
-          "sha256": "ab086ca033bbf204815fcb7aa2a689c285b9ba2aa3c40656baa12c5a3768693d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-logo-moved.png",
-          "sha256": "328af382af866223efa6dfcb936df511b953ca5589f2b4e04e6e44f83290716e"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-moved.png",
-          "sha256": "ffce676073c4ad65606ed78cd8e04946091a169d12625f071a1bd86ffd3eef72"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restarted.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-typed-position.png",
-          "sha256": "ea138fec82e440e7532fe44c3ed0b3276208880b5a19f1162b9765ea46ccc8df"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-keyboard-move.png",
-          "sha256": "ccdde696a431bca7a97fd3cc2bf8ccf1ada3d8a6bfc034d7d269682bd10573f2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-800x600.png",
-          "sha256": "d1077ae3b814b57acf22e3368c6f3bc74e30cca5a80aeb5cd2ca779624f0681f"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-800x600.png",
-          "sha256": "41027c282746bbdec7f17753add3702b28372e80c2e176477e056809c2d008e3"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-1280x720.png",
-          "sha256": "858a145e106b8c6132b2ddfddc245b45b50db517ee2af4054d1620713989c77b"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-1280x720.png",
-          "sha256": "46971d28220e4a991a3ac1f8b9a520b7ab77ff93ba56bb7ad9ff9e836d14a71d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-edited.png",
-          "sha256": "ec216f8901efe10bcf43d06c2ab48a2c4c7dbb93139b63fe8d62d139c4d815c2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-restored.png",
-          "sha256": "65cb7e79014376e5b14d0c2d06ee8919e265905d7429615d6c02c1383100847a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-edited.png",
-          "sha256": "11f32d0480cb21a478bc77b886f395b05227484b62083a80801aecb81126fc8a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-draft-undo.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-dragged.png",
-          "sha256": "f5a22f4cf6887c4e8b373375ffbb9852bae2646bf40e9ba2d0fba4f73ae099f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-repeat.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-before-disconnect.png",
-          "sha256": "62f3bbe18be488deea83931ef0673bc825d7f38fdb6c11c2468892ed6ff33b60"
-        }
-      ],
-      "result": "Passed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/increment/bound-design-navigation": {
       "gate": "A",
@@ -33234,105 +31421,8 @@
       "tests": [
         "node tests/e2e/embedded-engine.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/embedded-engine/observations.json",
-          "sha256": "9484b3882aefbacaa2889edf475fa68817623a301452787d283c3adeb77d74f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/registered-menus.json",
-          "sha256": "fbe06a1edd2dea2208e0e4f458bdde424deaf213b3afe3de7acae79535fe7747"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/main-menu.png",
-          "sha256": "32ada697bc7b23f90af0d78bbbb6a070ca2b12291f1ed2873869f2a96dccc8cc"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/options.png",
-          "sha256": "d907690e56745e236b86ce1572f345d960ceb74278d74ac5ea79fd171d7a10ee"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-backdrop.png",
-          "sha256": "3df0ffc6d09ca269033333cdabd503868c51152bd32c6c77c5816b65aed1f5ca"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/document-strip.png",
-          "sha256": "ab086ca033bbf204815fcb7aa2a689c285b9ba2aa3c40656baa12c5a3768693d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-logo-moved.png",
-          "sha256": "328af382af866223efa6dfcb936df511b953ca5589f2b4e04e6e44f83290716e"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-moved.png",
-          "sha256": "ffce676073c4ad65606ed78cd8e04946091a169d12625f071a1bd86ffd3eef72"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restarted.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-typed-position.png",
-          "sha256": "ea138fec82e440e7532fe44c3ed0b3276208880b5a19f1162b9765ea46ccc8df"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-keyboard-move.png",
-          "sha256": "ccdde696a431bca7a97fd3cc2bf8ccf1ada3d8a6bfc034d7d269682bd10573f2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-800x600.png",
-          "sha256": "d1077ae3b814b57acf22e3368c6f3bc74e30cca5a80aeb5cd2ca779624f0681f"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-800x600.png",
-          "sha256": "41027c282746bbdec7f17753add3702b28372e80c2e176477e056809c2d008e3"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-1280x720.png",
-          "sha256": "858a145e106b8c6132b2ddfddc245b45b50db517ee2af4054d1620713989c77b"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-1280x720.png",
-          "sha256": "46971d28220e4a991a3ac1f8b9a520b7ab77ff93ba56bb7ad9ff9e836d14a71d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-edited.png",
-          "sha256": "ec216f8901efe10bcf43d06c2ab48a2c4c7dbb93139b63fe8d62d139c4d815c2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-restored.png",
-          "sha256": "65cb7e79014376e5b14d0c2d06ee8919e265905d7429615d6c02c1383100847a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-edited.png",
-          "sha256": "11f32d0480cb21a478bc77b886f395b05227484b62083a80801aecb81126fc8a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-draft-undo.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-dragged.png",
-          "sha256": "f5a22f4cf6887c4e8b373375ffbb9852bae2646bf40e9ba2d0fba4f73ae099f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-repeat.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-before-disconnect.png",
-          "sha256": "62f3bbe18be488deea83931ef0673bc825d7f38fdb6c11c2468892ed6ff33b60"
-        }
-      ],
-      "result": "Passed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/increment/element-search": {
       "gate": "A",
@@ -33346,105 +31436,8 @@
       "tests": [
         "node tests/e2e/embedded-engine.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/embedded-engine/observations.json",
-          "sha256": "9484b3882aefbacaa2889edf475fa68817623a301452787d283c3adeb77d74f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/registered-menus.json",
-          "sha256": "fbe06a1edd2dea2208e0e4f458bdde424deaf213b3afe3de7acae79535fe7747"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/main-menu.png",
-          "sha256": "32ada697bc7b23f90af0d78bbbb6a070ca2b12291f1ed2873869f2a96dccc8cc"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/options.png",
-          "sha256": "d907690e56745e236b86ce1572f345d960ceb74278d74ac5ea79fd171d7a10ee"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-backdrop.png",
-          "sha256": "3df0ffc6d09ca269033333cdabd503868c51152bd32c6c77c5816b65aed1f5ca"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/document-strip.png",
-          "sha256": "ab086ca033bbf204815fcb7aa2a689c285b9ba2aa3c40656baa12c5a3768693d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-logo-moved.png",
-          "sha256": "328af382af866223efa6dfcb936df511b953ca5589f2b4e04e6e44f83290716e"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-moved.png",
-          "sha256": "ffce676073c4ad65606ed78cd8e04946091a169d12625f071a1bd86ffd3eef72"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restarted.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-typed-position.png",
-          "sha256": "ea138fec82e440e7532fe44c3ed0b3276208880b5a19f1162b9765ea46ccc8df"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-keyboard-move.png",
-          "sha256": "ccdde696a431bca7a97fd3cc2bf8ccf1ada3d8a6bfc034d7d269682bd10573f2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-800x600.png",
-          "sha256": "d1077ae3b814b57acf22e3368c6f3bc74e30cca5a80aeb5cd2ca779624f0681f"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-800x600.png",
-          "sha256": "41027c282746bbdec7f17753add3702b28372e80c2e176477e056809c2d008e3"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-1280x720.png",
-          "sha256": "858a145e106b8c6132b2ddfddc245b45b50db517ee2af4054d1620713989c77b"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-1280x720.png",
-          "sha256": "46971d28220e4a991a3ac1f8b9a520b7ab77ff93ba56bb7ad9ff9e836d14a71d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-edited.png",
-          "sha256": "ec216f8901efe10bcf43d06c2ab48a2c4c7dbb93139b63fe8d62d139c4d815c2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-restored.png",
-          "sha256": "65cb7e79014376e5b14d0c2d06ee8919e265905d7429615d6c02c1383100847a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-edited.png",
-          "sha256": "11f32d0480cb21a478bc77b886f395b05227484b62083a80801aecb81126fc8a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-draft-undo.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-dragged.png",
-          "sha256": "f5a22f4cf6887c4e8b373375ffbb9852bae2646bf40e9ba2d0fba4f73ae099f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-repeat.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-before-disconnect.png",
-          "sha256": "62f3bbe18be488deea83931ef0673bc825d7f38fdb6c11c2468892ed6ff33b60"
-        }
-      ],
-      "result": "Passed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/increment/folder-drop": {
       "gate": "A",
@@ -33458,105 +31451,8 @@
       "tests": [
         "node tests/e2e/embedded-engine.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/embedded-engine/observations.json",
-          "sha256": "9484b3882aefbacaa2889edf475fa68817623a301452787d283c3adeb77d74f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/registered-menus.json",
-          "sha256": "fbe06a1edd2dea2208e0e4f458bdde424deaf213b3afe3de7acae79535fe7747"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/main-menu.png",
-          "sha256": "32ada697bc7b23f90af0d78bbbb6a070ca2b12291f1ed2873869f2a96dccc8cc"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/options.png",
-          "sha256": "d907690e56745e236b86ce1572f345d960ceb74278d74ac5ea79fd171d7a10ee"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-backdrop.png",
-          "sha256": "3df0ffc6d09ca269033333cdabd503868c51152bd32c6c77c5816b65aed1f5ca"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/document-strip.png",
-          "sha256": "ab086ca033bbf204815fcb7aa2a689c285b9ba2aa3c40656baa12c5a3768693d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-logo-moved.png",
-          "sha256": "328af382af866223efa6dfcb936df511b953ca5589f2b4e04e6e44f83290716e"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-moved.png",
-          "sha256": "ffce676073c4ad65606ed78cd8e04946091a169d12625f071a1bd86ffd3eef72"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restarted.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-typed-position.png",
-          "sha256": "ea138fec82e440e7532fe44c3ed0b3276208880b5a19f1162b9765ea46ccc8df"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-keyboard-move.png",
-          "sha256": "ccdde696a431bca7a97fd3cc2bf8ccf1ada3d8a6bfc034d7d269682bd10573f2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-800x600.png",
-          "sha256": "d1077ae3b814b57acf22e3368c6f3bc74e30cca5a80aeb5cd2ca779624f0681f"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-800x600.png",
-          "sha256": "41027c282746bbdec7f17753add3702b28372e80c2e176477e056809c2d008e3"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-1280x720.png",
-          "sha256": "858a145e106b8c6132b2ddfddc245b45b50db517ee2af4054d1620713989c77b"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-1280x720.png",
-          "sha256": "46971d28220e4a991a3ac1f8b9a520b7ab77ff93ba56bb7ad9ff9e836d14a71d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-edited.png",
-          "sha256": "ec216f8901efe10bcf43d06c2ab48a2c4c7dbb93139b63fe8d62d139c4d815c2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-restored.png",
-          "sha256": "65cb7e79014376e5b14d0c2d06ee8919e265905d7429615d6c02c1383100847a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-edited.png",
-          "sha256": "11f32d0480cb21a478bc77b886f395b05227484b62083a80801aecb81126fc8a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-draft-undo.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-dragged.png",
-          "sha256": "f5a22f4cf6887c4e8b373375ffbb9852bae2646bf40e9ba2d0fba4f73ae099f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-repeat.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-before-disconnect.png",
-          "sha256": "62f3bbe18be488deea83931ef0673bc825d7f38fdb6c11c2468892ed6ff33b60"
-        }
-      ],
-      "result": "Passed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/increment/property-inspector": {
       "gate": "A",
@@ -33569,105 +31465,8 @@
       "tests": [
         "node tests/e2e/embedded-engine.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/embedded-engine/observations.json",
-          "sha256": "9484b3882aefbacaa2889edf475fa68817623a301452787d283c3adeb77d74f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/registered-menus.json",
-          "sha256": "fbe06a1edd2dea2208e0e4f458bdde424deaf213b3afe3de7acae79535fe7747"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/main-menu.png",
-          "sha256": "32ada697bc7b23f90af0d78bbbb6a070ca2b12291f1ed2873869f2a96dccc8cc"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/options.png",
-          "sha256": "d907690e56745e236b86ce1572f345d960ceb74278d74ac5ea79fd171d7a10ee"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-backdrop.png",
-          "sha256": "3df0ffc6d09ca269033333cdabd503868c51152bd32c6c77c5816b65aed1f5ca"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/document-strip.png",
-          "sha256": "ab086ca033bbf204815fcb7aa2a689c285b9ba2aa3c40656baa12c5a3768693d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-logo-moved.png",
-          "sha256": "328af382af866223efa6dfcb936df511b953ca5589f2b4e04e6e44f83290716e"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-moved.png",
-          "sha256": "ffce676073c4ad65606ed78cd8e04946091a169d12625f071a1bd86ffd3eef72"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restarted.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-typed-position.png",
-          "sha256": "ea138fec82e440e7532fe44c3ed0b3276208880b5a19f1162b9765ea46ccc8df"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-keyboard-move.png",
-          "sha256": "ccdde696a431bca7a97fd3cc2bf8ccf1ada3d8a6bfc034d7d269682bd10573f2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-800x600.png",
-          "sha256": "d1077ae3b814b57acf22e3368c6f3bc74e30cca5a80aeb5cd2ca779624f0681f"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-800x600.png",
-          "sha256": "41027c282746bbdec7f17753add3702b28372e80c2e176477e056809c2d008e3"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-1280x720.png",
-          "sha256": "858a145e106b8c6132b2ddfddc245b45b50db517ee2af4054d1620713989c77b"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-1280x720.png",
-          "sha256": "46971d28220e4a991a3ac1f8b9a520b7ab77ff93ba56bb7ad9ff9e836d14a71d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-edited.png",
-          "sha256": "ec216f8901efe10bcf43d06c2ab48a2c4c7dbb93139b63fe8d62d139c4d815c2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-restored.png",
-          "sha256": "65cb7e79014376e5b14d0c2d06ee8919e265905d7429615d6c02c1383100847a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-edited.png",
-          "sha256": "11f32d0480cb21a478bc77b886f395b05227484b62083a80801aecb81126fc8a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-draft-undo.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-dragged.png",
-          "sha256": "f5a22f4cf6887c4e8b373375ffbb9852bae2646bf40e9ba2d0fba4f73ae099f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-repeat.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-before-disconnect.png",
-          "sha256": "62f3bbe18be488deea83931ef0673bc825d7f38fdb6c11c2468892ed6ff33b60"
-        }
-      ],
-      "result": "Passed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/increment/history-dock": {
       "gate": "A",
@@ -33681,105 +31480,8 @@
       "tests": [
         "node tests/e2e/embedded-engine.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/embedded-engine/observations.json",
-          "sha256": "9484b3882aefbacaa2889edf475fa68817623a301452787d283c3adeb77d74f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/registered-menus.json",
-          "sha256": "fbe06a1edd2dea2208e0e4f458bdde424deaf213b3afe3de7acae79535fe7747"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/main-menu.png",
-          "sha256": "32ada697bc7b23f90af0d78bbbb6a070ca2b12291f1ed2873869f2a96dccc8cc"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/options.png",
-          "sha256": "d907690e56745e236b86ce1572f345d960ceb74278d74ac5ea79fd171d7a10ee"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-backdrop.png",
-          "sha256": "3df0ffc6d09ca269033333cdabd503868c51152bd32c6c77c5816b65aed1f5ca"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/document-strip.png",
-          "sha256": "ab086ca033bbf204815fcb7aa2a689c285b9ba2aa3c40656baa12c5a3768693d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-logo-moved.png",
-          "sha256": "328af382af866223efa6dfcb936df511b953ca5589f2b4e04e6e44f83290716e"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-moved.png",
-          "sha256": "ffce676073c4ad65606ed78cd8e04946091a169d12625f071a1bd86ffd3eef72"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restarted.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-typed-position.png",
-          "sha256": "ea138fec82e440e7532fe44c3ed0b3276208880b5a19f1162b9765ea46ccc8df"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-keyboard-move.png",
-          "sha256": "ccdde696a431bca7a97fd3cc2bf8ccf1ada3d8a6bfc034d7d269682bd10573f2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-800x600.png",
-          "sha256": "d1077ae3b814b57acf22e3368c6f3bc74e30cca5a80aeb5cd2ca779624f0681f"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-800x600.png",
-          "sha256": "41027c282746bbdec7f17753add3702b28372e80c2e176477e056809c2d008e3"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-1280x720.png",
-          "sha256": "858a145e106b8c6132b2ddfddc245b45b50db517ee2af4054d1620713989c77b"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-1280x720.png",
-          "sha256": "46971d28220e4a991a3ac1f8b9a520b7ab77ff93ba56bb7ad9ff9e836d14a71d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-edited.png",
-          "sha256": "ec216f8901efe10bcf43d06c2ab48a2c4c7dbb93139b63fe8d62d139c4d815c2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-restored.png",
-          "sha256": "65cb7e79014376e5b14d0c2d06ee8919e265905d7429615d6c02c1383100847a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-edited.png",
-          "sha256": "11f32d0480cb21a478bc77b886f395b05227484b62083a80801aecb81126fc8a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-draft-undo.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-dragged.png",
-          "sha256": "f5a22f4cf6887c4e8b373375ffbb9852bae2646bf40e9ba2d0fba4f73ae099f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-repeat.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-before-disconnect.png",
-          "sha256": "62f3bbe18be488deea83931ef0673bc825d7f38fdb6c11c2468892ed6ff33b60"
-        }
-      ],
-      "result": "Passed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/increment/drag-transaction": {
       "gate": "A",
@@ -33793,105 +31495,8 @@
       "tests": [
         "node tests/e2e/embedded-engine.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/embedded-engine/observations.json",
-          "sha256": "9484b3882aefbacaa2889edf475fa68817623a301452787d283c3adeb77d74f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/registered-menus.json",
-          "sha256": "fbe06a1edd2dea2208e0e4f458bdde424deaf213b3afe3de7acae79535fe7747"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/main-menu.png",
-          "sha256": "32ada697bc7b23f90af0d78bbbb6a070ca2b12291f1ed2873869f2a96dccc8cc"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/options.png",
-          "sha256": "d907690e56745e236b86ce1572f345d960ceb74278d74ac5ea79fd171d7a10ee"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-backdrop.png",
-          "sha256": "3df0ffc6d09ca269033333cdabd503868c51152bd32c6c77c5816b65aed1f5ca"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/document-strip.png",
-          "sha256": "ab086ca033bbf204815fcb7aa2a689c285b9ba2aa3c40656baa12c5a3768693d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-logo-moved.png",
-          "sha256": "328af382af866223efa6dfcb936df511b953ca5589f2b4e04e6e44f83290716e"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-moved.png",
-          "sha256": "ffce676073c4ad65606ed78cd8e04946091a169d12625f071a1bd86ffd3eef72"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restarted.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-typed-position.png",
-          "sha256": "ea138fec82e440e7532fe44c3ed0b3276208880b5a19f1162b9765ea46ccc8df"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-keyboard-move.png",
-          "sha256": "ccdde696a431bca7a97fd3cc2bf8ccf1ada3d8a6bfc034d7d269682bd10573f2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-800x600.png",
-          "sha256": "d1077ae3b814b57acf22e3368c6f3bc74e30cca5a80aeb5cd2ca779624f0681f"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-800x600.png",
-          "sha256": "41027c282746bbdec7f17753add3702b28372e80c2e176477e056809c2d008e3"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-1280x720.png",
-          "sha256": "858a145e106b8c6132b2ddfddc245b45b50db517ee2af4054d1620713989c77b"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-1280x720.png",
-          "sha256": "46971d28220e4a991a3ac1f8b9a520b7ab77ff93ba56bb7ad9ff9e836d14a71d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-edited.png",
-          "sha256": "ec216f8901efe10bcf43d06c2ab48a2c4c7dbb93139b63fe8d62d139c4d815c2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-restored.png",
-          "sha256": "65cb7e79014376e5b14d0c2d06ee8919e265905d7429615d6c02c1383100847a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-edited.png",
-          "sha256": "11f32d0480cb21a478bc77b886f395b05227484b62083a80801aecb81126fc8a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-draft-undo.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-dragged.png",
-          "sha256": "f5a22f4cf6887c4e8b373375ffbb9852bae2646bf40e9ba2d0fba4f73ae099f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-repeat.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-before-disconnect.png",
-          "sha256": "62f3bbe18be488deea83931ef0673bc825d7f38fdb6c11c2468892ed6ff33b60"
-        }
-      ],
-      "result": "Passed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/increment/disconnect": {
       "gate": "A",
@@ -33905,105 +31510,8 @@
       "tests": [
         "node tests/e2e/embedded-engine.mjs"
       ],
-      "evidence": [
-        {
-          "path": "out/test-runs/embedded-engine/observations.json",
-          "sha256": "9484b3882aefbacaa2889edf475fa68817623a301452787d283c3adeb77d74f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/registered-menus.json",
-          "sha256": "fbe06a1edd2dea2208e0e4f458bdde424deaf213b3afe3de7acae79535fe7747"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/main-menu.png",
-          "sha256": "32ada697bc7b23f90af0d78bbbb6a070ca2b12291f1ed2873869f2a96dccc8cc"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/options.png",
-          "sha256": "d907690e56745e236b86ce1572f345d960ceb74278d74ac5ea79fd171d7a10ee"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-backdrop.png",
-          "sha256": "3df0ffc6d09ca269033333cdabd503868c51152bd32c6c77c5816b65aed1f5ca"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/document-strip.png",
-          "sha256": "ab086ca033bbf204815fcb7aa2a689c285b9ba2aa3c40656baa12c5a3768693d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-logo-moved.png",
-          "sha256": "328af382af866223efa6dfcb936df511b953ca5589f2b4e04e6e44f83290716e"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-moved.png",
-          "sha256": "ffce676073c4ad65606ed78cd8e04946091a169d12625f071a1bd86ffd3eef72"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-logo-restarted.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-typed-position.png",
-          "sha256": "ea138fec82e440e7532fe44c3ed0b3276208880b5a19f1162b9765ea46ccc8df"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-keyboard-move.png",
-          "sha256": "ccdde696a431bca7a97fd3cc2bf8ccf1ada3d8a6bfc034d7d269682bd10573f2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-800x600.png",
-          "sha256": "d1077ae3b814b57acf22e3368c6f3bc74e30cca5a80aeb5cd2ca779624f0681f"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-800x600.png",
-          "sha256": "41027c282746bbdec7f17753add3702b28372e80c2e176477e056809c2d008e3"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-viewport-1280x720.png",
-          "sha256": "858a145e106b8c6132b2ddfddc245b45b50db517ee2af4054d1620713989c77b"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-viewport-1280x720.png",
-          "sha256": "46971d28220e4a991a3ac1f8b9a520b7ab77ff93ba56bb7ad9ff9e836d14a71d"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-edited.png",
-          "sha256": "ec216f8901efe10bcf43d06c2ab48a2c4c7dbb93139b63fe8d62d139c4d815c2"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/design-options-restored.png",
-          "sha256": "65cb7e79014376e5b14d0c2d06ee8919e265905d7429615d6c02c1383100847a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-edited.png",
-          "sha256": "11f32d0480cb21a478bc77b886f395b05227484b62083a80801aecb81126fc8a"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-restored.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-draft-undo.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-dragged.png",
-          "sha256": "f5a22f4cf6887c4e8b373375ffbb9852bae2646bf40e9ba2d0fba4f73ae099f0"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-options-repeat.png",
-          "sha256": "cf373d739dcdd1722699dc3bcfb45337fe773d5993c8fcaf03b718d9a517ee42"
-        },
-        {
-          "path": "out/test-runs/embedded-engine/play-before-disconnect.png",
-          "sha256": "62f3bbe18be488deea83931ef0673bc825d7f38fdb6c11c2468892ed6ff33b60"
-        }
-      ],
-      "result": "Passed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/increment/protected-inputs": {
       "gate": "A",
@@ -34016,13 +31524,8 @@
       "tests": [
         "node tests/e2e/embedded-engine.mjs"
       ],
-      "evidence": [
-        {
-          "path": "docs/local-state/player-integrity.json",
-          "sha256": "76065d580aaf63c7100984b3672fbc81d6197e66d9bafdec06fe71d1ec50d01e"
-        }
-      ],
-      "result": "Passed"
+      "evidence": [],
+      "result": "Not Run"
     },
     "A/section/multilingual-game-text-acceptance-gxt": {
       "gate": "A",
@@ -34082,8 +31585,7 @@
       "runtimeAcceptance": {
         "outcome": "Not Applicable",
         "reason": "This case executes in stopped Electron Studio; embedded behavior has its own cases."
-      },
-      "implementationStatus": "Implemented"
+      }
     },
     "A/case/GXT-02": {
       "gate": "A",
@@ -34130,8 +31632,7 @@
       "runtimeAcceptance": {
         "outcome": "Not Applicable",
         "reason": "This case executes in stopped Electron Studio. Runtime behavior is covered by GXT-04."
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "A/case/GXT-03": {
       "gate": "A",
@@ -34187,8 +31688,7 @@
       "runtimeAcceptance": {
         "outcome": "Not Applicable",
         "reason": "This case executes in stopped Electron Studio. Runtime lookup is covered by GXT-04."
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "A/case/GXT-04": {
       "gate": "A",
@@ -34279,8 +31779,7 @@
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
-      },
-      "implementationStatus": "Partially implemented"
+      }
     },
     "B/field/game.language": {
       "gate": "B",
@@ -34341,9 +31840,7 @@
   },
   "editorScope": {
     "source": "tools/editor_areas.py and tools/requirement_stages.py",
-    "evidence": "docs/local-state/editor-acceptance.json",
-    "history": "docs/history/legacy-editor-receipts.json",
-    "productResults": "Historical until validated by the current product gate."
-  },
-  "productEvidenceSpecification": "c4745b83ccf3bf8e1c01c0c73463c0e8ac6e89c47984d6f705ac86771aa44575"
+    "evidence": "docs/local-state/screen-development/editor-acceptance.json",
+    "productResults": "Recorded locally for the current baseline and verified candidate."
+  }
 }
