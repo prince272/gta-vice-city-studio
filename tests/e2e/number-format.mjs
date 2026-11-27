@@ -71,6 +71,82 @@ async function logoValue(value,display) {
   assert.equal(record.overrides[logo]?.["layout.x"]??27,value)
   assert.equal(await field("Y").inputValue(),"8")
 }
+function logoXTransaction(before,after,command,x) {
+  const event=after.history[after.cursor-1]
+  assert.equal(event.command,command)
+  assert.equal(event.element,logo)
+  assert.equal(event.scope,"runtime")
+  assert.deepEqual(event.before,before.overrides[logo]??{})
+  assert.deepEqual(event.after,{...event.before,"layout.x":x})
+  assert.deepEqual(after.history,[...before.history.slice(0,before.cursor),event])
+  assert.deepEqual(after.overrides,{...before.overrides,[logo]:event.after})
+  for(const key of ["originals","sharedDesigns","hierarchy"]) assert.deepEqual(after[key],before[key])
+  return event
+}
+async function nudgeBoundsAndRepeat() {
+  const initial=await store(), initialBytes=await journal()
+  const y=initial.originals[logo]["layout.y"]
+  const painted=async(x,revision)=>{
+    await visibleValue("X",expectedNumber(x))
+    await visibleValue("Y",expectedNumber(y))
+    await exactDesign("data-logo-x",x)
+    await exactDesign("data-logo-y",y)
+    await exactDesign("data-design-revision",revision)
+  }
+  const startX=initial.originals[logo]["layout.x"]
+  assert.equal(initial.overrides[logo],undefined)
+  await painted(startX,initial.revision)
+  await canvas().focus()
+  await canvas().and(page.locator(":focus")).waitFor()
+  await page.keyboard.up("ArrowLeft")
+  assert.deepEqual(await journal(),initialBytes,"An arrow release without a held nudge leaves the journal unchanged")
+  const held=[startX-1,startX-2,startX-3]
+  const fine=await act("Release one held fine nudge",async()=>{
+    try {
+      for(const x of held) {
+        await page.keyboard.down("ArrowLeft")
+        await painted(x,initial.revision)
+        assert.deepEqual(await journal(),initialBytes,"Holding the arrow leaves the journal unchanged")
+      }
+    } finally { await page.keyboard.up("ArrowLeft") }
+  })
+  const fineX=held.at(-1)
+  const fineMove=logoXTransaction(initial,fine,"move",fineX)
+  await painted(fineX,fine.revision)
+  const undone=await undo()
+  assert.deepEqual(undone.overrides,initial.overrides)
+  await painted(startX,undone.revision)
+  const redone=await redo()
+  assert.deepEqual(redone.overrides,fine.overrides)
+  await painted(fineX,redone.revision)
+
+  const limit=16384, nearLimit=limit-5
+  await enter("X",String(nearLimit))
+  const near=await store()
+  assert.equal(near.overrides[logo]["layout.x"],nearLimit)
+  await painted(nearLimit,near.revision)
+  const coarse=await act("Clamp one coarse nudge at the X limit",()=>canvas().press("Shift+ArrowRight"))
+  const coarseMove=logoXTransaction(near,coarse,"move",limit)
+  await painted(limit,coarse.revision)
+  const clampedBytes=await journal()
+  await canvas().press("ArrowRight")
+  await canvas().press("Shift+ArrowRight")
+  assert.deepEqual(await journal(),clampedBytes,"Outward arrows at the limit leave the journal unchanged")
+  await painted(limit,coarse.revision)
+  const clampedUndo=await undo()
+  assert.deepEqual(clampedUndo.overrides,near.overrides)
+  assert.deepEqual(clampedUndo.history,coarse.history)
+  await painted(nearLimit,clampedUndo.revision)
+  const removeSeed=await undo()
+  await painted(fineX,removeSeed.revision)
+  const restored=await undo()
+  assert.deepEqual(restored.overrides,initial.overrides)
+  await painted(startX,restored.revision)
+  evidence.checks.push({owner:logo,field:"layout.x",scope:"instance",cases:["KBD-08","KBD-09"],
+    action:"Coalesce held fine nudges and clamp a coarse nudge in Design",start:{x:startX,y},held,
+    fineMove,coarseMove,limit,noWriteOnUnheldRelease:true,noWriteAtLimit:true,
+    undo:undone.revision,redo:redone.revision,restored:restored.revision})
+}
 async function quietFocus(name) {
   const unchanged=await journal()
   const pixels=await designRaster(page)
@@ -349,8 +425,16 @@ try {
   await logoValue(123.47,"123.47")
   await undo()
   await logoValue(123.46,"123.46")
-  await act("Step canonical X",()=>field("X").press("ArrowUp"))
+  const beforeFieldStep=await store()
+  const xInput=field("X")
+  await xInput.focus()
+  await xInput.and(page.locator(":focus")).waitFor()
+  const stepped=await act("Step canonical X",()=>page.keyboard.press("ArrowUp"))
+  const fieldStep=logoXTransaction(beforeFieldStep,stepped,"set",124.46)
   await logoValue(124.46,"124.46")
+  await exactDesign("data-logo-y",8)
+  evidence.checks.push({owner:logo,field:"layout.x",scope:"instance",cases:["KBD-08"],
+    action:"Step only X with the focused number field",transaction:fieldStep})
   await undo()
   await logoValue(123.46,"123.46")
   await undo()
@@ -371,6 +455,8 @@ try {
   await redo()
   await logoValue(27,"27")
   evidence.checks.push({owner:logo,action:"Canonical authored value and pixels survived Undo, Redo, reopen and child Reset",stockPixels:stockPixels.details.sha256,precisionPixels:precisionPixels.details.sha256})
+
+  await nudgeBoundsAndRepeat()
 
   await select(start)
   await enter("X","322.126")

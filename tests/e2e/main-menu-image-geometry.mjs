@@ -163,7 +163,8 @@ async function backgroundResource(owner,name="Background",value="FRONTEN1/backgr
 }
 
 async function backgroundVariants(owner,stock){
-  const names=["No Image","Background","Vice City Logo","Mouse"]
+  const catalogue=JSON.parse(await fs.readFile(new URL("../../resources/catalogue/frontend-image-resources.json",import.meta.url),"utf8"))
+  const names=["No Image",...Object.values(catalogue.images).map(resource=>resource.label)]
   let current=stock
   for(const [name,value] of [["Vice City Logo","FRONTEN1/vc_logo"],["Mouse","FRONTEN1/mouse"],["Background","FRONTEN1/background"]]){
     const before=await lease.journal()

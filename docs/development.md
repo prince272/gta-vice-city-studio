@@ -175,6 +175,8 @@ To carry authored work, close Studio and copy the installation's entire hidden `
 
 To preserve a verification run, retain its entire run directory, receipt indexes, captures and the matching identities in private storage. Copy the files back to their recorded relative paths for triage. The planner checks them against the current machine, inputs and candidate before reuse. A Git checkout supplies the tests and recorded decisions. New hosts can run fresh feedback whenever the underlying observations are unavailable.
 
+The defect tracker records the implementation disposition and historical retests. Screen acceptance and whole-editor reconciliation give a completed defect formal credit when its registered regression has current formal evidence in the defect’s screen scope. The status command derives the current verdict from that evidence. A missing, superseded or damaged regression receipt reopens verification.
+
 The last version that tracked the old local indexes was `93bdce5`. **Before updating an older checkout**, copy `docs/local-state` to a private directory outside the repository alongside any run directories you want to retain. Git can remove previously tracked files when applying this change. Restore those local files after updating if you need historical triage on the original host. The originals committed at that revision remain available through `git show 93bdce5:docs/local-state/<filename>`.
 
 ## Maintaining changes

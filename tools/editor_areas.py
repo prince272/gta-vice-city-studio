@@ -114,7 +114,7 @@ EDITOR_AREAS = {
                            "case/PROP-UX-03", "case/PROP-UX-04",
                            "case/PROP-UX-05", "case/PROP-UX-08")),
     "number-format": ("tests/e2e/number-format.mjs",
-                      ("case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-10")),
+                      ("case/KBD-08", "case/KBD-09", "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-10")),
     "canvas-wheel-controls": ("tests/e2e/canvas-wheel-verify.mjs", (
         "case/KBD-10", "case/KBD-11", "section/smart-guides-and-snapping")),
     "standard-menu-typography": ("tests/e2e/standard-menu-typography.mjs", ("field/text.face", "field/text.size", "case/PROP-UX-06")),
@@ -194,7 +194,7 @@ EDITOR_AREAS = {
         "field/core.parent", "field/layout.x", "field/layout.y", "field/layout.width", "field/layout.height",
         "case/MENU-07", "case/THMB-10", "case/ELTREE-06", "case/KBD-07")),
     "main-menu-gesture-settlement": ("tests/e2e/gesture-settlement.mjs", (
-        "section/continuous-canvas-dragging-one-gesture-owner", "case/MENU-07", "case/THMB-10", "case/KBD-07")),
+        "section/continuous-canvas-dragging-one-gesture-owner", "case/MENU-07", "case/THMB-10", "case/KBD-07", "case/KBD-09", "case/SHARED-02")),
     "main-menu-containers": ("tests/e2e/main-menu-containers.mjs", (
         "field/layout.paddingLeft", "field/layout.paddingTop", "field/input.hitBounds", "field/input.insetLeft",
         "field/layout.minWidth", "field/layout.aspectLock",
@@ -265,7 +265,8 @@ EDITOR_AREAS = {
     "reusable-insertion": ("tests/e2e/reusable-insertion.mjs", ("field/core.shared", "case/SHARED-02", "case/ELTREE-01",
         "case/THMB-10", "case/ELCLASS-02", "field/layout.x", "field/layout.y", "field/core.type",
         "field/button.art", "field/button.arrange", "field/button.gap")),
-    "document-transition": ("tests/e2e/document-transition.mjs", ("case/THMB-03", "case/ELTREE-06", "case/TAB-03", "field/layout.y")),
+    "document-transition": ("tests/e2e/document-transition.mjs", (
+        "case/KBD-12", "case/KBD-13", "case/KBD-14", "case/THMB-03", "case/ELTREE-06", "case/TAB-03", "field/layout.y")),
     "tree-commands": ("tests/e2e/tree-commands.mjs", (
         "case/ELTREE-03", "case/ELTREE-04", "case/THMB-12", "field/editor.visible", "field/editor.lock")),
     "clipped-visual-focus": ("tests/e2e/clipped-visual-focus.mjs", (

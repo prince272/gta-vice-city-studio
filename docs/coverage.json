@@ -4918,7 +4918,19 @@
       "tests": [],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Map each applicable assertion to its consumer and executable test.",
+      "editorAcceptance": {
+        "screens": {
+          "MENUPAGE_START_MENU": {
+            "mapping": "Complete",
+            "requiredAreas": [
+              "main-menu-delete"
+            ],
+            "assertions": "e7bfd4cebf5d41d2f79c6a2e9bfbcdff285309390294219fef3168ea1ff52f06",
+            "scope": "Exercise Main Menu Delete from focused Design and Elements, including the context command. Confirm one accepted deletion, no held-key repeat against a second eligible owner, and atomic subtree deletion with repaired focus references and order. Use both shortcut surfaces against locked or structurally protected owners and the required default-focus row. Confirm Delete at a focused text caret affects only text. Verify journal, IDs, paint, Undo/Redo and reopen."
+          }
+        }
+      }
     },
     "A/case/KBD-07": {
       "gate": "A",
@@ -5438,7 +5450,20 @@
           "studio-tabs"
         ],
         "scope": "Measure the single Elements/Assets header, default Elements tab, named far-right plus outside TabsList, leading search icon and stationary full-width search over tree scroll. Verify tab-local search and settled Assets scroll after switching in compact Studio. Exercise insertion from the same anchored picker. Measure the selected surface, rounded shoulders and panel joins of all four tab strips in Light and Dark.",
-        "assertions": "10daf6f2a46627ac5fcb81d5a8d56d5ea522ccbd028348d5dae66eb128a0a5ed"
+        "assertions": "10daf6f2a46627ac5fcb81d5a8d56d5ea522ccbd028348d5dae66eb128a0a5ed",
+        "screens": {
+          "MENUPAGE_START_MENU": {
+            "mapping": "Complete",
+            "requiredAreas": [
+              "element-search",
+              "assets-search",
+              "reusable-insertion",
+              "studio-tabs"
+            ],
+            "assertions": "e7bfd4cebf5d41d2f79c6a2e9bfbcdff285309390294219fef3168ea1ff52f06",
+            "scope": "Verify the single aligned Elements and Assets header, default Elements activation, the selected tab surface, and the sole far-right Add Element launcher outside the TabsList. Check the full-width InputGroup search and leading icon at the designed gutter, the exact Search and scroll regions with no additional description row, gallery or Layers browser, and the stationary header and Search during tree scroll. Exercise the anchored picker and retain each tab’s search and the settled Assets scroll offset across tab changes."
+          }
+        }
       }
     },
     "A/case/ELTREE-02": {
@@ -5470,7 +5495,17 @@
           "element-search"
         ],
         "scope": "Measure Choose Slot and Confirm Overwrite collapsed and expanded, accessible names, 20 px slots, flexible name widths and a continuous hit surface across each usable row. Move keyboard focus to the first child while its Screen remains selected. Monitor canvas drawing, bitmap creation and capture during workflow/Screen disclosure, filtering and scrolling. Reconnect to the same journal and verify the saved expansion.",
-        "assertions": "10daf6f2a46627ac5fcb81d5a8d56d5ea522ccbd028348d5dae66eb128a0a5ed"
+        "assertions": "10daf6f2a46627ac5fcb81d5a8d56d5ea522ccbd028348d5dae66eb128a0a5ed",
+        "screens": {
+          "MENUPAGE_START_MENU": {
+            "mapping": "Complete",
+            "requiredAreas": [
+              "element-search"
+            ],
+            "assertions": "e7bfd4cebf5d41d2f79c6a2e9bfbcdff285309390294219fef3168ea1ff52f06",
+            "scope": "Measure structural Choose Slot and Confirm Overwrite rows collapsed and expanded. Check the chevron, Lucide Screen icon and name order, matching slots, aligned baselines, continuous hit surface and keyboard focus independent of selection. Narrow the real Elements pane until the stock Legacy First-Person Controls label clips inline. Confirm the ellipsis, full accessible name and source path. Check that the tree mounts no preview children or Skeletons and that disclosure, filtering, scrolling and measuring the truncated row trigger no rendering or capture work."
+          }
+        }
       }
     },
     "A/case/ELTREE-03": {
@@ -5577,7 +5612,24 @@
           "main-menu-selection-parent",
           "main-menu-selection-order"
         ],
-        "assertions": "10daf6f2a46627ac5fcb81d5a8d56d5ea522ccbd028348d5dae66eb128a0a5ed"
+        "assertions": "10daf6f2a46627ac5fcb81d5a8d56d5ea522ccbd028348d5dae66eb128a0a5ed",
+        "screens": {
+          "MENUPAGE_START_MENU": {
+            "mapping": "Complete",
+            "requiredAreas": [
+              "element-tree-insertion",
+              "main-menu-containers",
+              "main-menu-container-surface",
+              "tree-commands",
+              "main-menu-parent-options",
+              "main-menu-visual-order-options",
+              "main-menu-selection-parent",
+              "main-menu-selection-order"
+            ],
+            "assertions": "e7bfd4cebf5d41d2f79c6a2e9bfbcdff285309390294219fef3168ea1ff52f06",
+            "scope": "Compare the rendered Main Menu branch with normalized owner, parent, slot and sibling records for the Backdrop and deeply nested Containers. Check ordinary indentation and disclosure alignment, deep guide spacing and compressed presentation at three pane widths, full accessible paths and levels, and filtered access to deep siblings. Exercise empty-container insertion, valid reorder and reparent, contextual Parent and Visual Order, atomic grouped changes, Undo/Redo and reopen. Reject cycles, protected part detachment, Action destinations as children, cross-Screen moves and a real batch drop of a movable row with a protected internal part without an authored write."
+          }
+        }
       }
     },
     "A/case/ELTREE-05": {
@@ -5702,7 +5754,21 @@
           "main-menu-editor-names"
         ],
         "scope": "Compare the four workflow headings and source layout IDs, expand each without opening a document, inspect Start Game as a Menu Text element, and open two distinct Save Game layouts with their own children. Verify mixed-case aliases survive reconnect, the intended owners are the only changed editor records, and original dictionary bytes and stopped Design are preserved. Check the ten Main Menu and Pause Menu names against the naming audit, the remaining registered source rows against the alias registry, source enum/key searches, and unchanged instance names across game-language changes. Validate editor-only names on all 17 stock Main Menu owners and all public presets placed on the Screen and inside a Container. Check Unicode scalar limits, invalid drafts, unchanged paint and runtime state, one transaction, Undo/Redo, reconnect and both contextual name restoration targets.",
-        "assertions": "10daf6f2a46627ac5fcb81d5a8d56d5ea522ccbd028348d5dae66eb128a0a5ed"
+        "assertions": "10daf6f2a46627ac5fcb81d5a8d56d5ea522ccbd028348d5dae66eb128a0a5ed",
+        "screens": {
+          "MENUPAGE_START_MENU": {
+            "mapping": "Complete",
+            "requiredAreas": [
+              "element-search",
+              "source-names",
+              "screen-discovery",
+              "game-language",
+              "main-menu-editor-names"
+            ],
+            "assertions": "e7bfd4cebf5d41d2f79c6a2e9bfbcdff285309390294219fef3168ea1ff52f06",
+            "scope": "Verify one heading for each of the four reviewed workflows, disclosure with unchanged documents, and both Save Game layout documents with their own source children. Inspect Main Menu Start Game by source ID and accessible name. Compare displayed screen and element identities to the source inventory, search by original key or Action, and verify owner-specific rename and mixed-case authored names across reconnect. Compare the unchanged game caption and dictionary bytes across editor renames and confirm the editor name persists through a game-language change."
+          }
+        }
       },
       "runtimeAcceptance": {
         "outcome": "Unverified"
@@ -5882,7 +5948,9 @@
         "tests/e2e/button-artwork-sampling.mjs",
         "tests/e2e/button-artwork-size.mjs",
         "tests/e2e/previous-screen-typography.mjs",
-        "tests/e2e/background-position.mjs"
+        "tests/e2e/background-position.mjs",
+        "tests/e2e/gesture-settlement.mjs",
+        "tests/e2e/visual-actions.mjs"
       ],
       "evidence": [],
       "result": "Not Run",
@@ -5908,7 +5976,9 @@
           "previous-screen-typography",
           "linked-image-precision",
           "main-menu-selection-button-style",
-          "main-menu-selection-caption-content"
+          "main-menu-selection-caption-content",
+          "main-menu-gesture-settlement",
+          "visual-actions"
         ],
         "scope": "Main Menu caption Shared Designs, compatible treatment propagation, independent overrides, scoped Reset and history. Cross-screen and runtime parity remain pending. Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. Two linked Main Menu captions keep their own Text Mode per language while sharing wording and style. Check a local mode edit, surviving shared font propagation, Undo/Redo, reopen and Original or Creation Defaults. Exercise an optional image on linked stock and inserted Menu Text Buttons. Verify shared propagation, an instance override, Original or Creation and Shared resets, and rejection when image removal makes a linked hit inset invalid. Check the linked French wording Reset against each caption’s own mode, hit width and source or creation values. A prompt-level association applies to both conditional Quit Game resources in one recoverable transaction. Their Text Mode remains local to each caption and language. A Main Menu Background Image linked to a historical Image definition retains exact untouched coordinates and dimensions through drag, nudge, resize, Undo/Redo, reopen, a shared edit and contextual Reset. Service cases also cover the source logo, an authored Image and the Menu Backdrop."
       },

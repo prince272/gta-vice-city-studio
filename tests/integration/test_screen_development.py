@@ -51,6 +51,25 @@ class ScreenDevelopment(unittest.TestCase):
             if binding["field"] == "text.formatted":
                 self.assertEqual(contract["maxUtf8Bytes"], 4096)
 
+    def test_main_menu_stock_inspector_bindings_keep_project_and_view_owners(self):
+        screen = screen_inventory.inventory("MENUPAGE_START_MENU", accepted_editor={})
+        fields = {"game.language", "behavior.kind", "inspection.appearanceState"}
+        bindings = [binding for binding in screen["bindings"] if binding["field"] in fields]
+        language, = [binding for binding in bindings if binding["field"] == "game.language"]
+        self.assertEqual((language["owner"], language["scope"], language["access"]), ("game", "project", "edit"))
+        self.assertEqual(set(language["contract"]["presentedOn"]), {owner["id"] for owner in screen["owners"]})
+        kinds = [binding for binding in bindings if binding["field"] == "behavior.kind"]
+        self.assertEqual(sorted(binding["contract"]["default"] for binding in kinds), ["Navigation"] * 3 + ["Unassigned"] * 2)
+        self.assertTrue(all(binding["scope"] == "instance" and binding["access"] == "read" for binding in kinds))
+        self.assertEqual({binding["requirement"] for binding in kinds}, {"A/case/PROP-UX-07"})
+        views = [binding for binding in bindings if binding["field"] == "inspection.appearanceState"]
+        self.assertEqual(len(views), 3)
+        for binding in views:
+            self.assertEqual((binding["state"], binding["scope"], binding["access"]), ("normal", "instance", "editor"))
+            self.assertIsNone(binding["contract"]["transaction"])
+            self.assertEqual(len(binding["editorJourney"]["optionsPending"]), 6)
+        self.assertTrue(all(binding["editorVerification"] == "Pending" for binding in bindings))
+
     def test_screen_plan_only_dispatches_focused_areas_and_preserves_mode(self):
         main = screen_editor_areas("MENUPAGE_START_MENU")
         self.assertIn("main-menu-text", main)
@@ -93,6 +112,35 @@ class ScreenDevelopment(unittest.TestCase):
         screen["bindings"].append(binding)
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             screen_record(screen, areas, snapshot, [])
+
+    def test_open_defects_follow_scoped_formal_proof_in_status_and_reconciliation(self):
+        identity = "MENUPAGE_MAP"
+        scoped_area = "game-map"
+        other_area = "main-menu-source"
+        areas = {scoped_area: ("map.mjs", ()), other_area: ("main.mjs", ())}
+        receipt = {"candidate": "exact", "evidence": "proof.json", "sha256": "proof"}
+        snapshot = dict(root=ROOT, rows={}, exact={scoped_area: receipt, other_area: receipt},
+                        outcomes={scoped_area: "PASS", other_area: "PASS"}, latest={},
+                        pendingRequirements=set(), requirements={})
+        screen = dict(id=identity, name="Map", applicability="Applicable", inventoryComplete=True)
+        defect = dict(id="TEST-DEFECT", screen=identity, regressionArea=scoped_area,
+                      implementation="COMPLETE", verification="PARTIALLY VERIFIED")
+        projection = dict(screens={identity: screen}, surfaces={})
+        with patch.object(studio, "EDITOR_AREAS", areas), \
+                patch.object(screen_inventory, "inventory", return_value=projection), \
+                patch("screen_progress.read_defects", return_value=[defect]):
+            status = screen_record(screen, areas, snapshot, [defect], detailed=True)
+            self.assertEqual(status["defects"], [])
+            self.assertEqual(studio.editor_completion_blockers({}, snapshot["exact"], {"requirements": {}}), [])
+
+            for open_area in (scoped_area, other_area):
+                defect.update(regressionArea=open_area, verification="VERIFIED")
+                snapshot["exact"].pop(scoped_area, None)
+                status = screen_record(screen, areas, snapshot, [defect], detailed=True)
+                self.assertEqual(status["defects"], [defect["id"]])
+                self.assertEqual(status["defectDetails"][0]["verification"], "PARTIALLY VERIFIED")
+                self.assertEqual(studio.editor_completion_blockers({}, snapshot["exact"], {"requirements": {}}),
+                                 [f"defect/{defect['id']}"])
 
     def test_read_only_plan_reports_areas_even_before_build(self):
         with patch.object(studio, "current", return_value=False), \

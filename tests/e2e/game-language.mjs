@@ -133,6 +133,9 @@ try {
   const copiedPath=path.join(text,copied)
   const readRecord=async()=>JSON.parse(await fs.readFile(path.join(installation,".vice-city-studio","installation.json")))
   const stock=await stockHashes(text)
+  const validatedLanguages=JSON.parse(execFileSync("python",["-c",
+    "import json, sys; from pathlib import Path; sys.path.insert(0, 'tools'); from gxt import discover; print(json.dumps([row['filename'] for row in discover(Path(sys.argv[1]))['languages']]))",
+    installation],{encoding:"utf8"}))
   page=await editor.launch(profile)
   await page.getByLabel("Installation Folder").fill(installation)
   await connect(page,false)
@@ -140,6 +143,12 @@ try {
   await tree(main+"/entry/0").click()
   await showLanguage("american.gxt")
   assert.equal(await language().innerText(),"English")
+  const beforePicker=await readRecord()
+  await language().click()
+  const installedOptions=await page.getByRole("option").evaluateAll(options=>options.map(option=>option.title))
+  assert.deepEqual(installedOptions,validatedLanguages)
+  await page.keyboard.press("Escape")
+  assert.deepEqual(await readRecord(),beforePicker)
   await caption("Start Game")
   const englishWidth=await width()
   const englishRaster=await designRaster(page)
@@ -259,6 +268,11 @@ try {
   await button(panel(),"Reset Language to English").click()
   await showLanguage("american.gxt")
   await caption("Audio Setup")
+  const resetLanguage=await readRecord()
+  assert.equal(resetLanguage.revision,beforeSample.revision+1)
+  assert.equal(resetLanguage.cursor,beforeSample.cursor+1)
+  assert.equal(resetLanguage.project?.game?.["game.language"],undefined)
+  assert.deepEqual(resetLanguage.overrides,beforeSample.overrides)
   assert.equal(await audio.getAttribute("aria-label"),"Audio Setup")
   await until(async()=>await optionsCanvas().getAttribute("aria-description")==="NO AUDIO HARDWARE","English audio helper")
   const englishUnavailable=await until(async()=>{
@@ -275,10 +289,12 @@ try {
   await caption("Configuration audio")
   await until(async()=>(await optionsPixels()).helper===frenchUnavailable.helper,"Undo restores the French provider pixels")
   assert.deepEqual(await optionsPixels(),frenchUnavailable)
+  assert.deepEqual((await readRecord()).project,beforeSample.project)
   await button(page,"Redo").click()
   await caption("Audio Setup")
   await until(async()=>(await optionsPixels()).helper===englishUnavailable.helper,"Redo restores the English provider pixels")
   assert.deepEqual(await optionsPixels(),englishUnavailable)
+  assert.deepEqual((await readRecord()).project,resetLanguage.project)
   await showLanguage("american.gxt")
   await choose("German","german.gxt")
   await caption("Audio-Setup")
@@ -419,6 +435,9 @@ try {
   assert.deepEqual(await stockHashes(text),stock)
   assert.deepEqual(await journal(),originalQA)
   evidence.checks.push({step:"Shared selection, reopen, scoped reset, Undo and Redo",finalRevision:final.revision,stock})
+  evidence.checks.push({id:"property-observations",owner:"game",field:"game.language",state:"normal",scope:"project",
+    listedOptions:installedOptions,resetRevision:resetLanguage.revision,verified:["control","effective-value","validation",
+      "cancel","setter","design","single-commit","scoped-reset","undo-redo","reopen","sibling-preserved"]})
   await editor.close()
   evidence.outcome="Passed"
 } catch(error) {

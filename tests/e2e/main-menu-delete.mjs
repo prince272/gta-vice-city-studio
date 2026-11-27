@@ -53,12 +53,20 @@ async function absent(id){
   const painted=JSON.parse(await canvas().getAttribute("data-visual-order"))
   assert.ok(!painted.includes(id))
 }
+async function focusCanvas(owner){
+  await canvas().focus()
+  assert.ok(await canvas().evaluate(element=>element===document.activeElement))
+  assert.equal(await tree(owner).getAttribute("aria-selected"),"true")
+}
 async function noDelete(id){
   await select(id);const raw=await lease.journal()
   await context(id);assert.equal(await item("Delete").count(),0);await page.keyboard.press("Escape")
   await tree(id).focus();await tree(id).press("Delete")
   assert.deepEqual(await lease.journal(),raw)
-  evidence.checks.push({action:"Protected element rejects Delete",id})
+  await focusCanvas(id)
+  await page.keyboard.press("Delete")
+  assert.deepEqual(await lease.journal(),raw)
+  evidence.checks.push({action:"Protected element rejects Delete",id,entryPoints:["Elements","Design canvas"]})
 }
 async function toggleLock(id,locked){
   const label=locked?/^Lock Element/:/^Unlock Element/
@@ -71,6 +79,64 @@ async function choose(owner,query,name,value){
   await picker.click()
   const list=await until(()=>picker.getAttribute("aria-controls"),"Open "+name)
   return commit(name+" to "+value,"set",()=>page.locator('[id="'+list+'"]').getByRole("option",{name:value,exact:true}).click())
+}
+async function checkCanvasDelete(stock,without){
+  await select(heading);await context(heading)
+  await until(()=>item("Delete").isEnabled(),"The heading is independently deletable")
+  await page.keyboard.press("Escape")
+  await select(logo)
+  await focusCanvas(logo)
+  const trace=await page.evaluateHandle(()=>{
+    const presses=[]
+    const record=event=>{
+      if(event.key==="Delete")presses.push({repeat:event.repeat,trusted:event.isTrusted,
+        focusedCanvas:event.target.matches("canvas.design-surface") && event.target===document.activeElement})
+    }
+    document.addEventListener("keydown",record,true)
+    return ()=>{
+      document.removeEventListener("keydown",record,true)
+      return presses
+    }
+  })
+  let saved,bytes,presses
+  try{
+    saved=await commit("Delete stock logo from the focused Design canvas","delete",()=>page.keyboard.down("Delete"))
+    await absent(logo)
+    assert.deepEqual(saved.hierarchy[main].removed,[logo])
+    await until(async()=>await designRaster(page)===without,"Canvas Delete removes the same pixels")
+    bytes=await lease.journal()
+    // Clearing Properties search with fill("") sends a Delete press and releases the held key.
+    await tree(heading).click()
+    await focusCanvas(heading)
+    await page.keyboard.down("Delete")
+  }finally{
+    await page.keyboard.up("Delete")
+    presses=await trace.evaluate(stop=>stop())
+    await trace.dispose()
+  }
+  const finalJournal=await lease.journal()
+  const {revision:observedRevision,cursor:observedCursor}=JSON.parse(finalJournal)
+  const selectedOwners=await page.locator('[data-instance-id][aria-selected="true"]').evaluateAll(rows=>
+    rows.slice(0,8).map(row=>row.dataset.instanceId))
+  const headingVisible=await tree(heading).isVisible()
+  evidence.heldDelete={owner:logo,survivingOwner:heading,revision:saved.revision,observedRevision,observedCursor,
+    pressCount:presses.length,presses:presses.slice(0,8),selectedOwners,headingVisible,
+    journalUnchangedAfterRepeat:finalJournal.equals(bytes)}
+  assert.deepEqual(presses,[{repeat:false,trusted:true,focusedCanvas:true},{repeat:true,trusted:true,focusedCanvas:true}])
+  assert.deepEqual(finalJournal,bytes)
+  assert.deepEqual(selectedOwners,[heading])
+  assert.ok(headingVisible)
+  await commit("Undo restores the canvas-deleted logo in one transaction","delete",()=>canvas().press("Control+z"),-1)
+  await until(async()=>await designRaster(page)===stock,"Undo restores stock pixels after canvas Delete")
+  assert.ok(await tree(logo).isVisible() && await tree(heading).isVisible())
+  const redone=await commit("Redo replays only the canvas deletion","delete",()=>canvas().press("Control+y"))
+  assert.deepEqual(redone.hierarchy,saved.hierarchy)
+  assert.deepEqual(redone.overrides,saved.overrides)
+  await absent(logo)
+  await until(async()=>await designRaster(page)===without,"Redo restores the same canvas deletion pixels")
+  evidence.checks.push({action:"Held Delete records one canvas transaction and preserves a second eligible owner",
+    ...evidence.heldDelete})
+  delete evidence.heldDelete
 }
 try{
   await open()
@@ -102,6 +168,9 @@ try{
   assert.ok(await tree(logo).isVisible())
   await commit("Redo restores the deleted state","delete",()=>canvas().press("Control+y"))
   await absent(logo);assert.equal(await designRaster(page),without)
+  await commit("Restore the stock logo for the canvas shortcut","delete",()=>canvas().press("Control+z"),-1)
+  await until(async()=>await designRaster(page)===stock,"Stock raster before canvas Delete")
+  await checkCanvasDelete(stock,without)
   await noDelete(rows[0]);await noDelete(backdrop)
   if(await tree(backdrop).getAttribute("aria-expanded")==="false")await tree(backdrop).locator(".disclosure").click()
   await noDelete(image)
@@ -122,10 +191,11 @@ try{
   const undo=await lease.store();assert.deepEqual(undo.overrides,before.overrides)
   assert.deepEqual(undo.hierarchy,before.hierarchy)
   await commit("Redo removes those same references","delete",()=>canvas().press("Control+y"))
-  await select(main);const input=page.getByLabel("Search Properties"),raw=await lease.journal()
+  await select(heading);const input=page.getByLabel("Search Properties"),raw=await lease.journal()
   await input.fill("Sample");await input.press("Home");await input.press("Delete")
   assert.equal(await input.inputValue(),"ample");assert.deepEqual(await lease.journal(),raw)
-  evidence.checks.push({action:"Delete at a text caret edits only the search field"})
+  assert.equal(await tree(heading).getAttribute("aria-selected"),"true")
+  evidence.checks.push({action:"Delete at a text caret edits only the search field",selectedOwner:heading})
   await input.fill("")
   const final=await lease.journal(),ink=await designRaster(page)
   await editor.close();await open();assert.deepEqual(await lease.journal(),final)

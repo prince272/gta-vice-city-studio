@@ -21,9 +21,12 @@ export async function findMenuEntry(page) {
   await group.click()
   assert.deepEqual(await tabs.getByRole("tab").allTextContents(),original)
   assert.equal(await logo.getAttribute("aria-selected"),"true")
-  const layouts=[["MENUPAGE_CHOOSE_SAVE_SLOT","Save Game / Choose Slot"],["MENUPAGE_SAVE_OVERWRITE_CONFIRM","Save Game / Confirm Overwrite"]]
+  const layouts=[
+    ["MENUPAGE_CHOOSE_SAVE_SLOT","Save Game / Choose Slot","slot-panel"],
+    ["MENUPAGE_SAVE_OVERWRITE_CONFIRM","Save Game / Confirm Overwrite","highlight"],
+  ]
   const geometry=[]
-  for(const [id,title] of layouts){
+  for(const [id,title,firstPart] of layouts){
     const screen=row(id)
     if(await screen.getAttribute("aria-expanded")==="true") await screen.locator(".disclosure").click()
     const collapsed=await measureElementRow(screen,"Screen","app-window")
@@ -57,10 +60,13 @@ export async function findMenuEntry(page) {
     })
     assert.ok(hitSurface.end>=hitSurface.labelEnd-1,JSON.stringify(hitSurface))
     assert.deepEqual(hitSurface.misses,[])
+    const firstChild=row(id+"/"+firstPart)
+    assert.equal(await firstChild.getAttribute("data-owner-screen"),id)
+    assert.equal(await firstChild.getAttribute("aria-posinset"),"1")
     await screen.press("ArrowDown")
-    const firstChild=id+(id==="MENUPAGE_CHOOSE_SAVE_SLOT"?"/entry/0":"/heading")
-    await row(firstChild).and(page.locator(":focus")).waitFor({timeout:3000})
-    const focused=await row(firstChild).getAttribute("data-instance-id")
+    await firstChild.and(page.locator(":focus")).waitFor({timeout:3000})
+    const focused=await firstChild.getAttribute("data-instance-id")
+    assert.equal(await firstChild.getAttribute("aria-selected"),"false")
     assert.equal(await screen.getAttribute("aria-selected"),"true")
     geometry.push({...metrics,collapsed,expanded,hitSurface,focused})
   }
@@ -197,54 +203,93 @@ async function browseStructuralScreens(page){
   const browser=page.locator(".elements-browser"),query=browser.getByRole("textbox",{name:"Search Elements"})
   const group=browser.locator('[data-instance-id="workflow/Save Game"]')
   const screen=browser.locator('[data-instance-id="MENUPAGE_CHOOSE_SAVE_SLOT"]')
+  const separator=page.getByRole("separator",{name:"Resize Elements pane"})
   const tabs=page.getByRole("tablist",{name:"Open documents"})
   const documents=()=>tabs.getByRole("tab").evaluateAll(nodes=>nodes.map(tab=>[tab.getAttribute("aria-label"),tab.getAttribute("aria-selected")]))
   const selected=()=>browser.getByRole("treeitem",{selected:true}).getAttribute("data-instance-id")
   const before={documents:await documents(),owner:await selected()}
   const settle=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
-  await settle()
-  const monitor=await page.evaluateHandle(()=>{
-    const calls=[],restore=[]
-    function count(target,key,include=()=>true){
-      const original=target[key]
-      target[key]=function(...args){
-        if(include.call(this))calls.push(key)
-        return Reflect.apply(original,this,args)
-      }
-      restore.push(()=>{target[key]=original})
-    }
-    count(CanvasRenderingContext2D.prototype,"clearRect",function(){return this.canvas.matches("canvas.design-surface")})
-    count(OffscreenCanvas.prototype,"getContext")
-    count(HTMLCanvasElement.prototype,"getContext",function(){return !this.isConnected || !!this.closest(".elements-browser")})
-    for(const method of ["toDataURL","toBlob"])count(HTMLCanvasElement.prototype,method)
-    for(const method of ["convertToBlob","transferToImageBitmap"])count(OffscreenCanvas.prototype,method)
-    count(globalThis,"createImageBitmap")
-    return ()=>{restore.forEach(undo=>undo());return calls}
-  })
-  let operations
-  try{
-    if(await group.getAttribute("aria-expanded")==="true")await group.click()
-    await group.click()
-    if(await screen.getAttribute("aria-expanded")==="true")await screen.locator(".disclosure").click()
-    await screen.locator(".disclosure").click()
-    await screen.getByRole("button",{name:/Collapse/}).waitFor()
-    await query.fill("Screen")
-    await browser.locator('[data-slot="scroll-area-viewport"]').hover()
-    await page.mouse.wheel(0,900)
-    await page.waitForFunction(()=>document.querySelector('.elements-browser [data-slot="scroll-area-viewport"]').scrollTop>500)
-    assert.equal(await browser.locator("img,canvas,[data-slot=skeleton]").count(),0)
-    await query.fill("")
+  async function resizeTo(x){
+    const handle=await separator.boundingBox()
+    assert.ok(handle,"The Elements pane has a visible separator")
+    const y=handle.y+handle.height/2
+    await page.mouse.move(handle.x+handle.width/2,y)
+    await page.mouse.down()
+    try{await page.mouse.move(x,y,{steps:8})}
+    finally{await page.mouse.up()}
     await settle()
-  }finally{
-    operations=await monitor.evaluate(stop=>stop())
-    await monitor.dispose()
   }
+  const full=await browser.boundingBox(),handle=await separator.boundingBox()
+  assert.ok(full && handle)
+  const initialX=handle.x+handle.width/2
+  let operations,truncation
+  try{
+    // Pane resizing can reflow Design. Settle it before counting tree-triggered draws.
+    await separator.press("Home")
+    await settle()
+    const compact=await browser.boundingBox()
+    assert.ok(compact && compact.width<=full.width+1)
+    const monitor=await page.evaluateHandle(()=>{
+      const calls=[],restore=[]
+      function count(target,key,include=()=>true){
+        const original=target[key]
+        target[key]=function(...args){
+          if(include.call(this))calls.push(key)
+          return Reflect.apply(original,this,args)
+        }
+        restore.push(()=>{target[key]=original})
+      }
+      count(CanvasRenderingContext2D.prototype,"clearRect",function(){return this.canvas.matches("canvas.design-surface")})
+      count(OffscreenCanvas.prototype,"getContext")
+      count(HTMLCanvasElement.prototype,"getContext",function(){return !this.isConnected || !!this.closest(".elements-browser")})
+      for(const method of ["toDataURL","toBlob"])count(HTMLCanvasElement.prototype,method)
+      for(const method of ["convertToBlob","transferToImageBitmap"])count(OffscreenCanvas.prototype,method)
+      count(globalThis,"createImageBitmap")
+      return ()=>{restore.forEach(undo=>undo());return calls}
+    })
+    try{
+      if(await group.getAttribute("aria-expanded")==="true")await group.click()
+      await group.click()
+      if(await screen.getAttribute("aria-expanded")==="true")await screen.locator(".disclosure").click()
+      await screen.locator(".disclosure").click()
+      await screen.getByRole("button",{name:/Collapse/}).waitFor()
+      await query.fill("Screen")
+      await browser.locator('[data-slot="scroll-area-viewport"]').hover()
+      await page.mouse.wheel(0,900)
+      await page.waitForFunction(()=>document.querySelector('.elements-browser [data-slot="scroll-area-viewport"]').scrollTop>500)
+      assert.equal(await browser.locator("img,canvas,[data-slot=skeleton]").count(),0)
+
+      const name="Legacy First-Person Controls"
+      await query.fill(name)
+      const legacy=browser.locator('[data-instance-id="MENUPAGE_CONTROLLER_PC_OLD3"]')
+        .and(browser.getByRole("treeitem",{name,exact:true}))
+      await legacy.waitFor()
+      const geometry=await measureElementRow(legacy,"Screen","app-window")
+      const label=await legacy.locator(".element-name").evaluate(node=>{
+        const {overflowX,textOverflow,whiteSpace}=getComputedStyle(node)
+        return {available:node.clientWidth,content:node.scrollWidth,overflowX,textOverflow,whiteSpace}
+      })
+      assert.ok(label.available>0 && label.content>label.available+1,JSON.stringify(label))
+      assert.deepEqual([label.overflowX,label.textOverflow,label.whiteSpace],["hidden","ellipsis","nowrap"])
+      assert.equal(geometry.label,name)
+      assert.equal(await legacy.getAttribute("title"),"Controller Setup / "+name)
+      truncation={geometry,label,paneWidths:{initial:full.width,compact:compact.width}}
+      assert.equal(await browser.locator("img,canvas,[data-slot=skeleton]").count(),0)
+      await query.fill("")
+      await settle()
+    }finally{
+      operations=await monitor.evaluate(stop=>stop())
+      await monitor.dispose()
+    }
+  }finally{await resizeTo(initialX)}
+  const restored=await browser.boundingBox()
+  assert.ok(restored && Math.abs(restored.width-full.width)<2,"Restore the original Elements pane width")
   assert.deepEqual(operations,[])
   assert.deepEqual(await documents(),before.documents)
   assert.equal(await selected(),before.owner)
   assert.equal(await screen.getAttribute("aria-expanded"),"true")
   return {action:"Browse, filter and scroll structural Screens without drawing or capturing an image",
-    ...before,operations,expanded:["workflow/Save Game","MENUPAGE_CHOOSE_SAVE_SLOT"]}
+    ...before,operations,expanded:["workflow/Save Game","MENUPAGE_CHOOSE_SAVE_SLOT"],truncation}
 }
 
 async function checkVirtualHierarchy(page) {
@@ -466,6 +511,7 @@ export async function checkElementsHeader(page) {
   assert.equal(await tabs.getByRole("tab",{selected:true}).innerText(),"Elements")
   assert.equal(await tabs.getAttribute("data-slot"),"tabs-list")
   assert.equal(await add.count(),1)
+  assert.equal(await page.getByRole("button",{name:"Add Element",exact:true,includeHidden:true}).count(),1)
   assert.equal(await add.locator("svg.lucide-plus").count(),1)
   assert.equal(await page.getByRole("tab",{name:"Layers",exact:true}).count(),0)
   assert.equal(await page.locator(".elements-browser [data-slot=card]").count(),0)
@@ -476,14 +522,33 @@ export async function checkElementsHeader(page) {
       !!addon.querySelector("svg.lucide-search") && addon.getBoundingClientRect().right<=input.getBoundingClientRect().left+1
   })
   assert.equal(leadingSearchIcon,true)
-  const [strip,trigger,search,pane]=await Promise.all([box(tabs),box(add),box(query.locator('..')),box(page.locator(".elements-browser"))])
+  const {gutter,...regions}=await query.evaluate(input=>{
+    const searchRow=input.closest('[data-slot="input-group"]').parentElement
+    const browser=input.closest(".elements-browser"), panel=browser.closest('[role="tabpanel"]')
+    const header=panel.previousElementSibling
+    return {
+      gutter:parseFloat(getComputedStyle(document.documentElement).fontSize)/2,
+      headerBeforePanel:header?.classList.contains("browser-pane-header"),
+      headerRegions:Array.from(header?.children??[],child=>child.dataset.slot??
+        child.querySelector('button[aria-label="Add Element"]')?.getAttribute("aria-label")),
+      panelChildren:panel.childElementCount,
+      contentRegions:Array.from(browser.children,child=>child===searchRow?"Search Elements":child.dataset.slot),
+      searchChildren:Array.from(searchRow.children,child=>child.dataset.slot),
+    }
+  })
+  assert.deepEqual(regions,{headerBeforePanel:true,headerRegions:["tabs-list","Add Element"],panelChildren:1,
+    contentRegions:["Search Elements","scroll-area"],searchChildren:["input-group"]})
+  const [header,strip,trigger,search,pane]=await Promise.all([
+    box(tabs.locator("..")),box(tabs),box(add),box(query.locator("..")),box(page.locator(".elements-browser")),
+  ])
   const center=r=>r.y+r.height/2
   const geometry={offset:center(trigger)-center(strip),rightGap:pane.x+pane.width-trigger.x-trigger.width,
-    searchInset:search.x-pane.x,searchEndInset:pane.x+pane.width-search.x-search.width}
+    searchInset:search.x-pane.x,searchEndInset:pane.x+pane.width-search.x-search.width,
+    headerToSearch:search.y-header.y-header.height,gutter}
   assert.ok(Math.abs(geometry.offset)<=3,JSON.stringify(geometry))
   assert.ok(geometry.rightGap>=0 && geometry.rightGap<=12,JSON.stringify(geometry))
-  assert.ok(Math.abs(geometry.searchInset-geometry.searchEndInset)<=2,JSON.stringify(geometry))
-  assert.ok(search.y>=strip.y+strip.height-1)
+  for(const spacing of [geometry.headerToSearch,geometry.searchInset,geometry.searchEndInset])
+    assert.ok(Math.abs(spacing-gutter)<=1,JSON.stringify(geometry))
   assert.equal(await add.evaluate(el=>!!el.closest('[role=tablist]')),false)
   await add.press("Enter")
   const popup=page.getByRole("dialog",{name:"Add Element",exact:true})
@@ -514,7 +579,7 @@ export async function checkElementsHeader(page) {
   assert.equal(await add.count(),1)
   assert.equal(await filter.inputValue(),"")
   await filter.press("Escape")
-  return {action:"Elements header, full-width search and anchored insertion",geometry,tabOrder,leadingSearchIcon}
+  return {action:"Elements header, full-width search and anchored insertion",geometry,regions,tabOrder,leadingSearchIcon}
 }
 
 if(import.meta.main){

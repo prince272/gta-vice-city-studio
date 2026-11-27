@@ -405,9 +405,10 @@ class ScreenEditorAcceptanceTests(unittest.TestCase):
         self.projection = dict(id=self.screen, owners=[dict(id=self.screen)], bindings=[self.binding],
                                applicability="Applicable", inventoryComplete=True, inventoryFingerprint="inventory")
         self.decisions = Decisions(self.root, self.state)
+        self.defects = []
 
     def assessment(self):
-        return editor_evidence.screen_editor_acceptance(self.projection, self.areas, self.snapshot, [])
+        return editor_evidence.screen_editor_acceptance(self.projection, self.areas, self.snapshot, self.defects)
 
     def pass_scope(self):
         assessment = self.assessment()
@@ -428,6 +429,27 @@ class ScreenEditorAcceptanceTests(unittest.TestCase):
         self.pass_scope()
         self.evidence.with_name("authored-edited.json").write_text("damaged", encoding="utf-8")
         self.assertEqual(self.assessment()["status"], "Stale")
+
+    def test_defect_closure_requires_completed_implementation_and_current_formal_regression(self):
+        defect = dict(id="TEST-DEFECT", screen=self.screen, regressionArea=self.area,
+                      implementation="IN PROGRESS", verification="VERIFIED")
+        self.defects.append(defect)
+        self.assertEqual(self.assessment()["defects"], [defect["id"]])
+
+        defect.update(implementation="COMPLETE", verification="PARTIALLY VERIFIED")
+        feedback = dict(self.receipt, verificationMode="feedback")
+        self.snapshot["exact"][self.area] = feedback
+        workflow.studio.save(self.archive, feedback)
+        self.assertEqual(self.assessment()["defects"], [defect["id"]])
+
+        self.snapshot["exact"][self.area] = self.receipt
+        workflow.studio.save(self.archive, self.receipt)
+        self.pass_scope()
+        self.assertEqual(self.assessment()["defects"], [])
+        self.archive.write_text("{}", encoding="utf-8")
+        outcome = self.assessment()
+        self.assertEqual(outcome["status"], "Stale")
+        self.assertEqual(outcome["defects"], [defect["id"]])
 
     def test_prerequisite_only_pass_cannot_bypass_owner_or_applicability_review(self):
         self.pass_scope()

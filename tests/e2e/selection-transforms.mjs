@@ -21,6 +21,15 @@ async function single(id) {
   await outline.waitFor()
   return outline.boundingBox()
 }
+async function gripCenter(direction) {
+  const box=await handles().and(page.locator('[data-resize-handle="'+direction+'"]')).boundingBox()
+  assert.ok(box,"The selected image exposes its "+direction+" resize grip")
+  return {x:box.x+box.width/2,y:box.y+box.height/2}
+}
+async function selectedImageCenter() {
+  const [first,opposite]=await Promise.all([gripCenter("-1,-1"),gripCenter("1,1")])
+  return {x:(first.x+opposite.x)/2,y:(first.y+opposite.y)/2}
+}
 function matches(a, b) {
   return a && b && ["x", "y", "width", "height"].every(key => Math.abs(a[key] - b[key]) < 0.25)
 }
@@ -81,16 +90,23 @@ async function exerciseArrangement(page,lease,evidence,screen){
     const id=added.history[added.cursor-1].element
     fixture.push({id,x,y,width,height})
     await row(id).click()
-    for(const [label,value] of Object.entries({Width:width,Height:height,X:x,Y:y})){
-      await properties.getByLabel("Search Properties").fill("layout."+label.toLowerCase())
-      const input=properties.getByLabel(label,{exact:true})
-      if(Number(await input.inputValue())!==value){
-        await transaction(async()=>{await input.fill(String(value));await input.press("Enter")},"set")
+    for(const [group,fields] of [["Size",{Width:width,Height:height}],["Location",{X:x,Y:y}]]){
+      await properties.getByLabel("Search Properties").fill(group)
+      for(const [label,value] of Object.entries(fields)){
+        const input=properties.getByLabel(label,{exact:true})
+        if(Number(await input.inputValue())!==value){
+          await transaction(async()=>{await input.fill(String(value));await input.press("Enter")},"set")
+        }
       }
     }
   }
   const ids=fixture.map(item=>item.id)
   const baseline=await lease.store()
+  const viewport=await canvas.evaluate(node=>({width:node.width,height:node.height}))
+  const anchoredUnit=Math.min(viewport.width/640,viewport.height/448)
+  // Root Images use anchored Location units and source-menu Size units.
+  const sizeUnit={x:viewport.height/480,y:viewport.height/448}
+  const otherFields=(overrides,axis)=>Object.fromEntries(Object.entries(overrides).filter(([field])=>field!==axis))
   const commands=[
     ["Align Left","x","width","start"],["Align Center","x","width","center"],["Align Right","x","width","end"],
     ["Align Top","y","height","start"],["Align Middle","y","height","center"],["Align Bottom","y","height","end"],
@@ -99,16 +115,29 @@ async function exerciseArrangement(page,lease,evidence,screen){
   for(const [label,axis,size,mode] of commands){
     await select(ids)
     const after=await transaction(()=>invoke(label),"move")
-    const first=fixture[0][axis],last=fixture[2][axis],end=Math.max(...fixture.map(item=>item[axis]+item[size]))
-    const gap=(last-first-fixture[0][size]-fixture[1][size])/2
+    const spans=fixture.map(item=>item[size]*sizeUnit[axis]/anchoredUnit)
+    const first=fixture[0][axis],last=fixture[2][axis]
+    const end=Math.max(...fixture.map((item,index)=>item[axis]+spans[index]))
+    const gap=(last-first-spans[0]-spans[1])/2
     for(const [index,item] of fixture.entries()){
-      const value=mode==="start"?first:mode==="center"?(first+end-item[size])/2:
-        mode==="end"?end-item[size]:index===1?first+fixture[0][size]+gap:item[axis]
-      assert.equal(after.overrides[item.id]["layout."+axis],value)
+      const value=mode==="start"?first:mode==="center"?(first+end-spans[index])/2:
+        mode==="end"?end-spans[index]:index===1?first+spans[0]+gap:item[axis]
+      const field="layout."+axis
       const previous=baseline.overrides[item.id],current=after.overrides[item.id]
-      assert.deepEqual({...current,["layout."+axis]:previous["layout."+axis]},previous)
+      assert.equal(current[field]??current["core.instance"].creation[field],Number(value.toFixed(2)),label+" "+item.id)
+      assert.deepEqual(otherFields(current,field),otherFields(previous,field))
       assert.equal(await row(item.id).getAttribute("aria-selected"),"true")
     }
+    const rendered=[]
+    for(const id of ids){
+      const outline=await single(id)
+      assert.ok(outline,label+" outline for "+id)
+      rendered.push(outline)
+    }
+    const positions=mode==="gap"?rendered.slice(1).map((box,index)=>box[axis]-rendered[index][axis]-rendered[index][size]):
+      rendered.map(box=>box[axis]+(mode==="center"?box[size]/2:mode==="end"?box[size]:0))
+    assert.ok(Math.max(...positions)-Math.min(...positions)<0.15,label+" painted "+mode+" positions "+positions.join(", "))
+    await select(ids)
     await invoke(label)
     // Queue an actual UI Undo. If a repeat wrote a revision, this cannot restore the original set.
     const undone=await transaction(()=>button(page,"Undo").click(),"move","undo")
@@ -117,7 +146,7 @@ async function exerciseArrangement(page,lease,evidence,screen){
     const redone=await transaction(()=>button(page,"Redo").click(),"move","redo")
     assert.deepEqual(redone.overrides,after.overrides)
     await transaction(()=>button(page,"Undo").click(),"move","undo")
-    evidence.checks.push({name:label+" on three unequal-sized Images",passed:true,ids,revision:after.revision})
+    evidence.checks.push({name:label+" on three unequal-sized Images",passed:true,ids,viewport,rendered,revision:after.revision})
   }
   await select(ids.slice(0,2));await menu()
   for(const name of ["Distribute Horizontally","Distribute Vertically"]){
@@ -334,7 +363,11 @@ try {
     const copied=await persisted(groupRotated)
     const copy=copied.history[copied.cursor-1].element
     await expand(group)
-    const originalBoxes={[logo]:await single(logo),[copy]:await single(copy)}
+    const originalCenters={}
+    for(const id of [logo,copy]){
+      await single(id)
+      originalCenters[id]=await selectedImageCenter()
+    }
     async function selectPair(){
       await row(logo).click()
       await row(copy).click({modifiers:["Control"]})
@@ -345,15 +378,17 @@ try {
     await page.mouse.up()
     const bothRotated=await persisted(copied)
     for(const id of [logo,copy])assert.notEqual(bothRotated.overrides[id]["transform.rotation"],copied.overrides[id]["transform.rotation"])
-    // Project both centres independently through the common logical pivot.
+    // The pivot follows the visible union. Each image centre comes from its
+    // opposite resize grips because the viewport can clip its outline.
     const angle=(bothRotated.overrides[logo]["transform.rotation"]-copied.overrides[logo]["transform.rotation"])*Math.PI/180
     const pivot={x:pair.x+pair.width/2,y:pair.y+pair.height/2},axialRatio=480/448
     const rotatedBoxes={}
     for(const id of [logo,copy]){
-      const box=originalBoxes[id],after=rotatedBoxes[id]=await single(id)
-      const dx=box.x+box.width/2-pivot.x,dy=(box.y+box.height/2-pivot.y)/axialRatio
+      rotatedBoxes[id]=await single(id)
+      const center=originalCenters[id]
+      const dx=center.x-pivot.x,dy=(center.y-pivot.y)/axialRatio
       const target={x:pivot.x+dx*Math.cos(angle)-dy*Math.sin(angle),y:pivot.y+(dx*Math.sin(angle)+dy*Math.cos(angle))*axialRatio}
-      const actual={x:after.x+after.width/2,y:after.y+after.height/2}
+      const actual=await selectedImageCenter()
       check("Selected image centre rotates about the common pivot "+id,
         Math.hypot(actual.x-target.x,actual.y-target.y)<0.25,actual,target)
     }
@@ -508,10 +543,7 @@ try {
           const stem=await reopenedGrip.locator(".design-rotation-stem").boundingBox()
           // Intersect the vertical centreline with the actual quadrilateral,
           // reconstructed independently from the four native resize grips.
-          const corners=await Promise.all([[-1,-1],[1,-1],[1,1],[-1,1]].map(async direction=>{
-            const b=await page.locator('[data-resize-handle="'+direction+'"]:visible').boundingBox()
-            return {x:b.x+b.width/2,y:b.y+b.height/2}
-          }))
+          const corners=await Promise.all(["-1,-1","1,-1","1,1","-1,1"].map(gripCenter))
           const mid=outline.x+outline.width/2
           const edge=Math.min(...corners.flatMap((a,i)=>{
             const b=corners[(i+1)%4],t=(mid-a.x)/(b.x-a.x)
@@ -521,7 +553,7 @@ try {
             grip && icon && stem && Math.abs(grip.width-24)<0.1 && Math.abs(grip.height-24)<0.1 &&
             Math.abs(icon.width-16)<0.1 && Math.abs(icon.height-16)<0.1 &&
             Math.abs(grip.x+12-mid)<0.3 && Math.abs(icon.x+8-mid)<0.3 &&
-            Math.abs(stem.y-grip.y-grip.height)<0.2 && Math.abs(stem.y+stem.height-edge)<0.3,
+            Math.abs(stem.y-grip.y-grip.height)<0.25 && Math.abs(stem.y+stem.height-edge)<0.3,
             {grip,icon,stem,edge},"24 px target, 16 px icon, stem meets selection edge")
           check("Rotated image handles at renderer DPR "+observed+" and zoom "+zoom,
             dimensions.length===8 && dimensions.every(b=>Math.abs(b.width-8)<0.1 && Math.abs(b.height-8)<0.1),

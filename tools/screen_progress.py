@@ -22,6 +22,18 @@ def read_defects(root, rows, areas):
     return sorted(defects, key=lambda defect: (defect["priority"], defect["id"]))
 
 
+def defect_regression_verified(defect, formal_areas):
+    """Require a completed correction and current formal proof in the defect's screen scope."""
+    return defect.get("implementation") == "COMPLETE" and defect["regressionArea"] in formal_areas
+
+
+def defect_record(defect, outcomes, *, verified):
+    verification = "VERIFIED" if verified else "NOT VERIFIED"
+    if not verified and outcomes.get(defect["regressionArea"]) == "PASS":
+        verification = "PARTIALLY VERIFIED"
+    return dict(defect, verification=verification)
+
+
 def area_case(area, screen, registry, snapshot):
     path, mappings = registry[area]
     execution = snapshot["outcomes"].get(area, "NOT RUN")
@@ -90,8 +102,10 @@ def screen_record(screen, registry, snapshot, defects, detailed=False, *, delive
                           | {binding["originalRequirement"] for binding in bindings})
     pending_requirements = sorted(set(requirements) & snapshot["pendingRequirements"])
     applicable = screen.get("applicability") != "Not Applicable" or not screen.get("applicationReason")
-    local_defects = [defect for defect in defects if defect["screen"] == identity and
-                     (defect["verification"] != "VERIFIED" or defect["regressionArea"] not in snapshot["exact"])]
+    formal = delivery.editors.get(identity) if delivery is not None else None
+    formal_areas = formal["areaProofs"] if formal is not None else snapshot["exact"].keys() & set(scoped)
+    local_defects = [defect_record(defect, snapshot["outcomes"], verified=False) for defect in defects
+                     if defect["screen"] == identity and not defect_regression_verified(defect, formal_areas)]
     implementation = Counter(binding["implementationStatus"] for binding in bindings)
     # Actual receipts may prove a subset while owner contracts, test obligations,
     # applicability and formal screen completion are still being reviewed.
@@ -126,10 +140,9 @@ def screen_record(screen, registry, snapshot, defects, detailed=False, *, delive
                   pendingEditorRequirements=pending_requirements,
                   focusedAreas=list(scoped), catalogueRegressions=list(CATALOGUE_REGRESSIONS),
                   blockers=blockers, defects=[defect["id"] for defect in local_defects])
-    if delivery is not None and identity in delivery.editors:
+    if formal is not None:
         from delivery_scope import VERIFIED
 
-        formal = delivery.editors[identity]
         play = delivery.get("play", identity)
         b = delivery.get("B", identity)
         play_verified = play["status"] == VERIFIED
@@ -159,6 +172,9 @@ def master_record(inventory, registry, snapshot, defects, gates, *, delivery):
     known = {screen["id"] for screen in screens}
     if unknown := {defect["screen"] for defect in defects} - known:
         raise ValueError("Defect records refer to undiscovered screens: " + ", ".join(sorted(unknown)))
+    open_defects = {defect for screen in screens for defect in screen["defects"]}
+    defect_status = [defect_record(defect, snapshot["outcomes"], verified=defect["id"] not in open_defects)
+                     for defect in defects]
     applicable = [screen for screen in screens if screen["applicable"]]
     tests = [area_case(area, None, registry, snapshot) for area in registry]
     bindings = sum(screen["propertyBindings"] for screen in screens)
@@ -178,7 +194,7 @@ def master_record(inventory, registry, snapshot, defects, gates, *, delivery):
                                                         for screen in screens), bindings),
                 stoppedEditorTestMetrics=test_metrics(tests), registeredStoppedEditorTests=len(tests), requirements=len(snapshot["rows"]),
                 studioSurfaces=inventory.get("surfaces", {}), inventoryCounts=inventory.get("counts", {}),
-                defects=defects, gates=gates, screens=screens, environmentError=snapshot["environmentError"])
+                defects=defect_status, gates=gates, screens=screens, environmentError=snapshot["environmentError"])
 
 
 def next_action(master, inventory, outcomes, *, delivery):

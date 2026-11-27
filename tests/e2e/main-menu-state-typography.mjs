@@ -30,10 +30,34 @@ const search=()=>panel().getByLabel("Search Properties")
 const size=state=>panel().getByLabel(`${state} Font Size`,{exact:true})
 const family=state=>panel().getByRole("combobox",{name:`${state} Font Family`,exact:true})
 const option=label=>page.getByRole("option",{name:label,exact:true})
-const saved=async()=>JSON.parse(await fs.readFile(path.join(installation,".vice-city-studio/installation.json")))
+const savedBytes=()=>fs.readFile(path.join(installation,".vice-city-studio/installation.json"))
+const saved=async()=>JSON.parse(await savedBytes())
 const canvas=()=>page.locator('canvas[aria-label="Main Menu Design canvas"][data-drawn="true"]')
 const bounds=(selector=`.design-selection[data-owner="${owner}"]`)=>page.locator(selector).evaluate(node=>
   [parseFloat(node.style.width),parseFloat(node.style.height)])
+const hitBounds=()=>bounds(".design-hit-region")
+
+async function expectHitLayout(){
+  const query=await search().inputValue()
+  await search().fill("Size")
+  try {
+    const dimensions=await Promise.all(["Width","Height"].map(label=>
+      panel().locator(`output[aria-label="${label}"]`).innerText().then(Number)))
+    const {height,zoom}=await canvas().evaluate(node=>({height:node.height,zoom:Number(node.dataset.zoom)}))
+    const scale=[height/480*zoom,height/448*zoom]
+    const actual=await hitBounds()
+    for(const [axis,length] of dimensions.entries()){
+      assert.ok(Number.isFinite(length) && length>0,"Inspector reports a calculated content dimension")
+      const expected=length*scale[axis]
+      // Width and Height are shown at two decimals. CSS also rounds the overlay's inline size.
+      assert.ok(Math.abs(actual[axis]-expected)<=0.005*scale[axis]+0.001,
+        `Zero-inset hit extent ${actual[axis]} matches projected content size ${expected}`)
+    }
+    return actual
+  } finally {
+    await search().fill(query)
+  }
+}
 
 async function checkBaselineFamily(state,name,origin){
   const control=family(state)
@@ -61,7 +85,7 @@ async function inspect(state){
   await until(()=>family(state).isEnabled(),`${state} font picker`)
 }
 
-async function preview(state){
+async function openPreviewState(){
   const view=button(page,"View Options")
   const submenu=page.getByRole("menuitem",{name:"Preview State",exact:true})
   const popup=page.locator('[data-slot="dropdown-menu-sub-content"][data-open]')
@@ -69,6 +93,11 @@ async function preview(state){
   await submenu.press("ArrowRight")
   await until(()=>popup.getByRole("menuitemradio").evaluateAll(items=>items.includes(document.activeElement)),
     "focus inside Preview State")
+  return {view,popup}
+}
+
+async function preview(state){
+  const {view,popup}=await openPreviewState()
   await page.keyboard.press("Home")
   for(const item of ["Normal",...states]){
     if(item===state)break
@@ -79,6 +108,63 @@ async function preview(state){
   await page.keyboard.press("Enter")
   if(await view.getAttribute("aria-expanded")==="true")await page.keyboard.press("Escape")
   await until(async()=>await view.getAttribute("aria-expanded")==="false","preview menu closed")
+}
+
+const inspectionState=()=>panel().locator('[data-property-id="inspection.appearanceState"]')
+  .getByRole("combobox",{name:"State",exact:true})
+
+async function assertNormalDesign(){
+  const {view,popup}=await openPreviewState()
+  assert.equal(await popup.getByRole("menuitemradio",{name:"Normal",exact:true}).getAttribute("aria-checked"),"true")
+  await page.keyboard.press("Escape")
+  if(await view.getAttribute("aria-expanded")==="true")await page.keyboard.press("Escape")
+  await until(async()=>await view.getAttribute("aria-expanded")==="false","preview menu closed")
+}
+
+async function inspectStockStateChooser(){
+  const catalogue=JSON.parse(await fs.readFile(new URL("../../resources/catalogue/main-menu-appearance.json",import.meta.url),"utf8"))
+  const choices=[{id:"normal",label:"Normal"},...catalogue.states]
+  const options=choices.map(choice=>choice.label)
+  const before=await savedBytes(),revision=JSON.parse(before).revision
+  for(const row of [peer,target,menu+"/entry/2"]){
+    evidence.step="Inspect each appearance choice on "+row
+    await tree(row).click()
+    assert.equal(await tree(row).getAttribute("aria-selected"),"true")
+    await search().fill("Appearance States")
+    const control=inspectionState()
+    assert.equal(await control.isEnabled(),true)
+    assert.equal((await control.innerText()).trim(),"Normal")
+    await assertNormalDesign()
+    const raster=await designRaster(page)
+    let listedOptions
+    // Return to Normal from a different choice so its Inspector transition is exercised too.
+    for(const {id,label} of [...choices.slice(1),choices[0]]){
+      await control.press("Enter")
+      const list=await until(async()=>await control.getAttribute("aria-expanded")==="true" &&
+        await control.getAttribute("aria-controls"),"Open State choices")
+      const popup=page.locator(`[id="${list}"]`)
+      if(!listedOptions){
+        const items=await popup.getByRole("option").all()
+        listedOptions=await Promise.all(items.map(item=>item.getAttribute("aria-label")))
+        assert.deepEqual(listedOptions,options)
+        assert.ok((await Promise.all(items.map(item=>item.isEnabled()))).every(Boolean),"Each listed state is enabled")
+      }
+      await popup.getByRole("option",{name:label,exact:true}).press("Enter")
+      await until(async()=>(await control.innerText()).trim()===label &&
+        await control.getAttribute("aria-expanded")==="false","Inspect "+label)
+      const colourFields=await panel().locator('[data-property-id^="state."][data-property-id$=".text.color"]:visible')
+        .evaluateAll(rows=>rows.map(field=>field.dataset.propertyId))
+      assert.deepEqual(colourFields,id==="normal"?[]:[`state.${id}.text.color`])
+      if(id!=="normal")assert.ok(await button(panel(),label+" Font").isVisible(),"The chosen state exposes its font fields")
+      await assertNormalDesign()
+      assert.equal(await canvas().getAttribute("data-design-revision"),String(revision))
+      assert.equal(await designRaster(page),raster,"Changing the Inspector state leaves Normal Design pixels intact")
+      assert.deepEqual(await savedBytes(),before,"The Inspector state is a local view choice")
+    }
+    evidence.checks.push({id:"property-observations",owner:row,field:"inspection.appearanceState",state:"normal",scope:"instance",
+      verified:["control","effective-value","no-journal-write","design-isolation"],options,listedOptions,revision,raster})
+  }
+  await tree(target).click()
 }
 
 async function transaction(label,perform,step=1,editedOwner=owner){
@@ -190,8 +276,7 @@ async function fullJourney(){
   await panel().getByRole("combobox",{name:"Hit Area",exact:true}).click()
   const original=await transaction("Set row Hit Area to Insets",()=>option("Insets").click())
   const stock=await designRaster(page), stockBounds=await bounds(), peerInk=await peerRaster()
-  const stockHit=await bounds(".design-hit-region")
-  assert.deepEqual(stockHit,stockBounds)
+  const stockHit=await expectHitLayout()
 
   await inspect("Selected")
   await preview("Selected")
@@ -206,7 +291,8 @@ async function fullJourney(){
   const faceRaster=await rasterMatching(hash=>hash!==stock,"exact Studio face changes selected row raster")
   await until(async()=>JSON.stringify(await bounds())!==JSON.stringify(stockBounds),"selected face measured bounds")
   const faceBounds=await bounds()
-  assert.deepEqual(await bounds(".design-hit-region"),faceBounds)
+  const faceHit=await expectHitLayout()
+  assert.notDeepEqual(faceHit,stockHit)
   assert.equal(await peerRaster(),peerInk)
 
   await size("Selected").fill("0.999")
@@ -220,30 +306,36 @@ async function fullJourney(){
   const sizeRaster=await rasterMatching(hash=>hash!==faceRaster,"preview normalized state Font Size")
   const sizeBounds=await bounds()
   assert.ok(sizeBounds[0]>4*faceBounds[0] && sizeBounds[1]>4*faceBounds[1])
-  assert.deepEqual(await bounds(".design-hit-region"),sizeBounds)
+  const sizeHit=await hitBounds()
+  assert.ok(sizeHit[0]>4*faceHit[0] && sizeHit[1]>4*faceHit[1])
   assert.deepEqual(await saved(),familyEdit)
   await size("Selected").press("Escape")
   await exactRaster(faceRaster)
   assert.deepEqual(await bounds(),faceBounds)
+  assert.deepEqual(await hitBounds(),faceHit)
   await size("Selected").fill("123.456")
   await exactRaster(sizeRaster)
   const sized=await transaction("Commit 123.456 as 123.46 in Selected",()=>size("Selected").press("Enter"))
   assert.deepEqual(sized.overrides[target],{...familyEdit.overrides[target],[stateField("Selected","text.size")]:123.46})
   await until(async()=>await size("Selected").inputValue()==="123.46","normalized state size in inspector")
   await exactRaster(sizeRaster)
+  assert.deepEqual(await expectHitLayout(),sizeHit)
   await preview("Normal")
   await exactRaster(stock)
   assert.deepEqual(await bounds(),stockBounds)
+  assert.deepEqual(await hitBounds(),stockHit)
   await tree(peer).click()
   await exactRaster(stock)
   await tree(target).click()
   await preview("Selected")
   await exactRaster(sizeRaster)
   evidence.checks.push({label:"Independent state face, size and hit bounds",selectedFace,stock,faceRaster,sizeRaster,
-    stockBounds,faceBounds,sizeBounds,peerInk})
+    stockBounds,faceBounds,sizeBounds,stockHit,faceHit,sizeHit,peerInk})
 
   await editor.close()
   await open()
+  await search().fill("Appearance States")
+  assert.equal((await inspectionState().innerText()).trim(),"Normal","Reopening starts the Inspector at its default")
   await inspect("Selected")
   await preview("Selected")
   await exactRaster(sizeRaster)
@@ -385,7 +477,10 @@ try {
     const original=await saved()
     const stock=await designRaster(page)
     await checkRowSizeReset(owner,"Disabled",stock,await bowlbyFaceId(),original.overrides)
-  }else await fullJourney()
+  }else{
+    await inspectStockStateChooser()
+    await fullJourney()
+  }
   assert.deepEqual(await journal(),parent)
   assert.deepEqual((await editorFailure(page)).rendererErrors,[])
   evidence.outcome="Passed"

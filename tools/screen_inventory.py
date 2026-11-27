@@ -8,7 +8,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 from candidate import current
-from editor_evidence import fingerprint
+from editor_evidence import fingerprint, retained
 from inspector_presentation import field_decisions
 
 from storage import ROOT, STATE, save
@@ -586,6 +586,106 @@ def requirement_index():
     return lines, coverage, specification, discovered, fields
 
 
+def stock_inspector_bindings(owner_ids, entries, appearance_states, fields, accepted, latest):
+    area = "main-menu-stock-controls"
+    current_receipt = accepted.get(area)
+    receipt = current_receipt or latest.get(area)
+    observed_screen = {}
+    proof = None
+    if receipt and retained(ROOT, area, receipt):
+        proof = dict(path=receipt["evidence"], candidate=receipt["candidate"], sha256=receipt["sha256"],
+                     current=current_receipt is not None)
+        survey = load(ROOT / receipt["evidence"])
+        observed_screen = next((screen for screen in survey.get("screens", []) if screen["id"] == MAIN_MENU), {})
+    readings = {(row["id"], panel, reading["id"]): reading for row in observed_screen.get("rows", [])
+                for panel, inspector in row.get("inspector", {}).items() for reading in inspector["fields"]}
+    lifecycles = shared_property_observations(
+        editor_evidence(accepted, "A/field/game.language", "game-language"),
+        editor_evidence(accepted, "A/case/PROP-UX-05", "main-menu-state-typography"),
+        editor_evidence(accepted, "A/case/PROP-UX-07", "visual-actions"))
+
+    def saw_choice(owner, field, label, value):
+        reading = readings.get((owner, "properties", field), {})
+        controls = reading.get("controls", [])
+        return (reading.get("label") == label
+                and any(c["role"] == "combobox" and c["name"] == label and not c["ariaHidden"] and not c["disabled"]
+                        for c in controls)
+                and any(c.get("nativeFormProxy") and c.get("value") == value for c in controls))
+
+    def binding(owner, field, scope, access, contract, consumer, observed_owners, pending, *, related=(), proof_steps=()):
+        result = binding_record({"id": owner, "source": consumer}, field, scope, dict(contract, scope=scope), fields,
+                                access=access, implementation="Implemented")
+        lifecycle = lifecycles.get((owner, field, "normal", scope), {})
+        verified = set(lifecycle.get("verified", []))
+        receipts = list(lifecycle.get("receipts", []))
+        if observed_owners and current_receipt:
+            verified.update(("control", "effective-value"))
+            receipts.append(proof)
+        options = contract.get("options", [])
+        remaining = sorted({"control", "effective-value", *proof_steps} - verified)
+        if remaining or not proof_steps:
+            remaining.extend(pending)
+        options_pending = [option for option in options if option not in lifecycle.get("options", [])]
+        listings_pending = [option for option in options if option not in lifecycle.get("listedOptions", [])]
+        complete = not (remaining or options_pending or listings_pending)
+        outcome = "Passed" if complete else "Partial" if verified else "Pending"
+        result.update(identityReadout=False, readoutProven=access == "read" and bool(verified),
+                      registeredNumericConsumer=False, preInventoryConsumer=True, nameConsumer=False, lockConsumer=False,
+                      observedEdit=None, validatedDevelopmentEvidence=bool(verified), editorVerification=outcome,
+                      editorJourney=dict(outcome=outcome, verified=sorted(verified), pending=remaining,
+                                         optionsPending=options_pending, listingPending=listings_pending, receipts=receipts,
+                                         testCases=["editor/" + name for name in (area, *related)]))
+        if field != authoring.LANGUAGE:
+            result.update(runtimeIntegration="Not Applicable", runtimeVerification="Not Applicable")
+        if observed_owners:
+            result["stockObservation"] = dict(receipt=proof, owners=observed_owners, value=contract["default"])
+        return result
+
+    language = authoring.LANGUAGE
+    default_language = authoring.DEFAULT_LANGUAGE
+    language_contract = dict(control="Select", section="Game", label="Language", default=default_language,
+                             draft="Picker focus is local until a dictionary is chosen.",
+                             transaction="language", savedRepresentation="project.game['game.language']",
+                             presentedOn=owner_ids, editableWhen="The connected project is writable.",
+                             validation="Choose a validated dictionary from the connected installation's TEXT folder.",
+                             reset="Reset Language to English removes the project override.",
+                             designEffect="Resolve the active dictionary across the connected project.")
+    yield binding(authoring.GAME, language, "project", "edit", language_contract,
+                  "GameLanguageProperty → language command → connected project dictionary",
+                  [owner for owner in owner_ids if saw_choice(owner, language, "Language", default_language)],
+                  ("Validate installed choices, project transaction, localized Design, reset, history and reconnect.",),
+                  related=("game-language",), proof_steps=("validation", "cancel", "setter", "design", "single-commit",
+                                                           "scoped-reset", "undo-redo", "reopen", "sibling-preserved"))
+
+    kind = "behavior.kind"
+    for owner in (*entries, authoring.HEADING, authoring.LOGO):
+        stock_kind = "Navigation" if owner in entries else "Unassigned"
+        reading = readings.get((owner, "actions", kind), {})
+        observed = reading.get("label") == "Binding Kind" and reading.get("readout") == stock_kind and reading.get("controls") == []
+        yield binding(owner, kind, "instance", "read",
+                      dict(control="Read-only", section="Actions / Binding", label="Binding Kind", default=stock_kind,
+                           transaction=None, reset=None, savedRepresentation=None,
+                           draft="Reflect the pending Change Menu assignment until its target is chosen.",
+                           valueSource="Derived from the effective Action or the pending Change Menu selection."),
+                      "Action assignment → Binding Kind readout", [owner] if observed else [],
+                      ("Compare the readout through applicable Action changes, cancel, Reset and reconnect.",),
+                      related=("visual-actions",), proof_steps=("read-only", "pending", "validation", "cancel",
+                                                               "scoped-reset", "undo-redo", "reopen", "single-commit",
+                                                               "sibling-preserved"))
+
+    state_picker = "inspection.appearanceState"
+    for owner in entries:
+        yield binding(owner, state_picker, "instance", "editor",
+                      dict(control="Select", section="Appearance States", label="State", default="normal",
+                           options=["Normal", *(state["label"] for state in appearance_states)], transaction=None,
+                           reset=None, savedRepresentation=None, setter="setAppearanceState", draft="Local Inspector state.",
+                           designEffect="Select the fields shown by the Inspector while keeping the current Design sample."),
+                      "Stock Button → Properties appearance-state view",
+                      [owner] if saw_choice(owner, state_picker, "State", "normal") else [],
+                      ("Exercise the state choices and compare the journal and the independent Design preview.",),
+                      related=("main-menu-state-typography",), proof_steps=("no-journal-write", "design-isolation"))
+
+
 def main_menu_details(index, menu, accepted_editor=None):
     lines, coverage, specification, _, source_fields = index
     fields = {field: record.copy() for field, record in source_fields.items()}
@@ -612,6 +712,9 @@ def main_menu_details(index, menu, accepted_editor=None):
     frame_phase = named("source.framePhase", "| **4. Polygon / Framing Polygon** | Owner/part identification", "Report the evaluated frame transition sample without storing it.")
     pointer_position = named("source.pointerPosition", "| **21. Game Cursor** | Input pointer", "Track the active host pointer without writing a transaction.")
     pointer_owner = named("source.inputOwner", "| **21. Game Cursor** | Input pointer", "Identify the source frontend pointer owner.")
+    named("behavior.kind", "| `PROP-UX-07` — Actions and scope", "Show the effective binding classification in Actions.")
+    fields["behavior.kind"]["requirement"] = "A/case/PROP-UX-07"
+    named("inspection.appearanceState", "| **5. Button / Menu Text**", "Choose the state shown by the instance inspector.")
     highlight_insets = {named(f"sp.highlight.inset{edge}", "| **20. Selection Highlight** | Selected focus owner",
                               "Change the named visual inset without moving the input range.")
                         for edge in ("Left", "Top", "Right", "Bottom")}
@@ -1918,6 +2021,11 @@ def main_menu_details(index, menu, accepted_editor=None):
                             or new_row and row_current
                             or field=="core.name" and id_ in named_owners and name_current
                             or field=="editor.lock" and id_ in locked_owners and lock_current)))
+    stock_inspector = list(stock_inspector_bindings(
+        [MAIN_MENU + ("/" + owner["path"] if owner["path"] else "") for owner in owners],
+        entries, appearance["states"], fields, accepted, latest))
+    bindings.extend(stock_inspector)
+    used.update(binding["field"] for binding in stock_inspector)
     counts = Counter(b["access"] for b in bindings)
     presentations = field_decisions(load(CATALOGUE / "inspector-presentation.json"))
     for field in used:

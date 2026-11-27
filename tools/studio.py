@@ -189,9 +189,9 @@ def pending_editor_requirements(rows, coverage, checks):
     return sorted(pending)
 
 
-def editor_completion_blockers(rows, checks):
+def editor_completion_blockers(rows, checks, coverage):
     from screen_inventory import inventory as screen_inventory
-    from screen_progress import read_defects
+    from screen_progress import defect_regression_verified, read_defects
 
     projection = screen_inventory(accepted_editor=checks)
     screens = projection["screens"]
@@ -200,8 +200,11 @@ def editor_completion_blockers(rows, checks):
     blockers.extend(f"studio/{surface['id']}" for surface in projection["surfaces"].values()
                     if surface["stoppedEditorApplicable"] and not surface["inventoryComplete"])
     for defect in read_defects(ROOT, rows, EDITOR_AREAS):
-        if (defect["screen"] not in screens or defect["verification"] != "VERIFIED"
-                or defect["regressionArea"] not in checks):
+        screen = screens.get(defect["screen"])
+        if screen and screen["applicability"] == "Not Applicable" and screen.get("applicationReason"):
+            continue
+        scoped = screen_editor_areas(defect["screen"], EDITOR_AREAS, coverage) if screen else ()
+        if not defect_regression_verified(defect, checks.keys() & set(scoped)):
             blockers.append(f"defect/{defect['id']}")
     return sorted(blockers)
 
@@ -343,7 +346,7 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, accept
             pending_requirements = pending_editor_requirements(rows, coverage, confirmed)
             remaining = product_editor_requirements(dict(pendingRequirements=pending_requirements, coverage=coverage),
                                                      delivery.editors)
-            blocked = editor_completion_blockers(rows, confirmed)
+            blocked = editor_completion_blockers(rows, confirmed, coverage)
             return int(bool(remaining or blocked or EDITOR_AREAS.keys() - confirmed.keys()))
         return 0 if all(name in confirmed for name in selected) else 1
     run_dir = ROOT / "out/test-runs/editor-only" / uuid.uuid4().hex
@@ -457,7 +460,7 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, accept
     if full_editor:
         remaining = sorted(product_editor_requirements(dict(pendingRequirements=remaining, coverage=coverage), delivery.editors))
     all_checks_pass = ready and not missing and not remaining and current()
-    screen_blockers = editor_completion_blockers(rows, accepted) if all_checks_pass else []
+    screen_blockers = editor_completion_blockers(rows, accepted, coverage) if all_checks_pass else []
     complete = all_checks_pass and not screen_blockers
     report.update(finalCandidate=final_candidate, missingEditorAreas=missing,
                   pendingRequirements=remaining, pendingScreenObligations=screen_blockers,

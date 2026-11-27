@@ -47,7 +47,7 @@ import { useDocuments, DocumentsBar, PersistDocumentWorkspace } from "./document
 import {arrangeHierarchy,axisPolicy,containerEdges} from "../../designer/container-scene"
 import {OutroDesignCanvas} from "./outro-stage"
 import {outroArt,stockOutroImage,type StageImageRef,outroSamples,outroScreen} from "../../core/outro-stage"
-import { DesignCanvas,HudBankDesignCanvas,loadDesignFace,StandardMenuDesignCanvas,setUsedImages,releaseDesignResources,useDesignBackdrop,useDesignContent,useDesignGlyphCoverage,type DesignImageDraw,type DesignTextRow } from "./design-canvas"
+import { DesignCanvas,HudBankDesignCanvas,loadDesignFace,StandardMenuDesignCanvas,setUsedImages,releaseDesignResources,useDesignBackdrop,useDesignContent,useDesignGlyphCoverage,type DesignImageDraw,type DesignTextRow,type PreparedNudge,type SharedGeometryPreview } from "./design-canvas"
 import type {MenuTextPaint,TextLayout} from "../../designer/menu-text"
 import {BackdropPreviewMenu,useBackdropPreview} from "./backdrop-preview"
 import {HighlightPreviewMenu,useHighlightPreview} from "./highlight-preview"
@@ -314,19 +314,19 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const [name, setName] = useState("")
   const [inventoryHash,setInventoryHash]=useState("")
   const [identity,setIdentity] = useState("")
-  const [imageResizeDraft,setImageResizeDraft]=useState<{identity:string;revision:number;element:MovableElement;box:LayoutBox}>()
-  const previewImageResize=useCallback((revision:number,element?:MovableElement,box?:LayoutBox)=>{
-    setImageResizeDraft(previous=>element && box?{identity,revision,element,box}:
+  const [imageResizeDraft,setImageResizeDraft]=useState<{identity:string;revision:number;element:MovableElement;box:LayoutBox;shared?:SharedGeometryPreview}>()
+  const previewImageResize=useCallback((revision:number,element?:MovableElement,box?:LayoutBox,shared?:SharedGeometryPreview)=>{
+    setImageResizeDraft(previous=>element && box?{identity,revision,element,box,shared}:
       previous?.identity===identity && (revision<0 || previous.revision===revision)?undefined:previous)
   },[identity])
-  const [motionDraft,setMotionDraft]=useState<{identity:string;revision:number;positions:Record<string,{x:number;y:number}>}>()
-  const previewMotion=useCallback((revision:number,positions?:Record<string,{x:number;y:number}>)=>{
-    setMotionDraft(previous=>positions?{identity,revision,positions}:
+  const [motionDraft,setMotionDraft]=useState<{identity:string;revision:number;positions:Record<string,Point>;shared?:SharedGeometryPreview}>()
+  const previewMotion=useCallback((revision:number,positions?:Record<string,Point>,shared?:SharedGeometryPreview)=>{
+    setMotionDraft(previous=>positions?{identity,revision,positions,shared}:
       previous?.identity===identity && (revision<0 || previous.revision===revision)?undefined:previous)
   },[identity])
-  const [transformDraft,setTransformDraft]=useState<{identity:string;revision:number;fields:FieldValues}>()
-  const previewTransform=useCallback((revision:number,fields?:FieldValues)=>{
-    setTransformDraft(previous=>fields?{identity,revision,fields}:
+  const [transformDraft,setTransformDraft]=useState<{identity:string;revision:number;fields:FieldValues;shared?:SharedGeometryPreview}>()
+  const previewTransform=useCallback((revision:number,fields?:FieldValues,shared?:SharedGeometryPreview)=>{
+    setTransformDraft(previous=>fields?{identity,revision,fields,shared}:
       previous?.identity===identity && (revision<0 || previous.revision===revision)?undefined:previous)
   },[identity])
   const [authored,setAuthored] = useState<AuthoredRevision|null>(null)
@@ -819,7 +819,12 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       committedAppearance[pending.element]={...committedAppearance[pending.element],[pending.field]:pending.value}
   }
   const design={...committed}
-  const gestureFields=transformDraft?.identity===identity && transformDraft.revision===authored?.revision?transformDraft.fields:undefined
+  const transformPreview=transformDraft?.identity===identity && transformDraft.revision===authored?.revision?transformDraft:undefined
+  const motionPreview=motionDraft?.identity===identity && motionDraft.revision===authored?.revision?motionDraft:undefined
+  const resizePreview=imageResizeDraft?.identity===identity && imageResizeDraft.revision===authored?.revision?imageResizeDraft:undefined
+  const gestureFields=transformPreview?.fields
+  const motionPositions=motionPreview?.positions
+  const resizeDraft=resizePreview?.element===docs.selected?resizePreview.box:undefined
   function geometryFields(owner:string,proposed:Record<string,number>,saved:AuthoredRevision){
     const numbers=saved===authored?committed:designNumbers(saved)
     const before={...saved.originals[owner],...numbers[owner]}
@@ -843,21 +848,23 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   function canvasBoxFields(box:LayoutBox){
     return {"layout.x":box.x,"layout.y":box.y,"layout.width":box.width,"layout.height":box.height}
   }
-  const moving=motionDraft?.identity===identity && motionDraft.revision===authored?.revision?motionDraft.positions[docs.selected]:undefined
-  const resizeDraft=imageResizeDraft?.identity===identity && imageResizeDraft.revision===authored?.revision &&
-    imageResizeDraft.element===docs.selected?imageResizeDraft.box:undefined
-  const proposedShared=activeShared && (gestureFields?.[docs.selected]??(resizeDraft?canvasBoxFields(resizeDraft):moving?{"layout.x":moving.x,"layout.y":moving.y}:undefined))
-  const sharedGeometry=proposedShared && authored && authored.sharedLinks[docs.selected]===activeShared?
-    geometryFields(docs.selected,proposedShared,authored):undefined
-  if(activeShared && sharedGeometry && authored){
+  // A released gesture keeps the definition and owner it had before the scope changed.
+  const pendingShared=transformPreview?transformPreview.shared:resizePreview?resizePreview.shared:motionPreview?.shared
+  const pendingDefinition=pendingShared && authored?.sharedDesigns[pendingShared.design]
+  const pendingPosition=pendingShared && motionPositions?.[pendingShared.owner]
+  const proposedShared=pendingShared && (transformPreview?transformPreview.fields[pendingShared.owner]:
+    resizePreview?canvasBoxFields(resizePreview.box):pendingPosition?{"layout.x":pendingPosition.x,"layout.y":pendingPosition.y}:undefined)
+  const sharedGeometry=pendingShared && pendingDefinition && proposedShared && authored?.sharedLinks[pendingShared.owner]===pendingShared.design?
+    geometryFields(pendingShared.owner,proposedShared,authored):undefined
+  if(pendingShared && pendingDefinition && sharedGeometry && authored){
     for(const [owner,designId] of Object.entries(authored.sharedLinks)){
-      if(designId!==activeShared || owner===docs.selected && !gestureFields)continue
+      if(designId!==pendingShared.design || owner===pendingShared.owner && !gestureFields)continue
       const inheritedFields=Object.fromEntries(Object.entries(sharedGeometry).filter(([field])=>
-        Object.hasOwn(originals?.[owner]??{},field) && inherits(owner,field)))
+        Object.hasOwn(originals?.[owner]??{},field) && inherits(owner,field,pendingDefinition.kind)))
       design[owner]={...design[owner],...inheritedFields}
     }
-  }else if(!activeShared){
-    for(const [element,fields] of Object.entries(gestureFields??{}))design[element]={...design[element],...fields}
+  }else if(transformPreview && !transformPreview.shared){
+    for(const [element,fields] of Object.entries(transformPreview.fields))design[element]={...design[element],...fields}
   }
   const designAppearance={...committedAppearance}
   const designImages={...committedImages}
@@ -940,9 +947,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     else if(isAppearanceField(typed.field))
       designAppearance[typed.element]={...designAppearance[typed.element],[typed.field]:typed.value}
   }
-  const motionPositions=motionDraft?.identity===identity && motionDraft.revision===authored?.revision?motionDraft.positions:undefined
   const selectedGeometry=originals && movable(docs.selected)?{
-    ...mainMenuGeometry(docs.selected,gestureFields?design:committed,originals,authored?.hierarchy),...motionPositions?.[docs.selected],...(resizeDraft && {x:resizeDraft.x,y:resizeDraft.y}),
+    ...mainMenuGeometry(docs.selected,gestureFields || sharedGeometry?design:committed,originals,authored?.hierarchy),...motionPositions?.[docs.selected],...(resizeDraft && {x:resizeDraft.x,y:resizeDraft.y}),
   }:standardRowGeometry(docs.screen,docs.selected,design)
   const originalGeometry=originals && movable(docs.selected)?mainMenuGeometry(docs.selected,{},originals):standardRowGeometry(docs.screen,docs.selected)
   const logo=originals && mainMenuGeometry(mainLogo,design,originals,authored?.hierarchy)
@@ -1672,7 +1678,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   function resolveRows(positions?:ReadonlyMap<MovableElement,Point>,focused?:string,hovered?:string,pressed?:string):DesignTextRow[]{
     if(!originals) return []
     const fields={...design}
-    for(const [id,point] of activeShared?positions??[]:[]){
+    const sharedMotion=motionPreview?motionPreview.shared:activeShared
+    for(const [id,point] of sharedMotion?positions??[]:[]){
       fields[id]={...fields[id],"layout.placement":PlacementMode.Explicit,"layout.x":point.x,"layout.y":point.y}
     }
     const rows:DesignTextRow[]=[]
@@ -1682,7 +1689,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       if(!movable(id) || id===mainLogo || id===mainHeading || isHeading(id) || isAuthoredImage(id) || isContainer(id)) continue
       const interaction=rowInteraction.get(id)
       if(hiddenInDesign(id) || interaction && !interaction.shown)continue
-      const {x,y}=(!activeShared?positions?.get(id):undefined)??mainMenuGeometry(id,fields,originals,authored?.hierarchy)
+      const {x,y}=(!sharedMotion?positions?.get(id):undefined)??mainMenuGeometry(id,fields,originals,authored?.hierarchy)
       const isButton=mainMenuInteractionOwner(id,authored?.instances[id]?.preset)
       const disabled=!!interaction && (isButton || interaction.bound) && (!interaction.enabled || interaction.guard)
       const sample=disabled?"disabled":pressed===id?"pressed":focused===id?"focused":hovered===id?"hovered":sampleFor(id)
@@ -2285,11 +2292,13 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     if("rotation" in transform)fields["transform.rotation"]=transform.rotation
     await edit(sharedGesture(activeShared,element,command.command==="resize-selection"?"resize":"rotate",fields,authored,command.expectedRevision))
   }
-  async function nudge(element:MovableElement,delta:Point) {
+  async function nudge(element:MovableElement,delta:Point,shared:SharedGeometryPreview|undefined,
+                       onPrepared:(target:PreparedNudge)=>void) {
     await edit(saved=>{
       const start=mainMenuGeometry(element,designNumbers(saved),saved.originals,saved.hierarchy)
       const position=offsetPosition(element,start,delta)
-      if(activeShared)return sharedGesture(activeShared,element,"move",{"layout.x":position.x,"layout.y":position.y},saved,saved.revision)
+      onPrepared({revision:saved.revision,position})
+      if(shared)return sharedGesture(shared.design,element,"move",{"layout.x":position.x,"layout.y":position.y},saved,saved.revision)
       return {command:"move",element,position,preserveRowFlow:true}
     })
   }
@@ -2635,8 +2644,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     [resolveSampleField<number|undefined>(undefined,textSize,captionDefinition.fields as Record<string,number>,sharedSample)])]
     .filter((value):value is number=>value!==undefined):[]
   const resetFaces=captionDefinition?sharedFaceIds({...captionDefinition.fields,[sampledField]:captionDefinition.baseline[sampledField]}):[]
-  function inherits(element:string,field:string) {
-    const target=sharedDefinition?.kind==="image"?sharedImageTarget(element,field):stationProperty(element,field)
+  function inherits(element:string,field:string,kind=sharedDefinition?.kind) {
+    const target=kind==="image"?sharedImageTarget(element,field):stationProperty(element,field)
     if(!target)return false
     if(isCaptionWordingField(target))return !!authored?.captionOriginals[element] && !authored.captionLocalFields?.[element]?.includes(target)
       && !authored.sharedBaseline[element]?.includes(target)
@@ -3364,7 +3373,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                       isStandardRow(id) && (!activeShared || sharedGestureEligible(id,"move")),
                     preview:(id,point)=>{
                       if(authored)previewTransform(authored.revision,id && point?
-                        {[id]:geometryFields(id,{"layout.x":point.x,"layout.y":point.y},authored)}:undefined)
+                        {[id]:geometryFields(id,{"layout.x":point.x,"layout.y":point.y},authored)}:undefined,
+                        activeShared && id?{design:activeShared,owner:id}:undefined)
                     },
                     commit:moveCanvas}}
                   preview={preview} view={paintedCamera} zoom={zoom} selected={docs.selected} measure={content?.measure}

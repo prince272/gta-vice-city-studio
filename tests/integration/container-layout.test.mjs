@@ -73,6 +73,27 @@ function resolved(config, children) {
   return result.boxes
 }
 
+test("Logo drawing restores the stock clip after a move", () => {
+  assert.equal(typeof presenter._studioLogo, "function", "build the current studio-design target")
+  const pose = [27, 8]
+  const stockClip = [34, 11, 196, 185]
+  const draw = ([x, y]) => {
+    const start = presenter._studioLogo(800, 600, x, y) / Float32Array.BYTES_PER_ELEMENT
+    return Array.from(presenter.HEAPF32.subarray(start, start + 4))
+  }
+  assert.deepEqual(draw(pose), stockClip, "Initial stock clip")
+  const movement = [
+    [[35.53, 15.3], [44, 20, 207, 195]],
+    [[44.07, 22.6], [55, 30, 218, 204]],
+    [[52.6, 29.9], [66, 40, 228, 214]],
+    [[61.13, 37.2], [76, 50, 239, 224]],
+    [[69.67, 44.5], [87, 60, 250, 234]],
+    [[78.2, 51.8], [98, 69, 260, 243]],
+  ]
+  for (const [point, clip] of movement) assert.deepEqual(draw(point), clip, "Draw the requested move pose " + point)
+  assert.deepEqual(draw(pose), stockClip, "Returning to the stock pose restores all clip edges")
+})
+
 test("Prompt Column fixture changes only the authored edge and gap", () => {
   const pair = [child(40, 20), child(60, 30)]
   const config = { flow: Column, width: 160, alignment: 2, padding: [8, 5, 12, 9], gap: 6 }

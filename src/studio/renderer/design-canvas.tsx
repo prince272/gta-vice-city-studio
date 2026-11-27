@@ -1297,10 +1297,12 @@ export function StandardMenuDesignCanvas({identity,screen,dictionary,english,pre
   </>
 }
 
+export type SharedGeometryPreview={design:string;owner:string}
+
 type PointerDelta={
   pointer:number;button:number;startX:number;startY:number;dx:number;dy:number;snap?:SnapScene;pastThreshold?:boolean
   revision:number;viewport:string;clientRect:DOMRect;displayScale:number
-  cornerAxes?:SnapScene["resizeAxes"];proportional?:boolean
+  cornerAxes?:SnapScene["resizeAxes"];proportional?:boolean;shared?:SharedGeometryPreview
 }
 type ResizeGesture=PointerDelta & {kind:"image-resize";element:MovableElement;handle:readonly [ResizeAxis,ResizeAxis];
   box:LayoutBox;releasedBox?:LayoutBox;scaleX:number;scaleY:number;anchorScale:Point;
@@ -1394,7 +1396,9 @@ const resizeHandles=[
 const resizeCursors=["ew-resize","nwse-resize","ns-resize","nesw-resize"]
 const directions:Record<string,Point>={ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0},ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1}}
 type KeyGesture={element:MovableElement;start:Point;delta:Point;keys:Set<string>;viewport:string;selection?:MoveSelection;
-  members?:MoveMember[];positions:Map<MovableElement,Point>}
+  members?:MoveMember[];positions:Map<MovableElement,Point>;shared?:SharedGeometryPreview}
+export type PreparedNudge={revision:number;position:Point}
+type PendingKeyGesture={gesture:KeyGesture;prepared?:PreparedNudge}
 type HeadingDraw={
   caption:CaptionLines;colour:string;opacity:number;size:number;scale:number;face?:DesignFace;paint:MenuTextPaint;
   position:Point;padding:BoxEdges;
@@ -1486,7 +1490,8 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   locked:(id:string)=>boolean;
   hidden:(id:string)=>boolean;
   preview:{width:number;height:number};
-  selected:string;nudge:(element:MovableElement,delta:Point)=>Promise<void>;
+  selected:string;nudge:(element:MovableElement,delta:Point,shared:SharedGeometryPreview|undefined,
+    onPrepared:(target:PreparedNudge)=>void)=>Promise<void>;
   navigate:(id:MovableElement)=>void;
   interactionPreview:boolean;
   eligibleFocus:readonly string[];
@@ -1497,10 +1502,10 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   canActivate:(id:string)=>boolean;
   focusLabel:(id:string)=>string|undefined;
   select:(id:string)=>void;view:CanvasView;zoom:number;changeView:(view:CanvasView)=>void;
-  previewMotion:(revision:number,positions?:Record<string,Point>)=>void;
-  previewTransform:(revision:number,fields?:FieldValues)=>void;commitTransform:(command:TransformCommand)=>Promise<void>;
+  previewMotion:(revision:number,positions?:Record<string,Point>,shared?:SharedGeometryPreview)=>void;
+  previewTransform:(revision:number,fields?:FieldValues,shared?:SharedGeometryPreview)=>void;commitTransform:(command:TransformCommand)=>Promise<void>;
   resizeImage:(element:MovableElement,box:LayoutBox,expectedRevision:number)=>Promise<void>;
-  previewImageResize:(revision:number,element?:MovableElement,box?:LayoutBox)=>void;
+  previewImageResize:(revision:number,element?:MovableElement,box?:LayoutBox,shared?:SharedGeometryPreview)=>void;
   logoAspectLocked:boolean;
   logoMinimumSize:number;
   logoSizeBounds:ImageSizeBounds;
@@ -1548,20 +1553,45 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   },[previewImageResize,previewTransform,previewMotion])
   const held=useRef<KeyGesture|null>(null)
   const [keyPreview,setKeyPreview]=useState<KeyGesture|null>(null)
-  const [pendingKeys,setPendingKeys]=useState<KeyGesture[]>([])
-  const keyPositions=useMemo(()=>new Map([
-    ...pendingKeys.flatMap(burst=>[...burst.positions]),...(keyPreview?.positions??[]),
-  ]),[pendingKeys,keyPreview])
+  const [pendingKeys,setPendingKeys]=useState<PendingKeyGesture[]>([])
+  const {keyPositions,keyScope}=useMemo(()=>{
+    const keyPositions=new Map<MovableElement,Point>()
+    const preparedBases=new Map<MovableElement,{position:Point;shared?:SharedGeometryPreview}>()
+    let keyScope:SharedGeometryPreview|undefined
+    const bursts=keyPreview?[...pendingKeys,{gesture:keyPreview}]:pendingKeys
+    for(const {gesture,prepared} of bursts){
+      const {element,selection,positions,shared}=gesture
+      if(selection && selection.revision!==revision || prepared && prepared.revision<revision)continue
+      if(selection){
+        for(const [owner,position] of positions){
+          keyPositions.set(owner,position)
+          preparedBases.delete(owner)
+        }
+      }else{
+        const preceding=preparedBases.get(element)
+        const sameScope=preceding && preceding.shared?.design===shared?.design && preceding.shared?.owner===shared?.owner
+        const rebased=prepared?.revision===revision?prepared.position:
+          sameScope?offsetPosition(element,preceding.position,gesture.delta):undefined
+        const position=rebased??positions.get(element)
+        if(!position)continue
+        keyPositions.set(element,position)
+        if(rebased)preparedBases.set(element,{position,shared})
+        else preparedBases.delete(element)
+      }
+      keyScope=shared
+    }
+    return {keyPositions,keyScope}
+  },[pendingKeys,keyPreview,revision])
   const publishedKeyPreview=useRef(false)
   useLayoutEffect(()=>{
     if(keyPositions.size){
       publishedKeyPreview.current=true
-      previewMotion(revision,Object.fromEntries(keyPositions))
+      previewMotion(revision,Object.fromEntries(keyPositions),keyScope)
     }else if(publishedKeyPreview.current){
       publishedKeyPreview.current=false
       previewMotion(-1)
     }
-  },[keyPositions,revision,previewMotion])
+  },[keyPositions,keyScope,revision,previewMotion])
   function clearKeys(){held.current=null;setKeyPreview(null)}
   const committing=useRef(false)
   const [previewFocus,setPreviewFocus]=useState<{id:string;preferred?:string|null}>()
@@ -2107,10 +2137,11 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
     return {box,objects,handle,direction,resizeAxes,viewport:{x:0,y:0,...preview},
       origin:{x:logicalProjection.x.offset,y:0},units:{x:scaleX,y:scaleY},zoom}
   }
-  function beginPointer(canvas:HTMLCanvasElement,event:React.PointerEvent):PointerDelta{
+  function beginPointer(canvas:HTMLCanvasElement,event:React.PointerEvent,owner?:string):PointerDelta{
     releasedPointer.current=undefined
     return {pointer:event.pointerId,button:event.button,startX:event.clientX,startY:event.clientY,dx:0,dy:0,
-      viewport:viewportKey,revision,clientRect:canvas.getBoundingClientRect(),displayScale:window.devicePixelRatio}
+      viewport:viewportKey,revision,clientRect:canvas.getBoundingClientRect(),displayScale:window.devicePixelRatio,
+      shared:geometryScope && owner?{design:geometryScope.design,owner}:undefined}
   }
   function captureMove(id:MovableElement):MoveMember{
     const image=authoredById.get(id)
@@ -2153,7 +2184,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   function publishPointer(gesture:Gesture,released=false){
     if(gesture.kind==="image-resize"){
       const box=resizeBox(gesture)
-      previewImageResize(gesture.revision,gesture.element,box)
+      previewImageResize(gesture.revision,gesture.element,box,gesture.shared)
       setDrag(released?{...gesture,releasedBox:box}:gesture)
       return
     }
@@ -2161,7 +2192,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
     if(gesture.kind==="pan")return
     if(gesture.kind!=="selection-transform"){
       const roots=gesture.selection?.roots??[gesture.kind]
-      previewMotion(gesture.revision,Object.fromEntries(roots.map(id=>[id,position(id,gesture)])))
+      previewMotion(gesture.revision,Object.fromEntries(roots.map(id=>[id,position(id,gesture)])),gesture.shared)
       return
     }
     if(!gesture.pastThreshold){previewTransform(gesture.revision);return}
@@ -2177,7 +2208,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
       fields[id]={...(explicit && {"layout.placement":PlacementMode.Explicit}),"layout.x":edit.x,"layout.y":edit.y,...("rotation" in edit?
         {"transform.rotation":edit.rotation}:{"layout.width":edit.width,"layout.height":edit.height})}
     }
-    previewTransform(gesture.revision,fields)
+    previewTransform(gesture.revision,fields,gesture.shared)
     return command
   }
   function beginTransform(event:React.PointerEvent,handle:HandleGesture["handle"],targets:TransformTarget[]){
@@ -2207,7 +2238,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
       snap=captureSnap(selectionIds,{x:box.x+(hx+1)*box.width/2,y:box.y+(hy+1)*box.height/2},
         constrained?basis:undefined)
     }
-    setDrag({...beginPointer(canvas,event),kind:"selection-transform",handle,targets,source,ownerPivot,snap,cornerAxes,ids:[...selectionIds],
+    setDrag({...beginPointer(canvas,event,selected),kind:"selection-transform",handle,targets,source,ownerPivot,snap,cornerAxes,ids:[...selectionIds],
       box:{x:corner.x,y:corner.y,width:box.width/basis.x,height:box.height/basis.y},
       start,pointerToLocal})
   }
@@ -3099,7 +3130,8 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
         const batch=movementSelection(selected)
         if(batch===null || batch && pendingKeys.length)return
         const burst:KeyGesture=held.current??{element:selected,start:position(selected,null),keys:new Set<string>(),delta:{x:0,y:0},
-          viewport:viewportKey,selection:batch,members:batch?.roots.map(captureMove),positions:new Map()}
+          viewport:viewportKey,selection:batch,members:batch?.roots.map(captureMove),positions:new Map(),
+          shared:geometryScope?{design:geometryScope.design,owner:selected}:undefined}
         if(burst.element!==selected) {clearKeys();return}
         burst.keys.add(e.key)
         const step=e.shiftKey?10:1
@@ -3124,11 +3156,13 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
         if(burst.keys.size) return
         clearKeys()
         if(burst.element===selected&&(burst.delta.x||burst.delta.y)){
-          setPendingKeys(all=>[...all,burst])
+          setPendingKeys(all=>[...all,{gesture:burst}])
           const batch=burst.selection
           const result=batch?moveSelection(batch.ids,Object.fromEntries([...burst.positions].map(([id,position])=>[id,{position}])),batch.revision,true):
-            nudge(burst.element,burst.delta)
-          void result.finally(()=>setPendingKeys(all=>all.filter(item=>item!==burst)))
+            nudge(burst.element,burst.delta,burst.shared,prepared=>{
+              setPendingKeys(all=>all.map(item=>item.gesture===burst?{gesture:burst,prepared}:item))
+            })
+          void result.finally(()=>setPendingKeys(all=>all.filter(item=>item.gesture!==burst)))
         }
       }}
       onBlur={cancelInput}
@@ -3253,7 +3287,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
           if(members.some(({toLocal})=>![toLocal.a,toLocal.b,toLocal.c,toLocal.d].every(Number.isFinite)))return
           event.currentTarget.setPointerCapture(event.pointerId)
           const snap=kind==="pan"?undefined:captureSnap(selection?.ids??[kind])
-          setDrag({...beginPointer(event.currentTarget,event),kind,selection,members,snap})
+          setDrag({...beginPointer(event.currentTarget,event,kind==="pan"?undefined:kind),kind,selection,members,snap})
         }
         if(event.button===1 || (event.button===0 && space.current)){
           event.preventDefault()
@@ -3375,7 +3409,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
             const constrained=!hx || !hy || (selectedImage?.image.aspectLocked??logoAspectLocked)
             const resizeAxes={x:selectionAxes.transformPoint({x:selectedBox.width,y:0}),
               y:selectionAxes.transformPoint({x:0,y:selectedBox.height}),handle:{x:hx,y:hy}}
-            setDrag({...beginPointer(canvas,event),kind:"image-resize",element:selected,handle,cornerAxes:hx && hy?resizeAxes:undefined,snap:captureSnap([selected],grip,constrained?resizeAxes:undefined),
+            setDrag({...beginPointer(canvas,event,selected),kind:"image-resize",element:selected,handle,cornerAxes:hx && hy?resizeAxes:undefined,snap:captureSnap([selected],grip,constrained?resizeAxes:undefined),
               box:{x:saved.x,y:saved.y,width:resizeSize.width,height:resizeSize.height},
               scaleX:scaleX*bounds.width/preview.width,scaleY:scaleY*bounds.height/preview.height,
               anchorScale:{x:scaleX/resizeProjection.x.scale,y:scaleY/resizeProjection.y.scale},

@@ -1244,16 +1244,17 @@ index 0000000..20157de
 +    const StudioPresentation::ContainerChild* children, int count, StudioPresentation::ContainerBox* boxes);
 diff --git a/studio-design/LogoDocument.cpp b/studio-design/LogoDocument.cpp
 new file mode 100644
-index 0000000..b18d465
+index 0000000..d8201c4
 --- /dev/null
 +++ b/studio-design/LogoDocument.cpp
-@@ -0,0 +1,309 @@
+@@ -0,0 +1,316 @@
 +#include "../src/studio/MenuFrame.h"
 +#include "../src/studio/MenuText.h"
 +#include "FontEngineInterfaceHarfBuzz.h"
 +#include "FontEngineDefault/FreeTypeInterface.h"
 +#include "FreeTypeInterface.h"
 +#include <RmlUi/Core.h>
++#include <RmlUi/Core/Math.h>
 +#include <RmlUi/Core/StringUtilities.h>
 +#include <cmath>
 +#include <cstring>
@@ -1362,17 +1363,23 @@ index 0000000..b18d465
 +
 +Rect renderLogo(int width, int height, const Rect& requested) {
 +    if (!context) initialise(width,height);
++    // RmlUi can move an image without rebuilding its cached mesh. Snap both
++    // edges first so a different pixel extent changes the element's size.
++    const Rect snapped = {
++        Rml::Math::Round(requested.left), Rml::Math::Round(requested.top),
++        Rml::Math::Round(requested.right), Rml::Math::Round(requested.bottom)
++    };
 +    if (width != previousWidth || height != previousHeight ||
-+        previous.left != requested.left || previous.top != requested.top ||
-+        previous.right != requested.right || previous.bottom != requested.bottom) {
++        previous.left != snapped.left || previous.top != snapped.top ||
++        previous.right != snapped.right || previous.bottom != snapped.bottom) {
 +        context->SetDimensions({width,height});
 +        const auto px = [](float value){return Rml::Property(value,Rml::Unit::PX);};
-+        element->SetProperty(Rml::PropertyId::Left, px(requested.left));
-+        element->SetProperty(Rml::PropertyId::Top, px(requested.top));
-+        element->SetProperty(Rml::PropertyId::Width, px(requested.right-requested.left));
-+        element->SetProperty(Rml::PropertyId::Height, px(requested.bottom-requested.top));
++        element->SetProperty(Rml::PropertyId::Left, px(snapped.left));
++        element->SetProperty(Rml::PropertyId::Top, px(snapped.top));
++        element->SetProperty(Rml::PropertyId::Width, px(snapped.right-snapped.left));
++        element->SetProperty(Rml::PropertyId::Height, px(snapped.bottom-snapped.top));
 +        context->Update();
-+        previous = requested; previousWidth = width; previousHeight = height;
++        previous = snapped; previousWidth = width; previousHeight = height;
 +    }
 +    // An offscreen, culled image contributes an empty output rectangle.
 +    renderer.submitted = {};

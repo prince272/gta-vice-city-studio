@@ -21,6 +21,7 @@ from engine_evidence import run_context, source_identity
 from installation import digest, inventory
 from protected_inputs import player_state
 from requirement_stages import targets
+from screen_progress import defect_regression_verified
 from storage import ROOT, STATE
 
 
@@ -448,7 +449,7 @@ def editor_assessment(screen, registry, snapshot, defects):
                                        verified=bool(row is not None and not row.get("stageReviewRequired") and mapped
                                                      and all(area in area_proofs for area in mapped)))
     local_defects = [defect["id"] for defect in defects if defect["screen"] == identity and
-                     (defect["verification"] != "VERIFIED" or defect["regressionArea"] not in area_proofs)]
+                     not defect_regression_verified(defect, area_proofs)]
     evidence_refs = {(proof["observation"]["path"], proof["candidate"], proof["observation"]["sha256"])
                      for proof in area_proofs.values()}
     binding_blockers = []

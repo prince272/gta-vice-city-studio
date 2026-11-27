@@ -62,14 +62,32 @@ async function reopen() {
   await inspect()
   assert.deepEqual(await journal(),saved)
 }
-async function readout(caption) {
-  await until(async()=>{
-    const context=await page.evaluate(()=>({
+async function captionContext() {
+  return page.evaluate(()=>{
+    const focus=document.activeElement
+    return {
       screen:document.querySelector('[role="tab"][data-screen-id][aria-selected="true"]')?.dataset.screenId,
       owners:Array.from(document.querySelectorAll('[data-instance-id][aria-selected="true"]'),item=>item.dataset.instanceId),
       revision:document.querySelector('canvas.design-surface')?.dataset.designRevision,
       caption:document.querySelector('[aria-label="Selected properties"] [data-property-id="source.resolvedCaption"] dd')?.innerText,
-    }))
+      focus:{
+        field:focus?.closest('[data-property-id]')?.getAttribute('data-property-id'),
+        role:focus?.getAttribute('role')??focus?.tagName,
+        label:focus?.getAttribute('aria-label')??focus?.getAttribute('title'),
+      },
+    }
+  })
+}
+async function resetCaptionField(label) {
+  const observations=evidence.captionResets??=[]
+  const observation={owner,label,before:{journalRevision:edits.revision,...await captionContext()}}
+  observations.push(observation)
+  const saved=await reset(label)
+  observation.after={journalRevision:saved.revision,...await captionContext()}
+}
+async function readout(caption) {
+  await until(async()=>{
+    const context=await captionContext()
     evidence.captionContext={expected:{screen,owner,caption},actual:context}
     return context.screen===screen && context.owners.length===1 && context.owners[0]===owner && context.caption===caption
   },"resolved caption for "+owner+": "+JSON.stringify(caption))
@@ -455,9 +473,9 @@ try {
     await readout("Golden~\nSecond line")
     await raster(authoredRaster)
     assert.equal(await field("text.formatted").locator("textarea").inputValue(),authored)
-    await reset("Formatted Text")
+    await resetCaptionField("Formatted Text")
     await readout("Empty")
-    await reset("Text Mode")
+    await resetCaptionField("Text Mode")
     await readout(stock)
     await raster(stockRaster)
     await undo("Reset Text Mode")

@@ -9,6 +9,57 @@ const output=process.argv[2], main="MENUPAGE_START_MENU"
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
 const editor=stoppedEditor(evidence), lease=privateAuthoringLease(output,"element-tree-insertion")
 let page
+
+async function rejectMixedOwnerDrop(tree,target){
+  const row=id=>tree.locator('[data-instance-id="'+id+'"]')
+  const part=main+"/backdrop/image",movable=main+"/entry/1"
+  const backdrop=row(main+"/backdrop"),source=row(movable),destination=row(target)
+  const saved=await lease.journal()
+  if(await row(main).getAttribute("aria-expanded")==="false")await row(main).locator(".disclosure").click()
+  const expandBackdrop=await backdrop.getAttribute("aria-expanded")==="false"
+  if(expandBackdrop)await backdrop.locator(".disclosure").click()
+  try{
+    assert.equal(await source.getAttribute("draggable"),"true")
+    assert.equal(await row(part).getAttribute("draggable"),"false")
+    await source.click()
+    await row(part).click({modifiers:["Control"]})
+    const selected=()=>tree.getByRole("treeitem",{selected:true})
+      .evaluateAll(rows=>rows.map(item=>item.dataset.instanceId).sort())
+    const expected=[part,movable].sort()
+    assert.deepEqual(await selected(),expected)
+
+    const trace=await tree.evaluateHandle(element=>{
+      const events=[]
+      const types=["pointerdown","dragstart","drop"]
+      function record(event){events.push(event)}
+      for(const type of types)element.addEventListener(type,record,true)
+      return {
+        read:()=>events.map(event=>({type:event.type,owner:event.target.closest("[data-instance-id]")?.dataset.instanceId,
+          trusted:event.isTrusted,cancelled:event.defaultPrevented})),
+        stop:()=>{for(const type of types)element.removeEventListener(type,record,true)},
+      }
+    })
+    let events
+    try{
+      await source.locator(".element-name").dragTo(destination.locator(".element-name"))
+      events=await trace.evaluate(value=>value.read())
+    }finally{
+      await trace.evaluate(value=>value.stop());await trace.dispose()
+    }
+    assert.ok(events.some(event=>event.type==="pointerdown" && event.owner===movable && event.trusted),JSON.stringify(events))
+    assert.deepEqual(events.filter(event=>event.type==="dragstart"),[
+      {type:"dragstart",owner:movable,trusted:true,cancelled:true},
+    ])
+    assert.equal(events.some(event=>event.type==="drop"),false)
+    assert.equal(await tree.locator('[data-slot="tree-drag-line"]').count(),0)
+    assert.deepEqual(await selected(),expected,"Reject the batch without dropping its protected member")
+    assert.deepEqual(await lease.journal(),saved)
+    return {action:"Reject a mixed hierarchy drop containing a protected internal part",owners:expected,target,events}
+  }finally{
+    if(expandBackdrop)await backdrop.locator(".disclosure").click()
+  }
+}
+
 try{
   page=await editor.launch(path.join(path.dirname(output),"tree-insertion-profile"))
   await lease.connect(page)
@@ -24,6 +75,7 @@ try{
   assert.equal(normalized.revision,original.revision)
   evidence.checks.push(await checkCanonicalBranch(tree,normalized,main))
   evidence.checks.push(...await checkRejectedTreeMoves(page,tree,lease,normalized,main))
+  evidence.checks.push(await rejectMixedOwnerDrop(tree,containers[0].element))
   assert.deepEqual(await lease.journal(),bytes)
   let parent=main
   for(const entry of [...containers,buttons[0]]){
