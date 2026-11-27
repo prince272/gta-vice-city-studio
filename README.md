@@ -62,6 +62,8 @@ Close Studio, then run `python tools/upgrade_saved_project.py "C:\path\to\Vice C
 
 For starting or resuming Windows editor checks, choosing a focused run, and measuring a fresh run against a baseline, use the [Windows editor verification workflow](docs/development.md#windows-editor-verification).
 
+For a flash or jump during a pointer or keyboard release, capture the [frames around the gesture release](docs/development.md#gesture-release-observations).
+
 For property ranges, layout calculations, colour entry, caption drafts and the per-owner input inventory, see the [control reference](docs/input-validation.md). Run `python tools/control_inventory.py` after installing the locked dependencies to generate the searchable local matrix.
 
 Start with [the active screen and task](docs/continuation.md). The [product goal](Goal.txt) supplies the resumable `/goal` instruction. Use the generated screen status for current development and the [coverage index](docs/coverage.json) to look up original IDs in Prompt.md. Run these from the integration checkout.

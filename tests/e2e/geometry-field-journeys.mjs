@@ -38,7 +38,7 @@ function without(record,field) {
   return Object.fromEntries(Object.entries(record??{}).filter(([key])=>key!==field))
 }
 
-export async function numericJourney({page,owner,name,property,original,sibling,resetLabel,invalid,act,reopen,evidence,lease}) {
+export async function numericJourney({page,owner,name,property,original,sibling,resetLabel,invalid,act,reopen,evidence,lease,previewTolerance=.16}) {
   const {journal,store}=lease
   const key=geometryKey[name]
   const coordinate=key==="left" || key==="width"
@@ -67,10 +67,16 @@ export async function numericJourney({page,owner,name,property,original,sibling,
   const expected=start.box[key]+(changed-original)*projection
   const preview=async()=>{
     await field(page(),name).fill(String(changed))
-    return until(async()=>{
-      const painted=await surface(page(),owner)
-      return closeTo(painted.box[key],expected,.16) && closeTo(painted.box[peer],start.box[peer]) && painted
-    },name+" at the projected position or extent")
+    let painted
+    try{
+      return await until(async()=>{
+        painted=await surface(page(),owner)
+        return closeTo(painted.box[key],expected,previewTolerance) && closeTo(painted.box[peer],start.box[peer]) && painted
+      },name+" at the projected position or extent")
+    }catch(error){
+      throw new Error(`${error.message}. Expected ${key} ${expected} and ${peer} ${start.box[peer]}. `+
+        `Original ${JSON.stringify(start)}. Preview ${JSON.stringify(painted)}.`,{cause:error})
+    }
   }
   const painted=await preview()
   assert.deepEqual(await journal(),bytes)

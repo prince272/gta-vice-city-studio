@@ -42,6 +42,41 @@ class AuthoringTransactions(unittest.TestCase):
 
         return folder, edit
 
+    def test_direct_stock_row_moves_preserve_automatic_successors(self):
+        folder, edit = self.journal_fixture("isolated-row-positions")
+        start, options, quit_row = ROW_IDS
+
+        def positions(state):
+            return [geometry(row, state["overrides"], state["originals"])[1:] for row in ROW_IDS]
+
+        edited = edit("set", element=start, field=X, value=345)
+        self.assertEqual(positions(edited), [(345, 170), (345, 199), (345, 228)])
+        moved = edit("move", element=start, position={"x": 360, "y": 195}, preserveRowFlow=True)
+        self.assertEqual(positions(moved), [(360, 195), (345, 199), (345, 228)])
+        self.assertEqual(moved["history"][-1]["owners"], [start])
+        self.assertEqual(positions(edit("undo")), positions(edited))
+        self.assertEqual(positions(edit("redo")), positions(moved))
+
+        moved_again = edit("move", element=start, position={"x": 380, "y": 210}, preserveRowFlow=True)
+        self.assertEqual(positions(moved_again), [(380, 210), (345, 199), (345, 228)])
+        both_explicit = edit("move", element=options, position={"x": 345, "y": 300}, preserveRowFlow=True)
+        self.assertEqual(positions(both_explicit), [(380, 210), (345, 300), (345, 228)])
+        self.assertNotIn(quit_row, both_explicit["overrides"])
+        numeric = edit("set", element=start, field=X, value=350)
+        self.assertEqual(positions(numeric), [(350, 210), (345, 300), (350, 228)])
+        spacing = edit("set", element=MAIN, field="menu.lineHeight", value=35)
+        self.assertEqual(positions(spacing), [(350, 210), (345, 300), (350, 240)])
+        self.assertEqual(positions(open_record(folder, "isolated-row-positions")), positions(spacing))
+        reset = edit("reset", element=options, field=PLACEMENT)
+        self.assertEqual(positions(reset), [(350, 210), (350, 205), (350, 240)])
+        moves = {start: {"position": {"x": 360, "y": 230}}, options: {"position": {"x": 360, "y": 225}}}
+        pair = edit("move", elements=[start, options], moves=moves, preserveRowFlow=True)
+        self.assertEqual(positions(pair), [(360, 230), (360, 225), (350, 240)])
+        self.assertEqual(pair["history"][-1]["owners"], [start, options])
+        self.assertNotIn(quit_row, pair["overrides"])
+        noop = edit("move", element=start, position=moves[start]["position"], preserveRowFlow=True)
+        self.assertEqual(noop["revision"], pair["revision"])
+
     def test_named_checkpoint_retains_branch_and_editor_only_rollback(self):
         folder, edit = self.journal_fixture("checkpoints")
         owner = ROW_IDS[0]

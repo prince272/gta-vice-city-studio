@@ -679,7 +679,7 @@ export function selectionLayoutEdit(owners:readonly string[],field:string,value:
         !Object.hasOwn(elementNumbers(owner)??{},field)))return {fields,error:"This property is unavailable for part of the selection."}
     const next={...overrides[owner]}
     fields[owner]=next
-    if(value===undefined){delete next[field];continue}
+    if(value===undefined){delete next[field];clearMainMenuRowFlow(next,field);continue}
     if(field==="layout.placement"){
       if(!movable(owner))return {fields,error:"Select elements with editable positions."}
       const current=mainMenuGeometry(owner,overrides,originals,hierarchy)
@@ -693,9 +693,32 @@ export function selectionLayoutEdit(owners:readonly string[],field:string,value:
         next[key]=normalizeAuthoredNumber(coordinate)
       }
     }
+    if((next[field]??originals[owner][field])!==value)clearMainMenuRowFlow(next,field)
     next[field]=value
   }
   return {fields,error:mainMenuLayoutError(fields,originals,hierarchy)}
+}
+
+const rowFlowX="layout.flowX", rowFlowY="layout.flowY", rowFlowAuto="layout.flowAuto"
+
+export function clearMainMenuRowFlow(values:Record<string,number>,field:string){
+  if(field!=="layout.x" && field!=="layout.y" && field!=="layout.placement")return
+  if(field==="layout.x" || field==="layout.placement")delete values[rowFlowX]
+  if(field==="layout.y" || field==="layout.placement")delete values[rowFlowY]
+  const keep=field==="layout.x"?2:field==="layout.y"?1:0
+  const automatic=(values[rowFlowAuto]??0)&keep
+  if(automatic)values[rowFlowAuto]=automatic
+  else delete values[rowFlowAuto]
+}
+
+function mainMenuAutomaticPoint(slot:number,overrides:FieldValues,originals:FieldValues,hierarchy?:MenuHierarchy):Point{
+  const layout=mainMenuLayout(overrides,originals)
+  if(!slot)return {x:layout.x,y:layout.y}
+  const prior=mainRowIds[slot-1],fields=overrides[prior]
+  const visible=sourceLayoutPoint(prior,mainMenuGeometry(prior,overrides,originals,hierarchy),hierarchy)
+  const axes=fields?.[rowFlowAuto]??0
+  const base=axes?mainMenuAutomaticPoint(slot-1,overrides,originals,hierarchy):visible
+  return {x:fields?.[rowFlowX]??(axes&1?base.x:visible.x),y:(fields?.[rowFlowY]??(axes&2?base.y:visible.y))+layout.spacing}
 }
 
 export function mainMenuGeometry(element:MovableElement, overrides:FieldValues, originals:FieldValues,hierarchy?:MenuHierarchy):MenuGeometry {
@@ -712,10 +735,7 @@ export function mainMenuGeometry(element:MovableElement, overrides:FieldValues, 
   const slot = mainRowIds.indexOf(element)
   const choices = slot < 0 ? [Explicit] : slot === 0 ? [Automatic, Explicit] : [Automatic, Explicit, AutomaticY]
   if (placement === Explicit || slot < 0) return {placement, choices, x, y}
-  const layout = mainMenuLayout(overrides, originals)
-  const prior=mainRowIds[slot-1]
-  const previous=slot>0?sourceLayoutPoint(prior,mainMenuGeometry(prior,overrides,originals,hierarchy),hierarchy):undefined
-  const point=localLayoutPoint(element,{x:previous?.x??layout.x,y:previous?previous.y+layout.spacing:layout.y},hierarchy)
+  const point=localLayoutPoint(element,mainMenuAutomaticPoint(slot,overrides,originals,hierarchy),hierarchy)
   return {placement,choices,x:placement===AutomaticY?x:point.x,y:point.y}
 }
 
@@ -1038,6 +1058,7 @@ export type EditCommand = {command:"checkpoint-create"|"checkpoint-remove"|"chec
   measurement?:SizeMeasurement
   position?:Point
   moves?:Record<string,{position:Point;measurement?:SizeMeasurement}>
+  preserveRowFlow?:true
   measurements?:Record<string,SizeMeasurement>
   elements?:string[]
   expectedRevision?:number

@@ -2202,11 +2202,21 @@
       "section": "Technical section 8 — Implement Canvas Editing, Guides, and Existing Actions",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See the applicable screen or product acceptance stage",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/studio/renderer/design-canvas.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/core/menu-document.ts",
+        "src/services/authoring.py"
+      ],
+      "tests": [
+        "tests/e2e/main-menu-placement.mjs",
+        "tests/e2e/gesture-settlement.mjs",
+        "tests/e2e/selection-transforms.mjs",
+        "tests/integration/test_authoring.py"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Observe isolated stock Main Menu row gestures alongside multi-selection and hierarchy. Retain other applicable owners, gestures, display conditions and hosts for formal acceptance."
     },
     "A/section/elements-tree-dragging-hierarchy-operations": {
       "gate": "A",
@@ -32182,7 +32192,7 @@
     "screenDecision": "docs/local-state/screen-development/screen-delivery-v1/editor/<source-screen-id>.json",
     "productResults": "Recorded locally for the current baseline and verified candidate.",
     "nextFeedback": {
-      "MENUPAGE_START_MENU": "visual-actions"
+      "MENUPAGE_START_MENU": "main-menu-text"
     }
   },
   "deliveryScopes": {

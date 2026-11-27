@@ -95,7 +95,7 @@ import { appearanceSamples, appearanceStates, colourChannels, colourHex, fieldSt
   type AppearanceField,type AppearanceValues,type AppearanceSample,type AppearanceState,type ButtonColourField,type Rgba8 } from "../../core/menu-appearance"
 import {buttonAppearance,buttonReferences,buttonArtworkReference,buttonCoordinatesOutsideClamp,buttonArtworkMapping,buttonArtworkSize,buttonContentEnvelope,buttonImage,buttonSampler,buttonImageWrapError,isButtonArtworkField,isButtonResource,ButtonTreatment,type ButtonArrangement,
   type ButtonEasing,type ButtonTransition,type ButtonResourceField} from "../../core/menu-button"
-import { mainLogo,movable,elementNumbers,lockingOwner,fitView,zoomPresets,offsetPosition,mainMenuGeometry,mainMenuSize,mainMenuHitSettings,selectionLayoutEdit,PlacementMode,SizingMode,TextureAddress,TextureFilter,
+import { mainLogo,movable,elementNumbers,lockingOwner,fitView,zoomPresets,offsetPosition,clearMainMenuRowFlow,mainMenuGeometry,mainMenuSize,mainMenuHitSettings,selectionLayoutEdit,PlacementMode,SizingMode,TextureAddress,TextureFilter,
   nameValidationMessage,validInstanceName,type SizeMeasurement,type FieldValues,type MenuEntry,type MenuTextRow,type MovableElement,type Point,type CanvasView,type AuthoredRevision,type EditCommand,
   isTransformField,isSourceStyleField,type CanvasGeometryGesture,type TransformCommand,type SharedCaptionField,type SharedCaptionFields } from "../../core/menu-document"
 import {commonReading} from "../../core/inspector-presentation"
@@ -314,17 +314,20 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const [name, setName] = useState("")
   const [inventoryHash,setInventoryHash]=useState("")
   const [identity,setIdentity] = useState("")
-  const [imageResizeDraft,setImageResizeDraft]=useState<{identity:string;element:MovableElement;box:LayoutBox}>()
-  const previewImageResize=useCallback((element?:MovableElement,box?:LayoutBox)=>{
-    setImageResizeDraft(previous=>element && box?{identity,element,box}:previous?.identity===identity?undefined:previous)
+  const [imageResizeDraft,setImageResizeDraft]=useState<{identity:string;revision:number;element:MovableElement;box:LayoutBox}>()
+  const previewImageResize=useCallback((revision:number,element?:MovableElement,box?:LayoutBox)=>{
+    setImageResizeDraft(previous=>element && box?{identity,revision,element,box}:
+      previous?.identity===identity && (revision<0 || previous.revision===revision)?undefined:previous)
   },[identity])
   const [motionDraft,setMotionDraft]=useState<{identity:string;revision:number;positions:Record<string,{x:number;y:number}>}>()
   const previewMotion=useCallback((revision:number,positions?:Record<string,{x:number;y:number}>)=>{
-    setMotionDraft(positions?{identity,revision,positions}:undefined)
+    setMotionDraft(previous=>positions?{identity,revision,positions}:
+      previous?.identity===identity && (revision<0 || previous.revision===revision)?undefined:previous)
   },[identity])
   const [transformDraft,setTransformDraft]=useState<{identity:string;revision:number;fields:FieldValues}>()
   const previewTransform=useCallback((revision:number,fields?:FieldValues)=>{
-    setTransformDraft(fields?{identity,revision,fields}:undefined)
+    setTransformDraft(previous=>fields?{identity,revision,fields}:
+      previous?.identity===identity && (revision<0 || previous.revision===revision)?undefined:previous)
   },[identity])
   const [authored,setAuthored] = useState<AuthoredRevision|null>(null)
   const [playing, setPlaying] = useState(false)
@@ -799,7 +802,9 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     }
     const values=fields[element]
     const peer=lockedDimensionEdit(element,field,value,{...originals?.[element],...values})
-    fields[element]={...values,[field]:value,...(peer && {[peer.field]:normalizeAuthoredNumber(peer.value)})}
+    const next={...values,[field]:value,...(peer && {[peer.field]:normalizeAuthoredNumber(peer.value)})}
+    if(localPlacement && (values?.[field]??originals?.[element]?.[field])!==value)clearMainMenuRowFlow(next,field)
+    fields[element]=next
   }
   for(const pending of savingFields){
     if(pending.identity!==identity || pending.language && pending.language!==captionLanguage) continue
@@ -839,8 +844,9 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     return {"layout.x":box.x,"layout.y":box.y,"layout.width":box.width,"layout.height":box.height}
   }
   const moving=motionDraft?.identity===identity && motionDraft.revision===authored?.revision?motionDraft.positions[docs.selected]:undefined
-  const resizedBox=imageResizeDraft?.identity===identity && imageResizeDraft.element===docs.selected?imageResizeDraft.box:undefined
-  const proposedShared=activeShared && (gestureFields?.[docs.selected]??(resizedBox?canvasBoxFields(resizedBox):moving?{"layout.x":moving.x,"layout.y":moving.y}:undefined))
+  const resizeDraft=imageResizeDraft?.identity===identity && imageResizeDraft.revision===authored?.revision &&
+    imageResizeDraft.element===docs.selected?imageResizeDraft.box:undefined
+  const proposedShared=activeShared && (gestureFields?.[docs.selected]??(resizeDraft?canvasBoxFields(resizeDraft):moving?{"layout.x":moving.x,"layout.y":moving.y}:undefined))
   const sharedGeometry=proposedShared && authored && authored.sharedLinks[docs.selected]===activeShared?
     geometryFields(docs.selected,proposedShared,authored):undefined
   if(activeShared && sharedGeometry && authored){
@@ -934,7 +940,6 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     else if(isAppearanceField(typed.field))
       designAppearance[typed.element]={...designAppearance[typed.element],[typed.field]:typed.value}
   }
-  const resizeDraft=imageResizeDraft?.element===docs.selected && imageResizeDraft.identity===identity?imageResizeDraft.box:undefined
   const motionPositions=motionDraft?.identity===identity && motionDraft.revision===authored?.revision?motionDraft.positions:undefined
   const selectedGeometry=originals && movable(docs.selected)?{
     ...mainMenuGeometry(docs.selected,gestureFields?design:committed,originals,authored?.hierarchy),...motionPositions?.[docs.selected],...(resizeDraft && {x:resizeDraft.x,y:resizeDraft.y}),
@@ -945,8 +950,11 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const mainMenuDesign=hasCanvas && docs.active==="MENUPAGE_START_MENU"
   const screenLayout=originals && mainMenuLayout(design,originals)
   const validateRowLayout=originals && (docs.selected===mainMenu || !!docs.selectedOwner?.entry && mainMenuDesign)?
-    (field:string,value:number)=>mainMenuLayoutError({...committed,
-      [docs.selected]:{...committed[docs.selected],[field]:value}},originals,authored?.hierarchy):
+    (field:string,value:number)=>{
+      const proposed={...committed}
+      applyNumber(proposed,docs.selected,field,value)
+      return mainMenuLayoutError(proposed,originals,authored?.hierarchy)
+    }:
     (isStandardRow(docs.selected) || ordinaryScreenSpecs(docs.selected))?(field:string,value:number)=>{
       const at=standardRowGeometry(docs.screen,docs.selected,committed),limits=elementNumbers(docs.selected)
       const capture=at && limits && field==="layout.placement"?standardPlacementDraft(at,committed[docs.selected],value,limits):undefined
@@ -1399,7 +1407,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       tint:buttonColour(id,imageTint,active),fill:buttonColour(id,"surface.color",active),stroke:buttonColour(id,"surface.borderColor",active)}
   }
   function measure(element:MovableElement,fields:FieldValues,captions:Record<string,CaptionValues>,sample:AppearanceSample="normal",
-                   size=resolvedSize(element,fields,sample),font?:{id?:FontFaceId;handle:number|null|undefined}) {
+                   size=resolvedSize(element,fields,sample),font?:{id?:FontFaceId;handle:number|null|undefined},anchorX?:number) {
     const source=originals?.[element]
     if(!source)return
     if(element===mainBackdrop || element===mainBackground)return {width:source["layout.width"],height:source["layout.height"],
@@ -1419,7 +1427,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const originalScale=source["text.scaleX"]
     const scale=fields[element]?.["text.scaleX"]??originalScale
     const verticalScale=fields[element]?.["text.scaleY"]??source["text.scaleY"]
-    const typography=originals?textLayout(element,fields,captions,
+    const typography=originals?textLayout(element,fields,captions,anchorX??
       sourceLayoutPoint(element,mainMenuGeometry(element,fields,originals,authored?.hierarchy),authored?.hierarchy).x):undefined
     const exactScale=heading || !!typography
     const intrinsic=content.measure(caption(element,captions[element]).lines,role,size,font?font.handle:fontHandle(face),
@@ -1664,7 +1672,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   function resolveRows(positions?:ReadonlyMap<MovableElement,Point>,focused?:string,hovered?:string,pressed?:string):DesignTextRow[]{
     if(!originals) return []
     const fields={...design}
-    for(const [id,point] of positions??[]){
+    for(const [id,point] of activeShared?positions??[]:[]){
       fields[id]={...fields[id],"layout.placement":PlacementMode.Explicit,"layout.x":point.x,"layout.y":point.y}
     }
     const rows:DesignTextRow[]=[]
@@ -1674,7 +1682,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       if(!movable(id) || id===mainLogo || id===mainHeading || isHeading(id) || isAuthoredImage(id) || isContainer(id)) continue
       const interaction=rowInteraction.get(id)
       if(hiddenInDesign(id) || interaction && !interaction.shown)continue
-      const {x,y}=mainMenuGeometry(id,fields,originals,authored?.hierarchy)
+      const {x,y}=(!activeShared?positions?.get(id):undefined)??mainMenuGeometry(id,fields,originals,authored?.hierarchy)
       const isButton=mainMenuInteractionOwner(id,authored?.instances[id]?.preset)
       const disabled=!!interaction && (isButton || interaction.bound) && (!interaction.enabled || interaction.guard)
       const sample=disabled?"disabled":pressed===id?"pressed":focused===id?"focused":hovered===id?"hovered":sampleFor(id)
@@ -1692,10 +1700,11 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       const disabledColour=stateTextColour("disabled")
       const baseOpacity=disabled && !(designAppearance[id]?.[disabledColour]??authored?.appearanceOriginals[id]?.[disabledColour])?0.55:1
       const opacity=baseOpacity*number("surface.opacity",1)
-      const typography=textLayout(id,fields,designCaptions,sourceLayoutPoint(id,{x,y},authored?.hierarchy).x)
+      const anchorX=sourceLayoutPoint(id,{x,y},authored?.hierarchy).x
+      const typography=textLayout(id,fields,designCaptions,anchorX)
       const face=resolveStateField(fontOverrides?.[id],textFace,stateFonts?.[id],active,originalStateFonts?.[id])
       const size=number(textSize,defaultMenuFontSize)
-      const measured=typography || isButton?measure(id,fields,designCaptions,sample,size,{id:face,handle:fontHandle(face)}):undefined
+      const measured=typography || isButton?measure(id,fields,designCaptions,sample,size,{id:face,handle:fontHandle(face)},anchorX):undefined
       const stable=interactionPreview && isButton?measure(id,fields,designCaptions,"normal"):measured
       const layout=layoutSize(id,stable?mainMenuSize(id,fields,originals,rowSize(id,fields,stable)):undefined)
       const presentation=typography && measured && layout?{
@@ -2259,7 +2268,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   async function moveCanvas(element:string,position:Point,expectedRevision:number){
     if(activeShared && authored)await edit(sharedGesture(activeShared,element,"move",
       {"layout.x":position.x,"layout.y":position.y},authored,expectedRevision))
-    else await edit({command:"move",element,position,expectedRevision})
+    else await edit({command:"move",element,position,expectedRevision,preserveRowFlow:true})
   }
   async function resizeCanvas(element:MovableElement,box:LayoutBox,expectedRevision:number){
     if(activeShared && authored)await edit(sharedGesture(activeShared,element,"resize",canvasBoxFields(box),authored,expectedRevision))
@@ -2281,7 +2290,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       const start=mainMenuGeometry(element,designNumbers(saved),saved.originals,saved.hierarchy)
       const position=offsetPosition(element,start,delta)
       if(activeShared)return sharedGesture(activeShared,element,"move",{"layout.x":position.x,"layout.y":position.y},saved,saved.revision)
-      return {command:"move",element,position}
+      return {command:"move",element,position,preserveRowFlow:true}
     })
   }
   const rect = () => {
@@ -3074,7 +3083,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 </>} selectionIds={selectionIds}
                 geometryScope={activeShared?{design:activeShared,eligible:sharedGestureEligible}:undefined}
                 move={moveCanvas}
-                moveSelection={async(elements,moves,expectedRevision)=>{await edit({command:"move",elements,moves,expectedRevision})}}
+                moveSelection={async(elements,moves,expectedRevision,preserveRowFlow)=>{await edit({command:"move",elements,moves,expectedRevision,preserveRowFlow})}}
                 resizeImage={resizeCanvas}
                 previewImageResize={previewImageResize} previewTransform={previewTransform} previewMotion={previewMotion}
                 commitTransform={transformCanvas}

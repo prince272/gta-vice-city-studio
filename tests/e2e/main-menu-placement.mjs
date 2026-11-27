@@ -255,6 +255,7 @@ async function exercise(owner) {
     await reset("Placement")
   }
   await axes(mode,x,y)
+  await until(async()=>await canvas().getAttribute("data-design-revision")===String(edits.revision),"Paint the restored placement")
   assert.deepEqual((await store()).overrides,baseline.overrides)
   const geometry=["control","effective-value","setter","single-commit","scoped-reset","sibling-preserved",...(id!==owners[0].id ? ["derived"] : [])]
   evidence.checks.push({
@@ -269,7 +270,10 @@ async function exercise(owner) {
     verified:[...geometry,...(id===optionsId ? ["design","reopen"] : [])],
   })
   if (mode==="Automatic") await choose("Explicit")
-  const journey={page:()=>page,owner:id,act:action,reopen:reopenOwner,evidence,lease}
+  // Stock caption outlines measure rasterized glyphs, whose edges can round
+  // to a different backing pixel at the current zoom and display scale.
+  const journey={page:()=>page,owner:id,act:action,reopen:reopenOwner,evidence,lease,
+    previewTolerance:id===owners[0].id?undefined:1}
   for (const [name,original,sibling] of [["X",x,"Y"],["Y",y,"X"]]) {
     await numericJourney({...journey,name,sibling,original,property:"layout."+name.toLowerCase(),
       resetLabel:"Location "+name,invalid:"17001"})
@@ -330,6 +334,73 @@ async function automaticDependencies() {
   evidence.checks.push({owner:options.id,action:"Automatic Y keeps X and follows predecessor; Automatic inherits both",revision:edits.revision})
 }
 
+async function dragStockRows(){
+  const rows=owners.slice(1)
+  const measureRows=()=>Promise.all(rows.map(row=>ink(row.y)))
+  for(const [owner,delta] of [[rows[0],42],[rows[1],-42]]){
+    await select(owner.id)
+    await axes(owner.mode,owner.x,owner.y)
+    const original=await measureRows(), originalRaster=await raster(), originalJournal=await journal()
+    assert.ok(original.every(row=>row.count>10),"All three stock captions have identifiable painted ink")
+    const outline=page.locator('.design-selection[data-owner="'+owner.id+'"]')
+    await outline.waitFor()
+    const box=await outline.boundingBox(),view=await canvas().boundingBox()
+    assert.ok(box && view,"The selected caption has a resolved canvas outline")
+    const grab={x:box.x+box.width/2,y:box.y+box.height/2}
+    const scale=view.height/480
+    const moving=rows.indexOf(owner)
+    const frames=[]
+    let held=false
+    try{
+      await page.mouse.move(grab.x,grab.y)
+      await page.mouse.down()
+      held=true
+      for(const distance of [delta/2,delta]){
+        evidence.step="Preview drag of "+owner.id+" at "+distance+" design px"
+        await page.mouse.move(grab.x+distance*scale,grab.y,{steps:4})
+        const next=await until(async()=>{
+          const actual=await measureRows(),shift=distance*original[moving].height/480
+          return Math.abs(actual[moving].left-original[moving].left-shift)<2 && actual
+        },evidence.step)
+        frames.push(next)
+        evidence.dragPreview={owner:owner.id,original,frames}
+        for(const [i,peer] of rows.entries()){
+          if(peer!==owner)assert.deepEqual(next[i],original[i],peer.id+" stays fixed when dragging "+owner.id)
+        }
+        assert.deepEqual(await journal(),originalJournal,"Pointer movement leaves the journal untouched")
+      }
+      const saved=await action("Release a drag of the stock caption",()=>page.mouse.up())
+      held=false
+      await until(async()=>await canvas().getAttribute("data-design-revision")===String(saved.revision),"Publish the drag")
+      const final=await measureRows(),finalRaster=await raster()
+      for(const [i,peer] of rows.entries()){
+        if(peer!==owner)assert.deepEqual(final[i],original[i],peer.id+" stays fixed after saving")
+      }
+      assert.ok(Math.abs(final[moving].left-frames.at(-1)[moving].left)<2,"The saved caption matches the drag preview")
+      assert.equal(saved.history[saved.cursor-1].command,"move")
+      await undo()
+      await until(async()=>await raster()===originalRaster,"Undo restores all three stock positions")
+      await redo()
+      await until(async()=>await raster()===finalRaster,"Redo restores only the dragged position")
+      const finalJournal=await journal()
+      await reopenOwner()
+      await until(async()=>await raster()===finalRaster,"Reopen retains the isolated result")
+      assert.deepEqual(await journal(),finalJournal)
+      evidence.checks.push({owner:owner.id,action:"Pointer drag moves only the grabbed stock caption",
+        distance:delta,original,frames,final,revision:saved.revision,undoRedo:true,reopened:true})
+      delete evidence.dragPreview
+      await undo()
+      await until(async()=>await raster()===originalRaster,"Restore the stock placement fixture")
+      assert.deepEqual((await store()).overrides,baseline.overrides)
+    }finally{
+      if(held){
+        await page.keyboard.press("Escape")
+        await page.mouse.up()
+      }
+    }
+  }
+}
+
 try {
   assert.equal(process.platform,"win32")
   await openSession()
@@ -349,8 +420,9 @@ try {
     assert.deepEqual((await store()).overrides,baseline.overrides)
   } else {
     const sourceRaster=await raster()
-    for (const owner of owners) await exercise(owner)
+    await dragStockRows()
     await automaticDependencies()
+    for (const owner of owners) await exercise(owner)
     assert.equal(await raster(),sourceRaster)
     await treeRow(optionsId).dblclick()
     await page.locator('.documents [role="tab"][data-screen-id="MENUPAGE_OPTIONS"][aria-selected="true"]').waitFor()

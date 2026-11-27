@@ -1303,7 +1303,7 @@ type PointerDelta={
   cornerAxes?:SnapScene["resizeAxes"];proportional?:boolean
 }
 type ResizeGesture=PointerDelta & {kind:"image-resize";element:MovableElement;handle:readonly [ResizeAxis,ResizeAxis];
-  box:LayoutBox;scaleX:number;scaleY:number;anchorScale:Point;
+  box:LayoutBox;releasedBox?:LayoutBox;scaleX:number;scaleY:number;anchorScale:Point;
   transform?:ImageTransform;aspectLocked:boolean;minimumSize:number;limits:ImageSizeBounds}
 type MoveSelection={ids:string[];roots:MovableElement[];revision:number}
 type TransformTarget={
@@ -1393,7 +1393,8 @@ const resizeHandles=[
 ] as const
 const resizeCursors=["ew-resize","nwse-resize","ns-resize","nesw-resize"]
 const directions:Record<string,Point>={ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0},ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1}}
-type KeyGesture={element:MovableElement;delta:Point;keys:Set<string>;viewport:string;selection?:MoveSelection;members?:MoveMember[];positions?:Map<MovableElement,Point>}
+type KeyGesture={element:MovableElement;start:Point;delta:Point;keys:Set<string>;viewport:string;selection?:MoveSelection;
+  members?:MoveMember[];positions:Map<MovableElement,Point>}
 type HeadingDraw={
   caption:CaptionLines;colour:string;opacity:number;size:number;scale:number;face?:DesignFace;paint:MenuTextPaint;
   position:Point;padding:BoxEdges;
@@ -1499,7 +1500,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   previewMotion:(revision:number,positions?:Record<string,Point>)=>void;
   previewTransform:(revision:number,fields?:FieldValues)=>void;commitTransform:(command:TransformCommand)=>Promise<void>;
   resizeImage:(element:MovableElement,box:LayoutBox,expectedRevision:number)=>Promise<void>;
-  previewImageResize:(element?:MovableElement,box?:LayoutBox)=>void;
+  previewImageResize:(revision:number,element?:MovableElement,box?:LayoutBox)=>void;
   logoAspectLocked:boolean;
   logoMinimumSize:number;
   logoSizeBounds:ImageSizeBounds;
@@ -1509,7 +1510,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   geometryScope?:{design:string;eligible:(id:string,gesture:CanvasGeometryGesture)=>boolean};
   arrangementControls:React.Ref<ArrangementControls>;onArrangementRestrictions:(value:ArrangementRestrictions)=>void;
   selectionIds:string[];selectMany:(ids:string[])=>void;
-  moveSelection:(elements:string[],moves:Record<string,{position:Point}>,expectedRevision:number)=>Promise<void>;
+  moveSelection:(elements:string[],moves:Record<string,{position:Point}>,expectedRevision:number,preserveRowFlow?:true)=>Promise<void>;
   move:(element:MovableElement,position:Point,expectedRevision:number)=>Promise<void>}) {
   const placementMarker=useRef<HTMLSpanElement>(null)
   const detailSurface = useRef<HTMLCanvasElement>(null)
@@ -1518,7 +1519,8 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   const logoRect = useRef<number[]>([])
   const logoInverse = useRef<DOMMatrix|undefined>(undefined)
   const [error,setError] = useState("")
-  const [drag,setDrag]=useState<Gesture|null>(null)
+  const [pointerDraft,setDrag]=useState<Gesture|null>(null)
+  const drag=pointerDraft?.revision===revision?pointerDraft:null
   const [marquee,setMarquee]=useState<{start:Point;end:Point;pointer:number;revision:number;viewport:string;add:boolean}|null>(null)
   const paintedParts=useRef<Record<string,SourceOutline>>({})
   const [captionInk,setCaptionInk]=useState<Record<string,InkBounds>>({})
@@ -1532,17 +1534,34 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
     Object.hasOwn(hierarchy.parts,id) || Object.values(hierarchy.parts).some(children=>children.includes(id)))
   const sourceShapes=inspectSource && sourceGeometry?.key===sourceKey?sourceGeometry.shapes:{}
 
-  function clearDrag(){
+  function clearDrag(gesture=pointerDraft){
     setMarquee(null)
-    if(drag && drag.kind!=="pan")previewMotion(revision)
-    if(drag?.kind==="selection-transform")previewTransform(drag.revision)
-    if(drag?.kind==="image-resize")previewImageResize()
+    if(gesture?.kind==="selection-transform")previewTransform(gesture.revision)
+    else if(gesture?.kind==="image-resize")previewImageResize(gesture.revision)
+    else if(gesture && gesture.kind!=="pan")previewMotion(gesture.revision)
     setDrag(null)
   }
-  useEffect(()=>()=>{previewImageResize();previewTransform(-1);previewMotion(-1)},[previewImageResize,previewTransform,previewMotion])
+  const mounted=useRef(false)
+  useLayoutEffect(()=>{
+    mounted.current=true
+    return ()=>{mounted.current=false;previewImageResize(-1);previewTransform(-1);previewMotion(-1)}
+  },[previewImageResize,previewTransform,previewMotion])
   const held=useRef<KeyGesture|null>(null)
   const [keyPreview,setKeyPreview]=useState<KeyGesture|null>(null)
   const [pendingKeys,setPendingKeys]=useState<KeyGesture[]>([])
+  const keyPositions=useMemo(()=>new Map([
+    ...pendingKeys.flatMap(burst=>[...burst.positions]),...(keyPreview?.positions??[]),
+  ]),[pendingKeys,keyPreview])
+  const publishedKeyPreview=useRef(false)
+  useLayoutEffect(()=>{
+    if(keyPositions.size){
+      publishedKeyPreview.current=true
+      previewMotion(revision,Object.fromEntries(keyPositions))
+    }else if(publishedKeyPreview.current){
+      publishedKeyPreview.current=false
+      previewMotion(-1)
+    }
+  },[keyPositions,revision,previewMotion])
   function clearKeys(){held.current=null;setKeyPreview(null)}
   const committing=useRef(false)
   const [previewFocus,setPreviewFocus]=useState<{id:string;preferred?:string|null}>()
@@ -1651,10 +1670,6 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
       !headings.has(id) && !rows.some(row=>row.id===id)))return null
     return {ids:selectionIds,roots,revision}
   }
-  function keyOffset(id:MovableElement,at:Point,burst:KeyGesture){
-    if(!burst.selection)return burst.element===id?offsetPosition(id,at,burst.delta):at
-    return burst.positions?.get(id)??at
-  }
   function localDelta(id:string,dx:number,dy:number){
     const matrix=layerFrames.get(id)?.inverse()
     return matrix?{x:matrix.a*dx+matrix.c*dy,y:matrix.b*dx+matrix.d*dy}:{x:dx,y:dy}
@@ -1672,13 +1687,8 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
       headings.get(id)?.position??rows.find(row=>row.id===id)!)
   }
   const position=(id:MovableElement,gesture:Gesture|null):Point=>{
-    const start=basePosition(id)
-    if(keyPreview || pendingKeys.length){
-      let at=start
-      for(const burst of pendingKeys) at=keyOffset(id,at,burst)
-      return keyPreview?keyOffset(id,at,keyPreview):at
-    }
-    return gesture && "members" in gesture?gesture.positions?.get(id)??start:start
+    return keyPositions.get(id)??
+      (gesture && "members" in gesture?gesture.positions?.get(id):undefined)??basePosition(id)
   }
   function projectHierarchy(nativeBoxes?:Map<string,LayoutBox>){
     layerFrames.clear()
@@ -1768,6 +1778,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   useEffect(()=>{setMarquee(null)},[identity,revision,viewportKey,interactionPreview])
   const marqueeBox=marquee && dragRectangle(marquee.start,marquee.end)
   function resizeBox(gesture:ResizeGesture){
+    if(gesture.releasedBox)return gesture.releasedBox
     if(gesture.viewport!==viewportKey || !gesture.pastThreshold) return gesture.box
     const delta=localDelta(gesture.element,gesture.dx,gesture.dy)
     const origin=nativePoint(gesture.element,gesture.box)
@@ -2139,6 +2150,36 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
     }
     return {...gesture,dx:delta.x,dy:delta.y,pastThreshold,proportional:!!corner}
   }
+  function publishPointer(gesture:Gesture,released=false){
+    if(gesture.kind==="image-resize"){
+      const box=resizeBox(gesture)
+      previewImageResize(gesture.revision,gesture.element,box)
+      setDrag(released?{...gesture,releasedBox:box}:gesture)
+      return
+    }
+    setDrag(gesture)
+    if(gesture.kind==="pan")return
+    if(gesture.kind!=="selection-transform"){
+      const roots=gesture.selection?.roots??[gesture.kind]
+      previewMotion(gesture.revision,Object.fromEntries(roots.map(id=>[id,position(id,gesture)])))
+      return
+    }
+    if(!gesture.pastThreshold){previewTransform(gesture.revision);return}
+    const command=transformAt(gesture),fields:FieldValues={}
+    for(const [id,edit] of Object.entries(command.transforms)){
+      if(!("x" in edit)){
+        fields[id]={"transform.rotation":edit.rotation}
+        continue
+      }
+      const {position:origin,placement}=gesture.targets.find(target=>target.id===id)!
+      const explicit=placement===PlacementMode.Automatic && (origin.x!==edit.x || origin.y!==edit.y) ||
+        placement===PlacementMode.AutomaticY && origin.y!==edit.y
+      fields[id]={...(explicit && {"layout.placement":PlacementMode.Explicit}),"layout.x":edit.x,"layout.y":edit.y,...("rotation" in edit?
+        {"transform.rotation":edit.rotation}:{"layout.width":edit.width,"layout.height":edit.height})}
+    }
+    previewTransform(gesture.revision,fields)
+    return command
+  }
   function beginTransform(event:React.PointerEvent,handle:HandleGesture["handle"],targets:TransformTarget[]){
     const canvas=surface.current
     const box=handle==="rotate"?handleBounds:resizeBounds
@@ -2330,14 +2371,14 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   const releasedPointer=useRef<number|undefined>(undefined)
   function cancelInput(){
     const pending=press.current
-    const pointer=drag?.pointer??marquee?.pointer??(pending && "pointer" in pending?pending.pointer:undefined)
+    const pointer=pointerDraft?.pointer??marquee?.pointer??(pending && "pointer" in pending?pending.pointer:undefined)
     const canvas=surface.current
     if(pointer!==undefined && canvas?.hasPointerCapture(pointer))canvas.releasePointerCapture(pointer)
     space.current=false
     clickHit.current=null
     firstClick.current=null
-    clearDrag()
-    if(held.current)previewMotion(revision)
+    // Once released, the final draft belongs to the pending transaction.
+    if(!committing.current)clearDrag()
     clearKeys()
     clearPress()
     setHovered(undefined)
@@ -2350,12 +2391,12 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
     return ()=>window.removeEventListener("blur",blur)
   },[])
   useLayoutEffect(()=>{
-    if(drag && !committing.current && !currentPointer(drag))cancelInput()
+    if(pointerDraft && !committing.current && !currentPointer(pointerDraft))cancelInput()
     const burst=held.current
     if(burst && (burst.viewport!==viewportKey || selected!==burst.element || locked(selected) ||
         burst.selection && (burst.selection.revision!==revision || burst.selection.ids.length!==selectionIds.length ||
           !burst.selection.ids.every(id=>selectionIds.includes(id)))))cancelInput()
-  },[drag,revision,viewportKey,selectionIds])
+  },[pointerDraft,revision,viewportKey,selectionIds])
   function canvasPoint(clientX:number,clientY:number){
     const bounds=surface.current!.getBoundingClientRect()
     return {x:(clientX-bounds.left)*preview.width/bounds.width,y:(clientY-bounds.top)*preview.height/bounds.height}
@@ -3057,17 +3098,15 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
         if(e.repeat && !held.current) return
         const batch=movementSelection(selected)
         if(batch===null || batch && pendingKeys.length)return
-        const burst:KeyGesture=held.current??{element:selected,keys:new Set<string>(),delta:{x:0,y:0},viewport:viewportKey,selection:batch,
-          members:batch?.roots.map(captureMove)}
+        const burst:KeyGesture=held.current??{element:selected,start:position(selected,null),keys:new Set<string>(),delta:{x:0,y:0},
+          viewport:viewportKey,selection:batch,members:batch?.roots.map(captureMove),positions:new Map()}
         if(burst.element!==selected) {clearKeys();return}
         burst.keys.add(e.key)
         const step=e.shiftKey?10:1
         const delta={x:burst.delta.x+dir.x*step,y:burst.delta.y+dir.y*step}
-        const positions=burst.members && movePositions(burst.members,{x:delta.x*scaleX,y:delta.y*scaleY})
+        const positions=burst.members?movePositions(burst.members,{x:delta.x*scaleX,y:delta.y*scaleY}):
+          new Map([[selected,offsetPosition(selected,burst.start,delta)]])
         held.current={...burst,delta,positions}
-        previewMotion(revision,positions?Object.fromEntries(positions):{
-          [selected]:keyOffset(selected,position(selected,null),{...burst,delta:{x:dir.x*step,y:dir.y*step}}),
-        })
         setKeyPreview(held.current)
       }}
       onKeyUp={e=>{
@@ -3084,11 +3123,10 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
         e.preventDefault()
         if(burst.keys.size) return
         clearKeys()
-        previewMotion(revision)
         if(burst.element===selected&&(burst.delta.x||burst.delta.y)){
           setPendingKeys(all=>[...all,burst])
           const batch=burst.selection
-          const result=batch?moveSelection(batch.ids,Object.fromEntries(batch.roots.map(id=>[id,{position:keyOffset(id,basePosition(id),burst)}])),batch.revision):
+          const result=batch?moveSelection(batch.ids,Object.fromEntries([...burst.positions].map(([id,position])=>[id,{position}])),batch.revision,true):
             nudge(burst.element,burst.delta)
           void result.finally(()=>setPendingKeys(all=>all.filter(item=>item!==burst)))
         }
@@ -3101,6 +3139,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
       }}
       onPointerLeave={()=>{samplePointer?.(null);setHovered(undefined);if(press.current && "pointer" in press.current)setPressed(undefined)}}
       onPointerMove={e=>{
+        if(committing.current)return
         if(marquee){
           if(e.pointerId===marquee.pointer)setMarquee({...marquee,end:canvasPoint(e.clientX,e.clientY)})
           return
@@ -3120,31 +3159,10 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
           if(pending && "pointer" in pending && e.pointerId===pending.pointer)
             setPressed(hit===pending.row?hit:undefined)
         }
-        if(drag && !committing.current){
+        if(drag){
           const next=pointerGesture(drag,e)
           if(next.pastThreshold)clickHit.current=null
-          if(next.kind==="selection-transform" && next.viewport===viewportKey && next.revision===revision && next.pastThreshold){
-            const fields:FieldValues={}
-            const {transforms}=transformAt(next)
-            for(const [id,edit] of Object.entries(transforms)){
-              if(!("x" in edit)){
-                fields[id]={"transform.rotation":edit.rotation}
-                continue
-              }
-              const {position:origin,placement}=next.targets.find(target=>target.id===id)!
-              const explicit=placement===PlacementMode.Automatic && (origin.x!==edit.x || origin.y!==edit.y) ||
-                placement===PlacementMode.AutomaticY && origin.y!==edit.y
-              fields[id]={...(explicit && {"layout.placement":PlacementMode.Explicit}),"layout.x":edit.x,"layout.y":edit.y,...("rotation" in edit?
-                {"transform.rotation":edit.rotation}:{"layout.width":edit.width,"layout.height":edit.height})}
-            }
-            previewTransform(revision,fields)
-          }else if(next.kind==="selection-transform")previewTransform(next.revision)
-          if(next.kind==="image-resize")previewImageResize(next.element,resizeBox(next))
-          else if(next.kind!=="selection-transform" && next.kind!=="pan"){
-            const ids=next.selection?.roots??[next.kind]
-            previewMotion(revision,Object.fromEntries(ids.map(id=>[id,position(id,next)])))
-          }
-          setDrag(next)
+          publishPointer(next)
         }
       }}
       onPointerUp={async e=>{
@@ -3175,8 +3193,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
           clearPress()
           setHovered(inside??undefined)
         }
-        if(drag && !committing.current){
-        if(e.pointerId!==drag.pointer) return
+        if(!drag || committing.current || e.pointerId!==drag.pointer)return
         if(e.button!==drag.button || !currentPointer(drag)){cancelInput();return}
         releasedPointer.current=e.pointerId
         const released=pointerGesture(drag,e)
@@ -3187,21 +3204,26 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
           clickHit.current=null
           committing.current=true
           try{
+            const transform=publishPointer(released,true)
             if(released.kind==="selection-transform"){
-              if(released.viewport===viewportKey && released.revision===revision)await commitTransform(transformAt(released))
+              if(transform)await commitTransform(transform)
             }else if(released.kind==="image-resize"){
               await resizeImage(released.element,resizeBox(released),released.revision)
             }else{
               const selection=released.selection
               if(selection){
                 const moves=Object.fromEntries(selection.roots.map(id=>[id,{position:position(id,released)}]))
-                await moveSelection(selection.ids,moves,selection.revision)
+                await moveSelection(selection.ids,moves,selection.revision,true)
               }else await move(released.kind,position(released.kind,released),released.revision)
             }
-          }finally{committing.current=false}
+          }finally{
+            committing.current=false
+            if(mounted.current)clearDrag(released)
+          }
+          return
         }
-        clearDrag()
-      }}}
+        clearDrag(released)
+      }}
       onLostPointerCapture={e=>{
         if(releasedPointer.current===e.pointerId){releasedPointer.current=undefined;return}
         if(!committing.current && (drag?.pointer===e.pointerId || marquee?.pointer===e.pointerId))cancelInput()

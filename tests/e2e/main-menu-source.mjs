@@ -10,6 +10,8 @@ const lease=privateAuthoringLease(observations,"main-menu-placement")
 const evidence = { outcome:"Failed", gameplaySessionsStarted:null, checks:[] }
 const {launch,close} = stoppedEditor(evidence)
 const owner = (page, suffix) => page.locator('[data-instance-id="MENUPAGE_START_MENU/'+suffix+'"]')
+const backdropPlacement=["backdrop","backdrop/image"]
+const sourcePosition="X 0 · Y 0 px"
 
 async function show(page, group, field, expected) {
   const panel=page.getByRole("region",{name:"Selected properties"})
@@ -18,6 +20,18 @@ async function show(page, group, field, expected) {
   const value=panel.locator('[data-property-id="'+field+'"] dd')
   await value.filter({hasText:expected}).waitFor()
   assert.equal(await value.innerText(),expected)
+}
+
+async function showBackdropPlacement(page,suffix){
+  const element="MENUPAGE_START_MENU/"+suffix
+  await owner(page,suffix).click()
+  assert.equal(await owner(page,suffix).getAttribute("aria-selected"),"true")
+  await show(page,"Original Settings","source.placement",sourcePosition)
+  const property=page.getByRole("region",{name:"Selected properties"}).locator('[data-property-id="source.placement"]')
+  assert.equal(await property.count(),1)
+  assert.equal(await property.locator("dt").innerText(),"Source Placement")
+  assert.equal(await property.locator("input,button,select,textarea,[contenteditable=true]").count(),0)
+  return element
 }
 
 try {
@@ -44,6 +58,8 @@ try {
     await show(page,group,field,value)
     evidence.checks.push({id:"original-source-value",owner:"MENUPAGE_START_MENU/"+suffix,field,value})
   }
+  for(const suffix of backdropPlacement)await showBackdropPlacement(page,suffix)
+  await owner(page,"cursor/sprite").click()
   const search=page.getByRole("textbox",{name:"Search Properties"})
   await search.fill("source size")
   await show(page,"Sprite","source.rasterSize","32 × 32")
@@ -55,6 +71,11 @@ try {
   await lease.connect(page)
   assert.equal(await owner(page,"cursor/sprite").getAttribute("aria-selected"),"true")
   await show(page,"Sprite","source.rasterSize","32 × 32")
+  await page.getByRole("textbox",{name:"Search Properties"}).fill("")
+  for(const suffix of backdropPlacement){
+    const element=await showBackdropPlacement(page,suffix)
+    evidence.checks.push({id:"original-source-value",owner:element,field:"source.placement",value:sourcePosition,readOnly:true,reopened:true})
+  }
   await close()
   assert.deepEqual(await lease.journal(),before)
   evidence.journalSha256=hash(before)

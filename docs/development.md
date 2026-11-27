@@ -127,6 +127,14 @@ For a timing comparison, run `python tools/studio.py verify --editor-only --edit
 
 Read the new receipt's `journeySeconds` for the Electron child process, fixture, cleanup and observation read. Its `evidenceSeconds` covers the subsequent player check, artifact hashes and input resampling. The existing `seconds` measures the two together. Command wall time also includes the initial plan, desktop ownership and final report handling. Historical receipts can supply only their recorded total. The profiler displays instrumented operation counts when the journey supplies them.
 
+### Gesture release observations
+
+For a report of a flash, jump or flicker, reproduce the same pointer or keyboard sequence in ordinary stopped Studio through an isolated fixture. Use Playwright pointer and key input. Capture the artwork, selection and affected Properties while input is held. Arm a `requestAnimationFrame` sampler before the final event. Read a small canvas region that distinguishes the starting and released poses, and record the frame time, drawn revision and relevant outline or control values. If a detail canvas is visible at the chosen zoom, sample that surface. [Frame sampler and native input](../tests/e2e/gesture-settlement.mjs)
+
+Send the follow-up action that exposes the gap, such as immediate pointer motion after mouse-up. Require observed frames on the starting revision after release and on the published revision. Assert that the artwork and editor controls keep the released pose throughout and that the journal gains one edit. Exercise cancellation before release separately and compare the restored raster and untouched journal. Keep the failing trace and fix under their recorded candidates. A final screenshot or a wait for “All Changes Saved” cannot establish what the user saw during release.
+
+Run `python scripts/verify_editor_batch.py --areas main-menu-gesture-settlement --plan --feedback`, then run the same command without `--plan`. The registered journey exercises move, rotation, resize, keyboard nudge and cancellation. Extend the same release sampling for a newly reported operation before changing its owner. [Failure investigation](../README.md#investigate-a-failure)
+
 ### Upstream Electron testing sources
 
 | Source reviewed | Use in Studio |

@@ -1035,7 +1035,7 @@ def main_menu_details(index, menu, accepted_editor=None):
         if visual_navigation:
             applicable |= visual_interaction_fields | HIT_FIELDS
         if family == "Backdrop":
-            applicable |= placement | padding | prefix("sp.backdrop") - {"sp.backdrop.image.texture"} | {"motion.style","surface.opacity"}
+            applicable |= placement | padding | prefix("sp.backdrop") - {"sp.backdrop.image.texture"} | {"motion.style","surface.opacity","source.placement"}
         if family == "Polygon":
             applicable |= polygon | {source_bounds}
         if frame_part:
@@ -1058,9 +1058,7 @@ def main_menu_details(index, menu, accepted_editor=None):
                 applicable.discard("image.tint")
                 applicable |= {"sp.cursor.tint","layout.overflow",blend} | transforms | rectangle_defaults.keys()
             else:
-                applicable |= placement | surface
-            if part == "image/vc_logo":
-                applicable.add("source.placement")
+                applicable |= placement | surface | {"source.placement"}
         if part == "cursor/shadow":
             applicable |= {"sp.cursor.shadow","sp.cursor.shadowX","sp.cursor.shadowY","surface.opacity",source_size,blend} | transforms
         measured_image_size = part in {"cursor/sprite", "cursor/shadow"}

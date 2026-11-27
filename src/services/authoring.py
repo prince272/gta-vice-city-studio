@@ -399,6 +399,8 @@ APPEARANCE_FIELDS = {
 CAPTION_FORMAT = json.loads((CATALOGUE / "menu-caption-format.json").read_text())
 CAPTION_TOKENS = {*CAPTION_FORMAT["colours"], CAPTION_FORMAT["lineBreak"], CAPTION_FORMAT["resetColour"]}
 PLACEMENT, X, Y = "layout.placement", "layout.x", "layout.y"
+ROW_FLOW_X, ROW_FLOW_Y, ROW_FLOW_AUTO = "layout.flowX", "layout.flowY", "layout.flowAuto"
+ROW_FLOW_FIELDS = {ROW_FLOW_X, ROW_FLOW_Y, ROW_FLOW_AUTO}
 AUTOMATIC, EXPLICIT, AUTOMATIC_Y = 0, 1, 2
 SIZING, WIDTH, HEIGHT = "layout.sizing", "layout.width", "layout.height"
 CONTENT, FIXED = 0, 1
@@ -3895,6 +3897,25 @@ def effective_geometry_overrides(state, overrides=None):
     return effective
 
 
+def main_menu_automatic_point(index, overrides, originals, frames):
+    layout = {**originals[MAIN], **overrides.get(MAIN, {})}
+    if not index:
+        return layout["menu.startX"], layout["menu.startY"]
+    previous = ROW_IDS[index-1]
+    values = overrides.get(previous, {})
+    _, px, py = geometry(previous, overrides, originals, frames)
+    basis = (frames or {}).get(previous)
+    visible_x, visible_y = visual.transform_point(visual.inverse(basis) if basis else None, px, py)
+    axes = values.get(ROW_FLOW_AUTO, 0)
+    if axes:
+        auto_x, auto_y = main_menu_automatic_point(index-1, overrides, originals, frames)
+        if axes & 1:
+            visible_x = auto_x
+        if axes & 2:
+            visible_y = auto_y
+    return values.get(ROW_FLOW_X, visible_x), values.get(ROW_FLOW_Y, visible_y) + layout["menu.lineHeight"]
+
+
 def geometry(element, overrides, originals, frames=None):
     original = originals[element]
     values = overrides.get(element, {})
@@ -3913,17 +3934,46 @@ def geometry(element, overrides, originals, frames=None):
     frame = (frames or {}).get(element)
     if element == HEADING:
         return mode, *visual.transform_point(frame, original[X], original[Y])
-    index = ROW_IDS.index(element)
-    layout = {**originals[MAIN], **overrides.get(MAIN, {})}
-    auto_x, auto_y = layout["menu.startX"], layout["menu.startY"]
-    if index:
-        previous = ROW_IDS[index-1]
-        _, px, py = geometry(previous, overrides, originals, frames)
-        basis = (frames or {}).get(previous)
-        auto_x, previous_y = visual.transform_point(visual.inverse(basis) if basis else None, px, py)
-        auto_y = previous_y + layout["menu.lineHeight"]
+    auto_x, auto_y = main_menu_automatic_point(ROW_IDS.index(element), overrides, originals, frames)
     local_x, local_y = visual.transform_point(frame, auto_x, auto_y)
     return mode, local_x if mode == AUTOMATIC else x, local_y
+
+
+def preserve_main_menu_row_flow(element, state, originals, before, after):
+    frames = layout_frames(state)
+    overrides = effective_geometry_overrides(state)
+    mode, x, y = geometry(element, overrides, originals, frames)
+    next_overrides = effective_geometry_overrides(state, {**state["overrides"], element: after})
+    next_mode, next_x, next_y = geometry(element, next_overrides, originals, frames)
+    frame = frames.get(element)
+    basis = visual.inverse(frame) if frame else None
+    source = visual.transform_point(basis, x, y)
+    destination = visual.transform_point(basis, next_x, next_y)
+    axes = before.get(ROW_FLOW_AUTO, 0)
+    mixes_axes = frame and (frame[1] or frame[2])
+    # Keep the predecessor's layout contribution when moving its visible pose.
+    # An automatic contribution can still follow changes to the upstream row.
+    for axis, key, bit, origin, end in zip((X, Y), (ROW_FLOW_X, ROW_FLOW_Y), (1, 2), source, destination):
+        automatic = not writable_caption_axis(mode, axis)
+        released = automatic and writable_caption_axis(next_mode, axis)
+        if key in before or axes & bit or (abs(origin-end) < 1e-8 and not released):
+            continue
+        if automatic and not (mode == AUTOMATIC_Y and mixes_axes):
+            axes |= bit
+        else:
+            after[key] = origin
+    if axes:
+        after[ROW_FLOW_AUTO] = axes
+
+
+def clear_main_menu_row_flow(values, field):
+    if field in (X, PLACEMENT):
+        values.pop(ROW_FLOW_X, None)
+    if field in (Y, PLACEMENT):
+        values.pop(ROW_FLOW_Y, None)
+    axes = values.pop(ROW_FLOW_AUTO, 0) & {X: 2, Y: 1, PLACEMENT: 0}[field]
+    if axes:
+        values[ROW_FLOW_AUTO] = axes
 
 
 def validate_screen_layout(overrides, originals, frames=None):
@@ -5204,7 +5254,16 @@ def verify_catalogued_record(state, identity):
             validate_binding(binding, preset, element)
         caption_owner = instance and preset not in ("image", "container") or element in SOURCE_WORDING_KEYS
         for key, value in values.items():
-            if key == TEXT_CAPTION:
+            if key in ROW_FLOW_FIELDS:
+                axes = values.get(ROW_FLOW_AUTO, 0)
+                if snapshot or element not in ROW_IDS[:-1] or type(axes) is not int or not 0 <= axes <= 3:
+                    raise ValueError("Invalid saved stock row layout contribution.")
+                if key == ROW_FLOW_AUTO:
+                    if not axes:
+                        raise ValueError("Invalid saved automatic stock row layout contribution.")
+                elif type(value) not in (int, float) or not math.isfinite(value) or axes & (1 if key == ROW_FLOW_X else 2):
+                    raise ValueError("Invalid saved stock row layout contribution.")
+            elif key == TEXT_CAPTION:
                 if not caption_owner:
                     raise ValueError("This element has no editable caption.")
                 validate_authored_caption(value)
@@ -5719,7 +5778,9 @@ def verify_catalogued_record(state, identity):
             geometry_fields = {event["field"]}
             verify_changed_fields(before, after, geometry_fields, event["field"])
         if event.get("command") in ("move", "rotate-selection", "resize-selection") and scope == "runtime":
-            if event["command"] == "rotate-selection":
+            if event["command"] == "move":
+                geometry_fields.update(ROW_FLOW_FIELDS)
+            elif event["command"] == "rotate-selection":
                 geometry_fields.add("transform.rotation")
             elif event["command"] == "resize-selection":
                 geometry_fields.update((WIDTH, HEIGHT))
@@ -5749,7 +5810,7 @@ def verify_catalogued_record(state, identity):
                 geometry_fields = {event["field"], SHARED_BASELINE}
             elif event["field"] in (X, Y, PLACEMENT):
                 geometry_field = {X, Y, PLACEMENT} if event["field"] == PLACEMENT else {event["field"], PLACEMENT}
-                geometry_fields = geometry_field | {SHARED_BASELINE}
+                geometry_fields = geometry_field | {SHARED_BASELINE} | ROW_FLOW_FIELDS
             elif event["field"] in (WIDTH, HEIGHT, SIZING):
                 geometry_field = {WIDTH, HEIGHT, SIZING} if event["field"] == SIZING else {WIDTH, HEIGHT}
                 geometry_fields = geometry_field | {SHARED_BASELINE}
@@ -6526,6 +6587,11 @@ def edit_element(request, state, root, dictionaries):
             values[SHARED_BASELINE] = sorted(remaining)
         else:
             values.pop(SHARED_BASELINE)
+    if element in ROW_IDS[:-1]:
+        if command == "move" and request.get("preserveRowFlow") is True and before != values:
+            preserve_main_menu_row_flow(element, state, originals, before, values)
+        elif command in ("set", "reset") and field in (X, Y, PLACEMENT) and (command == "reset" or before != values):
+            clear_main_menu_row_flow(values, field)
     effective_before = {**inherited, **before}
     if element in BAR_OWNERS and command in ("set", "reset"):
         if command == "set" and before.get("meter.presentation",inherited.get("meter.presentation")) == 1 and field in ("meter.gap","sp.bars.count","sp.bars.barWidth","sp.bars.smallHeight"):
@@ -6968,7 +7034,8 @@ def edit_selection(request, state, root, dictionaries):
         if (not isinstance(move, dict) or set(move) - {"position", "measurement"}
                 or not isinstance(move.get("position"), dict) or move["position"].keys() != {"x", "y"}):
             raise ValueError("Supply a destination for every selected root.")
-        before, after = edit_element({**move, "element": key, "command": "move"}, state, root, dictionaries)
+        before, after = edit_element({**move, "element": key, "command": "move",
+                                      "preserveRowFlow": request.get("preserveRowFlow")}, state, root, dictionaries)
         if before != after:
             changes[key] = dict(before=before, after=after)
     return changes
