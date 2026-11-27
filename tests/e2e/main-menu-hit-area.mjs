@@ -1,3 +1,4 @@
+import {focusInlineEdge} from "./edge-editor.mjs"
 import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
@@ -81,51 +82,42 @@ async function probe(x,y,match) {
   await preview(false)
 }
 
-async function editInsetPopover(){
-  const trigger=button(panel(),"Edit Hit Insets")
-  const dialog=page.getByRole("dialog",{name:"Hit Insets"})
-  const right=dialog.getByLabel("Hit Inset Right",{exact:true})
+async function editInlineInset(){
   const before=await journal(),initial=await region()
-  await trigger.focus()
-  await trigger.press("Enter")
-  await dialog.waitFor()
-  await dialog.evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished)))
-  for(const name of ["Visible element","Hit area","Schematic"])await dialog.getByText(name,{exact:true}).waitFor()
-  const chart=dialog.getByRole("img",{name:/Hit region compared to visual bounds/})
+  const {panel:edgePanel,input:right,close}=await focusInlineEdge(page,panel(),"Hit Insets","Right")
+  for(const name of ["Visible element","Hit area","Schematic"])await edgePanel.getByText(name,{exact:true}).waitFor()
+  const chart=edgePanel.getByRole("img",{name:/Hit region compared to visual bounds/})
   const visible=chart.locator(".edge-element"),hit=chart.locator(".edge-area")
   const plot=await chart.boundingBox(),outer=await visible.boundingBox()
   assert.ok(plot.width>=150 && plot.height>=72,"Bounds schematic remains large enough to read")
   assert.deepEqual(await hit.boundingBox(),outer,"Zero insets align both boundaries")
-  await button(dialog,"Edit Right Edge").press("Enter")
+  await button(edgePanel,"Edit Right Edge").press("Enter")
   assert.ok(await right.evaluate(node=>node===document.activeElement))
-  assert.equal(await input("Right").count(),0)
+  assert.equal(await input("Right").count(),1)
   await right.fill("3.25")
-  await dialog.getByText("Right edge sits 3.25 px inside the visible element.",{exact:true}).waitFor()
+  await edgePanel.getByText("Right edge sits 3.25 px inside the visible element.",{exact:true}).waitFor()
   assert.ok(outer.width-(await hit.boundingBox()).width>=10)
   await right.fill("-3.25")
-  await dialog.getByText("Right edge sits 3.25 px outside the visible element.",{exact:true}).waitFor()
+  await edgePanel.getByText("Right edge sits 3.25 px outside the visible element.",{exact:true}).waitFor()
   assert.ok((await hit.boundingBox()).width-(await visible.boundingBox()).width>=10)
-  await until(async()=>(await region()).width>initial.width,"Live hit-region preview from the popover")
-  await dialog.screenshot({path:path.join(path.dirname(output),"hit-insets-editing.png")})
+  await until(async()=>(await region()).width>initial.width,"Live hit-region preview from the inline panel")
+  await edgePanel.screenshot({path:path.join(path.dirname(output),"hit-insets-editing.png")})
   await right.press("Escape")
   await expectRegion(initial)
   assert.deepEqual(await journal(),before)
-  await right.press("Escape")
-  await dialog.waitFor({state:"hidden"})
-  assert.ok(await trigger.evaluate(node=>node===document.activeElement))
-  await trigger.click()
+  await close()
+  await openInsets()
   await act("Commit the right hit edge on outside blur",async()=>{
     await right.fill("-3.25")
     await row(owner).click()
   })
-  await dialog.waitFor({state:"hidden"})
   assert.equal(await row(owner).getAttribute("aria-selected"),"true")
   await openInsets()
   assert.equal(await input("Right").inputValue(),"-3.25")
   await reset("Hit Inset Right")
   await expectRegion(initial)
   evidence.checks.push({action:"Edit Hit Insets by choosing a visual edge and entering pixels",owner,
-    verified:["keyboard","preview","labelled-bounds","zero-insets","inward-insets","outward-insets","cancel","focus-return","single-commit","outside-close","inline-search","scoped-reset"]})
+    verified:["keyboard","preview","labelled-bounds","zero-insets","inward-insets","outward-insets","cancel","focus-return","single-commit","commit-on-blur","inline-search","scoped-reset"]})
 }
 
 async function edgeJourney(side,value,layout) {
@@ -281,7 +273,7 @@ async function exercise(id) {
   await inspect()
   await choose("Insets")
   assert.deepEqual(await edges(),[0,0,0,0])
-  if(owner===main+"/entry/0")await editInsetPopover()
+  if(owner===main+"/entry/0")await editInlineInset()
   for(const [index,side] of sides.entries())await edgeJourney(side,[5,3,-7,4][index],layout)
 
   // Test all boundaries with genuine pointer events on the authored inset rect.

@@ -153,8 +153,36 @@ try{
     const png=await canvas().evaluate(node=>node.toDataURL("image/png").split(",")[1])
     return PNG.sync.read(Buffer.from(png,"base64"))
   }
+  async function outerFrame(){
+    await tree(copy).click()
+    const selected=page.locator('.design-selection[data-owner="'+copy+'"]')
+    const frame=await selected.evaluate(node=>{
+      const style=getComputedStyle(node),box=node.getBoundingClientRect()
+      const matrix=new DOMMatrix(style.transform)
+      const center={x:box.left+box.width/2,y:box.top+box.height/2}
+      const grips=[...node.querySelectorAll("[data-resize-handle]")].map(handle=>{
+        const [horizontal,vertical]=handle.dataset.resizeHandle.split(",").map(Number)
+        const {left,top,width,height}=handle.getBoundingClientRect()
+        const expected=matrix.transformPoint({x:horizontal*parseFloat(style.width)/2,y:vertical*parseFloat(style.height)/2})
+        return {x:left+width/2,y:top+height/2,width,height,expectedX:center.x+expected.x,expectedY:center.y+expected.y}
+      })
+      return {box:box.toJSON(),grips}
+    })
+    assert.equal(frame.grips.length,8)
+    for(const grip of frame.grips){
+      assert.ok(Math.abs(grip.x-grip.expectedX)<.25 && Math.abs(grip.y-grip.expectedY)<.25,
+        "Every resize grip is centred on the transformed layout outline")
+      assert.ok(Math.abs(grip.width-8)<.25 && Math.abs(grip.height-8)<.25,
+        "The parent transform does not scale the resize grips")
+    }
+    return frame
+  }
   const free=await capturePixels()
+  const freeFrame=await outerFrame()
   await clipped(true)
+  const clippedFrame=await outerFrame()
+  assert.deepEqual(clippedFrame,freeFrame,"The clip changes painted and pickable pixels without cutting the outer resize frame")
+  record("Transformed child retains its layout outline and all eight grips through ancestor clipping",{owner:copy,clippedFrame})
   const masked=await capturePixels(),box=await canvas().boundingBox()
   assert.deepEqual([masked.width,masked.height],[free.width,free.height])
   // Find a patch of the real TXD artwork removed by this Container's clip.

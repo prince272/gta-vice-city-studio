@@ -1,4 +1,4 @@
-import {Monitor,RotateCcw} from "lucide-react"
+import {Gamepad2,Monitor,RotateCcw} from "lucide-react"
 import {DropdownMenuCheckboxItem,DropdownMenuItem,DropdownMenuLabel,DropdownMenuRadioGroup,DropdownMenuRadioItem,
   DropdownMenuSeparator,DropdownMenuSub,DropdownMenuSubContent,DropdownMenuSubTrigger} from "@/components/ui/dropdown-menu"
 import {resetGraphicsSample,setGraphicsCapabilities,type GraphicsSample} from "../../core/graphics-settings"
@@ -7,7 +7,7 @@ export function GraphicsSampleMenu({sample,change}:{sample:GraphicsSample;change
   return <DropdownMenuSub><DropdownMenuSubTrigger><Monitor aria-hidden/>Graphics Setup Sample</DropdownMenuSubTrigger>
     <DropdownMenuSubContent>
       <DropdownMenuCheckboxItem checked={sample.loaded} closeOnClick={false}
-        onCheckedChange={loaded=>change(setGraphicsCapabilities(sample,loaded,sample.maxSamples))}>Game Loaded</DropdownMenuCheckboxItem>
+        onCheckedChange={loaded=>change(setGraphicsCapabilities(sample,loaded,sample.maxSamples))}><Gamepad2 aria-hidden/>Game Loaded</DropdownMenuCheckboxItem>
       <DropdownMenuSeparator/>
       <DropdownMenuLabel>Sample Device MSAA Limit</DropdownMenuLabel>
       <DropdownMenuRadioGroup value={String(sample.maxSamples)}

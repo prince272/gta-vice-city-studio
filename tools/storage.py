@@ -47,6 +47,19 @@ def allocated_bytes(path, size):
     return data.allocation
 
 
+def replace_file(source, target):
+    # Windows can briefly deny replacement while another process has the
+    # destination open. Keep the flushed file and retry only the rename.
+    for delay in (0.025, 0.05, 0.1, 0.2, 0.4, None):
+        try:
+            os.replace(source, target)
+            return
+        except OSError as error:
+            if delay is None or os.name != "nt" or getattr(error, "winerror", None) not in (5, 32, 33):
+                raise
+            time.sleep(delay)
+
+
 def save(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = tempfile.NamedTemporaryFile("w",encoding="utf-8",dir=path.parent,prefix=path.name+".",delete=False)
@@ -59,16 +72,7 @@ def save(path, value):
             tmp.write("\n")
             tmp.flush()
             os.fsync(tmp.fileno())
-        # Windows can briefly deny replacement while another process has the
-        # destination open. Keep the flushed file and retry only the rename.
-        for delay in (0.025, 0.05, 0.1, 0.2, 0.4, None):
-            try:
-                os.replace(tmp.name, path)
-                break
-            except OSError as error:
-                if delay is None or os.name != "nt" or getattr(error, "winerror", None) not in (5, 32, 33):
-                    raise
-                time.sleep(delay)
+        replace_file(tmp.name, path)
     finally:
         Path(tmp.name).unlink(missing_ok=True)
 

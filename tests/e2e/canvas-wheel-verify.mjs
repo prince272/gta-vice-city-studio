@@ -36,6 +36,58 @@ try {
     const css=getComputedStyle(el)
     return {color:css.borderTopColor,width:css.borderTopWidth,ring:css.boxShadow}
   })
+  const viewOptions=()=>button(page,"View Options")
+  const guideTrigger=()=>page.getByRole("menuitem",{name:"Grid and Guides",exact:true})
+  async function menuIcon(item,glyph){
+    await item.waitFor()
+    const icon=await item.evaluate((element,glyph)=>{
+      const leading=element.querySelector(":scope > svg.lucide-"+glyph)
+      if(!leading)return null
+      const bounds=leading.getBoundingClientRect(),row=element.getBoundingClientRect()
+      const trailing=element.querySelector(":scope > svg.lucide-chevron-right, :scope > [data-slot$='item-indicator'] svg")
+      return {size:[bounds.width,bounds.height],left:bounds.left-row.left,center:bounds.top+bounds.height/2-row.top-row.height/2,
+        stroke:leading.getAttribute("stroke-width"),decorative:leading.getAttribute("aria-hidden"),pointer:getComputedStyle(leading).pointerEvents,
+        color:getComputedStyle(leading).color,rowColor:getComputedStyle(element).color,checked:element.getAttribute("aria-checked"),
+        trailing:trailing?trailing.getBoundingClientRect().left-bounds.right:null}
+    },glyph)
+    assert.ok(icon,"Missing "+glyph+" icon for "+await item.innerText())
+    assert.deepEqual(icon.size,[16,16])
+    assert.equal(icon.stroke,"2")
+    assert.equal(icon.decorative,"true")
+    assert.equal(icon.pointer,"none")
+    assert.equal(icon.color,icon.rowColor)
+    assert.ok(Math.abs(icon.center)<1,JSON.stringify(icon))
+    if(icon.trailing!==null)assert.ok(icon.trailing>0,JSON.stringify(icon))
+    return icon
+  }
+  async function viewMenuIcons(theme){
+    await viewOptions().click()
+    const popup=page.locator('[data-slot="dropdown-menu-content"][data-open]')
+    await popup.evaluate(async element=>{await Promise.all(element.getAnimations().map(animation=>animation.finished))})
+    const preview=await menuIcon(page.getByRole("menuitem",{name:"Preview State",exact:true}),"eye")
+    const guides=await menuIcon(guideTrigger(),"grid-2x2")
+    const smart=await menuIcon(page.getByRole("menuitemcheckbox",{name:"Smart Guides",exact:true}),"magnet")
+    const interaction=await menuIcon(page.getByRole("menuitemcheckbox",{name:"Interaction Preview",exact:true}),"mouse-pointer-2")
+    assert.equal(preview.left,guides.left)
+    assert.equal(smart.left,guides.left)
+    assert.equal(interaction.left,guides.left)
+    assert.ok(preview.trailing!==null && guides.trailing!==null)
+    assert.equal(smart.trailing!==null,smart.checked==="true")
+    assert.equal(interaction.trailing!==null,interaction.checked==="true")
+    await guideTrigger().focus()
+    await guideTrigger().press("ArrowRight")
+    const submenu=page.locator('[data-slot="dropdown-menu-sub-content"][data-open]')
+    await submenu.evaluate(async element=>{await Promise.all(element.getAnimations().map(animation=>animation.finished))})
+    const horizontal=await menuIcon(submenu.getByRole("menuitem",{name:"Add Horizontal Guide",exact:true}),"separator-horizontal")
+    const vertical=await menuIcon(submenu.getByRole("menuitem",{name:"Add Vertical Guide",exact:true}),"separator-vertical")
+    assert.equal(horizontal.left,vertical.left)
+    const screenshot=path.join(dir,"view-options-"+theme.toLowerCase()+".png")
+    await page.screenshot({path:screenshot})
+    observations.checks.push({id:"view-menu-icons",theme,preview,guides,smart,interaction,horizontal,vertical,screenshot})
+    await page.keyboard.press("Escape")
+    if(await viewOptions().getAttribute("aria-expanded")==="true")await page.keyboard.press("Escape")
+    await until(async()=>await viewOptions().getAttribute("aria-expanded")==="false","View Options closed")
+  }
   async function controls(theme) {
     const themeButton=button(page,"Theme")
     await themeButton.click()
@@ -59,7 +111,9 @@ try {
     assert.equal(await elements().inputValue(),"")
   }
   await controls("Dark")
+  await viewMenuIcons("Dark")
   await controls("Light")
+  await viewMenuIcons("Light")
   const initial=await zoom()
   const frame=await page.locator(".viewport").boundingBox()
   const cursor={x:frame.x+frame.width*0.68,y:frame.y+frame.height*0.42}
@@ -105,10 +159,9 @@ try {
   await until(async()=>await zoom()<keyboardZoom,"keyboard zoom out")
   const guide=()=>page.getByRole("slider",{name:"Vertical guide",exact:true})
   async function guideMenu(){
-    await button(page,"View Options").click()
-    const submenu=page.getByRole("menuitem",{name:"Grid and Guides",exact:true})
-    await submenu.focus()
-    await submenu.press("ArrowRight")
+    await viewOptions().click()
+    await guideTrigger().focus()
+    await guideTrigger().press("ArrowRight")
   }
   await guideMenu()
   await page.getByRole("menuitem",{name:"Add Vertical Guide",exact:true}).click()

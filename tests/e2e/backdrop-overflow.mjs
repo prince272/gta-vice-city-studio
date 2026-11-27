@@ -121,7 +121,8 @@ try{
   assert.equal(observed.insideErrors,0);assert.ok(Math.abs(observed.exteriorMaxAlpha-153)<=1,JSON.stringify(observed))
   evidence.checks.push({id:"overflow-pixel-comparison",...observed})
   await select(image);const box=await selectionBounds(image)
-  assert.ok(box.x<clippedBox.x-2 && box.width>clippedBox.width+4 && box.height>clippedBox.height+4)
+  assert.deepEqual(box,clippedBox,"Overflow changes painted pixels without changing the Image layout outline")
+  evidence.checks.push({id:"selection-layout-independent-of-overflow",owner:image,clippedBox,box})
   for(const id of [logo,heading]){await select(id);assert.deepEqual(await selectionBounds(id),peers[id])}
   const journal=await lease.journal()
   await editor.close();await open();await inspect();await same(visible,"Reopen unclipped backdrop")

@@ -90,6 +90,7 @@ try{
   assert.deepEqual(await lease.store(),saved)
   evidence.checks.push({action:evidence.step,revision:saved.revision,archived:digest})
   evidence.step="Restore a named logo checkpoint across a branch and reopen"
+  await page.getByRole("tab",{name:"History",exact:true}).click()
   await page.getByText("Named checkpoints",{exact:true}).click()
   await page.getByLabel("Checkpoint name",{exact:true}).fill("Logo placement")
   await button(page,"Create checkpoint").click()
@@ -104,7 +105,14 @@ try{
   await until(async()=>(await lease.store()).overrides[logo]["layout.x"]===value,"restored checkpoint")
   await button(page,"Undo").click()
   await until(async()=>(await lease.store()).overrides[logo]["layout.x"]===value+2,"undo rollback")
+  const undone=await lease.store()
   await button(page,"Redo").click()
+  await until(async()=>{
+    const restored=await lease.store()
+    return restored.revision===undone.revision+1 && restored.overrides[logo]["layout.x"]===value &&
+      await status().textContent()==="All Changes Saved" &&
+      await page.locator("canvas.design-surface").getAttribute("data-design-revision")===String(restored.revision)
+  },"redo rollback is saved and drawn before reopening")
   await editor.close();await open()
   const reopened=await lease.store()
   assert.equal(reopened.overrides[logo]["layout.x"],value)

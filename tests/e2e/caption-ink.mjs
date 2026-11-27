@@ -31,7 +31,11 @@ try{
     await edit(label+" "+value,()=>page.getByRole("option",{name:value,exact:true}).click())
   }
   async function number(id,label,value){
-    await search(label)
+    if(id.startsWith("layout.padding")){
+      await search("Padding")
+      const group=button(panel,"Padding")
+      if(await group.getAttribute("aria-expanded")!=="true")await group.press("Enter")
+    }else await search(label)
     const input=field(id).getByLabel(label,{exact:true})
     await input.fill(String(value));await edit(label+" "+value,()=>input.press("Enter"))
   }
@@ -40,21 +44,39 @@ try{
     const input=field("text.literal").locator("textarea")
     await input.fill(value);await edit(value,()=>input.press("Control+Enter"))
   }
-  async function compare(label){
+  async function compare(label,{angle=0,fixed=false}={}){
     evidence.step=label
     await outline.waitFor()
-    const edges=await outline.evaluate(node=>{
+    const {edges,frame,grips,scale}=await outline.evaluate((node,owner)=>{
       const canvas=document.querySelector("canvas.design-surface")
       const rect=canvas.getBoundingClientRect(),box=node.getBoundingClientRect()
-      return [(box.left-rect.left)*canvas.width/rect.width,(box.top-rect.top)*canvas.height/rect.height,
-        (box.right-rect.left)*canvas.width/rect.width,(box.bottom-rect.top)*canvas.height/rect.height]
-    })
+      const x=n=>(n-rect.left)*canvas.width/rect.width,y=n=>(n-rect.top)*canvas.height/rect.height
+      const grips=[...node.querySelectorAll("[data-resize-handle]")].map(handle=>{
+        const {left,top,width,height}=handle.getBoundingClientRect()
+        return {direction:handle.dataset.resizeHandle.split(",").map(Number),point:[x(left+width/2),y(top+height/2)]}
+      })
+      return {edges:[x(box.left),y(box.top),x(box.right),y(box.bottom)],grips,
+        frame:JSON.parse(canvas.dataset.buttonFrames)[owner].bounds,scale:{x:canvas.height/480,y:canvas.height/448}}
+    },row)
+    const radians=angle*Math.PI/180
+    const width=Math.abs(frame.width*Math.cos(radians))+Math.abs(frame.height*Math.sin(radians)*scale.x/scale.y)
+    const height=Math.abs(frame.height*Math.cos(radians))+Math.abs(frame.width*Math.sin(radians)*scale.y/scale.x)
+    const x=frame.x+frame.width/2,y=frame.y+frame.height/2
+    const expected=[x-width/2,y-height/2,x+width/2,y+height/2]
+    assert.ok(edges.every((value,index)=>Math.abs(value-expected[index])<=.15),label+" outline "+edges+" vs layout "+expected)
+    assert.equal(grips.length,fixed?8:0,label+" eligible handles")
+    for(const {direction:[horizontal,vertical],point} of grips){
+      const expectedGrip=[edges[0]+(horizontal+1)*(edges[2]-edges[0])/2,edges[1]+(vertical+1)*(edges[3]-edges[1])/2]
+      assert.ok(point.every((value,index)=>Math.abs(value-expectedGrip[index])<=.15),label+" handle "+point+" vs "+expectedGrip)
+    }
+    const painted=await designRaster(page)
     const visible=await canvas.evaluateHandle(c=>c.getContext("2d").getImageData(0,0,c.width,c.height))
     // A zero-opacity draft isolates this owner without reflowing its siblings.
     await search("Opacity")
     const opacity=field("surface.opacity").getByLabel("Opacity",{exact:true})
     await opacity.fill("0")
-    await outline.waitFor({state:"detached"})
+    await until(async()=>await designRaster(page)!==painted,"Paint zero-opacity draft")
+    await outline.waitFor()
     const pixels=await canvas.evaluate((c,image)=>{
       const {width:w,height:h,data}=c.getContext("2d").getImageData(0,0,c.width,c.height)
       let left=w,top=h,right=0,bottom=0
@@ -65,11 +87,11 @@ try{
       }
       return [left,top,right,bottom]
     },visible)
-    await visible.dispose();await opacity.press("Escape");await outline.waitFor()
-    evidence.checks.push({step:label,edges,pixels})
+    await visible.dispose();await opacity.press("Escape")
+    await until(async()=>await designRaster(page)===painted,"Restore exact caption pixels")
+    evidence.checks.push({step:label,edges,expected,pixels,grips})
     assert.ok(pixels[2]>pixels[0] && pixels[3]>pixels[1],label+" visible")
-    assert.ok(edges.every((v,i)=>Math.abs(v-pixels[i])<=1),label+" outline "+edges+" vs pixels "+pixels)
-    return pixels[3]-pixels[1]
+    return {pixels,frame,edges,scale}
   }
   await chooseZoom(page,75)
   await search("Language");await panel.getByRole("combobox",{name:"Language",exact:true}).click()
@@ -107,17 +129,28 @@ try{
   await family.click();await family.fill("Bowlby")
   await edit("Bowlby One",()=>page.getByRole("option",{name:"Bowlby One Regular",exact:true}).click())
   await wording("gyp")
-  const single=await compare("Descenders at 75%")
-  await chooseZoom(page,150);await compare("Descenders at 150%")
+  const single=(await compare("Descenders at 75%")).pixels
+  await chooseZoom(page,150)
+  const unwrapped=await compare("Descenders at 150%")
+  await number("layout.paddingLeft","Padding Left",21)
+  await number("layout.paddingBottom","Padding Bottom",9)
+  const padded=await compare("Asymmetric padding enlarges the measured outer layout")
+  assert.ok(Math.abs(padded.frame.width-unwrapped.frame.width-21*padded.scale.x)<.15)
+  assert.ok(Math.abs(padded.frame.height-unwrapped.frame.height-9*padded.scale.y)<.15)
+  assert.ok(padded.edges[3]>padded.pixels[3]+5,"Bottom padding extends beyond painted caption and shadow")
   await wording("Été gyp long g")
   await choice("text.wrapRule","Wrapping","Wrap")
   await number("text.wrapCenter","Centered Text Width",65)
-  assert.ok(await compare("Accented text wrapping onto a final line with g")>single)
+  const wrapped=await compare("Accented text wrapping inside the padded layout")
+  assert.ok(wrapped.pixels[3]-wrapped.pixels[1]>single[3]-single[1])
   await number("transform.rotation","Rotation",23)
-  await compare("Rotated wrapped caption")
+  await compare("Rotated wrapped caption",{angle:23})
   await choice("layout.sizing","Sizing","Fixed")
-  await number("layout.height","Height",16)
-  await compare("Fixed clipped caption")
+  await number("layout.height","Height",26)
+  await search("Overflow")
+  const overflow=field("layout.overflow").getByRole("combobox",{name:"Overflow",exact:true})
+  assert.equal((await overflow.innerText()).trim(),"Clip","The authored literal caption clips its Fixed content box")
+  await compare("Fixed clipped caption",{angle:23,fixed:true})
   evidence.outcome="Passed";delete evidence.step
 }catch(error){
   evidence.failure=String(error.stack??error);process.exitCode=1

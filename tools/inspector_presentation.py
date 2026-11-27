@@ -154,6 +154,17 @@ def audit(rows, root=ROOT):
 
     catalogue = json.loads((root / "resources/catalogue/inspector-presentation.json").read_bytes())
     assignments = field_decisions(catalogue)
+    inline_groups = (
+        ["text.face", "text.weight", "text.style", "text.size"],
+        *(["layout." + group + side for side in ("Left", "Top", "Right", "Bottom")]
+          for group in ("padding", "margin")),
+        ["input.inset" + side for side in ("Left", "Top", "Right", "Bottom")],
+    )
+    for fields in inline_groups:
+        decision = assignments[fields[0]]
+        expected = ("Expandable compound", fields)
+        if (decision["treatment"], decision["fields"]) != expected:
+            raise ValueError(f"Incorrect inline group or child order for {fields}")
     paint_fields = set()
     for group in catalogue["captionPaint"]:
         measure, colour = group["fields"]

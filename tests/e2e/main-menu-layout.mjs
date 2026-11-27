@@ -65,12 +65,13 @@ async function checkSwitchLayout(field,label,modified,file){
     const box=element.getBoundingClientRect(),style=getComputedStyle(element)
     const label=element.querySelector('[data-slot="field-label"]'),range=document.createRange()
     range.selectNodeContents(label)
-    const ink=range.getBoundingClientRect(),toggle=element.querySelector('[role="switch"]').getBoundingClientRect()
+    const labelBox=label.getBoundingClientRect()
+    const actions=element.querySelector(".property-value-action").getBoundingClientRect()
+    const toggle=element.querySelector('[role="switch"]').getBoundingClientRect()
     const reset=element.querySelector(`button[aria-label="${resetLabel}"]`)?.getBoundingClientRect()
     return {label:range.toString(),lines:range.getClientRects().length,
-      leftInset:ink.left-box.left-parseFloat(style.paddingLeft)-parseFloat(style.borderLeftWidth),
-      rightInset:box.right-parseFloat(style.paddingRight)-parseFloat(style.borderRightWidth)-(reset??toggle).right,
-      labelGap:toggle.left-ink.right,resetGap:reset?reset.left-toggle.right:null,
+      labelInset:labelBox.left-box.left,actionInset:actions.left-box.left,endSpace:box.right-actions.right,
+      labelGap:actions.top-labelBox.bottom,expectedGap:parseFloat(style.rowGap),resetGap:reset?reset.left-toggle.right:null,
       panelWidth:element.closest('[aria-label="Selected properties"]').getBoundingClientRect().width}
   },resetLabel)
   if(file){
@@ -80,8 +81,9 @@ async function checkSwitchLayout(field,label,modified,file){
   observe("Inspect switch row layout",{field,modified,file,...geometry})
   assert.equal(geometry.label,label)
   assert.equal(geometry.lines,1,JSON.stringify(geometry))
-  assert.ok(Math.abs(geometry.panelWidth-320)<=1 && Math.abs(geometry.leftInset)<=1 && Math.abs(geometry.rightInset)<=1,JSON.stringify(geometry))
-  assert.ok(geometry.labelGap>=4,JSON.stringify(geometry))
+  assert.ok(Math.abs(geometry.panelWidth-320)<=1 && Math.abs(geometry.labelInset)<=1 &&
+    Math.abs(geometry.actionInset)<=1 && geometry.endSpace>=-1,JSON.stringify(geometry))
+  assert.ok(geometry.labelGap>=4 && Math.abs(geometry.labelGap-geometry.expectedGap)<=1,JSON.stringify(geometry))
   if(modified)assert.ok(geometry.resetGap!==null && geometry.resetGap>=0 && geometry.resetGap<=8,JSON.stringify(geometry))
 }
 
@@ -181,11 +183,23 @@ async function lifecycle(label,field,original,value,previous,next){
   await next()
 }
 
+const previewFocus=()=>canvas().getAttribute("data-focused-row")
+
+async function interactionPreview(enabled){
+  await button(page,"View Options").click()
+  await page.getByRole("menuitemcheckbox",{name:"Interaction Preview",exact:true}).click()
+  await until(async()=>Boolean(await previewFocus())===enabled,"Interaction Preview "+enabled)
+}
+
 async function hitAt(y,selected){
-  await tree(main).click()
+  if(await previewFocus()===selected){
+    await canvas().press("ArrowDown")
+    await until(async()=>await previewFocus()!==selected,"move focus off the test target")
+  }
   const box=await canvas().boundingBox()
   await page.mouse.click(box.x+box.width*.64,box.y+box.height*y/448)
-  await until(async()=>await tree(selected).getAttribute("aria-selected")==="true",`hit ${selected} at Y ${y}`)
+  await until(async()=>await previewFocus()===selected,`hit ${selected} at Y ${y}`)
+  assert.equal(await tree(main).getAttribute("aria-selected"),"true")
   observe("Pick effective Source hit band",{owner:selected,y})
 }
 
@@ -223,10 +237,15 @@ try {
   await reject(spacing,0,/Enter a number from/,()=>optionsAt(240,29))
   await reject(spacing,31.5,"Enter a whole number.",()=>optionsAt(240,29))
   await lifecycle(spacing,"menu.lineHeight",29,48,()=>optionsAt(240,29),()=>optionsAt(240,48))
+  await tree(main).click()
+  const beforeHitTests=await read()
+  await interactionPreview(true)
   await hitAt(45,start)
   await hitAt(50,options)
   await hitAt(94,options)
   await hitAt(98,quit)
+  await interactionPreview(false)
+  assert.deepEqual(await read(),beforeHitTests)
   await location(start,"Automatic",240,0)
   await location(quit,"Automatic",240,96)
   await choose(options,"Placement","Automatic Y")

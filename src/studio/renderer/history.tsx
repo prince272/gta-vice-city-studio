@@ -1,4 +1,5 @@
 import {useState} from "react"
+import {BookmarkPlus,RotateCcw,Trash2} from "lucide-react"
 import {Input} from "@/components/ui/input"
 import {Button} from "@/components/ui/button"
 import {ScrollArea} from "@/components/ui/scroll-area"
@@ -75,7 +76,9 @@ export function History({authored,owners,edit,disabled,inventoryHash}:{authored:
       <div className="flex flex-wrap items-center gap-2 py-1">
         <Input aria-label="Checkpoint name" className="h-7 max-w-52" placeholder="Checkpoint name" maxLength={128} value={draft}
           onChange={event=>setDraft(event.target.value)}/>
-        <Button size="sm" variant="outline" disabled={disabled||working||!draft.trim()} onClick={()=>void change("checkpoint-create")}>Create checkpoint</Button>
+        <Button size="sm" variant="outline" disabled={disabled||working||!draft.trim()} onClick={()=>void change("checkpoint-create")}>
+          <BookmarkPlus data-icon="inline-start" aria-hidden/>Create checkpoint
+        </Button>
       </div>
       {points.length>0 && <select aria-label="Compare checkpoint" value={point?.name??""} onChange={event=>setSelected(event.target.value)}>
         <option value="">Compare with current design…</option>
@@ -88,8 +91,14 @@ export function History({authored,owners,edit,disabled,inventoryHash}:{authored:
             {field.hadCheckpoint?comparisonValue(field.checkpoint):"Absent"} → {field.hasCurrent?comparisonValue(field.current):"Absent"}
           </li>)}</ul>
         </details>)}
-        <Button size="sm" variant="outline" disabled={disabled||working||!point.changes.length} onClick={()=>void change("checkpoint-rollback")}>Restore checkpoint</Button>
-        <Button size="sm" variant="ghost" disabled={disabled||working} onClick={()=>void change("checkpoint-remove")}>Remove checkpoint</Button>
+        <div className="flex flex-wrap gap-1">
+          <Button size="sm" variant="outline" disabled={disabled||working||!point.changes.length} onClick={()=>void change("checkpoint-rollback")}>
+            <RotateCcw data-icon="inline-start" aria-hidden/>Restore checkpoint
+          </Button>
+          <Button size="sm" variant="ghost" disabled={disabled||working} onClick={()=>void change("checkpoint-remove")}>
+            <Trash2 data-icon="inline-start" aria-hidden/>Remove checkpoint
+          </Button>
+        </div>
       </div>}
     </details><ol aria-label="Edit transactions">{entries.map(e=>
       <li key={e.index} data-applied={e.applied} data-revision={e.revision??undefined}

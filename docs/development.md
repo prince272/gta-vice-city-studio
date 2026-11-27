@@ -107,6 +107,8 @@ The common numeric input keeps an incomplete or malformed draft available for co
 
 ## Windows editor verification
 
+Use the [Properties layout inventory](inspector-layout.md) and [icon audit](studio-icons.md) to select the journeys for changes to the shared inspector and menu primitives.
+
 Studio runs an Electron main process with a sandboxed React renderer built by Vite. The Windows journeys launch the installed Electron executable through Playwright, select the first Studio window, and connect an isolated QA installation through Connect Game. The native file-picker helper identifies the Windows dialog by its owning Studio process. Version pins live in [package.json](../package.json). The [stopped-editor harness](../tests/e2e/stopped-editor.mjs) owns window lifecycle, renderer diagnostics and the zero-gameplay observation.
 
 1. On start or resume, read the [handoff](continuation.md) for open host assertions, original IDs and interrupted areas. Run `python scripts/verify_editor_batch.py --changed` to identify additional affected paths. A clean Git report can coexist with an interrupted or missing receipt. Select the registered areas that exercise the current behavior and saved state. Use the linked [failure investigation steps](../README.md#investigate-a-failure) if the verifier or environment fails.
@@ -124,6 +126,8 @@ python scripts/verify_editor_batch.py --areas $areas --feedback
 ```
 
 For a timing comparison, run `python tools/studio.py verify --editor-only --editor-area stock-control-inventory` before and after the change. This entry point executes the complete selected journey even when a passing receipt exists. Use the same app build, host, QA resources and desktop policy. Record elapsed command time, both run directories, and the area times from `python scripts/profile_editor_run.py <run-directory>`. Check the observations, saved revision, player digests, zero gameplay and cleanup on both runs. Repeat close timings before attributing a difference to the change. When a run fails, use `python tools/studio.py triage <run-directory> <area> --json` and preserve the original attempt.
+
+The gesture summary also reports the time from release to the first sampled saved revision and the gaps between samples. Use the independent authoring and workspace benchmark commands to isolate their CPU and I/O work from native verification. [Studio performance measurements](studio-performance.md)
 
 Read the new receipt's `journeySeconds` for the Electron child process, fixture, cleanup and observation read. Its `evidenceSeconds` covers the subsequent player check, artifact hashes and input resampling. The existing `seconds` measures the two together. Command wall time also includes the initial plan, desktop ownership and final report handling. Historical receipts can supply only their recorded total. The profiler displays instrumented operation counts when the journey supplies them.
 

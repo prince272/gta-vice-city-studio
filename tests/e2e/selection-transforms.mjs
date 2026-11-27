@@ -72,15 +72,17 @@ async function exerciseArrangement(page,lease,evidence,screen){
     for(const id of ids)assert.equal(await row(id).getAttribute("aria-selected"),"true")
   }
   async function menu(){
-    if(await button(page,"Align").isVisible())await button(page,"Align").click()
+    if(await button(page,"Align").isVisible())await button(page,"Align").press("Enter")
     else {
-      await button(page.locator(".design-workspace"),"More").click()
+      await button(page.locator(".design-workspace"),"More").press("Enter")
       await page.getByRole("menuitem",{name:"Align",exact:true}).press("ArrowRight")
     }
   }
   async function invoke(label){
     await menu()
-    await page.getByRole("menuitem",{name:label,exact:true}).click()
+    const item=page.getByRole("menuitem",{name:label,exact:true})
+    await item.press("Enter")
+    await item.waitFor({state:"hidden"})
   }
   await chooseZoom(page,50)
   for(const [x,y,width,height] of [[40,55,48,44],[160,95,80,32],[300,270,65,60]]){
@@ -229,8 +231,33 @@ try {
     await panel.getByLabel("Search Properties").fill("Rotation")
     const angle=panel.getByLabel("Rotation",{exact:true})
     const originalAngle=await angle.inputValue(),originalPixels=await designRaster(page)
-    await dragHandle(sourceGrip,21,8)
-    await until(async()=>await angle.inputValue()!==originalAngle && await designRaster(page)!==originalPixels,"source frame draft, inspector and raster")
+    const pointerTrace=await surface.evaluateHandle(canvas=>{
+      const events=[],listeners=new AbortController()
+      for(const type of ["pointerdown","pointermove","gotpointercapture","lostpointercapture","pointercancel","blur"]){
+        window.addEventListener(type,event=>{
+          if(events.length>=32)return
+          const {left,top,width,height}=canvas.getBoundingClientRect()
+          events.push({type,target:event.target instanceof Element?event.target.getAttribute("aria-label")??event.target.tagName:"Window",
+            x:event.clientX,y:event.clientY,buttons:event.buttons,pointer:event.pointerId,
+            captured:canvas.hasPointerCapture(event.pointerId),left,top,width,height,dpi:devicePixelRatio})
+        },{capture:true,signal:listeners.signal})
+      }
+      return {events,stop:()=>listeners.abort()}
+    })
+    const trace=evidence.sourceFrameDraft={originalAngle,originalPixels,samples:[]}
+    try{
+      trace.pointer=await dragHandle(sourceGrip,21,8)
+      await until(async()=>{
+        const sample={angle:await angle.inputValue(),pixels:await designRaster(page),revision:await surface.getAttribute("data-design-revision")}
+        const previous=trace.samples.at(-1)
+        if(trace.samples.length<32 && (!previous || previous.angle!==sample.angle || previous.pixels!==sample.pixels || previous.revision!==sample.revision))
+          trace.samples.push(sample)
+        return sample.angle!==originalAngle && sample.pixels!==originalPixels
+      },"source frame draft, inspector and raster")
+    }finally{
+      trace.events=await pointerTrace.evaluate(({events,stop})=>{stop();return events})
+      await pointerTrace.dispose()
+    }
     const draft=Number(await angle.inputValue())
     assert.deepEqual(await lease.store(),initial)
     await page.mouse.up()
@@ -476,8 +503,11 @@ try {
     check("Fixed source row exposes eight resize handles",fixedHandles===8,fixedHandles,8)
     let beforeRestore=fixedRow
     if(fixedHandles===8){
-      const layout=page.locator(".design-resize-frame")
+      const layout=outlines()
       const before=await layout.boundingBox()
+      const grip=await gripCenter("1,1")
+      assert.ok(Math.abs(grip.x-before.x-before.width)<.25 && Math.abs(grip.y-before.y-before.height)<.25,
+        "A fixed row's outer outline and resize handle share the same corner")
       await dragHandle(page.locator('[data-resize-handle="0,1"]:visible'),0,8)
       const line=page.locator(".design-alignment-guide[data-axis=x]")
       await line.waitFor()

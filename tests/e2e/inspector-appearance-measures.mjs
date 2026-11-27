@@ -51,17 +51,18 @@ async function choose(field,label,option){
   await select.press("Enter")
   return commit("set","Choose "+option,()=>page.getByRole("option",{name:option,exact:true}).click())
 }
-async function checkPair(label){
+async function checkPair(label,stack=false){
   evidence.step="Inspect both appearance values on "+label
   assert.equal(await pair().count(),1,evidence.step)
   const a=await row(opacity).boundingBox(),b=await row(radius).boundingBox()
-  assert.ok(a && b && a.x+a.width<=b.x+1 && Math.abs(a.y-b.y)<=1,JSON.stringify({a,b}))
+  assert.ok(a && b && (stack?a.y+a.height<=b.y+1 && Math.abs(a.x-b.x)<=1:
+    a.x+a.width<=b.x+1 && Math.abs(a.y-b.y)<=1),JSON.stringify({a,b}))
   assert.ok(await pair().evaluate(el=>el.scrollWidth<=el.clientWidth+1))
   const blend=row("surface.blend")
   assert.equal(await blend.locator("dd").innerText(),"Normal")
   assert.equal(await blend.locator("button,input,[role=combobox]").count(),0)
   const bounds=await blend.boundingBox()
-  assert.ok(bounds && a.y+Math.max(a.height,b.height)<=bounds.y+1,label+" Blend follows Opacity and Corner Radius")
+  assert.ok(bounds && Math.max(a.y+a.height,b.y+b.height)<=bounds.y+1,label+" Blend follows Opacity and Corner Radius")
   evidence.checks.push({action:evidence.step,opacity:a,radius:b})
 }
 async function inspectBlend(owner,scope,visible=true){
@@ -111,9 +112,9 @@ async function capture(){
   for(const theme of ["Light","Dark"]){
     await button(page,"Theme").click()
     await page.getByRole("menuitemradio",{name:theme,exact:true}).click()
-    for(const width of [520,320]){
+    for(const width of [520,320,224]){
       await resize(width)
-      await checkPair(theme+" "+width)
+      await checkPair(theme+" "+width,width===224)
       const blend=await row("surface.blend").boundingBox(),box=await pair().boundingBox()
       assert.ok(box.y+box.height<=blend.y+1)
       assert.equal(await row("surface.blend").locator("dd").innerText(),"Normal")
@@ -121,16 +122,36 @@ async function capture(){
       assert.equal(await readCornerSummary(),"Uniform · 0 px")
       await openCorners()
       const paneBox=await panel().boundingBox()
+      const corners=[]
       for(const key of cornerFields){
         const box=await row(key).boundingBox()
         assert.ok(box && box.x>=paneBox.x-1 && box.x+box.width<=paneBox.x+paneBox.width+1)
+        const presentation=await row(key).evaluate(node=>{
+          const label=node.querySelector("label").getBoundingClientRect()
+          const field=node.querySelector(".property-value-action").getBoundingClientRect()
+          return label.bottom<=field.top && Math.abs(label.left-field.left)<=1
+        })
+        assert.ok(presentation,"Corner label above its editor")
+        corners.push(box.x)
       }
+      assert.equal(new Set(corners.map(Math.round)).size,width===520?4:width===320?2:1)
+      assert.ok(await panel().evaluate(node=>node.scrollWidth<=node.clientWidth+1))
       await panel().screenshot({path:path.join(run,`individual-corners-${theme.toLowerCase()}-${width}.png`)})
       await button(panel(),"Individual Corners").press("Space")
       await row(cornerFields[0]).waitFor({state:"hidden"})
 
     }
   }
+  await resize(520)
+  await search("Top Left Radius")
+  await row(cornerFields[0]).waitFor()
+  const filtered=await row(cornerFields[0]).evaluate(node=>({
+    field:node.getBoundingClientRect().width,
+    group:node.closest(".property-grid-edges").getBoundingClientRect().width,
+  }))
+  assert.ok(Math.abs(filtered.field-filtered.group)<=1,"A filtered corner uses the available group width")
+  evidence.checks.push({action:"A filtered corner fills its row",...filtered})
+  await search("Appearance")
   await resize(original)
   assert.deepEqual(await lease.journal(),bytes)
 }

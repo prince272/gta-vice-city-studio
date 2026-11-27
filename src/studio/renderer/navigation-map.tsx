@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState,type RefObject} from "react"
-import {AppWindow} from "lucide-react"
+import {AppWindow,RotateCw} from "lucide-react"
 import {BaseEdge,EdgeLabelRenderer,Handle,MarkerType,Position,ReactFlow,type Edge,type EdgeProps,type Node,type NodeProps,type ReactFlowInstance,type Viewport} from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
 import {Button} from "@/components/ui/button"
@@ -142,7 +142,7 @@ export function NavigationMap({graph,view,commands,onZoom,open,close}:{
       else{event.preventDefault();event.stopPropagation()}
     }} className="navigation-map relative h-full min-h-48 min-w-0 bg-background text-foreground"/>}>
     {error?<div role="alert" className="grid gap-2 p-3">The menu routes could not be laid out. {error}
-      <Button size="sm" variant="outline" onClick={()=>retry(n=>n+1)}>Retry</Button></div>:
+      <Button size="sm" variant="outline" onClick={()=>retry(n=>n+1)}><RotateCw data-icon="inline-start" aria-hidden/>Retry</Button></div>:
       !graph.nodes.length?<p role="status" className="p-3">No registered menu screens.</p>:
       !geometry?<p role="status" className="p-3">Laying out menu routes…</p>:
       <ReactFlow<Screen,Route> nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onInit={setFlow}
@@ -175,7 +175,7 @@ export function NavigationMap({graph,view,commands,onZoom,open,close}:{
           <div>{selectedRoute.dispatchLine?"Frontend.cpp · line "+selectedRoute.dispatchLine:"Authored binding"}</div></>}
     </section>}
   </ContextMenuTrigger>{selectedScreen && <ContextMenuContent>
-    <ContextMenuItem onClick={()=>open(selectedScreen.id)}>Open Screen</ContextMenuItem>
+    <ContextMenuItem onClick={()=>open(selectedScreen.id)}><AppWindow aria-hidden/>Open Screen</ContextMenuItem>
   </ContextMenuContent>}</ContextMenu>
 }
 

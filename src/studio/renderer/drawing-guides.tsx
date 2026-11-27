@@ -1,4 +1,5 @@
 import {useLayoutEffect,useRef,useState} from "react"
+import {Crosshair,Eye,Grid2X2,LockKeyhole,LockKeyholeOpen,Magnet,Ruler as RulerIcon,SeparatorHorizontal,SeparatorVertical,Trash2} from "lucide-react"
 import {ContextMenu,ContextMenuContent,ContextMenuGroup,ContextMenuItem,ContextMenuTrigger} from "@/components/ui/context-menu"
 import {DropdownMenuCheckboxItem,DropdownMenuGroup,DropdownMenuItem,DropdownMenuSeparator,
   DropdownMenuSub,DropdownMenuSubContent,DropdownMenuSubTrigger} from "@/components/ui/dropdown-menu"
@@ -9,9 +10,13 @@ import {formatStudioNumber,normalizeAuthoredNumber} from "../../core/number-form
 type Extent={width:number;height:number}
 type GuideView={view:CanvasView;changeView:(view:CanvasView)=>void;preview:Extent;zoom:number}
 const guideOptions=[
-  ["rulers","Rulers"],["gridlines","Gridlines"],["guidesVisible","Show Drawing Guides"],
-  ["snapGrid","Snap to Grid"],["snapObjects","Snap to Objects"],["snapGuides","Snap to Guides"],
+  ["rulers","Rulers",RulerIcon],["gridlines","Gridlines",Grid2X2],["guidesVisible","Show Drawing Guides",Eye],
+  ["snapGrid","Snap to Grid",Magnet],["snapObjects","Snap to Objects",Magnet],["snapGuides","Snap to Guides",Magnet],
 ] as const
+
+function GuideLockLabel({locked}:{locked:boolean}){
+  return locked?<><LockKeyholeOpen aria-hidden/>Unlock Guide</>:<><LockKeyhole aria-hidden/>Lock Guide</>
+}
 
 function range(axis:DrawingGuide["axis"],{width,height}:Extent){
   const half=width*240/height
@@ -42,15 +47,15 @@ export function DrawingGuideOptions({view,changeView,preview,zoom,editing}:Guide
     changeView({...view,guidesVisible:true,drawingGuides:[...guides,guide]})
     requestAnimationFrame(()=>document.getElementById("drawing-guide-"+guide.id)?.focus({preventScroll:true}))
   }
-  return <DropdownMenuSub><DropdownMenuSubTrigger>Grid and Guides</DropdownMenuSubTrigger>
+  return <DropdownMenuSub><DropdownMenuSubTrigger><Grid2X2 aria-hidden/>Grid and Guides</DropdownMenuSubTrigger>
     <DropdownMenuSubContent><DropdownMenuGroup>
-      {guideOptions.map(([key,label])=><DropdownMenuCheckboxItem key={key} closeOnClick
+      {guideOptions.map(([key,label,Icon])=><DropdownMenuCheckboxItem key={key} closeOnClick
         checked={key==="guidesVisible"?view[key]!==false:!!view[key]}
-        onCheckedChange={checked=>changeView({...view,[key]:checked})}>{label}</DropdownMenuCheckboxItem>)}
+        onCheckedChange={checked=>changeView({...view,[key]:checked})}><Icon aria-hidden/>{label}</DropdownMenuCheckboxItem>)}
     </DropdownMenuGroup><DropdownMenuSeparator/><DropdownMenuGroup>
-      <DropdownMenuItem disabled={!editing || guides.length>=maxDrawingGuides} onClick={()=>add("y")}>Add Horizontal Guide</DropdownMenuItem>
-      <DropdownMenuItem disabled={!editing || guides.length>=maxDrawingGuides} onClick={()=>add("x")}>Add Vertical Guide</DropdownMenuItem>
-      {!!guides.length && <DropdownMenuSub><DropdownMenuSubTrigger disabled={!editing}>Drawing Guides</DropdownMenuSubTrigger>
+      <DropdownMenuItem disabled={!editing || guides.length>=maxDrawingGuides} onClick={()=>add("y")}><SeparatorHorizontal aria-hidden/>Add Horizontal Guide</DropdownMenuItem>
+      <DropdownMenuItem disabled={!editing || guides.length>=maxDrawingGuides} onClick={()=>add("x")}><SeparatorVertical aria-hidden/>Add Vertical Guide</DropdownMenuItem>
+      {!!guides.length && <DropdownMenuSub><DropdownMenuSubTrigger disabled={!editing}><RulerIcon aria-hidden/>Drawing Guides</DropdownMenuSubTrigger>
         <DropdownMenuSubContent>{guides.map((guide,index)=>{
           const label=(guide.axis==="x"?"Vertical":"Horizontal")+" · "+formatStudioNumber(guide.position)+" px"
           function update(edit:Partial<Pick<DrawingGuide,"position"|"locked">>){
@@ -58,9 +63,9 @@ export function DrawingGuideOptions({view,changeView,preview,zoom,editing}:Guide
           }
           return <DropdownMenuSub key={guide.id}><DropdownMenuSubTrigger aria-label={label+", guide "+(index+1)}>{label}</DropdownMenuSubTrigger>
             <DropdownMenuSubContent><DropdownMenuGroup>
-              <DropdownMenuItem disabled={guide.locked} onClick={()=>update({position:centerOfView(guide.axis)})}>Move to View Center</DropdownMenuItem>
-              <DropdownMenuItem onClick={()=>update({locked:!guide.locked})}>{guide.locked?"Unlock Guide":"Lock Guide"}</DropdownMenuItem>
-              <DropdownMenuItem disabled={guide.locked} onClick={()=>changeView({...view,drawingGuides:guides.filter(g=>g.id!==guide.id)})}>Delete Guide</DropdownMenuItem>
+              <DropdownMenuItem disabled={guide.locked} onClick={()=>update({position:centerOfView(guide.axis)})}><Crosshair aria-hidden/>Move to View Center</DropdownMenuItem>
+              <DropdownMenuItem onClick={()=>update({locked:!guide.locked})}><GuideLockLabel locked={guide.locked}/></DropdownMenuItem>
+              <DropdownMenuItem disabled={guide.locked} onClick={()=>changeView({...view,drawingGuides:guides.filter(g=>g.id!==guide.id)})}><Trash2 aria-hidden/>Delete Guide</DropdownMenuItem>
             </DropdownMenuGroup></DropdownMenuSubContent></DropdownMenuSub>
         })}</DropdownMenuSubContent></DropdownMenuSub>}
     </DropdownMenuGroup></DropdownMenuSubContent></DropdownMenuSub>
@@ -144,8 +149,8 @@ function GuideLine({guide,projection,preview,update,remove}:{guide:DrawingGuide;
       if(!locked && next!==guide.position)update({position:next})
     }}/>} />
     <ContextMenuContent aria-label={name+" commands"}><ContextMenuGroup>
-      <ContextMenuItem onClick={()=>update({locked:!locked})}>{locked?"Unlock Guide":"Lock Guide"}</ContextMenuItem>
-      <ContextMenuItem disabled={locked} onClick={remove}>Delete Guide</ContextMenuItem>
+      <ContextMenuItem onClick={()=>update({locked:!locked})}><GuideLockLabel locked={locked}/></ContextMenuItem>
+      <ContextMenuItem disabled={locked} onClick={remove}><Trash2 aria-hidden/>Delete Guide</ContextMenuItem>
     </ContextMenuGroup></ContextMenuContent></ContextMenu>
 }
 

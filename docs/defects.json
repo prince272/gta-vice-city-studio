@@ -1,6 +1,27 @@
 {
   "defects": [
     {
+      "id": "MAIN-MENU-SELECTION-001",
+      "screen": "MENUPAGE_START_MENU",
+      "feature": "Outer selection geometry for padded and clipped owners",
+      "requirements": ["A/case/MENU-07", "A/case/THMB-10", "A/case/ELTREE-06"],
+      "severity": "Medium",
+      "priority": 2,
+      "expected": "The editor outline and applicable resize grips use the same projected outer layout. Picking and painting apply their own clipping and ink rules.",
+      "observed": "The simulated baseline returned a 60 by 14 ink outline for an asymmetric caption with a 91 by 26 outer frame. A clipped image returned a 27-pixel outline next to a 73-pixel resize frame.",
+      "environment": "Synthetic layout sources and Windows stopped Studio isolated Main Menu QA",
+      "reproduction": "Run the canvas-selection-geometry service suite and the canvas-selection and caption-ink feedback areas.",
+      "evidence": "out/studio-performance/selection-geometry-witness.jsonl",
+      "retestEvidence": "out/test-runs/editor-only/a742fa9a021d4f46aefe5d342d75da83/canvas-selection/canvas-selection.json",
+      "cause": "Authored outlines substituted caption ink or clipped image coverage for the resize layout frame.",
+      "components": ["Design canvas", "Selection geometry", "Canvas picking"],
+      "correction": "Project the layout once for selection, handles and manipulation. Keep ink and clips in the applicable paint and picking paths.",
+      "implementation": "COMPLETE",
+      "regressionArea": "canvas-selection",
+      "retest": "PASS",
+      "verification": "PARTIALLY VERIFIED"
+    },
+    {
       "id": "MAIN-MENU-SETTLE-001",
       "screen": "MENUPAGE_START_MENU",
       "feature": "Released canvas gestures remain visible through publication",

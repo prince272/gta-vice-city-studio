@@ -222,7 +222,8 @@ try {
     constructor(width,height){Object.assign(this,{width,height,data:new Uint8ClampedArray(width*height*4)})}
   }
   const resources=JSON.parse(await fs.readFile(new URL("../../resources/catalogue/frontend-image-resources.json",import.meta.url)))
-  const textures=frontendTextures(await fs.readFile(path.join(installation,resources.dictionary)),resources.images,resources.masks)
+  const images=Object.fromEntries(Object.entries(resources.images).filter(([id])=>id.startsWith("FRONTEN1/")))
+  const textures=frontendTextures(await fs.readFile(path.join(installation,resources.dictionary)),images,resources.masks)
   page=await editor.launch(profile)
   await page.getByLabel("Installation Folder").fill(installation)
   await connect(page,false)
@@ -642,7 +643,7 @@ try {
           const before=await record(),ordinary=(await panel().boundingBox()).width
           const group=panel().getByRole("group",{name:"Image Alignment",exact:true})
           const separator=page.getByRole("separator",{name:"Resize Properties pane"})
-          for(const width of [520,320,ordinary]){
+          for(const width of [520,224,ordinary]){
             const current=(await panel().boundingBox()).width,handle=await separator.boundingBox()
             const x=handle.x+handle.width/2,y=handle.y+handle.height/2
             await page.mouse.move(x,y)
@@ -650,7 +651,7 @@ try {
             await page.mouse.move(x+current-width,y,{steps:8})
             await page.mouse.up()
             await until(async()=>Math.abs((await panel().boundingBox()).width-width)<=1,"Resize image inspector to "+width)
-            if(width!==520 && width!==320)continue
+            if(width!==520 && width!==224)continue
             const first=await group.getByRole("combobox",{name:"X "+horizontal.label,exact:true}).boundingBox()
             const second=await group.getByRole("combobox",{name:"Y "+vertical.label,exact:true}).boundingBox()
             assert.ok(width===520?Math.abs(first.y-second.y)<=1 && first.x+first.width<=second.x+1:

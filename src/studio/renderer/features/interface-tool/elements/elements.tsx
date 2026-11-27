@@ -7,7 +7,7 @@ import { dragAndDropFeature, keyboardDragAndDropFeature, isOrderedDragTarget, ty
 import { useVirtualRows } from "@/lib/virtual-rows"
 import {useCompositionBlur} from "@/lib/composition-blur"
 import { AssistiveTreeDescription, useTree } from "@headless-tree/react"
-import { AppWindow, ChevronDown, ChevronRight, Copy, Trash2, ClipboardPaste, CopyPlus, Eye, EyeOff, Folder, Image, Plus, Search, Type, X, LocateFixed, MousePointer2, Layers, Pentagon, Focus, MousePointerClick, LockKeyhole, LockKeyholeOpen, Link2, List, Square } from "lucide-react"
+import { AppWindow, ChevronDown, ChevronRight, Copy, Trash2, ClipboardPaste, CopyPlus, Eye, EyeOff, Folder, Image, Pencil, Plus, Search, Type, X, LocateFixed, MousePointer2, Layers, Pentagon, Focus, MousePointerClick, LockKeyhole, LockKeyholeOpen, Link2, List, Square } from "lucide-react"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Input } from "@/components/ui/input"
@@ -344,7 +344,7 @@ function Rows({ screens,batch,setBatch,rows,owners,hierarchy,revision,moveHierar
             item.startRenaming()
             const draft=rename?.draft(row.id)
             if(draft!==undefined)tree.applySubStateUpdate("renamingValue",draft)
-          })}>Rename</ContextMenuItem>}
+          })}><Pencil aria-hidden/>Rename</ContextMenuItem>}
         </ContextMenuGroup></ContextMenuContent>
       </ContextMenu>:treeRow
       if(!hasMenuEditorFlags(row.id) || row.kind==="screen")return action

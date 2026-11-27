@@ -1,6 +1,7 @@
 """Summarize area, capture and repeated operation timings from a Windows run."""
 import argparse
 import json
+import math
 from collections import defaultdict
 from statistics import median
 from pathlib import Path
@@ -40,6 +41,8 @@ def summarize(directory):
         for name, timing in sorted(evidence.get("timings", {}).items(), key=lambda item: -item[1]["milliseconds"]):
             calls, elapsed = timing["calls"], timing["milliseconds"]
             print(f"  {name}: {elapsed / 1000:.1f}s across {calls} calls ({elapsed / calls:.0f} ms/call)")
+        if area == "main-menu-gesture-settlement":
+            gesture_timings(evidence.get("checks", []))
         if area == "main-menu-frames" and started is not None:
             markers = [result.parent / "frames-stock.png"]
             for side in ("left", "top", "bottom", "right"):
@@ -52,6 +55,20 @@ def summarize(directory):
                         print(f"  {previous_name} to {marker.stem}: {timestamp - previous_time:.1f}s")
                         previous_time, previous_name = timestamp, marker.stem
         started = end
+
+
+def gesture_timings(checks):
+    for check in checks:
+        frames = check.get("frames", [])
+        published = next((frame["ms"] for frame in frames if frame.get("revision") == check.get("revision")), None)
+        if published is None or len(frames) < 2:
+            continue
+        gaps = sorted(after["ms"] - before["ms"] for before, after in zip(frames, frames[1:]))
+        p95, p99 = (gaps[math.ceil(len(gaps) * p) - 1] for p in (.95, .99))
+        late = sum(gap > 16.7 for gap in gaps)
+        print(f"  {check['name']}: release to first saved frame {published:.1f} ms")
+        print(f"    sampled gaps n={len(gaps)}, median {median(gaps):.1f} ms, p95 {p95:.1f} ms, "
+              f"p99 {p99:.1f} ms, {late} over 16.7 ms")
 
 
 def history(directory):

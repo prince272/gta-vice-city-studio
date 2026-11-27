@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {button, elementOption, chooseZoom, designRaster, editorFailure, expectedNumber, privateAuthoringLease, stoppedEditor, until} from "./stopped-editor.mjs"
-import {openEdgeEditor} from "./edge-editor.mjs"
+import {focusInlineEdge} from "./edge-editor.mjs"
 
 const output = process.argv[2], profile = path.join(path.dirname(output), "arranging-containers-profile")
 const evidence = {outcome:"Failed", gameplaySessionsStarted:null, checks:[]}
@@ -264,12 +264,14 @@ async function paddingViews(fixture, values) {
   await checkSides(values)
   await paddingMode("Axes").press("Space")
   await checkAxes()
-  const editor = await openEdgeEditor(page, props(), "Padding", "Left")
+  const editor = await focusInlineEdge(page, props(), "Padding", "Left")
   for (const [i, side] of edges.entries()) {
-    assert.equal(await editor.dialog.getByLabel("Padding " + side, {exact:true}).inputValue(), expectedNumber(values[i]))
+    assert.equal(await editor.panel.getByLabel("Padding " + side, {exact:true}).inputValue(), expectedNumber(values[i]))
   }
-  assert.equal(await editor.dialog.getByLabel("Padding Horizontal", {exact:true}).count(), 0)
+  assert.equal(await editor.panel.getByLabel("Padding Horizontal", {exact:true}).count(), 0)
   await editor.close()
+  await toggle.press("Enter")
+  await paddingMode("Axes").press("Space")
   await checkAxes()
   await paddingMode("Sides").press("Space")
   await checkSides(values)
@@ -282,13 +284,13 @@ async function childMargin(fixture) {
   const child = fixture.children[0]
   await select(child, "Margin")
   const baseline = await lease.store()
-  const editor = await openEdgeEditor(page, props(), "Margin", "Top")
+  const editor = await focusInlineEdge(page, props(), "Margin", "Top")
   const changed = await commit("Use a negative top Margin in parent flow", "set", async () => {
     await editor.input.fill("-3.25")
     await editor.input.press("Enter")
   }, [child])
   assert.deepEqual(changed.overrides[child], {...baseline.overrides[child], "layout.marginTop":-3.25})
-  await editor.dialog.screenshot({path:path.join(path.dirname(output),"margin-editor.png")})
+  await editor.panel.screenshot({path:path.join(path.dirname(output),"margin-editor.png")})
   await editor.close()
   await anchoredGeometry(fixture, [[108, 1.75], [88, 27.75]], 66.75, "Negative Margin reduces the child's flow allocation")
   await select(child, "Margin")
@@ -299,9 +301,9 @@ async function childMargin(fixture) {
       const element = node.querySelector(".edge-element").getBoundingClientRect(), margin = node.querySelector(".edge-area").getBoundingClientRect()
       return margin.top>element.top+8 && Math.abs(margin.bottom-element.bottom)<1
     }), "A negative top margin contracts the allocation and preserves the bottom edge")
-  const resetEditor = await openEdgeEditor(page, props(), "Margin", "Top")
+  const resetEditor = await focusInlineEdge(page, props(), "Margin", "Top")
   const reset = await commit("Reset the child's top Margin", "reset", () =>
-    button(resetEditor.dialog, "Reset Margin Top to Creation Defaults").click(), [child])
+    button(resetEditor.panel, "Reset Margin Top to Creation Defaults").click(), [child])
   assert.deepEqual(reset.overrides, baseline.overrides)
   await resetEditor.close()
 }

@@ -3,7 +3,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import {PNG} from "playwright-core/lib/utilsBundle"
 import {button,elementOption,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
-import {openEdgeEditor} from "./edge-editor.mjs"
+import {focusInlineEdge} from "./edge-editor.mjs"
 
 const output=process.argv[2],profile=path.join(path.dirname(output),"containers-profile")
 const evidence={outcome:"Failed",checks:[],gameplaySessionsStarted:null}
@@ -96,6 +96,17 @@ async function stableBox(id){
   await row(id).click()
   await page.locator('.design-selection[data-owner="'+id+'"]').waitFor()
   return bounds(id)
+}
+async function selectionFrame(id){
+  return page.locator('.design-selection[data-owner="'+id+'"]').evaluate(node=>{
+    const canvas=document.querySelector("canvas.design-surface")
+    const view=canvas.getBoundingClientRect(),box=node.getBoundingClientRect()
+    const scaleX=canvas.width/view.width,scaleY=canvas.height/view.height
+    return {outline:box.toJSON(),viewport:view.toJSON(),raster:{width:canvas.width,height:canvas.height},
+      zoom:Number(canvas.dataset.zoom),panX:Number(canvas.dataset.panX),panY:Number(canvas.dataset.panY),dpi:devicePixelRatio,
+      revision:Number(canvas.dataset.designRevision),
+      projected:{x:(box.x-view.x)*scaleX,y:(box.y-view.y)*scaleY,width:box.width*scaleX,height:box.height*scaleY}}
+  })
 }
 async function nudgeSelected(outer){
   await row(outer).click()
@@ -322,10 +333,18 @@ async function selectedActions(){
   assert.deepEqual(reset.overrides,before.overrides)
   assert.equal(await target().innerText(),"Mixed")
   await row(start).click({modifiers:["Control"]})
-  assert.equal(await action().count(),0)
-  assert.equal(await target().count(),0)
-  assert.equal(await actions().locator('[data-property-id="behavior.target"] dd').innerText(),"Mixed")
-  note("Source and authored selection retained mixed read-only bindings",{copies})
+  assert.equal(await row(start).getAttribute("aria-selected"),"true")
+  assert.ok(await action().isEnabled())
+  assert.ok(await target().isEnabled())
+  assert.equal(await action().innerText(),"Change Menu")
+  assert.equal(await target().innerText(),"Mixed")
+  assert.ok(await button(actions(),"Open Assigned Screen").isDisabled())
+  const beforePicker=await lease.journal()
+  await target().click()
+  await page.getByRole("option",{name:"Options",exact:true}).waitFor()
+  await page.keyboard.press("Escape")
+  assert.deepEqual(await lease.journal(),beforePicker)
+  note("Source and authored entries support a common Action with mixed targets",{source:start,copies})
 }
 
 async function selectedRowLayout(){
@@ -352,10 +371,10 @@ async function selectedRowLayout(){
   assert.deepEqual(await lease.store(),before)
   await field("Padding Top").press("Escape")
   await until(async()=>await designRaster(page)===beforeRaster,"Escape restores both rows")
-  const paddingEditor=await openEdgeEditor(page,panel(),"Padding","Top")
-  await paddingEditor.dialog.getByRole("status",{name:"Padding preview",exact:true}).waitFor()
-  assert.equal(await paddingEditor.dialog.getByLabel("Padding Left",{exact:true}).getAttribute("placeholder"),"Mixed")
-  await paddingEditor.dialog.screenshot({path:path.join(path.dirname(output),"selected-padding.png")})
+  const paddingEditor=await focusInlineEdge(page,panel(),"Padding","Top")
+  await paddingEditor.panel.getByRole("status",{name:"Padding preview",exact:true}).waitFor()
+  assert.equal(await paddingEditor.panel.getByLabel("Padding Left",{exact:true}).getAttribute("placeholder"),"Mixed")
+  await paddingEditor.panel.screenshot({path:path.join(path.dirname(output),"selected-padding.png")})
   const padded=await act("Pad both rows with one edit",async()=>{
     await paddingEditor.input.fill("6.125")
     await paddingEditor.input.press("Enter")
@@ -372,20 +391,15 @@ async function selectedRowLayout(){
   assert.equal(await field("Hit Inset Left").getAttribute("aria-invalid"),"true")
   assert.deepEqual(await lease.store(),inset)
   await field("Hit Inset Left").press("Escape")
-  const editInsets=button(panel(),"Edit Hit Insets")
-  await editInsets.click()
-  const insetEditor=page.getByRole("dialog",{name:"Hit Insets"})
-  await button(insetEditor,"Edit Left Edge").click()
-  const left=insetEditor.getByLabel("Hit Inset Left",{exact:true})
-  assert.ok(await left.evaluate(node=>node===document.activeElement))
-  await insetEditor.screenshot({path:path.join(path.dirname(output),"selected-hit-insets.png")})
+  const insetEditor=await focusInlineEdge(page,panel(),"Hit Insets","Left")
+  const left=insetEditor.input
+  await insetEditor.panel.screenshot({path:path.join(path.dirname(output),"selected-hit-insets.png")})
   const edited=await act("Adjust left hit edge on both rows",async()=>{
     await left.fill("-3.125")
     await left.press("Enter")
   })
-  await left.press("Escape")
-  await insetEditor.waitFor({state:"hidden"})
-  assert.ok(await editInsets.evaluate(node=>node===document.activeElement))
+  await insetEditor.close()
+  await button(panel(),"Hit Insets").press("Enter")
   for(const id of owners)assert.deepEqual(edited.overrides[id],{...inset.overrides[id],"input.insetLeft":-3.13})
   const reset=await act("Reset only the selected left hit edges",()=>button(panel(),"Reset Hit Inset Left to Original").click())
   assert.deepEqual(reset.overrides,inset.overrides)
@@ -738,19 +752,27 @@ async function run(){
   assert.deepEqual(children[inner],originalTree.hierarchy[main].children[inner])
   await opened(copy)
   await opened(copyInner)
-  const copyBox=await stableBox(copyLogo),originalBox=await stableBox(logo)
+  const copyBox=await stableBox(copyLogo)
+  const beforeReconnect=await selectionFrame(copyLogo)
+  const originalBox=await stableBox(logo)
   sameBox(copyBox,{...originalBox,x:copyBox.x,y:copyBox.y})
   assert.ok(Math.abs(copyBox.x-originalBox.x)>1 && Math.abs(copyBox.y-originalBox.y)>1)
   await act("Ctrl+Z restores the original hierarchy and overrides",()=>canvas().press("Control+z"))
   const undone=await lease.store()
   assert.deepEqual(undone.overrides,originalTree.overrides)
   assert.deepEqual(undone.hierarchy,originalTree.hierarchy)
-  await act("Ctrl+Y restores all duplicate identities together",()=>canvas().press("Control+y"))
+  const redone=await act("Ctrl+Y restores all duplicate identities together",()=>canvas().press("Control+y"))
   await editor.close()
   await connect()
   await opened(copy)
   await opened(copyInner)
-  sameBox(await stableBox(copyLogo),copyBox)
+  await until(async()=>await canvas().getAttribute("data-design-revision")===String(redone.revision),"paint the restored duplicate revision")
+  await stableBox(copyLogo)
+  const afterReconnect=await selectionFrame(copyLogo)
+  evidence.duplicateReconnect={owner:copyLogo,before:beforeReconnect,after:afterReconnect}
+  assert.deepEqual((await lease.store()).hierarchy,duplicated.hierarchy)
+  assert.deepEqual(afterReconnect.raster,beforeReconnect.raster)
+  sameBox(afterReconnect.projected,beforeReconnect.projected)
   await inspect(copyStart,"Hit Area")
   assert.ok((await panel().getByRole("combobox",{name:"Hit Area",exact:true}).innerText()).includes("Source"))
   assert.deepEqual((await lease.store()).overrides,duplicated.overrides)

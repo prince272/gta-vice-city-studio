@@ -1,4 +1,5 @@
 import {useState} from "react"
+import {Check,FolderOpen,ImagePlus,Replace,RotateCcw,Search,Trash2} from "lucide-react"
 import {createPortal} from "react-dom"
 import type {AssetInspection} from "./assets-browser"
 import {Button} from "@/components/ui/button"
@@ -35,7 +36,9 @@ export function ImageAssets({matches,usage,sourceOnScreen,identity,saved,disable
   const command=selected && assignment(selected.id as ImageId|MaskId,selected.mask)
   return <section aria-label="Image assets" className="flex min-w-0 flex-col gap-2 p-2">
     <div className="flex items-center justify-between gap-1"><h2 className="text-sm font-medium">Images</h2>
-      <Button variant="outline" size="sm" disabled={disabled} onClick={()=>void edit({command:"image-import"})}>Import Image</Button></div>
+      <Button variant="outline" size="sm" disabled={disabled} onClick={()=>void edit({command:"image-import"})}>
+        <ImagePlus data-icon="inline-start" aria-hidden/>Import Image
+      </Button></div>
     {visible.length===0?<p className="text-xs">No matching images</p>:
       <ul className="grid gap-1">{visible.map(item=><li key={item.id}>
         <Button variant={selected?.id===item.id?"default":"ghost"} size="sm" aria-pressed={selected?.id===item.id}
@@ -54,20 +57,30 @@ export function ImageAssets({matches,usage,sourceOnScreen,identity,saved,disable
         <p className="break-all">Source SHA-256 {imported.source}</p><p className="break-all">Raster SHA-256 {imported.raster}</p></details>}
       {saved.imageIssues?.[selected.id] && <FieldError>{saved.imageIssues[selected.id]}</FieldError>}
       <div className="flex flex-wrap gap-1">
-        {command && <Button size="sm" variant="outline" disabled={disabled} onClick={()=>void edit(command)}>Use {selected.mask?"Mask":"Image"}</Button>}
-        <Button size="sm" variant="ghost" onClick={()=>setDetail(detail==="uses"?undefined:"uses")}>Find Uses</Button>
-        {!selected.mask && <Button size="sm" variant="ghost" disabled={disabled} onClick={()=>setDetail("replace")}>Replace Image</Button>}
-        {imported && stock && <Button size="sm" variant="ghost" disabled={disabled} onClick={()=>void edit({command:"image-restore",asset:selected.id})}>Reset Asset to Original</Button>}
+        {command && <Button size="sm" variant="outline" disabled={disabled} onClick={()=>void edit(command)}>
+          <Check data-icon="inline-start" aria-hidden/>Use {selected.mask?"Mask":"Image"}
+        </Button>}
+        <Button size="sm" variant="ghost" onClick={()=>setDetail(detail==="uses"?undefined:"uses")}>
+          <Search data-icon="inline-start" aria-hidden/>Find Uses
+        </Button>
+        {!selected.mask && <Button size="sm" variant="ghost" disabled={disabled} onClick={()=>setDetail("replace")}>
+          <Replace data-icon="inline-start" aria-hidden/>Replace Image
+        </Button>}
+        {imported && stock && <Button size="sm" variant="ghost" disabled={disabled} onClick={()=>void edit({command:"image-restore",asset:selected.id})}>
+          <RotateCcw data-icon="inline-start" aria-hidden/>Reset Asset to Original
+        </Button>}
         {imported && !stock &&
           <Button size="sm" variant="ghost" disabled={disabled || uses.length>0} title={uses.length?"Remove the listed uses before deleting this image.":undefined}
-            onClick={()=>void edit({command:"image-delete",asset:selected.id})}>Delete Image</Button>}
+            onClick={()=>void edit({command:"image-delete",asset:selected.id})}><Trash2 data-icon="inline-start" aria-hidden/>Delete Image</Button>}
       </div>
       {detail && <><h3>Uses ({formatStudioNumber(uses.length)})</h3>
         {uses.length?<ul aria-label="Image uses">{uses.map(({owner,field,scope})=><li key={JSON.stringify([owner,field,scope])} className="mb-1 break-all">
           <strong>{saved.sharedDesigns[owner]?.name??saved.editor[owner]?.["core.name"]??saved.instances[owner]?.name??owner}</strong>
           {(saved.sharedDesigns[owner] || saved.instances[owner] || saved.editor[owner]?.["core.name"]) && <div>{owner}</div>}
           <div>{scope} · {field}</div></li>)}</ul>:<p>No uses</p>}
-        {detail==="replace" && <Button size="sm" disabled={disabled} onClick={()=>void edit({command:"image-replace",asset:selected.id})}>Choose Replacement</Button>}</>}
+        {detail==="replace" && <Button size="sm" disabled={disabled} onClick={()=>void edit({command:"image-replace",asset:selected.id})}>
+          <FolderOpen data-icon="inline-start" aria-hidden/>Choose Replacement
+        </Button>}</>}
     </section>,properties)}
   </section>
 }

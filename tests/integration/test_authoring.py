@@ -403,6 +403,74 @@ class AuthoringTransactions(unittest.TestCase):
                 self.assertEqual(edit("redo")["revision"], 4)
                 self.assertEqual(open_record(folder, "commands")["cursor"], 2)
 
+    def test_publication_keeps_the_exact_validated_previous_record(self):
+        folder, edit = self.journal_fixture("previous-record")
+        owner = ROW_IDS[0]
+        edit("rename", element=owner, value="Game options")
+        primary = folder / "installation.json"
+        previous = folder / "installation.previous.json"
+        original = b" \n" + primary.read_bytes()
+        primary.write_bytes(original)
+        undone = edit("undo")
+        self.assertEqual(previous.read_bytes(), original)
+        self.assertFalse(undone["history"][0]["applied"])
+        undone_bytes = primary.read_bytes()
+        redone = edit("redo")
+        self.assertEqual(previous.read_bytes(), undone_bytes)
+        self.assertEqual(redone["editor"][owner]["core.name"], "Game options")
+
+    def test_previous_record_write_failure_can_retry_once(self):
+        from authoring import JournalWriteFailed, PENDING_WRITE, repair_write
+
+        identity = "previous-record-retry"
+        folder, edit = self.journal_fixture(identity)
+        owner = ROW_IDS[0]
+        edit("rename", element=owner, value="Game options")
+        primary = folder / "installation.json"
+        previous = folder / "installation.previous.json"
+        original, prior = primary.read_bytes(), previous.read_bytes()
+        with patch("authoring.write_authoring_bytes", side_effect=OSError("previous copy is unavailable")):
+            with self.assertRaises(JournalWriteFailed) as raised:
+                edit("undo")
+        prepared = raised.exception.prepared
+        self.assertIsNotNone(prepared)
+        self.assertEqual(primary.read_bytes(), original)
+        self.assertEqual(previous.read_bytes(), prior)
+        self.assertTrue((folder / PENDING_WRITE).is_file())
+        restored = repair_write(folder.parent, dict(identity=identity, revision=1, token=prepared), False, None)
+        self.assertEqual(restored["revision"], 2)
+        self.assertFalse(restored["history"][0]["applied"])
+        self.assertEqual(previous.read_bytes(), original)
+        self.assertFalse((folder / PENDING_WRITE).exists())
+
+    def test_recovery_archive_preserves_pending_bytes_under_a_long_path(self):
+        from authoring import PENDING_WRITE, archive_pending
+        from storage import windows_io_path
+
+        parent = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        root = parent / ("x" * max(1, 165 - len(str(parent)) - 1))
+        folder = root / ".vice-city-studio"
+        folder.mkdir(parents=True)
+        identity = "long-recovery-archive"
+        open_record(folder, identity)
+        primary = folder / "installation.json"
+        original = primary.read_bytes()
+        pending = folder / PENDING_WRITE
+        partial = b'{"version":1,"state":'
+        pending.write_bytes(partial)
+        digest = hashlib.sha256(partial).hexdigest()
+        archive = folder / ("recovery-pending-edit-" + digest + ".json")
+        if os.name == "nt":
+            self.assertLess(len(str(primary)), 260)
+            self.assertGreater(len(str(archive)), 260)
+        archive = windows_io_path(archive)
+        self.addCleanup(archive.unlink, missing_ok=True)
+        state = archive_pending(root, dict(identity=identity, revision=0, digest=digest))
+        self.assertEqual(state["revision"], 0)
+        self.assertEqual(primary.read_bytes(), original)
+        self.assertEqual(archive.read_bytes(), partial)
+        self.assertFalse(pending.exists())
+
     def test_ambiguous_journal_input_is_preserved_for_recovery(self):
         folder, edit = self.journal_fixture("journal-input")
         edit("rename", element=ROW_IDS[0], value="Game options")

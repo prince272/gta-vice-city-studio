@@ -1535,7 +1535,7 @@ async function inspectorVisualPickers(){
   const panel=properties(),search=panel.getByLabel("Search Properties")
   const first=menu+"/entry/0",second=menu+"/entry/1"
   const faces=await fontLibrary.listFaces()
-  const family=field("Font Family"),font=button(page,"Font"),editFont=button(page,"Edit Font")
+  const family=field("Font Family"),font=button(page,"Font")
   async function expanded(control,open,key="Enter"){
     if((await control.getAttribute("aria-expanded")==="true")!==open)await control.press(key)
     await until(async()=>await control.getAttribute("aria-expanded")===String(open),"Set disclosure "+open)
@@ -1569,6 +1569,7 @@ async function inspectorVisualPickers(){
   await expanded(button(page,"Layout"),false)
   await expanded(button(page,"Content"),false)
   await expanded(font,true)
+  await expanded(button(page,"Font Scale"),true)
   for(const theme of ["Light","Dark"]){
     await button(page,"Theme").click()
     await page.getByRole("menuitemradio",{name:theme,exact:true}).click()
@@ -1614,11 +1615,12 @@ async function inspectorVisualPickers(){
       assert.equal(await appearance.getAttribute("aria-expanded"),"true")
       const collapsed=await button(page,"Position").evaluate(node=>getComputedStyle(node).backgroundColor)
       assert.notEqual(header.background,collapsed)
-      assert.equal(await panel.locator('[data-property-id="text.face"] canvas').count(),0)
+      assert.equal(await panel.locator('[data-property-id="text.face"] canvas[data-font-sample]').count(),1)
       assert.equal(await family.evaluate(node=>getComputedStyle(node).fontFamily),await search.evaluate(node=>getComputedStyle(node).fontFamily))
       const aligned=await panel.evaluate(node=>{
-        const fontFields=node.querySelector(".property-font-fields")
-        const rows=[...node.querySelectorAll('.property-font-fields .property-row, [data-property-id="text.font"], [data-property-id="text.scaleX"]')]
+        const fontTrigger=node.querySelector('.property-compound-trigger[aria-label="Font"]')
+        const fontFields=document.getElementById(fontTrigger.getAttribute("aria-controls"))
+        const rows=[...fontFields.querySelectorAll(".property-row"),...node.querySelectorAll('[data-property-id="text.font"], [data-property-id="text.scaleX"], [data-property-id="text.scaleY"]')]
         return rows.map(row=>{
           const label=row.querySelector('[data-slot="field-label"]'),style=getComputedStyle(label)
           const box=label.getBoundingClientRect(),bounds=row.getBoundingClientRect()
@@ -1628,22 +1630,22 @@ async function inspectorVisualPickers(){
             inFont:fontFields.contains(row),top:bounds.top,bottom:bounds.bottom,valueLeft:value.left,valueRight:value.right,
             full:Math.abs(value.left-bounds.left)<=1 && Math.abs(value.right-bounds.right)<=1,
             contained:!body || bounds.top>=body.top-1 && bounds.bottom<=body.bottom+1,
-            stacked:value.top-box.bottom>=7 && value.top-box.bottom<=9 && Math.abs(value.left-box.left)<=1,
-            beside:box.right<=value.left+1 && Math.abs(box.y+box.height/2-value.y-value.height/2)<2}
+            stacked:value.top-box.bottom>=-0.5 && value.top-box.bottom<=9 && Math.abs(value.left-box.left)<=1}
         })
       })
-      assert.deepEqual(aligned.map(row=>row.name),["Family","Weight","Style","Size","Style Preset","Scale X"])
+      assert.deepEqual(aligned.map(row=>row.name),["Family","Weight","Style","Size","Style Preset","X","Y"])
       assert.ok(aligned.every(row=>row.labelHeight<=row.line+1 && row.size<header.size && row.contained),JSON.stringify(aligned))
-      assert.ok(aligned.slice(1).every((row,i)=>row.top>=aligned[i].bottom-1),JSON.stringify(aligned))
+      assert.ok(aligned.slice(1,-1).every((row,i)=>row.top>=aligned[i].bottom-1),JSON.stringify(aligned))
       const fontRows=aligned.filter(row=>row.inFont)
       assert.equal(fontRows.length,4)
       for(const row of fontRows){
-        assert.ok(pixels===320?row.stacked && row.full:row.beside,JSON.stringify(row))
+        assert.ok(row.stacked && row.full,JSON.stringify(row))
         assert.ok(Math.abs(row.valueLeft-fontRows[0].valueLeft)<=1 && Math.abs(row.valueRight-fontRows[0].valueRight)<=1,JSON.stringify(fontRows))
       }
-      assert.ok(aligned.find(row=>row.name==="Style Preset").beside)
-      const scale=aligned.find(row=>row.name==="Scale X")
-      assert.ok(scale.stacked && scale.full)
+      assert.ok(aligned.find(row=>row.name==="Style Preset").stacked)
+      const [scaleX,scaleY]=aligned.slice(-2)
+      assert.ok(scaleX.stacked && scaleX.full && scaleY.stacked && scaleY.full)
+      assert.ok(Math.abs(scaleX.top-scaleY.top)<=1 && scaleX.valueRight<scaleY.valueLeft)
       const geometry=await panel.evaluate(node=>({width:node.getBoundingClientRect().width,overflow:node.scrollWidth-node.clientWidth}))
       assert.ok(geometry.overflow<=1)
       const capture=path.join(run,`inspector-${theme.toLowerCase()}-${pixels}.png`)
@@ -1722,26 +1724,25 @@ async function inspectorVisualPickers(){
   evidence.checks.push({action:"Cancelled filter and restored committed face",duringClose:escapeValue,afterClose:await family.inputValue()})
   assert.deepEqual(await record(),pristine)
   check("Plain selected name, distinct in-menu rasters, decorative label, legible search and write-free Escape")
-  await editFont.press("Space")
-  const dialog=page.getByRole("dialog")
-  await dialog.getByRole("combobox",{name:"Font Family",exact:true}).waitFor()
+  assert.equal(await button(panel,"Edit Font").count(),0)
+  assert.equal(await page.getByRole("dialog",{name:"Font",exact:true}).count(),0)
   assert.equal(await page.getByRole("combobox",{name:"Font Family",exact:true}).count(),1)
-  await ink(dialog.locator("[data-font-sample]"))
-  await page.keyboard.press("Escape")
-  await until(()=>editFont.evaluate(node=>node===document.activeElement),"Return focus to Edit Font")
+  await ink(panel.locator('[data-property-id="text.face"] [data-font-sample]'))
+  await field("Font Size").press("Escape")
+  await until(()=>font.evaluate(node=>node===document.activeElement),"Return focus to the Font disclosure")
   await expanded(font,false)
   await search.fill("Font Weight")
   await field("Font Weight").waitFor({state:"visible"})
   await search.fill("")
   assert.equal(await font.getAttribute("aria-expanded"),"false")
   assert.deepEqual(await record(),pristine)
-  check("One focused editor with a larger specimen, focus return and restored disclosure after search")
+  check("One inline editor with a specimen, focus return and restored disclosure after search")
   await expanded(font,true)
   const assigned=await transact("Choose Kaushan Script on the first caption","set",()=>choose("Font Family","Kaushan Script Regular"))
   const scriptFace=faces.find(face=>face.family==="Kaushan Script" && face.style==="Regular").id
   assert.equal(assigned.overrides[first]["text.face"],scriptFace)
   await until(async()=>await family.inputValue()==="Kaushan Script Regular","Show the newly selected face in Studio text")
-  assert.equal(await panel.locator('[data-property-id="text.face"] canvas').count(),0)
+  assert.equal(await panel.locator('[data-property-id="text.face"] canvas[data-font-sample]').count(),1)
   const chosen=await designRaster(page)
   await transact("Undo family","set",()=>button(page,"Undo").click(),-1)
   await transact("Redo family","set",()=>button(page,"Redo").click())

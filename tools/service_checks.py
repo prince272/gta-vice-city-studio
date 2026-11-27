@@ -85,6 +85,8 @@ PRODUCT_SUITES = (
           "tests/integration/colour-channels.test.mjs", ("src/studio/renderer/components/ui/color-picker.tsx",)),
     Suite("canvas-snapping", "Project grid, guide, spacing and constrained resize targets into the active gesture",
           "tests/integration/canvas-snapping.test.mjs", ("src/designer/canvas-snapping.ts", "src/core/drawing-guides.ts")),
+    Suite("canvas-selection-geometry", "Outer caption geometry and projected resize grips",
+          "tests/integration/canvas-selection-geometry.test.mjs", ("src/designer/canvas-selection.ts", "src/core/menu-document.ts")),
     Suite("texture-validation", "Validate native textures and imported PNG pixels before authoring",
           "tests/integration/test_texture_validation.py", ("tools/installation.py", "src/services/image_resources.py", "src/services/imported_images.py")),
 )

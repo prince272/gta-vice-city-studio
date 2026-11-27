@@ -50,7 +50,7 @@ import {observeDesignViewport,paintDesignForeground,prepareDesignDetail} from ".
 import { defaultMenuFontSize, resolveCaption, type CaptionLines } from "../../core/menu-caption"
 import { colourHex, type Rgba8 } from "../../core/menu-appearance"
 import { statisticsFrame,briefsFrame, clearBorderFrame, frameCorners, frameOwners, framePerimeter, type FramePoint } from "../../core/menu-frame"
-import {clippedSelectionBounds,dragRectangle,marqueeOwners,type SelectionRegion} from "../../designer/canvas-selection"
+import {dragRectangle,marqueeOwners,projectSelectionBox,selectionGrip,type SelectionRegion} from "../../designer/canvas-selection"
 import {mainHighlight,mainHighlightShadow,type HighlightReadout} from "../../core/menu-highlight"
 import {startMenuClock,advanceMenuClock} from "./menu-preview-clock"
 import {mainCursor,mainCursorShadow,mainCursorSprite,cursorRectangles,type CursorAppearance} from "../../core/menu-cursor"
@@ -1315,14 +1315,14 @@ type TransformTarget={
 }
 type HandleGesture=PointerDelta & {
   kind:"selection-transform";ids:string[]
-  box:LayoutBox;targets:TransformTarget[];ownerPivot?:Point;source?:{owner:string;angle:number;pivot:Point};handle:readonly [ResizeAxis,ResizeAxis]|"rotate";start:Point;pointerToLocal:DOMMatrix
+  box:LayoutBox;targets:TransformTarget[];source?:{owner:string;angle:number;pivot:Point};handle:readonly [ResizeAxis,ResizeAxis]|"rotate";start:Point;pointerToLocal:DOMMatrix
 }
 function linear(matrix:DOMMatrix){
   return new DOMMatrix([matrix.a,matrix.b,matrix.c,matrix.d,0,0])
 }
 function transformAt(gesture:HandleGesture):TransformCommand{
   const {box,targets,handle}=gesture
-  const center=gesture.source?.pivot??gesture.ownerPivot??{x:box.x+box.width/2,y:box.y+box.height/2}
+  const center=gesture.source?.pivot??{x:box.x+box.width/2,y:box.y+box.height/2}
   const delta=gesture.pointerToLocal.transformPoint({x:gesture.dx,y:gesture.dy})
   const from=gesture.start
   const radians=Math.atan2(from.y+delta.y-center.y,from.x+delta.x-center.x)-Math.atan2(from.y-center.y,from.x-center.x)
@@ -1531,8 +1531,6 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   const [captionInk,setCaptionInk]=useState<Record<string,InkBounds>>({})
   const inkSurface=useRef<HTMLCanvasElement|null>(null)
   const inkDetail=useRef<HTMLCanvasElement|null>(null)
-  const selectionMask=useRef<OffscreenCanvas|null>(null)
-  const measuredClips=useRef(new Map<string,{key:string;bounds?:LayoutBox}>())
   const [sourceGeometry,setSourceGeometry]=useState<{key:string;shapes:Record<string,SourceOutline>}>()
   const sourceKey=JSON.stringify([identity,revision,preview.width,preview.height])
   const inspectSource=!interactionPreview && selectionIds.some(id=>
@@ -1930,109 +1928,70 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   const selectedBox=interactionPreview?undefined:visualBoxes.get(selected)
   const selectionMatrix=selectedBox?.matrix && linear(selectedBox.matrix)
   const selectionAxes=linear(layerFrames.get(selected)??new DOMMatrix()).multiply(selectionMatrix??new DOMMatrix())
-  // A transparent Container's selection bounds enclose descendant geometry;
-  // an empty Container exposes only its editor origin handle.
-  const croppedOutlines=new Set<string>()
-  function boundsForSelection(ids:readonly string[],layout=false){
-    let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity
-    function include(owner:string,origin:Point,size:Extent,shape?:DOMMatrix){
-      const frame=layerFrames.get(owner)
-      let corners:FramePoint[]=([[0,0],[1,0],[1,1],[0,1]] as const).map(([u,v])=>{
-        const x=origin.x+u*size.width,y=origin.y+v*size.height
-        const local=shape?.transformPoint({x,y})??{x,y}
-        const point=frame?.transformPoint(local)??local
-        return [point.x,point.y]
-      })
-      if(!layout && owner && corners.some(([x,y])=>x<0 || y<0 || x>preview.width || y>preview.height)){
-        croppedOutlines.add(owner)
-        corners=clipPerimeter(corners,preview.width,preview.height)
-        if(!corners.length)return
-      }
-      let x0=Math.min(...corners.map(p=>p[0])),y0=Math.min(...corners.map(p=>p[1]))
-      let x1=Math.max(...corners.map(p=>p[0])),y1=Math.max(...corners.map(p=>p[1]))
-      const clips=ownerClips.get(owner)
-      if(!layout && clips?.length){
-        const mask=selectionMask.current??=new OffscreenCanvas(1,1)
-        const ctx=mask.getContext("2d",{willReadFrequently:true})!
-        // Every ancestor clip is a convex, possibly rotated, rounded rectangle.
-        if(clips.some(clip=>corners.some(([x,y])=>!ctx.isPointInPath(clip,x,y)))){
-          croppedOutlines.add(owner)
-          const key=JSON.stringify([preview.width,preview.height,corners,clips.map(clip=>clipShapes.get(clip))])
-          let measured=measuredClips.current.get(owner)
-          if(measured?.key!==key){
-            const path=new Path2D()
-            path.moveTo(...corners[0])
-            for(const corner of corners.slice(1))path.lineTo(...corner)
-            path.closePath()
-            const bounds=clippedSelectionBounds(mask,{path,clips,bounds:{x:x0,y:y0,width:x1-x0,height:y1-y0}},preview)
-            measured={key,bounds}
-            if(measuredClips.current.size>=256)measuredClips.current.clear()
-            measuredClips.current.set(owner,measured)
-          }
-          if(!measured.bounds)return
-          x0=Math.max(x0,measured.bounds.x);y0=Math.max(y0,measured.bounds.y)
-          x1=Math.min(x1,measured.bounds.x+measured.bounds.width);y1=Math.min(y1,measured.bounds.y+measured.bounds.height)
-        }
-      }
-      if(x1<=x0 || y1<=y0)return
-      left=Math.min(left,x0);top=Math.min(top,y0);right=Math.max(right,x1);bottom=Math.max(bottom,y1)
+  const backgroundFrame=backgroundBox && imageLayouts.background.visible!==false?{
+    ...backgroundBox,matrix:(contentFrame??new DOMMatrix()).multiply(
+      imageRectMatrix(backgroundBox,backgroundBox,imageExtent,imageLayouts.background.transform)??new DOMMatrix()),
+  }:undefined
+  const projectedOuterBoxes=new Map<string,LayoutBox>()
+  function outerBounds(owner:string){
+    if(projectedOuterBoxes.has(owner))return projectedOuterBoxes.get(owner)
+    const box=visualBoxes.get(owner)
+    const parent=layerFrames.get(owner)
+    const result=owner===mainBackdrop?(drawableBackdrop?projectSelectionBox({x:0,y:0,...preview},backdropFrame):undefined):
+      owner===mainBackground?(backgroundFrame && projectSelectionBox(backgroundFrame,backgroundFrame.matrix)):
+      box?projectSelectionBox(box,parent && box.matrix?parent.multiply(box.matrix):box.matrix??parent):
+      sourceShapes[owner]?.box
+    if(result && result.width>0 && result.height>0){
+      projectedOuterBoxes.set(owner,result)
+      return result
     }
-    const children=[...ids]
-    const seen=new Set<string>()
-    while(children.length){
-      const child=children.pop()!
-      if(seen.has(child) || hidden(child))continue
-      seen.add(child)
-      if(child===mainBackdrop){
-        if(drawableBackdrop)include(child,{x:0,y:0},preview,backdropFrame)
-        continue
-      }
-      if(structuralContainer(child)){
-        const box=visualBoxes.get(child)
-        const ownBox=box && (fixedContainer(child) || (containerFields[child]?.["layout.flow"]??containerOriginals[child]?.["layout.flow"]??0)>0)
-        if(box && ownBox)include(child,box,box,box.matrix)
-        if(!ownBox || !layout && (ids.length>1 || child!==ids[0]))children.push(...hierarchy.children[child])
-        continue
-      }
-      if(!layout && isContainer(child) && (ids.length>1 || child!==ids[0]))children.push(...hierarchy.children[child])
-      children.push(...hierarchy.parts[child]??[])
-      const source=sourceShapes[child]
-      if(source)include("",source.box,source.box)
-      if(!layout && (rowsByOwner.has(child) || movable(child) && headingLayers.has(child))){
-        const ink=captionInk[child]
-        if(ink)include("",{x:ink.left,y:ink.top},{width:ink.right-ink.left,height:ink.bottom-ink.top})
-        continue
-      }
-      const box=visualBoxes.get(child)
-      if(box)include(child,box,box,box.matrix)
-    }
-    if(left===Infinity){
-      if(ids.length!==1 || hidden(ids[0]) || croppedOutlines.has(ids[0]) || !containerWorld.has(ids[0]) || hierarchy.children[ids[0]]?.length)return
-      const origin=spaceToPixels.multiply(containerWorld.get(ids[0])!).transformPoint({x:0,y:0})
-      const edge=12/zoom
-      return {x:origin.x-edge/2,y:origin.y-edge/2,width:edge,height:edge}
-    }
-    return {x:left,y:top,width:right-left,height:bottom-top}
   }
-  const fixedCaption=(selectedRow || movable(selected) && headingLayers.get(selected)?.headingBounds) && movable(selected) && extent(selected)?.sizing===SizingMode.Fixed
+  // A Free/Hug structural group resizes its descendants as a unit. A
+  // fixed or flowed Container uses its resolved outer layout rectangle.
+  function boundsForSelection(ids:readonly string[]){
+    let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity
+    const owners=[...ids]
+    const seen=new Set<string>()
+    while(owners.length){
+      const owner=owners.pop()!
+      if(seen.has(owner) || hidden(owner))continue
+      seen.add(owner)
+      if(structuralContainer(owner) && !fixedContainer(owner) &&
+          (containerFields[owner]?.["layout.flow"]??containerOriginals[owner]?.["layout.flow"]??0)===0){
+        owners.push(...hierarchy.children[owner])
+        continue
+      }
+      const box=outerBounds(owner)
+      if(!box){
+        // Source composites such as the Game Cursor have geometry on their parts.
+        if(owner!==mainBackdrop)owners.push(...hierarchy.parts[owner]??[])
+        continue
+      }
+      left=Math.min(left,box.x);top=Math.min(top,box.y)
+      right=Math.max(right,box.x+box.width);bottom=Math.max(bottom,box.y+box.height)
+    }
+    if(left<right && top<bottom)return {x:left,y:top,width:right-left,height:bottom-top}
+    if(ids.length!==1 || hidden(ids[0]) || !containerWorld.has(ids[0]) || hierarchy.children[ids[0]]?.length)return
+    // Empty structural groups expose an editor origin grip.
+    const origin=spaceToPixels.multiply(containerWorld.get(ids[0])!).transformPoint({x:0,y:0})
+    const edge=12/zoom
+    return {x:origin.x-edge/2,y:origin.y-edge/2,width:edge,height:edge}
+  }
   const aggregate=selectionIds.length>1 || structuralContainer(selected) || inspectSource || !!selectedRow || movable(selected) && headingLayers.has(selected)
-  const groupBounds=interactionPreview || !aggregate?undefined:boundsForSelection(selectionIds)
-  const handleBounds=groupBounds??(!interactionPreview && (selectedImage || selected===mainLogo || selectedRow || movable(selected) && headingLayers.has(selected))?boundsForSelection([selected]):undefined)
-  const croppedSingle=!aggregate && croppedOutlines.has(selected)
+  const handleBounds=interactionPreview?undefined:boundsForSelection(selectionIds)
+  const groupBounds=aggregate?handleBounds:undefined
   const singleFrame=selectedBox && (layerFrames.get(selected)??new DOMMatrix()).multiply(selectedBox.matrix??new DOMMatrix())
-  const resizeBounds=!interactionPreview && fixedCaption && selectionIds.length===1?boundsForSelection(selectionIds,true):groupBounds
   const rotationAnchor=handleBounds && {x:handleBounds.x+handleBounds.width/2,y:handleBounds.y}
-  if(rotationAnchor && !aggregate && !croppedSingle && selectedBox && singleFrame){
+  if(rotationAnchor && !aggregate && selectedBox && singleFrame){
     // Intersect a vertical line through the centre with the rotated outline.
-    const {x,y,width,height}=selectedBox
-    const corners=[[x,y],[x+width,y],[x+width,y+height],[x,y+height]].map(([x,y])=>singleFrame.transformPoint({x,y}))
+    const corners=([[-1,-1],[1,-1],[1,1],[-1,1]] as const).map(handle=>selectionGrip(selectedBox,handle,singleFrame))
     const crossings=corners.flatMap((a,i)=>{
       const b=corners[(i+1)%4],t=(rotationAnchor.x-a.x)/(b.x-a.x)
       return t>=0 && t<=1?[a.y+t*(b.y-a.y)]:[]
     })
     if(crossings.length)rotationAnchor.y=Math.min(...crossings)
   }
-  const transformRoots=(handleBounds || resizeBounds) && selectionIds.every(id=>movable(id) && !locked(id) && hierarchy.available.includes(id))?
+  const transformRoots=handleBounds && selectionIds.every(id=>movable(id) && !locked(id) && hierarchy.available.includes(id))?
     hierarchyMoveRoots(hierarchy,selectionIds).filter(movable):[]
   const backdropGrip=selectionIds.length===1 && selected===mainBackdrop
   const gripUnits=backdropGrip?{x:backdropProjection.x.scale,y:backdropProjection.y.scale}:{x:scaleX,y:scaleY}
@@ -2057,8 +2016,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
     while(pending.length){
       const id=pending.pop()!
       if(resizing && id===mainBackground){
-        const visible=boundsForSelection([id])
-        if(!visible || !backgroundBox || imageExtent.sizing!==SizingMode.Fixed || !imageExtent.width || !imageExtent.height)return []
+        if(!backgroundFrame || !backgroundBox || imageExtent.sizing!==SizingMode.Fixed || !imageExtent.width || !imageExtent.height)return []
         const fields={...containerOriginals[id],...containerFields[id]}
         const parent=contentFrame??new DOMMatrix()
         const childFrame=parent.scale(childUnit.x,childUnit.y)
@@ -2096,7 +2054,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
       const frame=linear(new DOMMatrix(hierarchy.frames[id]?[...hierarchy.frames[id]]:undefined))
       const nativeScale={x:projection.x.scale,y:projection.y.scale}
       const local=frame.scale(1/nativeScale.x,1/nativeScale.y)
-      const visual=container && !measuredContainer?undefined:boundsForSelection([id],true)
+      const visual=container && !measuredContainer?undefined:outerBounds(id)
       if(!container && !visual)return []
       const fields={...containerOriginals[id],...containerFields[id]}
       const center=container && (!resizing || !measuredContainer)?containerWorld.get(id)!.transformPoint({
@@ -2118,10 +2076,10 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   }
   const sourceRotation=selectionIds.length===1 && !locked(selected) && (!geometryScope || geometryScope.eligible(selected,"rotate"))?sourceShapes[selected]:undefined
   const rotationTargets=targetsFor(false)
-  const resizeTargets=aggregate?targetsFor(true):[]
+  const resizeTargets=groupBounds?targetsFor(true):[]
   function captureSnap(ids:readonly string[],handle?:Point,resizeAxes?:SnapScene["resizeAxes"]):SnapScene|undefined{
     if(!view.snapObjects && !view.snapGuides && !view.snapGrid && view.smartGuides===false)return
-    const box=boundsForSelection([...ids])
+    const box=boundsForSelection(ids)
     if(!box)return
     const excluded=new Set(ids)
     for(const id of visualOrder)if(excluded.has(hierarchy.parents[id]))excluded.add(id)
@@ -2213,7 +2171,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   }
   function beginTransform(event:React.PointerEvent,handle:HandleGesture["handle"],targets:TransformTarget[]){
     const canvas=surface.current
-    const box=handle==="rotate"?handleBounds:resizeBounds
+    const box=handle==="rotate"?handleBounds:groupBounds
     if(!canvas || !box || (!targets.length && sourceRotation?.angle===undefined) || drag || marquee || committing.current || held.current || pendingKeys.length || !event.isPrimary || event.button!==0)return
     event.preventDefault()
     canvas.focus()
@@ -2228,17 +2186,15 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
     const pointerToLocal=linear(local).scale(preview.width/rect.width,preview.height/rect.height)
     const start=local.transformPoint({x:(event.clientX-rect.left)*preview.width/rect.width,y:(event.clientY-rect.top)*preview.height/rect.height})
     const corner=local.transformPoint(box)
-    const ownerPivot=handle==="rotate" && selectionIds.length===1 && (croppedSingle || selectedRow || movable(selected) && headingLayers.has(selected))?targets[0]?.center:undefined
     let snap:SnapScene|undefined,cornerAxes:SnapScene["resizeAxes"]
     if(handle!=="rotate"){
       const [hx,hy]=handle
       const constrained=!hx || !hy || targets.some(t=>t.uniform)
       const basis={x:{x:box.width,y:0},y:{x:0,y:box.height},handle:{x:hx,y:hy}}
       if(hx && hy)cornerAxes=basis
-      snap=captureSnap(selectionIds,{x:box.x+(hx+1)*box.width/2,y:box.y+(hy+1)*box.height/2},
-        constrained?basis:undefined)
+      snap=captureSnap(selectionIds,selectionGrip(box,handle),constrained?basis:undefined)
     }
-    setDrag({...beginPointer(canvas,event,selected),kind:"selection-transform",handle,targets,source,ownerPivot,snap,cornerAxes,ids:[...selectionIds],
+    setDrag({...beginPointer(canvas,event,selected),kind:"selection-transform",handle,targets,source,snap,cornerAxes,ids:[...selectionIds],
       box:{x:corner.x,y:corner.y,width:box.width/basis.x,height:box.height/basis.y},
       start,pointerToLocal})
   }
@@ -2260,7 +2216,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
       // An empty structural group's screen-sized picking handle is editor chrome.
       if(structuralContainer(id) && !hierarchy.children[id]?.length && !fixedContainer(id))
         return "Give the empty group a fixed layout size before arranging it."
-      const box=boundsForSelection([id],true)
+      const box=boundsForSelection([id])
       if(!box || box.width<=0 || box.height<=0)return "Each selected element needs measured layout bounds."
       const toLocal=captureMove(id).toLocal.scale(scaleX,scaleY)
       const fields=elementNumbers(id)
@@ -2368,8 +2324,11 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
       })
     })
   }
-  const displayedSize=drag?.kind==="selection-transform" && drag.handle!=="rotate" && resizeBounds?
-    {width:resizeBounds.width/scaleX,height:resizeBounds.height/scaleY}:resized
+  const resizingOwner=drag?.kind==="selection-transform" && drag.handle!=="rotate" && drag.ids.length===1 &&
+    drag.ids[0]===drag.targets[0]?.id?drag.targets[0].id:undefined
+  const displayedSize=drag?.kind==="selection-transform" && drag.handle!=="rotate" && groupBounds?
+    resizingOwner?(arranging?.sizes.get(resizingOwner)??extent(resizingOwner)):
+      {width:groupBounds.width/gripUnits.x,height:groupBounds.height/gripUnits.y}:resized
   const hitFor=(row:DesignTextRow)=>{
     const settings=hitSettings(row.id)
     const top=settings.mode===HitArea.Source?0:row.button?.top??row.presentation?.top??0
@@ -2470,7 +2429,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
       const area=new Path2D()
       area.rect(0,0,preview.width,preview.height)
       path.addPath(area,backdropFrame??new DOMMatrix())
-      const bounds=boundsForSelection([owner])
+      const bounds=outerBounds(owner)
       if(bounds)return {owner,path,clips,bounds}
     }
     if(outline){
@@ -2491,9 +2450,9 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
     const shape=new Path2D()
     shape.rect(box.x,box.y,box.width,box.height)
     const frame=layerFrames.get(owner)??new DOMMatrix()
-    path.addPath(shape,box.matrix?frame.multiply(box.matrix):frame)
-    const bounds=boundsForSelection([owner],!paintedCaption)
-    if(bounds)return {owner,path,clips,bounds}
+    const matrix=box.matrix?frame.multiply(box.matrix):frame
+    path.addPath(shape,matrix)
+    return {owner,path,clips,bounds:projectSelectionBox(box,matrix)}
   }
   const clipCandidates=declaredFocus.filter(id=>ownerClips.has(id))
   // A hover or inspector redraw can reuse the mask result until a shape, clip or viewport changes.
@@ -3074,12 +3033,6 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
     const stop=surface.current && observeDesignViewport(surface.current,repaint)
     return ()=>{active=false;cancelAnimationFrame(animationFrame);stop?.()}
   },[identity,revision,inspectSource,sourceKey,arranging,visualOrder,hierarchy,containerFields,containerOriginals,x,y,logoOrigin.x,logoOrigin.y,logoAnchorX,logoAnchorY,logoOpacity,images,imageLayouts,authoredImages,backdrop,backdropGroup,spillSurface,highlight,measureHighlight,inspectHighlight,cursor,headings,previousScreen,previousPromptState,previousAudioUnavailable,sourceFocusRow,previousTypeSignature,dictionary,english,rows,drag,keyPreview,pendingKeys,preview,zoom,panX,panY,logoSize?.width,logoSize?.height,interactionPreview,focused,eligibleFocus])
-  const resizeFrame=resizeBounds && !!resizeTargets.length && <div className="design-resize-frame" aria-hidden="true"
-    style={groupBounds?{left:(resizeBounds.x-groupBounds.x)*zoom,top:(resizeBounds.y-groupBounds.y)*zoom,
-      width:resizeBounds.width*zoom,height:resizeBounds.height*zoom}:overlay("",resizeBounds.x,resizeBounds.y,resizeBounds.width,resizeBounds.height)}>
-    {resizeHandles.map(([hx,hy])=><span key={hx+","+hy} className="design-resize-handle" data-resize-handle={hx+","+hy}
-      style={{left:`${50*(hx+1)}%`,top:`${50*(hy+1)}%`,cursor:resizeCursors[(Math.round(Math.atan2(hy,hx)*4/Math.PI)+8)%4]}}
-      onPointerDown={event=>beginTransform(event,[hx,hy],resizeTargets)}/>)}</div>
   return error ? <p role="alert">{error}</p> :
     <><ContextMenu disabled={interactionPreview || !!drag || !!marquee} onOpenChange={open=>{if(!open)setContextTarget(undefined)}}>
       <ContextMenuTrigger render={<AuthoredCanvas hit={(x,y)=>!!hitTest(x,y)} selected={authoredInstance(selected)} ref={surface} data-authored-screen={hierarchy.parent} width={preview.width} height={preview.height} tabIndex={0} aria-label={hierarchy.parent===mainMenu?"Main Menu Design canvas":"Authored elements"}
@@ -3313,7 +3266,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
         if(groupBounds && !inspectSource && (selectionIds.length>1 || structuralContainer(selected)) && movable(selected) && !event.altKey){
           const rect=event.currentTarget.getBoundingClientRect()
           const x=(event.clientX-rect.left)*preview.width/rect.width,y=(event.clientY-rect.top)*preview.height/rect.height
-          if((!fixedCaption || selectionIds.length>1) && x>=groupBounds.x && x<=groupBounds.x+groupBounds.width && y>=groupBounds.y && y<=groupBounds.y+groupBounds.height){
+          if(x>=groupBounds.x && x<=groupBounds.x+groupBounds.width && y>=groupBounds.y && y<=groupBounds.y+groupBounds.height){
             if(!locked(selected))begin(selected)
             return
           }
@@ -3377,22 +3330,23 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
       {alignmentGuides().map(({axis,box})=><span key={axis} aria-hidden="true" className="design-alignment-guide"
         data-axis={axis} style={overlay("",box.x,box.y,box.width,box.height)}/>)}
       {spacingFeedback()}
-      {groupBounds?<div className="design-selection" data-owner={selected} aria-hidden="true"
-        style={overlay("",groupBounds.x,groupBounds.y,groupBounds.width,groupBounds.height)}>{resizeFrame}</div>:resizeFrame}
+      {groupBounds && <div className="design-selection" data-owner={selected} aria-hidden="true"
+        style={overlay("",groupBounds.x,groupBounds.y,groupBounds.width,groupBounds.height)}>
+        {!!resizeTargets.length && resizeHandles.map(([hx,hy])=><span key={hx+","+hy} className="design-resize-handle" data-resize-handle={hx+","+hy}
+          style={{left:`${50*(hx+1)}%`,top:`${50*(hy+1)}%`,cursor:resizeCursors[(Math.round(Math.atan2(hy,hx)*4/Math.PI)+8)%4]}}
+          onPointerDown={event=>beginTransform(event,[hx,hy],resizeTargets)}/>)}
+      </div>}
       {rotationAnchor && (rotationTargets.length>0 || sourceRotation?.angle!==undefined) && <button type="button" aria-label="Rotate selection" className="design-rotation-handle"
         style={overlay("",rotationAnchor.x-12/zoom,rotationAnchor.y-32/zoom,24/zoom,24/zoom)}
         onPointerDown={event=>beginTransform(event,"rotate",rotationTargets)}>
         <RotateCw size={16} aria-hidden="true"/><span className="design-rotation-stem" aria-hidden="true"/>
       </button>}
-      {!aggregate && selectedBox && (!croppedSingle || handleBounds) && <div className="design-selection" data-owner={selected} aria-hidden="true"
-        style={croppedSingle && handleBounds?overlay("",handleBounds.x,handleBounds.y,handleBounds.width,handleBounds.height):
-          overlay(selected,selectedBox.x,selectedBox.y,selectedBox.width,selectedBox.height,selectionMatrix)}>{showResize && resizeHandles.map(handle=>{
+      {!aggregate && selectedBox && handleBounds && <div className="design-selection" data-owner={selected} aria-hidden="true"
+        style={overlay(selected,selectedBox.x,selectedBox.y,selectedBox.width,selectedBox.height,selectionMatrix)}>{showResize && resizeHandles.map(handle=>{
         const [hx,hy]=handle
         const direction=selectionAxes.transformPoint({x:hx,y:hy})
         const cursor=resizeCursors[(Math.round(Math.atan2(direction.y,direction.x)*4/Math.PI)+8)%4]
-        const corner=croppedSingle && singleFrame?.transformPoint({x:selectedBox.x+(hx+1)*selectedBox.width/2,y:selectedBox.y+(hy+1)*selectedBox.height/2})
-        const placement=corner && handleBounds?{left:(corner.x-handleBounds.x)*zoom,top:(corner.y-handleBounds.y)*zoom}:
-          {left:`${50*(hx+1)}%`,top:`${50*(hy+1)}%`,transform:`translate(-50%,-50%) ${selectionAxes.inverse()}`}
+        const placement={left:`${50*(hx+1)}%`,top:`${50*(hy+1)}%`,transform:`translate(-50%,-50%) ${selectionAxes.inverse()}`}
         return <span className="design-resize-handle" key={handle.join(",")} data-resize-handle={handle.join(",")}
           style={{...placement,cursor}}
           onPointerDown={event=>{
@@ -3405,7 +3359,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
             firstClick.current=null
             const bounds=canvas.getBoundingClientRect()
             const saved=basePosition(selected)
-            const grip=singleFrame!.transformPoint({x:selectedBox.x+(hx+1)*selectedBox.width/2,y:selectedBox.y+(hy+1)*selectedBox.height/2})
+            const grip=selectionGrip(selectedBox,handle,singleFrame)
             const constrained=!hx || !hy || (selectedImage?.image.aspectLocked??logoAspectLocked)
             const resizeAxes={x:selectionAxes.transformPoint({x:selectedBox.width,y:0}),
               y:selectionAxes.transformPoint({x:0,y:selectedBox.height}),handle:{x:hx,y:hy}}

@@ -679,9 +679,10 @@ async function cursorPartJourney(){
     const ordinary=await measure()
     assert.ok(Math.abs(ordinary.first.y-ordinary.second.y)<=1 && ordinary.first.x+ordinary.first.width<=ordinary.second.x+1,
       "Both offset axes fit side by side at the comfortable width")
-    await resize(320)
+    await resize(224)
     const narrow=await measure()
-    assert.ok(narrow.second.y>=narrow.first.y+narrow.first.height-1)
+    assert.ok(narrow.second.y>=narrow.first.y+narrow.first.height-1 &&
+      Math.abs(narrow.first.x-narrow.second.x)<=1,JSON.stringify(narrow))
     await disclosure.click()
     await sharedPair()
     assert.equal(await field(yLabel).inputValue(),"-16384.01")

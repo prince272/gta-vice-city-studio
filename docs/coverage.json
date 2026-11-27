@@ -1,5 +1,5 @@
 {
-  "specification": "e7bfd4cebf5d41d2f79c6a2e9bfbcdff285309390294219fef3168ea1ff52f06",
+  "specification": "cb2a0821a0c294b0f4a5589c8203f826bf3cbfd907fdb52218c10d7c26d133dd",
   "source": "Prompt.md (one-based lines; full rows/sections define applicability and expected result)",
   "targets": {
     "A": "Windows Electron Studio, isolated Design and embedded adapted reVC",
@@ -2881,20 +2881,32 @@
       "prerequisite": "See the applicable screen or product acceptance stage",
       "implementation": [
         "tools/patches/studio-diagnostics.patch",
+        "src/designer/canvas-selection.ts",
         "src/designer/container-layout.ts",
         "src/designer/container-scene.ts",
         "src/services/authoring.py",
+        "src/studio/renderer/design-canvas.tsx",
         "src/studio/renderer/element-properties.tsx"
       ],
-      "tests": [],
+      "tests": [
+        "tests/e2e/caption-ink.mjs",
+        "tests/e2e/container-flow.mjs",
+        "tests/e2e/gesture-settlement.mjs",
+        "tests/e2e/selection-transforms.mjs",
+        "tests/integration/canvas-selection-geometry.test.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
       "next": "Verify nested geometry, clipping, input, per-DPI observations, one-transaction transforms and reVC parity.",
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
-          "container-flow"
-        ]
+          "container-flow",
+          "caption-ink",
+          "main-menu-selection-transforms",
+          "main-menu-gesture-settlement"
+        ],
+        "scope": "Stopped Main Menu outer bounds and handles, clipping and picking, nested flow, and transformed or pending gestures. Native scale coverage and embedded parity remain open."
       },
       "runtimeAcceptance": {
         "outcome": "Unverified"
@@ -3120,7 +3132,7 @@
         "requiredAreas": [
           "inspector-visual-pickers"
         ],
-        "scope": "L01/8 visual picker and section checks on stopped Main Menu. Tonal groups, compact labels and selected font name in Studio lettering on the stopped Main Menu."
+        "scope": "L01/9 visual picker and section checks on stopped Main Menu. Tonal groups, stacked fields and the inline font specimen on the stopped Main Menu."
       },
       "runtimeAcceptance": {
         "outcome": "Not Applicable",
@@ -3627,11 +3639,21 @@
       "section": "Technical section 12 — Verify Gate A First, Then Gate B and Whole-Product Completion",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See the applicable screen or product acceptance stage",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/studio/renderer/components/ui/dropdown-menu.tsx",
+        "src/studio/renderer/components/ui/context-menu.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/drawing-guides.tsx"
+      ],
+      "tests": ["tests/e2e/canvas-wheel-verify.mjs"],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Exercise the Main Menu View Options lanes in stopped Studio. Audit remaining menu states, command routes and trailing shortcut lanes for product-wide credit.",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": ["canvas-wheel-controls"],
+        "scope": "Main Menu View Options and Drawing Guides command icons, checks and submenu lanes in Light and Dark."
+      }
     },
     "A/case/ICONLIB-04": {
       "gate": "A",
@@ -3752,12 +3774,23 @@
         "src/studio/renderer/backdrop-preview.tsx",
         "src/studio/renderer/highlight-preview.tsx",
         "src/studio/renderer/mouse-sample-menu.tsx",
-        "src/studio/renderer/components/ui/dropdown-menu.tsx"
+        "src/studio/renderer/components/ui/dropdown-menu.tsx",
+        "src/studio/renderer/components/ui/context-menu.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/drawing-guides.tsx",
+        "src/studio/renderer/navigation-map.tsx",
+        "src/studio/renderer/features/interface-tool/elements/elements.tsx",
+        "src/studio/renderer/graphics-sample-menu.tsx"
       ],
-      "tests": [],
+      "tests": ["tests/e2e/canvas-wheel-verify.mjs"],
       "evidence": [],
       "result": "Not Run",
-      "next": "Main Menu transition, highlight, cursor and Mouse sample entries now supply decorative Lucide icons while retaining native selection indicators. Inspect all remaining command routes, state/shortcut lanes, collision and Windows theme/scale obligations."
+      "next": "The Main Menu View Options tests measure decorative command icons and guide actions. Observe remaining menu routes and justified value-list exceptions in stopped Studio.",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": ["canvas-wheel-controls"],
+        "scope": "View Options and Grid and Guides glyph identity, size, stroke and alignment on Main Menu."
+      }
     },
     "A/case/MENU-UX-06": {
       "gate": "A",
@@ -3773,12 +3806,20 @@
         "src/studio/renderer/backdrop-preview.tsx",
         "src/studio/renderer/highlight-preview.tsx",
         "src/studio/renderer/mouse-sample-menu.tsx",
-        "src/studio/renderer/components/ui/dropdown-menu.tsx"
+        "src/studio/renderer/components/ui/dropdown-menu.tsx",
+        "src/studio/renderer/components/ui/context-menu.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/drawing-guides.tsx"
       ],
-      "tests": [],
+      "tests": ["tests/e2e/canvas-wheel-verify.mjs"],
       "evidence": [],
       "result": "Not Run",
-      "next": "Main Menu transition, highlight, cursor and Mouse sample entries now supply decorative Lucide icons while retaining native selection indicators. Inspect all remaining command routes, state/shortcut lanes, collision and Windows theme/scale obligations."
+      "next": "Observe View Options checkbox and submenu indicator separation, followed by the remaining command routes, radio and shortcut lanes.",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": ["canvas-wheel-controls"],
+        "scope": "Main Menu leading glyphs and trailing checkbox and submenu indicators."
+      }
     },
     "A/case/MENU-UX-07": {
       "gate": "A",
@@ -3825,11 +3866,21 @@
       "section": "Technical section 12 — Verify Gate A First, Then Gate B and Whole-Product Completion",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See the applicable screen or product acceptance stage",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/studio/renderer/components/ui/dropdown-menu.tsx",
+        "src/studio/renderer/components/ui/context-menu.tsx",
+        "src/studio/renderer/studio.tsx",
+        "src/studio/renderer/drawing-guides.tsx"
+      ],
+      "tests": ["tests/e2e/canvas-wheel-verify.mjs"],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Check Main Menu command names, inherited glyph colour and decorative semantics in Light and Dark. Observe System, forced colours and applicable remaining routes before product-wide credit.",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": ["canvas-wheel-controls"],
+        "scope": "Main Menu row names, decorative glyphs and inherited colour in Light and Dark."
+      }
     },
     "A/case/MENU-UX-10": {
       "gate": "A",
@@ -5309,6 +5360,8 @@
         "tests/e2e/main-menu-editor-metadata.mjs",
         "tests/e2e/main-menu-editor-visibility.mjs",
         "tests/e2e/main-menu-hierarchy-options.mjs",
+        "tests/e2e/caption-ink.mjs",
+        "tests/e2e/main-menu-containers.mjs",
         "tests/integration/test_authoring.py",
         "tests/e2e/document-insertion.mjs"
       ],
@@ -5322,6 +5375,8 @@
           "main-menu-inherited-locks",
           "main-menu-parent-options",
           "main-menu-visual-order-options",
+          "caption-ink",
+          "main-menu-containers",
           "main-menu-selection-parent",
           "main-menu-selection-order"
         ],
@@ -5688,6 +5743,9 @@
       "tests": [
         "tests/e2e/element-search.mjs",
         "tests/e2e/document-transition.mjs",
+        "tests/e2e/caption-ink.mjs",
+        "tests/e2e/main-menu-containers.mjs",
+        "tests/e2e/selection-transforms.mjs",
         "tests/e2e/element-tree-insertion.mjs",
         "tests/e2e/tree-selection.mjs",
         "tests/integration/test_authoring.py",
@@ -5702,6 +5760,7 @@
         "requiredAreas": [
           "element-tree-insertion",
           "element-search",
+          "caption-ink",
           "main-menu-selection-transforms",
           "main-menu-containers",
           "main-menu-container-surface",
@@ -6061,7 +6120,7 @@
           "shared-definition-names",
           "shared-definition-uses"
         ],
-        "scope": "L01/8 visual picker and section checks on stopped Main Menu. Open Manage Shared Designs through the Elements keyboard context menu, inspect an unused definition and validate creation, duplication and rename drafts in their owning forms. Check invalid Enter, Escape and one transaction for each successful command. Link a Main Menu heading and a Pause Menu heading with the same authored name. Close and filter the second document, identify and open its use, return to the first, and verify per-owner detach, stable glyphs, guarded deletion, Undo/Redo, saved definitions and reconnect."
+        "scope": "L01/9 visual picker and section checks on stopped Main Menu. Open Manage Shared Designs through the Elements keyboard context menu, inspect an unused definition and validate creation, duplication and rename drafts in their owning forms. Check invalid Enter, Escape and one transaction for each successful command. Link a Main Menu heading and a Pause Menu heading with the same authored name. Close and filter the second document, identify and open its use, return to the first, and verify per-owner detach, stable glyphs, guarded deletion, Undo/Redo, saved definitions and reconnect."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -7063,13 +7122,19 @@
       "section": "Technical section 12 — Verify Gate A First, Then Gate B and Whole-Product Completion",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See the applicable screen or product acceptance stage",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/styles/studio.css",
+        "resources/catalogue/inspector-presentation.json"
+      ],
+      "tests": ["tests/e2e/inspector-appearance-measures.mjs"],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test.",
+      "next": "Extend the Main Menu appearance observations to specialized owners, group thresholds and additional native display scales.",
       "editorAcceptance": {
-        "mapping": "Partial"
+        "mapping": "Partial",
+        "requiredAreas": ["inspector-appearance-measures"],
+        "scope": "Stopped Main Menu label, summary and value order, four/two/one corner tracks, and filtered width at 224, 320 and 520 CSS px in Light and Dark."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -7138,7 +7203,7 @@
           "button-artwork-sampling",
           "button-artwork-size"
         ],
-        "scope": "Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. L01/8 visual picker and section checks on stopped Main Menu. Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs. Tonal groups, compact labels and selected font name in Studio lettering on the stopped Main Menu. Exercise conditional Main Menu Button artwork controls on empty and populated Menu Text owners. Check the active state, compatible image dimensions and available inspector scopes. For a selection, Source Size requires an assigned image on every selected Button. Different resolved dimensions show Mixed, matching dimensions show their size, and an unassigned owner hides the readout."
+        "scope": "Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. L01/9 visual picker and section checks on stopped Main Menu. Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs. Tonal groups, stacked fields and the inline font specimen on the stopped Main Menu. Exercise conditional Main Menu Button artwork controls on empty and populated Menu Text owners. Check the active state, compatible image dimensions and available inspector scopes. For a selection, Source Size requires an assigned image on every selected Button. Different resolved dimensions show Mixed, matching dimensions show their size, and an unassigned owner hides the readout."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -7225,7 +7290,7 @@
           "main-menu-selection-caption-content",
           "stock-control-inventory"
         ],
-        "scope": "Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. L01/8 visual picker and section checks on stopped Main Menu. Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs. Tonal groups, compact labels and selected font name in Studio lettering on the stopped Main Menu. Main Menu text colour channels, including the opacity and hue slider announcements for the committed RGBA bytes. Verify Main Menu Button artwork edits, scoped Reset and history through the stock, inserted and linked Menu Text owners. A rejected shared image removal must retain the linked row geometry and saved revision. Escape closes the Target Screen picker first. A second Escape cancels the unfinished Change Menu assignment, returns focus to Action and preserves the prior binding, Design pixels, focus order and journal. Exercise unassigned, command and mixed visual owners in visual-actions. A Main Menu Background Image linked to a historical Image definition retains exact untouched coordinates and dimensions through drag, nudge, resize, Undo/Redo, reopen, a shared edit and contextual Reset. Service cases also cover the source logo, an authored Image and the Menu Backdrop. Check mixed focus ranks and directional targets on a selected group and recover its saved state."
+        "scope": "Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. L01/9 visual picker and section checks on stopped Main Menu. Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs. Tonal groups, stacked fields and the inline font specimen on the stopped Main Menu. Main Menu text colour channels, including the opacity and hue slider announcements for the committed RGBA bytes. Verify Main Menu Button artwork edits, scoped Reset and history through the stock, inserted and linked Menu Text owners. A rejected shared image removal must retain the linked row geometry and saved revision. Escape closes the Target Screen picker first. A second Escape cancels the unfinished Change Menu assignment, returns focus to Action and preserves the prior binding, Design pixels, focus order and journal. Exercise unassigned, command and mixed visual owners in visual-actions. A Main Menu Background Image linked to a historical Image definition retains exact untouched coordinates and dimensions through drag, nudge, resize, Undo/Redo, reopen, a shared edit and contextual Reset. Service cases also cover the source logo, an authored Image and the Menu Backdrop. Check mixed focus ranks and directional targets on a selected group and recover its saved state."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -7271,7 +7336,7 @@
           "shared-image-design",
           "main-menu-frames"
         ],
-        "scope": "Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. L01/8 visual picker and section checks on stopped Main Menu. Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs."
+        "scope": "Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. L01/9 visual picker and section checks on stopped Main Menu. Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -7339,6 +7404,8 @@
       "tests": [
         "tests/integration/test_authoring.py",
         "tests/integration/navigation-graph.test.mjs",
+        "tests/e2e/main-menu-containers.mjs",
+        "tests/e2e/visual-actions.mjs",
         "tests/e2e/main-menu-interaction.mjs"
       ],
       "evidence": [],
@@ -7348,6 +7415,7 @@
         "mapping": "Partial",
         "requiredAreas": [
           "visual-actions",
+          "main-menu-containers",
           "main-menu-interaction"
         ],
         "scope": "Escape closes the Target Screen picker first. A second Escape cancels the unfinished Change Menu assignment, returns focus to Action and preserves the prior binding, Design pixels, focus order and journal. Exercise unassigned, command and mixed visual owners in visual-actions. On each stock Main Menu Button, retarget, open the edited destination, assign a command, clear, Reset to Original, Undo and Redo. Check the effective graph, focus membership, copies and reconnect."
@@ -7409,11 +7477,23 @@
       "section": "Technical section 12 — Verify Gate A First, Then Gate B and Whole-Product Completion",
       "applicable": "Evaluate the conditions at the source references on the selected edition/profile.",
       "prerequisite": "See the applicable screen or product acceptance stage",
-      "implementation": [],
-      "tests": [],
+      "implementation": [
+        "src/studio/renderer/element-properties.tsx",
+        "src/studio/renderer/font-family-picker.tsx",
+        "src/studio/renderer/styles/studio.css"
+      ],
+      "tests": [
+        "tests/e2e/inspector-appearance-measures.mjs",
+        "tests/e2e/shared-caption-typography.mjs"
+      ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Map each applicable assertion to its consumer and executable test."
+      "next": "Verify all governing groups and picker edge, input and focus cases at native display scales, then exercise popup bounds with the approved Play revision.",
+      "editorAcceptance": {
+        "mapping": "Partial",
+        "requiredAreas": ["inspector-appearance-measures", "inspector-visual-pickers"],
+        "scope": "Responsive stacked fields and corner reflow across the Main Menu inspector widths, plus inline Font and the retained listboxes."
+      }
     },
     "A/case/PROP-UX-10": {
       "gate": "A",
@@ -12972,7 +13052,7 @@
           "main-menu-font-family",
           "hud-bank-font"
         ],
-        "scope": "Tonal groups, compact labels and selected font name in Studio lettering on the stopped Main Menu. Inspect the Heading provenance and bundled Black default on the Main Menu title and three ordinary options, and Bank on the covered HUD captions."
+        "scope": "Tonal groups, stacked fields and the inline font specimen on the stopped Main Menu. Inspect the Heading provenance and bundled Black default on the Main Menu title and three ordinary options, and Bank on the covered HUD captions."
       }
     },
     "B/field/text.font": {
@@ -13036,7 +13116,7 @@
           "hud-bank-font",
           "linked-caption-modes"
         ],
-        "scope": "L01/8 visual picker and section checks on stopped Main Menu. Tonal groups, compact labels and selected font name in Studio lettering on the stopped Main Menu. Verify Main Menu stock faces, independent and state assignments, shared inheritance, scoped resets and recovery after a bundled face becomes unavailable."
+        "scope": "L01/9 visual picker and section checks on stopped Main Menu. Tonal groups, stacked fields and the inline font specimen on the stopped Main Menu. Verify Main Menu stock faces, independent and state assignments, shared inheritance, scoped resets and recovery after a bundled face becomes unavailable."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -13095,7 +13175,7 @@
           "shared-caption-typography",
           "main-menu-stock-font-scale"
         ],
-        "scope": "Tonal groups, compact labels and selected font name in Studio lettering on the stopped Main Menu. Main Menu caption metric pair in applicable instance, selection and Shared Design scopes. Stock Start Game, Options and Quit Game retain their GXT key and face as either scale changes independently. Check all three rows, multi-selection, history and reopen."
+        "scope": "Tonal groups, stacked fields and the inline font specimen on the stopped Main Menu. Main Menu caption metric pair in applicable instance, selection and Shared Design scopes. Stock Start Game, Options and Quit Game retain their GXT key and face as either scale changes independently. Check all three rows, multi-selection, history and reopen."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -13203,7 +13283,7 @@
           "shared-caption-font-hit",
           "inspector-visual-pickers"
         ],
-        "scope": "Changing a shared Font Size checks the effective size of each linked actionable Content sample using its positive Element Bounds or Insets and preserves local overrides. Fixed and Source hit policies retain their own bounds. L01/8 visual picker and section checks on stopped Main Menu."
+        "scope": "Changing a shared Font Size checks the effective size of each linked actionable Content sample using its positive Element Bounds or Insets and preserves local overrides. Fixed and Source hit policies retain their own bounds. L01/9 visual picker and section checks on stopped Main Menu."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -13257,7 +13337,7 @@
           "main-menu-resource-typography",
           "inspector-visual-pickers"
         ],
-        "scope": "Main Menu compatible caption owners and shared definitions use exact packaged family members and their applicable Button state overrides. L01/8 visual picker and section checks on stopped Main Menu."
+        "scope": "Main Menu compatible caption owners and shared definitions use exact packaged family members and their applicable Button state overrides. L01/9 visual picker and section checks on stopped Main Menu."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -13311,7 +13391,7 @@
           "main-menu-resource-typography",
           "inspector-visual-pickers"
         ],
-        "scope": "Main Menu compatible caption owners and shared definitions use exact packaged family members and their applicable Button state overrides. L01/8 visual picker and section checks on stopped Main Menu."
+        "scope": "Main Menu compatible caption owners and shared definitions use exact packaged family members and their applicable Button state overrides. L01/9 visual picker and section checks on stopped Main Menu."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -14502,7 +14582,7 @@
           "shared-image-cursor-parts",
           "inspector-visual-pickers"
         ],
-        "scope": "Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. L01/8 visual picker and section checks on stopped Main Menu."
+        "scope": "Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. L01/9 visual picker and section checks on stopped Main Menu."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -14557,7 +14637,7 @@
           "inspector-visual-pickers",
           "button-artwork-mask"
         ],
-        "scope": "Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. L01/8 visual picker and section checks on stopped Main Menu. For Main Menu Button artwork, verify the mask matches the resolved image dimensions. Cover Normal and sparse state images, selection, linked overrides and Reset."
+        "scope": "Main Menu cursor sprite and derived shadow consume the compatible fields of a shared image definition. L01/9 visual picker and section checks on stopped Main Menu. For Main Menu Button artwork, verify the mask matches the resolved image dimensions. Cover Normal and sparse state images, selection, linked overrides and Reset."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"

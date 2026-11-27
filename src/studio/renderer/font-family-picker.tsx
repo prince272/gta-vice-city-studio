@@ -1,4 +1,4 @@
-import { createContext,useContext,useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 import { TriangleAlert } from "lucide-react"
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
@@ -8,7 +8,6 @@ import { paintFontChoice,paintFontSample } from "./design-canvas"
 import { propertyPresentation } from "./property-label"
 
 type Choice={id:FontFaceId|null;label:string;face?:StudioFontFace}
-export const FocusedFontEditor=createContext(false)
 
 function FontChoicePreview({identity,face,label}:{identity:string;face:StudioFontFace;label:string}){
   const surface=useRef<HTMLCanvasElement>(null)
@@ -60,7 +59,6 @@ export function FontFamilyPicker({identity,label,field=textFace,fieldLabel="Font
   const [highlight,setHighlight]=useState<Choice>()
   const [saving,setSaving]=useState(false)
   const [open,setOpen]=useState(false)
-  const focused=useContext(FocusedFontEditor)
   const defaultName=defaultFace?defaultFace.family+" "+defaultFace.style:undefined
   const defaultLabel=defaultName && !label.includes(defaultName)?defaultName+" ("+label+")":label
   const items=useMemo<Choice[]>(()=>[{id:null,label:defaultLabel},
@@ -121,7 +119,7 @@ export function FontFamilyPicker({identity,label,field=textFace,fieldLabel="Font
       </Combobox>
       {reset}
     </div>
-    {focused && sample && (!mixed || highlight) && <FontSample key={identity+sample.id} identity={identity} face={sample}/>}
+    {sample && (!mixed || highlight) && !error && <FontSample key={identity+sample.id} identity={identity} face={sample}/>}
     {error && <FieldError className="sr-only" id={id+"-error"}>{error}</FieldError>}
     {!!glyphCoverage?.length && <FieldDescription className="sr-only" id={id+"-coverage"} data-font-coverage>
       {glyphCoverage.join(" ")}

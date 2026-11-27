@@ -3,7 +3,7 @@ import {assertFieldValidation} from "./field-validation.mjs"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {button,elementOption,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
-import {openEdgeEditor} from "./edge-editor.mjs"
+import {focusInlineEdge} from "./edge-editor.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -85,12 +85,13 @@ async function exercise(source,users){
   await until(async()=>await designRaster(page)===initial,"Cancel shared padding")
   assert.deepEqual(await lease.journal(),saved)
   const scope=()=>page.getByRole("region",{name:"Shared Design Properties",exact:true})
-  const topEditor=await openEdgeEditor(page,scope(),"Padding","Top")
+  const topEditor=await focusInlineEdge(page,scope(),"Padding","Top")
   await topEditor.input.fill("11.126")
   const changed=await commit("Set top padding","shared-set",()=>topEditor.input.press("Enter"))
   assert.equal(changed.sharedDesigns[design].fields[key("Top")],11.13)
   assert.equal(await designRaster(page),preview)
   await topEditor.close()
+  await button(scope(),"Padding").press("Enter")
   await button(page,"Axes").click()
   const axis=value("Horizontal")
   await axis.fill("9.876")
@@ -107,9 +108,10 @@ async function exercise(source,users){
   assert.deepEqual(await lease.journal(),beforeError)
   await value("Bottom").press("Escape")
   const beforeReset=await designRaster(page)
-  const resetEditor=await openEdgeEditor(page,scope(),"Padding","Top")
-  await commit("Reset top edge","shared-reset",()=>button(resetEditor.dialog,"Reset Padding Top to Creation Defaults").click())
+  const resetEditor=await focusInlineEdge(page,scope(),"Padding","Top")
+  await commit("Reset top edge","shared-reset",()=>button(resetEditor.panel,"Reset Padding Top to Creation Defaults").click())
   await resetEditor.close()
+  await button(scope(),"Padding").press("Enter")
   assert.notEqual(await designRaster(page),beforeReset)
   await commit("Undo shared Reset","shared-reset",()=>button(page,"Undo").click(),-1)
   assert.equal(await designRaster(page),beforeReset)

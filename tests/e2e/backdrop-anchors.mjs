@@ -229,6 +229,18 @@ async function inspectAnchorStrips(){
         assert.equal(colours.surface,colours.primary)
         assert.equal(colours.ink,colours.onPrimary)
         assert.notEqual(colours.surface,colours.ink)
+        for(const axis of [horizontal,vertical]){
+          const targets=await field(axis).getByRole("group").getByRole("button").evaluateAll(buttons=>buttons.map(button=>{
+            const {left,right,width,height}=button.getBoundingClientRect()
+            return {left,right,width,height}
+          }))
+          assert.equal(targets.length,3)
+          for(const [index,target] of targets.entries()){
+            assert.ok(target.width>=27 && target.height>=27)
+            assert.ok(Math.abs(target.width-targets[0].width)<=0.5)
+            if(index)assert.ok(target.left-targets[index-1].right>=5)
+          }
+        }
         await button(field(horizontal),"Left").press("ArrowRight")
         assert.ok(await button(field(horizontal),"Center").evaluate(el=>el===document.activeElement && el.matches(":focus-visible")))
         const file="backdrop-"+(i?"image":"root")+"-anchors-"+theme.toLowerCase()+"-"+width+".png"
@@ -236,17 +248,17 @@ async function inspectAnchorStrips(){
         const identity=await panel.locator(".property-owner").evaluate(node=>{
           const title=node.querySelector("h2"),badge=node.querySelector('[data-slot="badge"]')
           const a=title.getBoundingClientRect(),b=badge.getBoundingClientRect(),row=node.getBoundingClientRect()
-          return {name:title.textContent,kind:badge.textContent,leftInset:a.left-row.left,gap:b.left-a.right,
-            centerOffset:Math.abs((a.top+a.height/2)-(b.top+b.height/2)),rightInset:row.right-b.right}
+          return {name:title.textContent,kind:badge.textContent,leftInset:a.left-row.left,gap:b.top-a.bottom,
+            alignment:Math.abs(a.left-b.left),rightInset:row.right-b.right}
         })
         assert.deepEqual([identity.name,identity.kind],i?["Background Image","Image"]:["Menu Backdrop","Backdrop"])
-        assert.ok(identity.leftInset>=6 && identity.rightInset>=6 && identity.gap>=4 && identity.gap<=12 && identity.centerOffset<=1,JSON.stringify(identity))
+        assert.ok(identity.leftInset>=6 && identity.rightInset>=6 && identity.gap>=4 && identity.gap<=12 && identity.alignment<=1,JSON.stringify(identity))
         evidence.checks.push({id:"backdrop-anchor-strips",owner,width,theme,file,colours,identity})
         if(owner===image){
           await search("Texture")
           const filter=await field("image.filter").boundingBox(),address=await field("image.address").boundingBox()
           const gap=address.y-(filter.y+filter.height)
-          assert.ok(gap>=15 && gap<=17,"Spacing between Texture Filter and Texture Addressing: "+gap)
+          assert.ok(gap>=11 && gap<=13,"Spacing between Texture Filter and Texture Addressing: "+gap)
           const filterRow=field("image.filter")
           const labelSize=await filterRow.locator('[data-slot="field-label"]').evaluate(node=>getComputedStyle(node).fontSize)
           const picker=filterRow.getByRole("combobox")

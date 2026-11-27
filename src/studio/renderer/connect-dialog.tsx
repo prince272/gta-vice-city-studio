@@ -113,7 +113,7 @@ export function ConnectDialog({ open, setOpen, folder, setFolder, connected,clos
                 }} />
             </InputGroup>
             <Button type="button" variant="outline" disabled={busy||choosing} onClick={()=>choose(()=>window.studio.browse())}>
-              <FolderOpen aria-hidden="true" />Browse
+              <FolderOpen data-icon="inline-start" aria-hidden="true" />Browse
             </Button>
           </div>
           <ScrollArea className="connection-feedback">

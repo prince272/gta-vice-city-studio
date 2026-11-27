@@ -12,7 +12,8 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRe
 import { createRoot } from "react-dom/client"
 import {usePanelRef,type Layout,type LayoutChangedMeta} from "react-resizable-panels"
 import studioMark from "./brand/studio.svg"
-import { AppWindow, ChevronDown,ChevronUp, CircleAlert, CopyPlus, File, FolderOpen, LayoutPanelLeft, Map as MapIcon, Monitor,Moon,Sun,
+import { AppWindow, AudioLines, ChevronDown,ChevronUp, CircleAlert, CopyPlus, Eye, File, FolderOpen, LayoutPanelLeft,
+  Link2, List, ListChecks, Magnet, Map as MapIcon, Monitor,Moon,Palette,Radar,Speaker,Sun,
   Pencil, Play, Plug, Redo2, SlidersHorizontal, Square, Undo2, Unplug, X,Scan,ZoomIn } from "lucide-react"
 import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -252,11 +253,11 @@ function CanvasViewCommands({zoom,changeZoom,fit,previewId,changePreview,canZoom
         <Ellipsis/></DropdownMenuTrigger><DropdownMenuContent align="end">
           {arrange && <DropdownMenuSub><DropdownMenuSubTrigger><AlignStartVertical/>Align</DropdownMenuSubTrigger>
             <DropdownMenuSubContent>{arrangeItems}</DropdownMenuSubContent></DropdownMenuSub>}
-          {previewId && <DropdownMenuSub><DropdownMenuSubTrigger>Preview Size</DropdownMenuSubTrigger>
+          {previewId && <DropdownMenuSub><DropdownMenuSubTrigger><Monitor aria-hidden/>Preview Size</DropdownMenuSubTrigger>
             <DropdownMenuSubContent>{sizeItems}</DropdownMenuSubContent></DropdownMenuSub>}
-          {canZoom && overflow===2 && <><DropdownMenuSub><DropdownMenuSubTrigger>Zoom</DropdownMenuSubTrigger>
+          {canZoom && overflow===2 && <><DropdownMenuSub><DropdownMenuSubTrigger><ZoomIn aria-hidden/>Zoom</DropdownMenuSubTrigger>
             <DropdownMenuSubContent>{zoomItems}</DropdownMenuSubContent></DropdownMenuSub>
-            <DropdownMenuItem onClick={fit}>Fit</DropdownMenuItem></>}
+            <DropdownMenuItem onClick={fit}><Scan aria-hidden/>Fit</DropdownMenuItem></>}
           <DropdownMenuCheckboxItem checked={mapOpen} disabled={!canOpen} closeOnClick onCheckedChange={switchMap}>
             <Workflow/>Navigation Map</DropdownMenuCheckboxItem>
         </DropdownMenuContent></DropdownMenu>}
@@ -3235,29 +3236,31 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                         <Icon/></TooltipTrigger><TooltipContent>{label}</TooltipContent></Tooltip>
                     })}
                   </div>
-                  {(activeShared || selectedShared) && <Menu name="Editing Scope" label={<>{activeShared?"Shared Design":"This Screen"}<ChevronDown/></>}>
+                  {(activeShared || selectedShared) && <Menu name="Editing Scope" label={<>
+                    {activeShared?<Link2 data-icon="inline-start" aria-hidden/>:<AppWindow data-icon="inline-start" aria-hidden/>}
+                    {activeShared?"Shared Design":"This Screen"}<ChevronDown data-icon="inline-end" aria-hidden/></>}>
                     <DropdownMenuRadioGroup value={activeShared?"shared":"screen"} onValueChange={value=>{
                       if(value==="screen")leaveShared()
                       else if(selectedShared)openShared(selectedShared)
                     }}>
-                      <DropdownMenuRadioItem value="screen" closeOnClick>This Screen</DropdownMenuRadioItem>
-                      <DropdownMenuRadioItem value="shared" disabled={!activeShared&&!selectedShared} closeOnClick>Shared Design</DropdownMenuRadioItem>
+                      <DropdownMenuRadioItem value="screen" closeOnClick><AppWindow aria-hidden/>This Screen</DropdownMenuRadioItem>
+                      <DropdownMenuRadioItem value="shared" disabled={!activeShared&&!selectedShared} closeOnClick><Link2 aria-hidden/>Shared Design</DropdownMenuRadioItem>
                     </DropdownMenuRadioGroup>
                   </Menu>}
                   <Menu name="View Options" label={<><SlidersHorizontal/>View Options<ChevronDown/></>}>
                   {gameMap && <>
-                    <DropdownMenuSub><DropdownMenuSubTrigger>Radar Sample</DropdownMenuSubTrigger><DropdownMenuSubContent>
+                    <DropdownMenuSub><DropdownMenuSubTrigger><Radar aria-hidden/>Radar Sample</DropdownMenuSubTrigger><DropdownMenuSubContent>
                       <DropdownMenuCheckboxItem checked={mapSave?.identity!==identity} onCheckedChange={()=>{mapLoadRequest.current++;setMapSave(undefined);setMapSample({identity,value:initialMap})}}>Stadium</DropdownMenuCheckboxItem>
-                      <DropdownMenuItem onClick={chooseMapSave}>Open Save Snapshot…</DropdownMenuItem>
+                      <DropdownMenuItem onClick={chooseMapSave}><FolderOpen aria-hidden/>Open Save Snapshot…</DropdownMenuItem>
                     </DropdownMenuSubContent></DropdownMenuSub>
-                    <DropdownMenuCheckboxItem checked={gameMap.legend} onCheckedChange={gameMap.toggleLegend}>Show Map Legend</DropdownMenuCheckboxItem>
+                    <DropdownMenuCheckboxItem checked={gameMap.legend} onCheckedChange={gameMap.toggleLegend}><List aria-hidden/>Show Map Legend</DropdownMenuCheckboxItem>
                     {!ordinaryFocusOwner && <DropdownMenuCheckboxItem checked={gameMap.interact} closeOnClick
-                      onCheckedChange={value=>setInteractionPreviewFor(value?identity+mapScreen:"")}>Interaction Preview</DropdownMenuCheckboxItem>}
+                      onCheckedChange={value=>setInteractionPreviewFor(value?identity+mapScreen:"")}><MousePointer2 aria-hidden/>Interaction Preview</DropdownMenuCheckboxItem>}
                   </>}
                   {docs.active===keyboardScreen && <KeyboardSampleMenu sample={keyboardSample} mode={keyboardMode} change={changeKeySample}
                     interacting={keyboardInteraction} interact={value=>setInteractionPreviewFor(value?identity+keyboardScreen:"")}/>}
                   {docs.screen?.id===skinScreen && <>
-                    <DropdownMenuSub><DropdownMenuSubTrigger>Preview Skin</DropdownMenuSubTrigger><DropdownMenuSubContent>
+                    <DropdownMenuSub><DropdownMenuSubTrigger><Palette aria-hidden/>Preview Skin</DropdownMenuSubTrigger><DropdownMenuSubContent>
                       <DropdownMenuRadioGroup value={skins.focus} onValueChange={id=>skins.select(skins.assets.findIndex(item=>item.id===id))}>
                         {skins.assets.map(item=><DropdownMenuRadioItem key={item.id} value={item.id} closeOnClick>
                           {item.key?resolveCaption({"text.key":item.key},dictionary,english).text.replace(/\.bmp$/i,""):item.name}
@@ -3265,29 +3268,29 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                       </DropdownMenuRadioGroup>
                     </DropdownMenuSubContent></DropdownMenuSub>
                     <DropdownMenuCheckboxItem checked={interactionPreviewFor===identity+skinScreen} closeOnClick
-                      onCheckedChange={value=>setInteractionPreviewFor(value?identity+skinScreen:"")}>Interaction Preview</DropdownMenuCheckboxItem></>}
+                      onCheckedChange={value=>setInteractionPreviewFor(value?identity+skinScreen:"")}><MousePointer2 aria-hidden/>Interaction Preview</DropdownMenuCheckboxItem></>}
                   {ordinaryFocusOwner && <DropdownMenuCheckboxItem checked={ordinaryInteraction} closeOnClick
                     onCheckedChange={value=>{
                       if(value && inspectedEntry && highlightChoices.some(item=>item.id===inspectedEntry.id))highlightPreview.select(inspectedEntry.id)
                       setInteractionPreviewFor(value?identity+docs.active:"")
                     }}><MousePointer2 aria-hidden/>Interaction Preview</DropdownMenuCheckboxItem>}
                   {docs.screen?.id===audioScreen && <>
-                    <DropdownMenuCheckboxItem checked={audioSample.hardware} onCheckedChange={hardware=>changeAudioSample(audioAvailability(audioSample,hardware,audioSample.mp3))}>Audio Hardware Available</DropdownMenuCheckboxItem>
-                    <DropdownMenuCheckboxItem checked={audioSample.mp3} onCheckedChange={mp3=>changeAudioSample(audioAvailability(audioSample,audioSample.hardware,mp3))}>MP3 Channel Available</DropdownMenuCheckboxItem>
-                    <DropdownMenuCheckboxItem checked={audioSample.failedApply} onCheckedChange={failedApply=>changeAudioSample({...audioSample,failedApply})}>Device Apply Failure</DropdownMenuCheckboxItem>
+                    <DropdownMenuCheckboxItem checked={audioSample.hardware} onCheckedChange={hardware=>changeAudioSample(audioAvailability(audioSample,hardware,audioSample.mp3))}><Speaker aria-hidden/>Audio Hardware Available</DropdownMenuCheckboxItem>
+                    <DropdownMenuCheckboxItem checked={audioSample.mp3} onCheckedChange={mp3=>changeAudioSample(audioAvailability(audioSample,audioSample.hardware,mp3))}><AudioLines aria-hidden/>MP3 Channel Available</DropdownMenuCheckboxItem>
+                    <DropdownMenuCheckboxItem checked={audioSample.failedApply} onCheckedChange={failedApply=>changeAudioSample({...audioSample,failedApply})}><CircleAlert aria-hidden/>Device Apply Failure</DropdownMenuCheckboxItem>
                   </>}
                   {docs.screen?.id===mouseScreen && <MouseSampleMenu entries={docs.screen.entries} sample={mouseSample}
                     change={sample=>setMousePreview({session:identity,sample})} restore={restoreControllerDefaults}/>}
                   {docs.active===graphicsScreen && <GraphicsSampleMenu sample={graphicsSample} change={changeGraphicsSample}/>}
                   {legacyScreens.has(docs.active) && docs.screen?.entries.some(entry=>legacyFlag(entry)) && <DropdownMenuSub>
-                    <DropdownMenuSubTrigger>Source Value Samples</DropdownMenuSubTrigger><DropdownMenuSubContent>
+                    <DropdownMenuSubTrigger><ListChecks aria-hidden/>Source Value Samples</DropdownMenuSubTrigger><DropdownMenuSubContent>
                       {docs.screen.entries.filter(entry=>legacyFlag(entry)).map(entry=><DropdownMenuCheckboxItem key={entry.id}
                         checked={!!legacyValues[entry.id]} onCheckedChange={value=>setLegacyPreview({session:identity,values:{...legacyValues,[entry.id]:value}})}>
                         {docs.owners.get(entry.id)?.label}
                       </DropdownMenuCheckboxItem>)}
                     </DropdownMenuSubContent></DropdownMenuSub>}
                   <DropdownMenuSub>
-                    <DropdownMenuSubTrigger disabled={!sampleSelection.length && !optionsAudioSelected && !sourcePromptStates && !outroActive}>Preview State</DropdownMenuSubTrigger>
+                    <DropdownMenuSubTrigger disabled={!sampleSelection.length && !optionsAudioSelected && !sourcePromptStates && !outroActive}><Eye aria-hidden/>Preview State</DropdownMenuSubTrigger>
                     <DropdownMenuSubContent><DropdownMenuRadioGroup
                       value={outroActive?outroSample.id:sourcePromptState??(optionsActive?(optionsAudioUnavailable?"disabled":"normal"):activeSample)} onValueChange={value=>{
                         if(outroActive){setOutroPreview({session:identity,id:value});return}
@@ -3309,10 +3312,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                       {sample.label}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup></DropdownMenuSubContent>
                   </DropdownMenuSub>
                   {mainMenuDesign && <DropdownMenuGroup><DropdownMenuCheckboxItem checked={camera.smartGuides!==false} closeOnClick
-                    onCheckedChange={value=>changeView({...camera,smartGuides:value})}>Smart Guides</DropdownMenuCheckboxItem>
+                    onCheckedChange={value=>changeView({...camera,smartGuides:value})}><Magnet aria-hidden/>Smart Guides</DropdownMenuCheckboxItem>
                     <DrawingGuideOptions view={camera} changeView={changeView} preview={preview} zoom={zoom} editing={!interactionPreview}/>
                     <DropdownMenuCheckboxItem checked={interactionPreview} closeOnClick
-                    onCheckedChange={value=>setInteractionPreviewFor(value?identity:"")}>Interaction Preview</DropdownMenuCheckboxItem></DropdownMenuGroup>}
+                    onCheckedChange={value=>setInteractionPreviewFor(value?identity:"")}><MousePointer2 aria-hidden/>Interaction Preview</DropdownMenuCheckboxItem></DropdownMenuGroup>}
                   {mainMenuDesign && <BackdropPreviewMenu {...backdropPreview}/>}
                   {(mainMenuDesign || ordinaryFocusOwner) && <HighlightPreviewMenu {...highlightPreview}/>}
                   {mainMenuDesign && <CursorPreviewMenu sample={cursorSample} select={selectCursorSample}/>}

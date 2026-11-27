@@ -16,7 +16,8 @@ type SampleControl={entry:MenuEntry;NumberControl:ComponentType<SettingNumberPro
 
 function SettingSlider({NumberControl,adjust,...props}:SettingNumberProps & Pick<SampleControl,"NumberControl"> & {adjust:(direction:1|-1)=>void}){
   const {id,label,value,min,max,integer,commit,disabled}=props
-  return <div data-property-id={id} className="space-y-1">
+  return <div data-property-id={id} className="property-row">
+    <NumberControl {...props}/>
     <Slider.Root value={value} min={min} max={max} step={integer?1:0.0001} disabled={disabled} onValueChange={commit}>
       <Slider.Control className="flex h-5 w-full touch-none items-center">
         <Slider.Track className="relative h-1 w-full rounded-full bg-muted"><Slider.Indicator className="absolute h-full rounded-full bg-primary"/>
@@ -30,7 +31,6 @@ function SettingSlider({NumberControl,adjust,...props}:SettingNumberProps & Pick
         </Slider.Track>
       </Slider.Control>
     </Slider.Root>
-    <NumberControl {...props}/>
   </div>
 }
 function SettingSwitch({id,label,value,change}:{id:string;label:string;value:boolean;change:(checked:boolean)=>void}){

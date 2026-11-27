@@ -24,6 +24,8 @@ const {guideViewOptions,validDrawingGuides}=require("../../core/drawing-guides.t
 const numberDraftLimit=field=>supportsLayoutExpression(field)?geometryDraftLimit:128
 const colourDraftLimit=8192
 const cameraScreens=new Set([...require("../../../resources/catalogue/wasm-menus.json").screens,hudBank.screen].map(screen=>screen.id))
+const presetPropertyFields=Object.fromEntries(Object.entries(elementPresets).map(([preset,{defaults}])=>[preset,
+  Object.keys(propertyCatalogue["MENUPAGE_START_MENU/entry/0"]).filter(field=>Object.hasOwn(defaults,field))]))
 const choiceFields=new Set([...Object.keys(menuAppearance.button.options),...Object.keys(menuAppearance.interaction.numbers)])
 function indexChoices(table){
   for(const [key,spec] of Object.entries(table)){
@@ -98,11 +100,8 @@ function restoreDocuments(saved, screens, authored) {
   }
   const elementsExpanded=Array.isArray(saved?.elementsExpanded) ?
     [...new Set(saved.elementsExpanded.filter(id=>branches.has(id)))] : ["MENUPAGE_START_MENU"]
+  const savedDrafts=saved?.numericDrafts??{}
   const numericDrafts={}
-  const authoredCatalogue=Object.fromEntries(Object.entries(instances).map(([element,item])=>[element,
-    Object.fromEntries(Object.entries(propertyCatalogue["MENUPAGE_START_MENU/entry/0"]).filter(([field])=>
-      Object.hasOwn(elementPresets[item.preset].defaults,field)))]))
-  const hudCatalogue=Object.fromEntries(Object.keys(hudBank.owners).map(id=>[id,{"text.size":hudBank.fontSize}]))
   const layoutOwners=new Set([...Object.keys(instances),...Object.keys(propertyCatalogue).filter(id=>
     Object.hasOwn(propertyCatalogue[id],"layout.x"))])
   const containerDraftFields=new Set(["layout.gap","layout.gridColumns","layout.rowGap","layout.columnGap",
@@ -150,10 +149,10 @@ function restoreDocuments(saved, screens, authored) {
   const nameOwners=new Set([...ids,...screens.flatMap(screen=>screen.entries.map(entry=>entry.id)),...menuOwners,
     ...partOwners,...sourceTextOwners,...Object.keys(hudBank.owners),...Object.keys(sharedDesigns)])
   for(const owner of nameOwners){
-    const name=saved?.numericDrafts?.[owner]?.["core.name"]
+    const name=savedDrafts[owner]?.["core.name"]
     if(typeof name==="string")(numericDrafts[owner]??={})["core.name"]=name
   }
-  for(const [owner,fields] of Object.entries(saved?.numericDrafts??{})){
+  for(const [owner,fields] of Object.entries(savedDrafts)){
     if(stations.has(owner) && fields && typeof fields==="object"){
       for(const [key,text] of Object.entries(fields)){
         const selection=draftSelection(key),field=selection?.field??key
@@ -206,13 +205,21 @@ function restoreDocuments(saved, screens, authored) {
   const selectionBatch=!inspectingScreen && validOwners(batch?.ids,activeMenuOwners) && batch.ids.includes(batch.primary) &&
     selection[active]===batch.primary?{primary:batch.primary,ids:batch.ids}:undefined
   function restoreNumberDrafts(element,fields){
+    const drafts=savedDrafts[element]
+    if(!drafts)return
     for(const field of fields){
-      const text=saved?.numericDrafts?.[element]?.[field]
-      if(!isChoice(field) && typeof text==="string" && text.length<=numberDraftLimit(field)) (numericDrafts[element]??={})[field]=text
+      const text=drafts[field]
+      if(typeof text==="string" && !isChoice(field) && text.length<=numberDraftLimit(field)) (numericDrafts[element]??={})[field]=text
     }
   }
-  for(const [element,specs] of Object.entries({...propertyCatalogue,...authoredCatalogue,...hudCatalogue}))
-    restoreNumberDrafts(element,Object.keys(specs))
+  // Keep the source, instance and HUD restoration order for draft recovery.
+  for(const [element,specs] of Object.entries(propertyCatalogue)){
+    if(savedDrafts[element])restoreNumberDrafts(element,Object.keys(specs))
+  }
+  for(const [element,item] of Object.entries(instances)){
+    if(savedDrafts[element])restoreNumberDrafts(element,presetPropertyFields[item.preset])
+  }
+  for(const element of Object.keys(hudBank.owners))restoreNumberDrafts(element,["text.size"])
   for(const element of layoutOwners)restoreNumberDrafts(element,marginFields)
   if(partOwners.has(radioOwner+"/"+audioLayout.radio.textures[0])){
     restoreNumberDrafts(radioOwner,Object.keys(audioLayout.radio.fields))
@@ -248,6 +255,7 @@ function restoreDocuments(saved, screens, authored) {
   }
   for(const element of containerOwners)restoreNumberDrafts(element,containerDraftFields)
   for(const [design,definition] of Object.entries(sharedDesigns)){
+    if(!savedDrafts[design])continue
     if(Object.hasOwn(mapLayout.styles,definition.kind))restoreMapDrafts(design,mapLayout.styles[definition.kind])
     if(definition.kind==="caption" && (authored.sharedLinks?.[mapLayout.screen+"/map/legend/heading"]===design ||
         Object.keys({...definition.baseline,...definition.fields}).some(key=>Object.hasOwn(mapLayout.fields["map/legend/heading"],key))))
@@ -316,10 +324,12 @@ function restoreDocuments(saved, screens, authored) {
     }
   }
   function restoreColourDrafts(element,fields){
+    const drafts=savedDrafts[element]
+    if(!drafts)return
     for(const field of fields){
       for(const channel of ["hex","red","green","blue","alpha"]){
         const key=`${field}.draft.${channel}`
-        const text=saved?.numericDrafts?.[element]?.[key]
+        const text=drafts[key]
         if(typeof text==="string" && text.length<=colourDraftLimit) (numericDrafts[element]??={})[key]=text
       }
     }
@@ -358,7 +368,7 @@ function restoreDocuments(saved, screens, authored) {
   restoreNumberDrafts(logo,imageLimits)
   restoreNumberDrafts(cursor.owner,imageLimits)
   for(const [element,item] of Object.entries(instances)){
-    if(!["image","container"].includes(item.preset))continue
+    if(!savedDrafts[element] || !["image","container"].includes(item.preset))continue
     restoreNumberDrafts(element,[...Object.keys(propertyCatalogue[logo]),...transformFields,...rectangleNumbers,...imageLimits])
     restoreColourDrafts(element,[menuAppearance.imageTint.field,"surface.color","surface.borderColor"])
   }
@@ -377,6 +387,7 @@ function restoreDocuments(saved, screens, authored) {
   }
   if(captions){
     for(const element of menuOwners){
+      if(!savedDrafts[element])continue
       const kind=visualKind(element)
       if(!kind)continue
       const fields=menuAppearance.interactiveVisualFields[kind]
@@ -386,6 +397,7 @@ function restoreDocuments(saved, screens, authored) {
       }
     }
     for(const element of captionOwners){
+      if(!savedDrafts[element])continue
       restoreNumberDrafts(element,[...imageLimits,...captionMetrics,...effectNumbers])
       if(headingOwners.has(element))restoreNumberDrafts(element,passNumbers)
       const appearanceFields=[menuAppearance.baseField,...effectColours]
@@ -399,7 +411,7 @@ function restoreDocuments(saved, screens, authored) {
   // Per-language wording drafts belong to the inspected row. A conditional
   // prompt also qualifies the field with its actual source resource.
   function restoreCaptionDrafts(owner, prefix="", shared=false){
-    for(const [key,text] of Object.entries(saved?.numericDrafts?.[owner]??{})){
+    for(const [key,text] of Object.entries(savedDrafts[owner]??{})){
       if(!key.startsWith(prefix) || typeof text!=="string" || text.length>8192)continue
       const field=key.slice(prefix.length)
       if(captionDraftField(field,shared))
@@ -407,6 +419,7 @@ function restoreDocuments(saved, screens, authored) {
     }
   }
   for(const element of sourceTextOwners){
+    if(!savedDrafts[element])continue
     const numbers=Object.entries(authored.originals?.[element]??{}).filter(([,value])=>typeof value==="number")
     restoreNumberDrafts(element,numbers.map(([field])=>field).filter(field=>field!=="toggle.presentation"))
     if(Object.hasOwn(authored.originals?.[element]??{},"toggle.presentation") && saved?.numericDrafts?.[element]?.["toggle.presentation"]==="3")

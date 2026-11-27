@@ -3,7 +3,7 @@ import {assertFieldValidation} from "./field-validation.mjs"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {button, designRaster, stoppedEditor, trackedEdits, until, privateAuthoringLease} from "./stopped-editor.mjs"
-import {openEdgeEditor} from "./edge-editor.mjs"
+import {focusInlineEdge} from "./edge-editor.mjs"
 
 const output=process.argv[2], profile=path.join(path.dirname(output),"padding-profile")
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -57,17 +57,20 @@ async function captureInlinePadding(filename) {
   await page.locator('[data-slot="tooltip-content"]:visible').waitFor({state:"hidden"})
   const header=await item.evaluate(node=>{
     const trigger=node.querySelector(".property-compound-trigger")
-    const heading=trigger.closest(".property-compound-heading"),bounds=heading.getBoundingClientRect()
+    const heading=trigger.closest("h3"),bounds=heading.getBoundingClientRect()
     const triggerBottom=trigger.getBoundingClientRect().bottom
     const legendTop=node.querySelector(".edge-legend").getBoundingClientRect().top
     const midY=(bounds.top+bounds.bottom)/2
     const complete=[bounds.left+1,bounds.right-1].every(x=>heading.contains(document.elementFromPoint(x,midY)))
     const viewport=heading.closest('[data-slot="scroll-area-viewport"]')?.getBoundingClientRect()
-    return {triggerBottom,legendTop,gap:legendTop-triggerBottom,expectedGap:parseFloat(getComputedStyle(document.documentElement).fontSize)/2,
+    const label=trigger.firstElementChild.getBoundingClientRect(),summary=trigger.querySelector(".property-summary").getBoundingClientRect()
+    return {triggerBottom,legendTop,gap:legendTop-triggerBottom,
+      expectedGap:parseFloat(getComputedStyle(node.querySelector(".property-compound-body")).paddingBlockStart),
+      stacked:label.bottom<=summary.top && Math.abs(label.left-summary.left)<=1,
       complete:complete && bounds.top>=Math.max(0,viewport?.top??0)-0.5 && bounds.bottom<=Math.min(innerHeight,viewport?.bottom??innerHeight)+0.5}
   })
   assert.ok(near(header.gap,header.expectedGap,0.75),"Expanded Padding header-to-legend gap: "+JSON.stringify(header))
-  assert.ok(header.complete,"The complete Padding disclosure and editor action are visible")
+  assert.ok(header.complete && header.stacked,"The Padding summary is below its visible label")
   await item.screenshot({path:path.join(path.dirname(output),filename)})
   evidence.checks.push({action:"Expanded Padding header gap",owner,caption:await summary(),...header,screenshot:filename})
 }
@@ -86,12 +89,16 @@ async function inspectInlineLayout(fixed) {
     }
     return {body:rect(node),preview:rect(node.querySelector(".edge-inline-diagram")),plot:rect(node.querySelector('[role="img"]')),
       element:rect(node.querySelector(".edge-element")),content:rect(node.querySelector(".edge-area")),
-      controls:["Left","Top","Right","Bottom"].map(side=>rect(node.querySelector('[data-property-id="layout.padding'+side+'"]')))}
+      controls:["Left","Top","Right","Bottom"].map(side=>{
+        const row=node.querySelector('[data-property-id="layout.padding'+side+'"]')
+        return {...rect(row),label:rect(row.querySelector("label")),control:rect(row.querySelector(".property-value-action"))}
+      })}
   })
   const first=geometry.controls[0],columns=new Set(geometry.controls.map(control=>Math.round(control.left))).size
   assert.ok(Math.abs(first.left-geometry.body.left)<1,"Padding values use the full width of the expanded inspector")
   assert.ok(Math.abs(geometry.preview.width-geometry.body.width)<1)
   assert.ok(geometry.controls.every(control=>control.top>=geometry.preview.bottom),"The preview occupies its own row")
+  assert.ok(geometry.controls.every(({label,control})=>label.bottom<=control.top && Math.abs(label.left-control.left)<=1))
   if(geometry.body.width>=240 && geometry.body.width<440)assert.equal(columns,2)
   assert.ok(geometry.plot.width>=145 && geometry.plot.height>=72,"The schematic stays legible at the inspector minimum")
   assert.ok(geometry.content.width>=72 && geometry.content.height>=18,"A 3.2 px content height remains distinguishable")
@@ -129,15 +136,16 @@ async function numeric(side,index) {
   assert.deepEqual(await journal(),bytes)
   const useEditor=owner===main+"/entry/0" && side==="Left"
   if(useEditor){
-    const inspector=await openEdgeEditor(page,panel(),"Padding",side)
-    for(const edge of sides)await inspector.dialog.getByLabel("Padding "+edge,{exact:true}).waitFor()
-    assert.equal(await input(side).count(),0,"Only one numeric editor owns each field")
+    const inspector=await focusInlineEdge(page,panel(),"Padding",side)
+    for(const edge of sides)await inspector.panel.getByLabel("Padding "+edge,{exact:true}).waitFor()
+    assert.equal(await input(side).count(),1,"Only one numeric editor owns each field")
     assert.deepEqual(await journal(),bytes)
     await inspector.input.fill(String(value))
     await expectBox(changed)
-    await inspector.dialog.screenshot({path:path.join(path.dirname(output),"padding-editor.png")})
+    await inspector.panel.screenshot({path:path.join(path.dirname(output),"padding-edges-focused.png")})
     await act("Set Padding "+side+" in the visual editor",()=>inspector.input.press("Enter"))
     await inspector.close()
+    await group().press("Enter")
   } else await set(side,value)
   await expectBox(changed)
   const edited=await designRaster(page)
@@ -146,9 +154,10 @@ async function numeric(side,index) {
   assert.deepEqual(await edges(),editedEdges)
   assert.match(await summary(),/8.5/)
   if(useEditor){
-    const inspector=await openEdgeEditor(page,panel(),"Padding",side)
-    await act("Reset Padding "+side+" in the visual editor",()=>button(inspector.dialog,"Reset Padding "+side+" to Original").click())
+    const inspector=await focusInlineEdge(page,panel(),"Padding",side)
+    await act("Reset Padding "+side+" in the visual editor",()=>button(inspector.panel,"Reset Padding "+side+" to Original").click())
     await inspector.close()
+    await group().press("Enter")
   } else await reset(side)
   await expectBox(initial)
   assert.deepEqual(await edges(),before)

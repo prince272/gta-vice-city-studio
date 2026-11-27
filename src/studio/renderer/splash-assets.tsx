@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from "react"
 import {createPortal} from "react-dom"
-import {ImageOff} from "lucide-react"
+import {Check,ImageOff} from "lucide-react"
 import {Button} from "@/components/ui/button"
 import {formatStudioNumber} from "../../core/number-format"
 import {splashReference,type StageImageRef} from "../../core/outro-stage"
@@ -88,7 +88,7 @@ export function SplashAssets({identity,outroImage,matches,screen,selection,inspe
         <p>{formatStudioNumber(selected.width!)} × {formatStudioNumber(selected.height!)} texels</p>}
       <p className="break-all">{selected.sha256}</p>
       {useImage && <Button size="sm" variant="outline" disabled={disabled || !!selected.error || splashReference(selected)===outroImage}
-        onClick={()=>void useImage(splashReference(selected))}>Use Image</Button>}
+        onClick={()=>void useImage(splashReference(selected))}><Check data-icon="inline-start" aria-hidden/>Use Image</Button>}
       <SourceAssetUses key={"uses:"+selected.id} uses={splashUses(selected,outroImage)}/>
     </section>,properties)}
     {catalogue?.error?<p role="status">{catalogue.error}</p>:!items?<p role="status">Loading splash images…</p>:!items.length?

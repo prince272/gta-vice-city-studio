@@ -18,7 +18,7 @@ from pathlib import Path
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-from storage import linked, save, windows_io_path
+from storage import linked, replace_file, save, windows_io_path
 from installation import textures, verified_english
 from gxt import authored_main, discover, is_dictionary_name, main_strings
 import visual_hierarchy as visual
@@ -4749,7 +4749,7 @@ def write_authoring_bytes(path, data):
             temporary.write(data)
             temporary.flush()
             os.fsync(temporary.fileno())
-        os.replace(temporary.name, path)
+        replace_file(temporary.name, path)
     finally:
         Path(temporary.name).unlink(missing_ok=True)
 
@@ -5932,8 +5932,7 @@ def verify_catalogued_record(state, identity):
 
 
 def migrate_container_record(state):
-    """One-time, value-preserving migration from saved Group and Panel records."""
-    migrated = deepcopy(state)
+    """Migrate Group and Panel while the newly parsed journal is still private."""
     counts = {"group": 0, "panel": 0, "sharedDesign": 0}
 
     def visit(value):
@@ -5966,8 +5965,8 @@ def migrate_container_record(state):
         for child in value.values():
             visit(child)
 
-    visit(migrated)
-    return migrated, counts
+    visit(state)
+    return counts
 
 def migrate_caption_record(state):
     try:
@@ -6105,17 +6104,17 @@ def open_record(folder,identity):
         state=read_authoring_json(raw.decode("utf-8"))
         if not isinstance(state, dict) or type(state.get("schema")) is not int:
             raise ValueError("Invalid Studio project schema. Existing edits are preserved.")
-        migrated,counts=migrate_container_record(state)
+        counts = migrate_container_record(state)
         conversions = ["container-cutover"] if any(counts.values()) else []
-        if isinstance(migrated, dict) and migrated.get("schema") == 1:
-            migrated = migrate_caption_record(migrated)
+        if state["schema"] == 1:
+            state = migrate_caption_record(state)
             conversions.append("local-caption-mode")
-        if preserve_destination_caption_resources(migrated):
+        if preserve_destination_caption_resources(state):
             conversions.append("destination-caption-resources")
-        if preserve_standard_row_positions(migrated):
+        if preserve_standard_row_positions(state):
             conversions.append("standard-row-positions")
-        verify_record(migrated,identity)
-        return target, raw, migrated, conversions
+        verify_record(state, identity)
+        return target, raw, state, conversions
 
     def retain(record):
         target, raw, _, conversions = record
@@ -7285,7 +7284,9 @@ def publish_pending(folder, item, publication, image_payload):
                     raise JournalRecoveryRequired("The journal changed during publication. The pending edit was preserved.")
                 if os.path.lexists(backup):
                     plain(backup)
-                save(backup, read_authoring_json(base_bytes.decode("utf-8")))
+                # Keep the same strict JSON checks and preserve the exact previous bytes.
+                read_authoring_json(base_bytes.decode("utf-8"))
+                write_authoring_bytes(backup, base_bytes)
                 save(primary, item["state"])
     except OSError as error:
         issue = JournalWriteFailed(str(error))
@@ -7365,7 +7366,7 @@ def archive_pending(root, request):
         digest = hashlib.sha256(data).hexdigest()
         if digest != request["digest"]:
             raise JournalRecoveryRequired("The pending edit changed. Reconnect before archiving a recovery copy.")
-        archive = folder / ("recovery-pending-edit-" + digest + ".json")
+        archive = windows_io_path(folder / ("recovery-pending-edit-" + digest + ".json"))
         if not os.path.lexists(archive):
             write_authoring_bytes(archive, data)
         plain(archive)

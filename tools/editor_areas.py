@@ -42,7 +42,7 @@ EDITOR_AREAS = {
     "inspector-appearance-measures": ("tests/e2e/inspector-appearance-measures.mjs", (
         "case/PROP-UX-02", "case/PROP-UX-04", "case/PROP-UX-05", "field/surface.corner", "field/surface.radius",
         "field/surface.opacity", "section/authoritative-properties-inspector-visual-blueprint-all-24-families",
-        "case/PROP-UX-03", "case/SHARED-02")),
+        "case/PROP-UX-03", "case/PROP-UX-09", "case/SHARED-02")),
     "main-menu-owned-parts": ("tests/e2e/main-menu-owned-parts.mjs", (
         "family/backdrop-menu-backdrop-preset", "family/cursor-game-cursor-preset", "family/highlight-selection-highlight-preset",
         "family/container-group-presets", "field/core.id", "field/core.parent", "field/core.name", "field/polygon.topLeftX", "case/ELTREE-03",
@@ -57,7 +57,7 @@ EDITOR_AREAS = {
     "inspector-visual-pickers": ("tests/e2e/shared-caption-typography.mjs", (
         "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-05", "case/ASSET-UX-01", "case/FONT-03",
         "field/text.face", "field/text.weight", "field/text.style", "field/text.size", "field/text.font", "field/text.scaleX",
-        "field/image.source", "field/image.mask", "field/sp.menu.logo.texture")),
+        "case/PROP-UX-09", "field/image.source", "field/image.mask", "field/sp.menu.logo.texture")),
     "shared-definition-names": ("tests/e2e/shared-definition-names.mjs", ("case/SHARED-01", "case/SHARED-03", "case/ASSET-UX-01")),
     "shared-caption-typography": ("tests/e2e/shared-caption-typography.mjs",
                                   ("case/SHARED-01", "case/SHARED-02", "case/SHARED-03", "case/ASSET-UX-01",
@@ -116,7 +116,8 @@ EDITOR_AREAS = {
     "number-format": ("tests/e2e/number-format.mjs",
                       ("case/KBD-08", "case/KBD-09", "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-10")),
     "canvas-wheel-controls": ("tests/e2e/canvas-wheel-verify.mjs", (
-        "case/KBD-10", "case/KBD-11", "section/smart-guides-and-snapping")),
+        "case/KBD-10", "case/KBD-11", "section/smart-guides-and-snapping",
+        "case/ICONLIB-03", "case/MENU-UX-05", "case/MENU-UX-06", "case/MENU-UX-09")),
     "standard-menu-typography": ("tests/e2e/standard-menu-typography.mjs", ("field/text.face", "field/text.size", "case/PROP-UX-06")),
     "source-names": ("tests/e2e/source-names.mjs", ("field/core.name", "field/core.screen", "case/ELTREE-03", "case/ELTREE-07", "case/NAV-12")),
     "caption-ink": ("tests/e2e/caption-ink.mjs", ("case/MENU-07", "case/THMB-10", "case/ELTREE-06")),

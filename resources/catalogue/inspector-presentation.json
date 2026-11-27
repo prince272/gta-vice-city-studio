@@ -1,5 +1,5 @@
 {
-  "arrangement": "L01/8",
+  "arrangement": "L01/9",
   "captionPaint": [
     {"label":"Text Shadow","fields":["text.shadowOffset","text.shadowColor"],"names":["Drop Shadow Offset","Shadow Offset","Shadow Colour","Text Shadow Colour"]},
     {"label":"Text Outline","fields":["text.outlineWidth","text.outlineColor"],"names":["Outline Width","Outline Colour","Text Outline Colour"]}
@@ -166,8 +166,8 @@
       "case": "PROP-UX-04"
     },
     {
-      "treatment": "Compound with focused editor",
-      "decision": "Hit Insets. Show the four signed edges when Insets applies. Use the same labelled schematic inline and in the popover to distinguish visible bounds from the hit area at any element aspect ratio. Keep the signed numeric readings exact. Preserve the source hit band for other policies.",
+      "treatment": "Expandable compound",
+      "decision": "Hit Insets. Show the four signed edges when Insets applies. Use the inline labelled schematic and side shortcuts to distinguish the element box from the hit area at any aspect ratio. Keep the signed numeric readings exact. Preserve the source hit band for other policies.",
       "fields": [
         "input.insetLeft",
         "input.insetTop",
@@ -270,8 +270,8 @@
       "case": "PROP-UX-03"
     },
     {
-      "treatment": "Compound with focused editor",
-      "decision": "Padding. Summarize equal, symmetric or per-edge values. Show the visible element and content box in the same labelled schematic inline and in the popover. Keep the exact content dimensions beside the drawing. Preserve Sides/Axes on owners that support paired editing.",
+      "treatment": "Expandable compound",
+      "decision": "Padding. Summarize equal, symmetric or per-edge values. Show the outer element and content box in the inline schematic, with shortcuts to focus the individual sides. Keep the exact content dimensions beside the drawing. Preserve Sides/Axes on owners that support paired editing.",
       "fields": [
         "layout.paddingLeft",
         "layout.paddingTop",
@@ -282,8 +282,8 @@
       "case": "PROP-UX-03"
     },
     {
-      "treatment": "Compound with focused editor",
-      "decision": "Margin. Show the four signed values only for children whose parent consumes margins. Distinguish the element from its external flow spacing using the same labelled schematic inline and in the popover. Display the exact resulting dimensions.",
+      "treatment": "Expandable compound",
+      "decision": "Margin. Show the four signed values only for children whose parent consumes margins. Distinguish the element from its external flow spacing using the inline labelled schematic and side shortcuts. Display the exact resulting dimensions.",
       "fields": [
         "layout.marginLeft",
         "layout.marginTop",
@@ -430,8 +430,8 @@
       "case": "PROP-UX-01"
     },
     {
-      "treatment": "Compound with focused editor",
-      "decision": "Font. Show the resolved face/variant and size in one row, with inline disclosure and a sibling Edit Font button for the same controls plus a real sample. Keep the searchable family picker and independently editable px size. Select only an installed, licensed exact variant. Preserve weight when changing style and vice versa where a licensed match exists. Opening this UI leaves an inherited face unpinned.",
+      "treatment": "Expandable compound",
+      "decision": "Font. Show the resolved face/variant and size below the label, with a single disclosure for the inline controls and a specimen. Keep the searchable family picker and independently editable px size. Select only an installed, licensed exact variant. Preserve weight when changing style and vice versa where a licensed match exists. Opening this UI leaves an inherited face unpinned.",
       "fields": [
         "text.face",
         "text.weight",

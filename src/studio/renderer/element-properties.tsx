@@ -19,19 +19,18 @@ import {cornerRadiusFields,isCornerRadius,effectiveCorner,requiredRadius,type Co
 import {SelectionColourRows,type SelectionPaint} from "./selection-colours"
 import {rowDescriptor,canResetHierarchyOrder,canResetHierarchyParents,hierarchyOrderGroups,eligibleHierarchyParent,hierarchyMoveRoots,hierarchyParentPaths,imageAlignmentPresentation,isContainerPreset,type EditorProperties as HierarchyEditor,type MenuHierarchy} from "../../core/menu-document"
 import { Children, Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, Ellipsis,
-  AlignStartHorizontal, AlignStartVertical, AppWindow, RotateCcw, Search, X } from "lucide-react"
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical,
+  AlignStartHorizontal, AlignStartVertical, AppWindow, Link2, RotateCcw, Search, X } from "lucide-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Switch } from "@/components/ui/switch"
 import { Toggle } from "@base-ui/react/toggle"
 import { ToggleGroup } from "@base-ui/react/toggle-group"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger } from "@/components/ui/combobox"
 import { DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { FocusedFontEditor,FontFamilyPicker } from "./font-family-picker"
+import { FontFamilyPicker } from "./font-family-picker"
 import inspectorPresentation from "../../../resources/catalogue/inspector-presentation.json"
 import {axisSummary,matchesPropertySearch,shortPropertyLabel} from "../../core/inspector-presentation"
 import {PropertyLabel,propertyLabelIds,propertyPresentation,PropertyRestoreMenu} from "./property-label"
@@ -99,7 +98,7 @@ function KeyboardGeometryFields({fields,values,search,render}:{fields:KeyboardFi
   const summary=sides.map(field=>field.slice("sp.bindings.panel.".length, "sp.bindings.panel.".length+1).toUpperCase()+" "+formatStudioNumber(values[field]??keyboardLayout.fields[field].original)+" px")
   return <>{fields.filter(field=>!sides.includes(field)).map(render)}{sides.length>0 && <CompoundProperty label="Panel Insets"
     valueFields={sides} summary={summary.join(" · ")} segments={summary} search={search} open={open} setOpen={setOpen}>
-    <div className="property-axes property-frame-axes">{sides.map(render)}</div></CompoundProperty>}</>
+    <div className="property-grid property-grid-edges">{sides.map(render)}</div></CompoundProperty>}</>
 }
 
 function mapControls(owner:string,matches:(...terms:string[])=>boolean){
@@ -270,12 +269,12 @@ function AnchorStrip({field,label,value,disabled,commit,reset,emptyLabel="Mixed"
       <span id={labelId}>{label}</span>
       {value===null && <span className="text-muted-foreground">{emptyLabel}</span>}
     </div>
-    <div className="property-anchor-buttons flex items-center gap-1">
+    <div className="property-anchor-buttons">
       <ToggleGroup aria-labelledby={labelId} value={value===null || value===LayoutAnchor.Source?[]:[String(value)]} disabled={disabled}
         aria-description={[status,origin===status?undefined:origin,help].filter(Boolean).join(" · ") || undefined}
-        onValueChange={next=>{if(next.length)commit(Number(next[0]))}} className="flex items-center gap-0.5">
+        onValueChange={next=>{if(next.length)commit(Number(next[0]))}} className="property-anchor-options">
         {anchorChoices[field].map(({label,Icon},index)=><Toggle key={label} value={String(index)} aria-label={label} title={label}
-          render={<Button type="button" size="icon-xs" variant="outline"/>}><Icon/></Toggle>)}
+          render={<Button type="button" size="icon-sm" variant="outline"/>}><Icon aria-hidden="true"/></Toggle>)}
       </ToggleGroup>
       {reset}
     </div>
@@ -826,7 +825,7 @@ export function SharedDesignProperties({keyboardCells,visualSources,paint,design
         geometry.push(<CompoundProperty key={label} label={label} valueFields={axes.map(axis=>axis.field)} search={search} open={openSourceGroups.includes(label)}
           setOpen={open=>setOpenSourceGroups(previous=>open?[...previous,label]:previous.filter(key=>key!==label))}
           {...pixelAxesSummary(axes,field=>numericPreview?.field===field?numericPreview.value:effective[field])}>
-          <div className="property-axes property-frame-axes">{axes.map(({field,label,marker})=>{
+          <div className="property-axes">{axes.map(({field,label,marker})=>{
             if(!isSourceStyleField("highlight",field))return null
             return <PropertyNumberField key={field} field={field} label={label} marker={marker} value={effective[field]}
               spec={spec[field]} step={0.01} presentation={designPixels} origin={origin(field)} disabled={disabled || inactive}
@@ -1749,7 +1748,6 @@ function PropertyNumberField({label,rowLabel=label,marker,caption,value,spec,ste
       if(!details.reason.startsWith("input-") && next!==null && !candidateError(next))accept(next)
     }}>
     <NumberFieldGroup className="flex items-center" aria-invalid={!!error}>
-      {marker && <FieldLabel className="pl-2 text-xs text-muted-foreground" htmlFor={id}>{marker}</FieldLabel>}
       <NumberFieldInput id={id} aria-label={label}
         aria-labelledby={marker||caption?undefined:propertyLabelIds(id,label,shortPropertyLabel(rowLabel))}
         placeholder={mixed?"Mixed":value===null?placeholder:undefined}
@@ -1769,7 +1767,7 @@ function PropertyNumberField({label,rowLabel=label,marker,caption,value,spec,ste
         onKeyDown={event=>{
           if(composition.active.current || event.nativeEvent.isComposing){event.preventBaseUIHandler();return}
           if(event.key==="Escape"){
-            if(!edited.current && !lengthError && partial===undefined && event.currentTarget.closest(".property-compound-body,.property-font-editor,.edge-editor"))return
+            if(!edited.current && !lengthError && partial===undefined && event.currentTarget.closest(".property-compound-body"))return
             event.preventDefault();event.stopPropagation()
             edited.current=false;setLengthError("")
             remember(undefined);preview(null);setDraft(displayed);setText(null);setAttempted(false)
@@ -1786,13 +1784,12 @@ function PropertyNumberField({label,rowLabel=label,marker,caption,value,spec,ste
     </NumberFieldGroup>
   </NumberField>
   const feedback=showError && <FieldError className="sr-only" id={id+"-error"}>{error}</FieldError>
-  return marker||caption?<Field className="min-w-0" data-property-id={field} data-invalid={!!error} {...propertyPresentation(resetControl,origin)}>
-    {caption && <FieldLabel htmlFor={id}>{caption}</FieldLabel>}
+  return <Field className="property-row" data-property-id={field} data-invalid={!!error} {...propertyPresentation(resetControl,origin)}>
+    {marker || caption?<FieldLabel htmlFor={id} title={label}>{caption??marker}</FieldLabel>:
+      <PropertyLabel id={id} term={label} display={shortPropertyLabel(rowLabel)}/>}
     <div className="property-value-action">{control}{resetControl}</div>{feedback}
     {help && <FieldDescription>{help}</FieldDescription>}
-  </Field>:<Field className="property-row property-scalar" data-property-id={field} data-invalid={!!error} {...propertyPresentation(resetControl,origin)}>
-    <PropertyLabel id={id} term={label} display={shortPropertyLabel(rowLabel)}/><div className="property-value-action">{control}{resetControl}</div>{feedback}
-    {help && <FieldDescription>{help}</FieldDescription>}</Field>
+  </Field>
 }
 
 type Choice<T> = {value:T;label:string;disabled?:boolean;reason?:string;filename?:string}
@@ -1836,7 +1833,7 @@ function PropertyChoice<T extends number|string>({field,label,rowLabel=label,val
   const optionLabel=(option:Choice<T>)=>visual?<span className="property-choice-option">
     <span aria-hidden="true" className="property-choice-sample" data-sample={visual} data-value={option.value}/>
     <span>{option.label}</span></span>:option.label
-  return <Field className="property-row property-choice property-scalar" data-property-id={field} {...propertyPresentation(reset,origin)}>
+  return <Field className="property-row" data-property-id={field} {...propertyPresentation(reset,origin)}>
     <PropertyLabel id={id} term={label} display={shortPropertyLabel(rowLabel)}/>
     <div className="property-value-action">
       <Select<T> value={value} items={options} disabled={disabled||options.length===0||options.length===1 && value!==null}
@@ -1866,7 +1863,7 @@ function BindingPicker({field,label,value,options,mixed,disabled,commit,reset,tr
 }){
   const id=useId()
   const selected=options.find(item=>item.value===value)??null
-  return <Field className="property-row property-scalar" data-property-id={field}
+  return <Field className="property-row" data-property-id={field}
     data-action-id={field==="behavior.action" && !mixed?value:undefined} {...propertyPresentation(reset)}>
     <FieldLabel htmlFor={id}>{label}</FieldLabel>
     <div className="property-value-action">
@@ -2259,8 +2256,8 @@ function SettingLabelProperty({item,disabled,edit,open}:{item:SettingCaptionEdit
     <DropdownMenuTrigger render={<Button type="button" size="icon-xs" variant="ghost" aria-label={`Reset ${item.label}`} disabled={inactive}/>}>
       <RotateCcw/></DropdownMenuTrigger>
     <DropdownMenuContent data-property-options=""><DropdownMenuGroup>
-      <DropdownMenuItem onClick={()=>restore("baseline")}>Reset to Original</DropdownMenuItem>
-      <DropdownMenuItem disabled={!local} onClick={()=>restore("shared")}>Reset to Shared</DropdownMenuItem>
+      <DropdownMenuItem onClick={()=>restore("baseline")}><RotateCcw aria-hidden="true"/>Reset to Original</DropdownMenuItem>
+      <DropdownMenuItem disabled={!local} onClick={()=>restore("shared")}><Link2 aria-hidden="true"/>Reset to Shared</DropdownMenuItem>
     </DropdownMenuGroup></DropdownMenuContent>
   </PropertyRestoreMenu>:Object.hasOwn(item.stored,field)?<PropertyReset label={`Reset ${item.label} to Original`} disabled={inactive} reset={()=>restore("baseline")}/>:null
   const commit=(next:string)=>edit({command:"set",element:item.owner,field,value:next})
@@ -2424,10 +2421,10 @@ export function SelectionProperties({hierarchyInspector,previewOrder,navigation,
     return <NumericSwitch field={field} label={label} value={mixed?null:current[0]} mixedNext={next} disabled={readOnly}
       commit={update} reset={resetControl} problem={protectedValue(next)?"Unlock the parent before changing this selection.":undefined}/>
   }
-  const position=common && layouts.every(item=>item.geometry) && matches("Position","Placement","Location","X","Y")
+  const position=common && layouts.every(item=>item.geometry) && matches("Position","Placement","Location","X","Y","layout.placement","layout.x","layout.y")
   const stationSelection=common && layouts.every(item=>radioStations.has(item.id))
   const sizing=common && !stationSelection && layouts.every(item=>!!item.specs["layout.width"] && !!item.specs["layout.height"]) &&
-    matches("Layout","Sizing","Size","Width","Height","Content","Fixed")
+    matches("Layout","Sizing","Size","Width","Height","Content","Fixed","layout.sizing","layout.width","layout.height")
   function sizingProblem(mode:SizingMode){
     for(const item of layouts){
       if(item.container && mode===SizingMode.Content)return "Choose Fixed sizing for a container surface with a rounded radius."
@@ -2471,8 +2468,8 @@ export function SelectionProperties({hierarchyInspector,previewOrder,navigation,
       <DropdownMenuTrigger render={<Button type="button" size="icon-xs" variant="ghost" aria-label={`Reset ${label}`}
         disabled={disabled||!eligible} onMouseDown={event=>event.preventDefault()}/>}><RotateCcw/></DropdownMenuTrigger>
       <DropdownMenuContent data-property-options="" align="end"><DropdownMenuGroup>
-        <DropdownMenuItem disabled={!available("baseline")} onClick={()=>void restore("baseline")}>Reset to {baseline}</DropdownMenuItem>
-        <DropdownMenuItem disabled={!local || !available("shared")} onClick={()=>void restore("shared")}>Reset to Shared</DropdownMenuItem>
+        <DropdownMenuItem disabled={!available("baseline")} onClick={()=>void restore("baseline")}><RotateCcw aria-hidden="true"/>Reset to {baseline}</DropdownMenuItem>
+        <DropdownMenuItem disabled={!local || !available("shared")} onClick={()=>void restore("shared")}><Link2 aria-hidden="true"/>Reset to Shared</DropdownMenuItem>
       </DropdownMenuGroup></DropdownMenuContent></PropertyRestoreMenu>
     return <PropertyReset label={`Reset ${label} to ${baseline}`} disabled={disabled||!eligible||!available("baseline")} reset={()=>void restore("baseline")}/>
   }
@@ -3117,11 +3114,13 @@ interface PairChild {
 }
 
 function CalculatedNumber({label,marker,value,missing="Unavailable",reset}:{label:string;marker:string;value:number|null;missing?:string;reset?:ReactNode}){
-  return <div className="property-value-action"><InputGroup className="property-calculated" title="Calculated in design pixels">
-    <span aria-hidden="true">{marker}</span>
-    <output aria-label={label} aria-description="Calculated in design pixels">{value===null?missing:formatStudioNumber(value)}</output>
-    {value!==null && <span aria-hidden="true" className="property-unit">px</span>}
-  </InputGroup>{reset}</div>
+  return <div className="property-row">
+    <span className="property-strip-label" title={label}>{marker}</span>
+    <div className="property-value-action"><InputGroup className="property-calculated" title="Calculated in design pixels">
+      <output aria-label={label} aria-description="Calculated in design pixels">{value===null?missing:formatStudioNumber(value)}</output>
+      {value!==null && <span aria-hidden="true" className="property-unit">px</span>}
+    </InputGroup>{reset}</div>
+  </div>
 }
 
 function selectedStationOptions(){
@@ -3178,8 +3177,10 @@ const cornerGridOrder:readonly CornerRadiusField[]=[
 ]
 function RadiusDetails({query,fields,control,owners}:{query:string;fields:readonly CornerRadiusField[];control:(field:CornerRadiusField)=>ReactNode;owners:readonly ReadRadius[]}){
   const [open,setOpen]=useState(false)
-  return <CompoundProperty label="Individual Corners" valueFields={[surfaceRadius,...cornerRadiusFields]} fieldsClassName="property-corner-fields" summary={cornerSummary(owners)} search={query} open={open} setOpen={setOpen}>
-    {cornerGridOrder.filter(field=>fields.includes(field)).map(field=><Fragment key={field}>{control(field)}</Fragment>)}
+  return <CompoundProperty label="Individual Corners" valueFields={[surfaceRadius,...cornerRadiusFields]} summary={cornerSummary(owners)} search={query} open={open} setOpen={setOpen}>
+    <div className="property-grid property-grid-edges">
+      {cornerGridOrder.filter(field=>fields.includes(field)).map(field=><Fragment key={field}>{control(field)}</Fragment>)}
+    </div>
   </CompoundProperty>
 }
 function SourceBlend(){
@@ -3251,7 +3252,7 @@ function CropPair({group,summary,render,search=""}:{group:typeof imageCropGroups
   summary:(axis:keyof ImageCrop)=>string;render:(axis:keyof ImageCrop)=>ReactNode}){
   const [open,setOpen]=useState(false)
   return <CompoundProperty label={group.label} valueFields={group.axes.map(axis=>imageCropFields[axis])} summary={axisSummary(group.axes.map(axis=>({label:cropAxes[axis],value:summary(axis)})),"texels")}
-    search={search} open={open} setOpen={setOpen}>{group.axes.map(render)}</CompoundProperty>
+    search={search} open={open} setOpen={setOpen}><div className="property-axes">{group.axes.map(render)}</div></CompoundProperty>
 }
 type PolygonContext={numbers:Record<string,number>;paint:AppearanceValues;image:ImageId|null}
 function SharedPolygonProperties({definition,users,tint,search,installation,disabled,drafts,remember,preview,numericPreview,commit,reset}:{
@@ -3378,7 +3379,7 @@ function FrameVertexPair({corner,summary,render,search,open,expand}:{corner:type
     return axis+" "+(reading===null?"Mixed":formatStudioNumber(reading)+" px")
   }).join(" · ")
   return <CompoundProperty label={corner.label} valueFields={axes.map(axis=>axis.field)} segments={value.split(" · ")} summary={value} search={search} open={open} setOpen={expand}>
-    {axes.map(({axis,field})=>render(field,axis,corner.label+" "+axis))}
+    <div className="property-axes">{axes.map(({axis,field})=>render(field,axis,corner.label+" "+axis))}</div>
   </CompoundProperty>
 }
 function TextureCoordinatePair({corner,summary,render,search=""}:{corner:typeof frameCorners[number];search?:string;
@@ -3387,32 +3388,31 @@ function TextureCoordinatePair({corner,summary,render,search=""}:{corner:typeof 
   const cells=frameUvAxes.map(axis=>({axis,field:`uv.${corner.id}${axis}` as SharedUvField}))
   return <CompoundProperty label={corner.label} valueFields={cells.map(cell=>cell.field)} summary={axisSummary(cells.map(({axis,field})=>({label:axis,value:summary(field)})))}
     search={search} open={open} setOpen={setOpen}>
-    {cells.map(({axis,field})=>render(field,axis))}</CompoundProperty>
+    <div className="property-axes">{cells.map(({axis,field})=>render(field,axis))}</div></CompoundProperty>
 }
 
-function CompoundProperty({label,accessibleName=label,summary,search,open,setOpen,preview,swatch,action,focused,fieldsClassName,valueFields,segments,children}:{
-  label:string;accessibleName?:string;summary?:string;search:string;open:boolean;setOpen:(value:boolean)=>void;
-  preview?:ReactNode;swatch?:Rgba8;action?:ReactNode;focused?:boolean;fieldsClassName?:string;valueFields:readonly string[];segments?:readonly string[];children:ReactNode}) {
+function CompoundProperty({label,summary,search,open,setOpen,preview,swatch,valueFields,segments,children}:{
+  label:string;summary?:string;search:string;open:boolean;setOpen:(value:boolean)=>void;
+  preview?:ReactNode;swatch?:Rgba8;valueFields:readonly string[];segments?:readonly string[];children:ReactNode}) {
   const id=useId()
   const trigger=useRef<HTMLButtonElement>(null)
   const [collapsedSearch,setCollapsedSearch]=useState("")
   useEffect(()=>setCollapsedSearch(""),[search])
-  const expanded=!focused && (search?search!==collapsedSearch:open)
+  const expanded=search?search!==collapsedSearch:open
   function expand(next:boolean){
     if(search)setCollapsedSearch(next?"":search)
     else setOpen(next)
   }
   const changed=useContext(ModifiedProperties)
   const individual=segments?.length===valueFields.length?segments:undefined
-  const disclosure=<AccordionTrigger ref={trigger} className="property-compound-trigger" aria-label={accessibleName} aria-describedby={summary===undefined?undefined:id+"-summary"}>
+  return <Accordion value={expanded?[id]:[]} onValueChange={next=>expand(!!next.length)}>
+    <AccordionItem value={id}>
+      <AccordionTrigger ref={trigger} className="property-compound-trigger" aria-label={label} aria-describedby={summary===undefined?undefined:id+"-summary"}>
         <span>{label}</span>{summary!==undefined && <span id={id+"-summary"} className="property-summary" title={summary} data-modified={!individual && valueFields.some(field=>changed.has(field))}>{swatch &&
           <span className="property-summary-swatch" aria-hidden="true" style={{backgroundColor:colourHex(swatch)}}/>}{individual?individual.map((part,index)=><Fragment key={valueFields[index]}>
             {index>0 && " · "}<span data-summary-value="" data-modified={changed.has(valueFields[index])}>{part}</span>
           </Fragment>):summary}</span>}
       </AccordionTrigger>
-  return <Accordion value={expanded?[id]:[]} onValueChange={next=>expand(!!next.length)}>
-    <AccordionItem value={id}>
-      {action?<div className="property-compound-heading">{disclosure}{action}</div>:disclosure}
       <AccordionContent className="property-compound-body" onKeyDown={event=>{
         if(event.key==="Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing){
           event.preventDefault()
@@ -3421,7 +3421,7 @@ function CompoundProperty({label,accessibleName=label,summary,search,open,setOpe
           trigger.current?.focus()
         }
       }}>
-        {preview}<div className={["property-compound-fields",fieldsClassName].filter(Boolean).join(" ")}>{children}</div>
+        {preview}<div className="property-compound-fields">{children}</div>
       </AccordionContent>
     </AccordionItem>
   </Accordion>
@@ -3430,21 +3430,10 @@ function CompoundProperty({label,accessibleName=label,summary,search,open,setOpe
 function FontProperty({name="Font",faceField=textFace,sizeField=textSize,faceSummary,sizeSummary,search,open,setOpen,children}:{
   name?:string;faceField?:string;sizeField?:string;faceSummary:string;sizeSummary?:string;search:string;open:boolean;setOpen:(open:boolean)=>void;children:ReactNode
 }){
-  const [focused,setFocused]=useState(false)
-  const action=<Popover open={focused} onOpenChange={setFocused}>
-    <PopoverTrigger render={<Button size="icon-sm" variant="ghost"/>} aria-label={"Edit "+name} title={"Edit "+name}>
-      <Ellipsis aria-hidden="true"/>
-    </PopoverTrigger>
-    <PopoverContent align="end" className="property-font-editor">
-      <PopoverTitle>{name}</PopoverTitle>
-      {focused && <FocusedFontEditor.Provider value={true}>{children}</FocusedFontEditor.Provider>}
-    </PopoverContent>
-  </Popover>
   const segments=sizeSummary?[faceSummary,sizeSummary]:[faceSummary]
-  return <CompoundProperty label="Font" accessibleName={name} valueFields={sizeSummary?[faceField,sizeField]:[faceField]}
-    segments={segments} summary={segments.join(" · ")} search={search} open={open}
-    setOpen={setOpen} focused={focused} action={action}>
-    {!focused && <div className="property-font-fields">{children}</div>}
+  return <CompoundProperty label={name} valueFields={sizeSummary?[faceField,sizeField]:[faceField]}
+    segments={segments} summary={segments.join(" · ")} search={search} open={open} setOpen={setOpen}>
+    {children}
   </CompoundProperty>
 }
 
@@ -3677,44 +3666,28 @@ function HitRegionPreview({size,settings,focused}:{size?:LayoutSize;settings:Row
     inner={{left:region.left,top:region.top,width:region.right-region.left,height:region.bottom-region.top}}/>
 }
 
-function EdgeProperty({label,summary,search,open,setOpen,preview,disabled,children,popoverFields}:{
+function EdgeProperty({label,summary,search,open,setOpen,preview,disabled,children,showSides=true}:{
   label:"Padding"|"Margin"|"Hit Insets";summary:string;search:string;open:boolean;setOpen:(open:boolean)=>void;
-  preview:ReactNode;disabled:boolean;children:ReactNode;popoverFields?:ReactNode
+  preview:ReactNode;disabled:boolean;children:ReactNode;showSides?:boolean
 }){
-  const [editing,setEditing]=useState(false),[mounted,setMounted]=useState(false)
   const panel=useRef<HTMLDivElement>(null)
   const kind=label==="Padding"?"padding":label==="Margin"?"margin":"hit"
   const fields=kind==="padding"?paddingFields:kind==="margin"?marginFields:hitInsetFields
-  useEffect(()=>{if(disabled)setEditing(false)},[disabled])
   function focusSide(edge:InsetEdge){
     const input=panel.current?.querySelector<HTMLInputElement>(`[data-property-id="${fields[edge]}"] input`)
     input?.focus()
     input?.select()
   }
-  const action=<Popover open={editing && !disabled} onOpenChange={next=>{
-    if(next)setMounted(true)
-    setEditing(next)
-  }} onOpenChangeComplete={next=>{if(!next)setMounted(false)}}>
-    <PopoverTrigger disabled={disabled} render={<Button size="icon-sm" variant="ghost"/>} aria-label={"Edit "+label} title={"Edit "+label}>
-      <Ellipsis aria-hidden="true"/>
-    </PopoverTrigger>
-    <PopoverContent ref={panel} align="end" className="edge-editor">
-      <PopoverTitle>{label}</PopoverTitle>
-      {mounted && !disabled && <>
-        <div role="group" aria-label={`Choose a ${kind} edge`} className="edge-diagram">
-          {(["top","left","right","bottom"] as const).map(edge=><Button key={edge} type="button" variant="outline"
-            size="xs" style={{gridArea:edge}} disabled={disabled} aria-label={`Edit ${insetNames[edge]} Edge`}
-            onClick={()=>focusSide(edge)}>{insetNames[edge]}</Button>)}
-          {preview}
-        </div>
-        <div className="property-fields edge-fields">{popoverFields??children}</div>
-      </>}
-    </PopoverContent>
-  </Popover>
   return <CompoundProperty label={label} valueFields={Object.values(fields)} summary={summary}
-    search={search} open={open} setOpen={setOpen} focused={mounted} action={action} fieldsClassName="property-edge-fields"
-    preview={!mounted && <div className="edge-inline-diagram">{preview}</div>}>
-    {!mounted && children}
+    search={search} open={open} setOpen={setOpen}
+    preview={<div className="edge-inline-diagram">{preview}</div>}>
+    <div ref={panel} className="property-edge-panel">
+      {showSides && <div role="group" aria-label={`Choose a ${kind} edge`} className="property-edge-shortcuts">
+        {insetOrder.map(edge=><Button key={edge} type="button" variant="outline" size="xs" disabled={disabled}
+          aria-label={`Edit ${insetNames[edge]} Edge`} onClick={()=>focusSide(edge)}>{insetNames[edge]}</Button>)}
+      </div>}
+      <div className="property-grid property-grid-edges">{children}</div>
+    </div>
   </CompoundProperty>
 }
 
@@ -3785,13 +3758,15 @@ function SpacingEdges({label,owners,search,drafts,disabled,remember,preview,pair
     label==="Margin"?<MarginPreview size={{width,height}} edges={saved} focused={focused}/>:
     <PaddingPreview size={{width,height}} edges={saved} focused={focused}/>
   return <EdgeProperty label={label} summary={summary} search={matchedSearch} open={open} setOpen={setOpen}
-    disabled={disabled} preview={diagram} popoverFields={sides}>
-    {label==="Padding" && <div className={axes?"container-padding-axes":"container-padding-view"}>
+    disabled={disabled} preview={diagram} showSides={label==="Margin" || !axes}>
+    {label==="Padding" && <div className="container-padding-view">
       <div role="group" aria-label="Padding view">
         {["Sides","Axes"].map((mode,index)=><Button key={mode} type="button" size="xs" variant={axes===(index===1)?"default":"ghost"}
           aria-pressed={axes===(index===1)} onClick={()=>setAxes(index===1)}>{mode}</Button>)}
       </div>
-      {axes && <>{pairControl("Horizontal",["left","right"])}{pairControl("Vertical",["top","bottom"])}</>}
+    </div>}
+    {label==="Padding" && axes && <div className="container-padding-view property-axes">
+      {pairControl("Horizontal",["left","right"])}{pairControl("Vertical",["top","bottom"])}
     </div>}
     {(label==="Margin" || !axes) && sides}
   </EdgeProperty>
@@ -4193,17 +4168,17 @@ export function ElementProperties({gameMap,keyboard,skin,previewSkinResource,loc
   const previewSpriteUvs=imageUvPreview && spriteUvs?
     spriteUvValues(originalFields??{},imageUvPreview,tileBias):spriteUvs
   const showAddress=sampledPaint && !polygon && addressValue!==undefined && matches(paintCategory,"Texture Addressing",...addressingOptions.map(option=>option.label))
-  const showRotation=!!original?.[imageRotation] && matches("Position","Rotation")
-  const showAnchorX=!!original?.[layoutAnchorX] && matches("Position","Horizontal Anchor","Left","Center","Right")
-  const showAnchorY=!!original?.[layoutAnchorY] && matches("Position","Vertical Anchor","Top","Middle","Bottom")
-  const showFlipX=!!original?.[imageFlipX] && matches("Position","Flip Horizontally","Flip X")
-  const showFlipY=!!original?.[imageFlipY] && matches("Position","Flip Vertically","Flip Y")
+  const showRotation=!!original?.[imageRotation] && matches("Position","Rotation",imageRotation)
+  const showAnchorX=!!original?.[layoutAnchorX] && matches("Position","Horizontal Anchor","Left","Center","Right",layoutAnchorX)
+  const showAnchorY=!!original?.[layoutAnchorY] && matches("Position","Vertical Anchor","Top","Middle","Bottom",layoutAnchorY)
+  const showFlipX=!!original?.[imageFlipX] && matches("Position","Flip Horizontally","Flip X",imageFlipX)
+  const showFlipY=!!original?.[imageFlipY] && matches("Position","Flip Vertically","Flip Y",imageFlipY)
   const captionOwner=supportsCaptionTypography(id,owner.instance?.preset)
   const showOverflow=!!original?.[imageOverflow] && (!captionOwner && !settingSliders.has(id) || sizing?.mode===SizingMode.Fixed) && matches("Layout","Overflow","Clip Content","Visible")
   const sizeLimits=(cursorOwner || sizing?.mode===SizingMode.Fixed) && original?.["layout.minWidth"]
     ?sizeLimitGroups.filter(group=>matches("Layout","Size Limits",group.label,...group.fields.map(item=>item.label))):[]
   const ownedSize=cursorSprite || cursorShadow?cursorReadout?.size:undefined
-  const showOwnedSize=ownedSize && matches("Layout","Size","Width","Height")
+  const showOwnedSize=ownedSize && matches("Layout","Size","Width","Height","layout.width","layout.height")
   const showAspectLock=!!original?.[aspectLock] && matches(cursorOwner?"Sprite":"Layout","Lock Aspect Ratio")
   const showBlend=(!!resourceOwner || !!frame || button || containerElement && (!!frameFill || !!frameValues?.["surface.border"])) && matches(paintCategory,...blendLabels)
   const showCorner=rectangleSurface && matches(paintCategory,"Corner Shape","Square","Rounded")
@@ -4393,7 +4368,8 @@ export function ElementProperties({gameMap,keyboard,skin,previewSkinResource,loc
   const showCursorOffset=cursorShadow && cursorGroupMatches(cursorGeometryPresentation.shadowOffset)
   const cursorSource=cursorOwner && matches("Source","Pointer Position")
   if(cursorPointer) groups.push("Pointer")
-  const showLocation=geometry && matches("Position","Placement","Location","X","Y",...geometry.choices.map(mode=>placementLabels[mode]))
+  const showLocation=geometry && matches("Position","Placement","Location","X","Y","layout.placement","layout.x","layout.y",
+    ...geometry.choices.map(mode=>placementLabels[mode]))
   if(showLocation || showAnchorX || showAnchorY || showRotation || showFlipX || showFlipY) groups.push("Position")
   const insetSearch=!!normalized && matches("Hit Insets",...insetOrder.map(edge=>"Hit Inset "+insetNames[edge]))
   const paddingSearch=!!normalized && matches("Padding",...insetOrder.map(edge=>"Padding "+insetNames[edge]))
@@ -4405,7 +4381,8 @@ export function ElementProperties({gameMap,keyboard,skin,previewSkinResource,loc
   const showLeftRightHelp=screenLayout && Object.hasOwn(screenLayout,"menu.leftRightHelp") && matches("Layout","Left/Right Helper")
   if(arrangement && matchesContainerLayout(query) || showFirstOrigin || showRowSpacing || showTextMargin || showClearBorders || showLeftRightHelp ||
     showOverflow || sizeLimits.length || showOwnedSize || !cursorOwner && showAspectLock || original && sizing &&
-    (matches("Layout","Sizing","Size","Dimensions","W","H","Width","Height","Content","Fixed") || matchHit || padding && paddingSearch)) groups.push("Layout")
+    (matches("Layout","Sizing","Size","Dimensions","W","H","Width","Height","Content","Fixed","layout.sizing","layout.width","layout.height") ||
+      matchHit || padding && paddingSearch)) groups.push("Layout")
   const showPromptKey=sourcePrompt && matches("Content","Game Text Key",sourcePrompt.key,sourcePrompt.table??"")
   const showHudKey=owner.hudCaption && matches("Content","Design Sample Key",captionKey??"")
   const visibleSettingLabels=toggle && drafts[togglePresentation]==="3"?[]:
@@ -4507,8 +4484,8 @@ export function ElementProperties({gameMap,keyboard,skin,previewSkinResource,loc
         <DropdownMenuTrigger render={<Button type="button" size="icon-xs" variant="ghost" aria-label={`Reset ${label}`}
           disabled={resetDisabled || (!possible("baseline") && (!local || !possible("shared")))} onMouseDown={event=>event.preventDefault()}/>}><RotateCcw/></DropdownMenuTrigger>
         <DropdownMenuContent data-property-options="" align="end"><DropdownMenuGroup>
-          <DropdownMenuItem disabled={!possible("baseline")} onClick={()=>reset("baseline")}>Reset to {baseline}</DropdownMenuItem>
-          <DropdownMenuItem disabled={!local || !possible("shared")} onClick={()=>reset("shared")}>Reset to Shared</DropdownMenuItem>
+          <DropdownMenuItem disabled={!possible("baseline")} onClick={()=>reset("baseline")}><RotateCcw aria-hidden="true"/>Reset to {baseline}</DropdownMenuItem>
+          <DropdownMenuItem disabled={!local || !possible("shared")} onClick={()=>reset("shared")}><Link2 aria-hidden="true"/>Reset to Shared</DropdownMenuItem>
         </DropdownMenuGroup></DropdownMenuContent>
       </PropertyRestoreMenu>
     }
@@ -4676,7 +4653,7 @@ export function ElementProperties({gameMap,keyboard,skin,previewSkinResource,loc
     return <CompoundProperty key={key} label={corner.label} valueFields={fields} segments={summary.split(" · ")} summary={summary} search={normalized}
       open={openCorners.includes(key)}
       setOpen={open=>setOpenCorners(previous=>open?[...previous,key]:previous.filter(id=>id!==key))}>
-      <div className="property-axes property-frame-axes">
+      <div className="property-axes">
         {fields.map((field,index)=>{
           const axis=axes[index], label=`${corner.label} ${axis} Offset`
           const spec=original![field]
@@ -5297,7 +5274,7 @@ export function ElementProperties({gameMap,keyboard,skin,previewSkinResource,loc
               {matches("Geometry","Highlight Insets",...highlightInsets.map(field=>field.replace("sp.highlight.inset","Highlight Inset "))) &&
                 <CompoundProperty label="Highlight Insets" valueFields={highlightInsets} search={normalized} open={hitInsetsOpen} setOpen={setHitInsetsOpen}
                   {...pixelAxesSummary(highlightInsetAxes,field=>values[field]??0)}>
-                  <div className="property-axes property-frame-axes">
+                  <div className="property-axes">
                     {highlightInsets.map(field=>{
                       const edge=field.replace("sp.highlight.inset",""),label=`Highlight Inset ${edge}`
                       return <PropertyNumberField key={field} field={field} label={label} caption={edge}
@@ -5550,8 +5527,8 @@ export function ElementProperties({gameMap,keyboard,skin,previewSkinResource,loc
               const reset=source.linked && (local || inherited)?<PropertyRestoreMenu modified={local}>
                 <DropdownMenuTrigger render={<Button type="button" size="icon-xs" variant="ghost" disabled={disabled} aria-label={`Reset ${label}`}/>}><RotateCcw/></DropdownMenuTrigger>
                 <DropdownMenuContent data-property-options=""><DropdownMenuGroup>
-                  <DropdownMenuItem onClick={()=>restore("baseline")}>Reset to Original</DropdownMenuItem>
-                  <DropdownMenuItem disabled={!local} onClick={()=>restore("shared")}>Reset to Shared</DropdownMenuItem>
+                  <DropdownMenuItem onClick={()=>restore("baseline")}><RotateCcw aria-hidden="true"/>Reset to Original</DropdownMenuItem>
+                  <DropdownMenuItem disabled={!local} onClick={()=>restore("shared")}><Link2 aria-hidden="true"/>Reset to Shared</DropdownMenuItem>
                 </DropdownMenuGroup></DropdownMenuContent></PropertyRestoreMenu>:
                 local?<PropertyReset disabled={disabled} label={`Reset ${label} to Original`} reset={()=>restore("baseline")}/>:null
               return field==="value.align"?<PropertyChoice key={field} field={field} label={label} value={source.align} options={textAlignOptions}
@@ -5615,16 +5592,16 @@ export function ElementProperties({gameMap,keyboard,skin,previewSkinResource,loc
                 return null
               }}
               resetControl={resetField(field,spec.label)} {...draftProps(field)}/>)}
-            {category==="Lifecycle" && <dl className="property-row">{stageFields.map(field=>
-              <div className="contents" key={field.id} data-property-id={field.id}><dt>{field.label}</dt><dd>{field.value}</dd></div>)}</dl>}
-            {category==="Identity" && <dl className="property-row">
-              {visibleIdentity.map(field=><div className="contents" key={field.id} data-property-id={field.id}>
+            {category==="Lifecycle" && <dl className="property-readouts">{stageFields.map(field=>
+              <div className="property-row" key={field.id} data-property-id={field.id}><dt>{field.label}</dt><dd>{field.value}</dd></div>)}</dl>}
+            {category==="Identity" && <dl className="property-readouts">
+              {visibleIdentity.map(field=><div className="property-row" key={field.id} data-property-id={field.id}>
                 <dt>{field.label}</dt><dd>{field.displayName && <span className="block">{field.displayName}</span>}
                   <span className={field.displayName?"block break-all text-xs text-muted-foreground":undefined}>{field.value}</span></dd>
               </div>)}</dl>}
             {category==="Game" && <GameLanguageProperty game={game} readOnly={modeReadOnly} edit={edit}/>}
-            {category==="Original Settings" && <dl className="property-row">
-              {visibleRecords.map(record=><div className="contents" key={record.id} data-property-id={record.id}>
+            {category==="Original Settings" && <dl className="property-readouts">
+              {visibleRecords.map(record=><div className="property-row" key={record.id} data-property-id={record.id}>
                 <dt>{record.label}</dt><dd>{record.value}</dd>
               </div>)}
             </dl>}</AccordionContent>

@@ -1,4 +1,5 @@
 import {useState} from "react"
+import {Search} from "lucide-react"
 import type {AuthoredRevision} from "../../core/menu-document"
 import {createPortal} from "react-dom"
 import type {AssetInspection} from "./assets-browser"
@@ -36,7 +37,9 @@ export function FontAssets({matches,usage,identity,faces,error,selection,inspect
         {selected.notice && <details className="mt-2"><summary>License notice</summary><p className="wrap-anywhere">{selected.notice}</p></details>}
         <p>Available in Design</p></>:<><p className="font-medium">Unavailable font</p>
         <p className="break-all">{selectedId}</p><p>Restore the Studio font file and reconnect, or choose another face.</p></>}
-      <Button size="sm" variant="ghost" aria-expanded={showUses} onClick={()=>setExpanded(showUses?undefined:selectedId)}>Find Uses</Button>
+      <Button size="sm" variant="ghost" aria-expanded={showUses} onClick={()=>setExpanded(showUses?undefined:selectedId)}>
+        <Search data-icon="inline-start" aria-hidden/>Find Uses
+      </Button>
       {showUses && <><h3>Uses ({formatStudioNumber(uses.length)})</h3>
         {uses.length?<ul aria-label="Font uses">{uses.map(({owner,field,scope})=>{
           const name=saved.sharedDesigns[owner]?.name??ownerName(owner)??owner

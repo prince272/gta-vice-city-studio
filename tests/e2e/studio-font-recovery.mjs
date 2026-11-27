@@ -30,8 +30,8 @@ async function copyStudio(){
   // Copy only the stopped editor and its read-only dependencies. Every fault
   // below modifies an ordinary file unique to this run's application folder.
   studio=await fs.mkdtemp(path.join(run,"private-studio-"))
-  for(const name of ["package.json","src/core","src/services","src/studio/main","src/studio/preload",
-    "src/studio/runtime-host/server.cjs","resources","out/studio-build/renderer",
+  for(const name of ["package.json","build/icon.ico","src/core","src/services","src/studio/main","src/studio/preload",
+    "src/studio/runtime-host/server.cjs","src/studio/runtime-host/guest/wire.ts","resources","out/studio-build/renderer",
     "out/game-builds/wasm-release/src/studio-design.wasm"]){
     await fs.cp(path.join(root,name),path.join(studio,name),{recursive:true})
   }
@@ -117,18 +117,10 @@ async function stateSample(owner,missing){
   return state
 }
 async function sample(scope,id){
-  const property=await scope.getAttribute("data-property-id")
-  let specimen=scope
-  if(property){
-    const edit=button(panel(),property==="text.face"?"Edit Font":"Edit Selected Font")
-    await edit.press("Enter")
-    specimen=page.getByRole("dialog")
-  }
-  const result=await until(async()=>specimen.locator(`canvas[data-font-sample="${id}"]`).evaluate(node=>{
+  const result=await until(async()=>scope.locator(`canvas[data-font-sample="${id}"]`).evaluate(node=>{
     const ink=node.getContext("2d").getImageData(0,0,node.width,node.height).data
     return ink.some((v,i)=>i%4===3 && v) && node.toDataURL()
   }),"painted sample "+id)
-  if(property)await page.keyboard.press("Escape")
   return digest(result)
 }
 async function asset(item,missing){
