@@ -23,7 +23,7 @@ def contracts_by_field(lines, catalogue):
     definitions = discover(lines)
     for field, presentation in field_decisions(catalogue).items():
         record = {"presentation": presentation["decision"], "treatment": presentation["treatment"],
-                  "case": presentation["case"], "phase": presentation["firstPhase"]}
+                  "case": presentation["case"], "originalDeliveryRequirement": f"A/phase/{presentation['firstPhase']}"}
         record["caseSourceLines"] = definitions["A/case/" + presentation["case"]]["source"]
         definition = definitions.get("A/field/" + field)
         record["fieldOrigin"] = "Prompt field" if definition else "Inspector catalogue specialization"
@@ -124,7 +124,7 @@ def registered_values():
 
 
 def colour_domains():
-    """Enumerate saved colour slots and the source of a button state's unassigned value."""
+    """Enumerate saved colour slots and the source of an unassigned state value."""
     source = authoring.source_originals()
     sample = authoring.MAIN + "/instance/" + "0" * 32
     targets = [(key, key, None, fields) for key, fields in source.items()]
@@ -140,8 +140,13 @@ def colour_domains():
     domains = {}
     for key, owner, preset, baseline in targets:
         fields = authoring.APPEARANCE_FIELDS.intersection(baseline)
-        if authoring.menu_button(preset, owner):
+        button = authoring.menu_button(preset, owner)
+        if button:
             fields.update(authoring.STATE_COLOURS)
+        else:
+            fields.update(field for field in authoring.STATE_COLOURS
+                          if authoring.visual_state_field(owner, preset, field)
+                          and authoring.BUTTON_STATE_BASE[field] in baseline)
         if not fields:
             continue
         kind = authoring.shared_kind(owner, preset)
@@ -151,6 +156,8 @@ def colour_domains():
             record = {"original": baseline.get(field, baseline[base])}
             if field != base:
                 record.update(base=base, layers=authoring.APPEARANCE["previewLayers"][field.split(".")[1]])
+                if not button:
+                    record["instanceRequires"] = "Assigned Action"
             shared = authoring.shared_image_key(owner, field) if kind == "image" else field
             if kind and shared in authoring.shared_fields(kind):
                 record.update(sharedKind=kind, sharedField=shared)
@@ -160,10 +167,13 @@ def colour_domains():
 
 
 def stock_observation(matches):
-    receipt = matches.get("stock-control-inventory")
-    if receipt:
+    for area, scope in (("stock-control-inventory", "connected screen inventory"),
+                        ("main-menu-stock-controls", "MENUPAGE_START_MENU")):
+        receipt = matches.get(area)
+        if not receipt:
+            continue
         observed = json.loads((ROOT / receipt["evidence"]).read_bytes())
-        return {"status":"OBSERVED", "candidate":receipt["candidate"], "sha256":receipt["sha256"],
+        return {"status":"OBSERVED", "scope":scope, "candidate":receipt["candidate"], "sha256":receipt["sha256"],
                 "evidence":receipt["evidence"], "screens":observed["screens"],
                 "counts":stock_counts(observed["screens"])}
     return {"status":"NOT RUN on matching inputs", "screens":[]}

@@ -77,7 +77,7 @@ REVIEWED_SOURCES = {
     "A/case/FONT-08": "24ea464f2bcaeabd1e9dca069efdb26c17951394ef69c42800747d4410d3c3ba",
     "A/case/GXT-01": "6016bd106ff3d6376decf9b0a98db335dce009ae246413241c3a7b29820b8a40",
     "A/case/GXT-02": "ad6655ad066bef6f0b76bdf0c1fed0aef794b6afd48f19c4cfdcb8bc4ddcc3e3",
-    "A/case/GXT-03": "59182a85a8ec1fa5458e389a93ad798b99e58d3db9c0fa4ee2abe9099ba523a2",
+    "A/case/GXT-03": "d194da02f05f840cc8a88b1b3e81c200130ad58a335810afb572d6a205d289a9",
     "A/case/GXT-04": "3e63889dc54c3f76a266bb9c8c9a7fb8ce84b9c651dddfd808d4a744b259d3aa",
     "A/case/HOST-01": "5fa6b94110eec4e1b52dffb7b6b08710133e0fb1dbb22c202e7f8209d33b085c",
     "A/case/HOST-02": "7f3edf18c560b0f29c5433ddb652cbd30a8f7b592f899215985693f390d90fd5",
@@ -99,13 +99,13 @@ REVIEWED_SOURCES = {
     "A/regression/open-full-export-with-source-game-unavailable": "b4240bd88910526583bf72cb562258ce72c7c2a4382ef7b25a2747e4f09d516f",
     "A/regression/receive-a-delayed-apply-response-after-restart": "d7d4b3212f25bc004d9b1bf9a250099f34d1ce279a84856c8989ee5617ead5f5",
     "A/regression/run-stop-restart-the-hosted-game-repeatedly": "029d5f29043c40b0c4dd8982a5e3219b709c4fc54503b4c5dc724967992de63f",
-    "A/section/a-export-interaction-and-exact-states": "ac8c55b55b0b7dab1939f48504fc08d287442e483a3be64942d85df8a183e20a",
-    "A/section/b-one-shared-snapshot-to-archive-algorithm": "36649aaedce973ebad01ad0074f8cc8fb80eb924d290a191bee658121de2266e",
+    "A/section/a-export-interaction-and-exact-states": "4ed3af01bae5b69c1819ceba6263e16741c17f69a3030f7077c227e1fe790ac7",
+    "A/section/b-one-shared-snapshot-to-archive-algorithm": "8ed8db5f1135412264013b5628eb60d08cfa6b3c62a5a414393bc9dd289aae61",
     "A/section/c-web-zip-required-built-frontend-engine-assets-and-http-host": "2a7830ecda77e1ddf9bd0284e1f9127dcec352b466720704b88bf5f13afb2795",
-    "A/section/early-adapted-revc-debugging-logging-and-game-controls-mandatory-engine-understanding-instrumentation": "d6d24edfd61a8785220e5824d71406482e63fa590081471f7516b46b5ed5a2c6",
+    "A/section/early-adapted-revc-debugging-logging-and-game-controls-mandatory-engine-understanding-instrumentation": "1b31a85b570e9489305456aba32feb0504dcfc869e615f63c2dd4403cf7abdd1",
     "A/section/embedded-electron-play-game-real-revc-game-view-placement-and-snapshot-acceptance": "66c499bce51d58eca917f27b066eeb857b5ac1260c614dbd9c852ba554a071e3",
-    "A/section/phase-11-host-the-actual-game-inside-studio": "cf8f61fe0716a36b49f2200d2192df28e2412d138b063203897e57325e4754aa",
-    "A/section/validate-actual-electron-revc-webassembly-hosting-for-gate-a": "0e6aba4ccda45444370232c5a55e25ad2b2b6a6e2d52a0eb03de50ec31b42041"
+    "A/section/phase-11-host-the-actual-game-inside-studio": "5d747bb1bc82b6179762db4f4df2593bde45b096b7a84288c526e1d707f7c128",
+    "A/section/validate-actual-electron-revc-webassembly-hosting-for-gate-a": "3f4db91e9840f45d142fffafa1baaf469f1c5d8797162cf10b86f018706b0266"
 }
 
 

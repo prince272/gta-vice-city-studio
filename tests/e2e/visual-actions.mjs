@@ -15,6 +15,7 @@ const canvas=()=>page.locator("canvas.design-surface[data-drawn=true]")
 const inspector=name=>page.getByRole("tab",{name,exact:true}).click()
 const actions=()=>page.getByRole("region",{name:"Selected actions"})
 const picker=name=>actions().getByRole("combobox",{name,exact:true})
+const trigger=()=>actions().locator('[data-property-id="behavior.trigger"]')
 const record=(action,extra={})=>evidence.checks.push({action,...extra})
 async function open(){
   page=await editor.launch(path.join(directory,"visual-actions-profile"))
@@ -89,6 +90,7 @@ async function assign(id,present=true){
   evidence.step="Find editable Action for "+id
   await until(async()=>await picker("Action").count()===1,evidence.step)
   assert.equal(await picker("Action").innerText(),"Unassigned")
+  assert.equal(await trigger().count(),0)
   await cancelAssignment([id],id===logo || id===heading)
   const raw=await lease.store(),raster=await designRaster(page)
   await choose(picker("Action"),"Change Menu")
@@ -96,11 +98,20 @@ async function assign(id,present=true){
   assert.equal(await page.getByRole("option",{name:"Audio Setup",exact:true}).count(),0)
   assert.deepEqual(await lease.store(),raw)
   const state=await commit("Assign Options to "+id,"behavior",()=>page.getByRole("option",{name:"Options",exact:true}).click())
-  assert.deepEqual(state.overrides[id],{...raw.overrides[id],"behavior.action":"MENUACTION_CHANGEMENU","behavior.target":target,"behavior.trigger":"activate"})
+  assert.deepEqual(state.overrides,{...raw.overrides,[id]:{...raw.overrides[id],
+    "behavior.action":"MENUACTION_CHANGEMENU","behavior.target":target,"behavior.trigger":"activate"}})
   assert.deepEqual(state.hierarchy,raw.hierarchy)
+  await assertOptionsBinding()
   await until(async()=>await designRaster(page)===raster,"Binding preserves complete raster")
   await orderHas(id,present)
   record("Binding preserves visual and typed registered target",{owner:id,raster,drawable:present,fields:["behavior.action","behavior.trigger","behavior.target"]})
+}
+async function assertOptionsBinding(){
+  assert.equal(await picker("Action").innerText(),"Change Menu")
+  assert.equal(await picker("Target Screen").innerText(),"Options")
+  assert.equal(await trigger().locator("dt").innerText(),"Trigger")
+  assert.equal(await trigger().locator("dd").innerText(),"Activate")
+  assert.equal(await trigger().locator("input, button, textarea, select, [role=combobox]").count(),0)
 }
 async function activate(id,pointer=false){
   await select(id);const point=await ownerPoint(id),before=await lease.journal()
@@ -236,6 +247,207 @@ async function insert(label){
   const state=await commit("Insert "+label,"insert",()=>elementOption(page,label).click())
   return state.history.at(-1).element
 }
+const properties=()=>page.getByRole("region",{name:"Selected properties"})
+const definition=()=>page.getByRole("region",{name:"Shared Design Properties"})
+const colourPanel=()=>page.locator('[data-slot="color-picker-panel"]:visible')
+const hex=()=>colourPanel().getByRole("textbox",{name:"Hex",exact:true})
+const hexString=rgba=>rgba.map(value=>value.toString(16).padStart(2,"0")).join("").toUpperCase()
+
+async function inspectHover(panel,label){
+  await panel().getByLabel("Search Properties").fill("Appearance States")
+  const state=panel().getByRole("combobox",{name:"State",exact:true})
+  if(await state.innerText()!=="Hovered")await choose(state,"Hovered")
+  await button(panel(),label).waitFor()
+}
+async function selectProperties(owner){
+  await tree(owner).click();await inspector("Properties")
+  await until(async()=>await tree(owner).getAttribute("aria-selected")==="true","Selected "+owner)
+}
+async function sampleHover(state){
+  await button(page,"View Options").click()
+  await page.getByRole("menuitem",{name:"Preview State",exact:true}).press("ArrowRight")
+  await page.getByRole("menuitemradio",{name:state,exact:true}).click()
+  await canvas().evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+  return designRaster(page)
+}
+async function paintedHover(owner){
+  await selectProperties(owner)
+  const raster=await sampleHover("Hovered")
+  await sampleHover("Normal")
+  return raster
+}
+async function enterColour(panel,label,rgba){
+  await button(panel(),label).click()
+  await hex().fill(hexString(rgba))
+  await hex().press("Enter")
+  if(await hex().isVisible())await hex().press("Escape")
+  await colourPanel().waitFor({state:"hidden"})
+}
+async function invalidColour(label,paint,draft){
+  const saved=await lease.journal()
+  await button(properties(),label).click()
+  await hex().fill(hexString(draft))
+  const preview=await until(async()=>{
+    const raster=await designRaster(page)
+    return raster!==paint && raster
+  },"Preview "+label+" before saving")
+  assert.deepEqual(await lease.journal(),saved)
+  await hex().fill("#G")
+  await hex().press("Enter")
+  assert.equal(await hex().getAttribute("aria-invalid"),"true",label)
+  assert.deepEqual(await lease.journal(),saved)
+  assert.equal(await designRaster(page),preview,"Invalid input preserves the last valid preview")
+  await hex().press("Escape")
+  if(await hex().isVisible())await hex().press("Escape")
+  await colourPanel().waitFor({state:"hidden"})
+  assert.deepEqual(await lease.journal(),saved)
+  await until(async()=>await designRaster(page)===paint,"Escape restores inherited "+label)
+}
+async function linkDesign(source,instance,name){
+  await selectProperties(source)
+  await tree(source).click({button:"right"})
+  await page.getByRole("menuitem",{name:"Manage Shared Designs",exact:true}).click()
+  await page.getByRole("textbox",{name:"New Design Name",exact:true}).fill(name)
+  const created=await commit("Create "+name,"shared-create",()=>button(page,"Create Shared Design").click())
+  const design=created.history.at(-1).element
+  await button(page,"Return to Properties").click()
+  for(const owner of [source,instance]){
+    await selectProperties(owner)
+    await properties().getByLabel("Search Properties").fill("")
+    const choice=page.getByRole("combobox",{name:"Shared Design",exact:true})
+    await choice.fill(name)
+    await page.getByRole("option",{name,exact:true}).click()
+    const linked=await commit("Link "+owner+" to "+name,"shared-apply",()=>button(page,"Apply Shared Design").click())
+    assert.equal(linked.overrides[owner]["core.shared"],design)
+  }
+  return design
+}
+async function verifyColour(owner,field,label,rgba,origin){
+  await selectProperties(owner)
+  await inspectHover(properties,label)
+  const row=properties().locator('[data-property-id="'+field+'"]')
+  assert.equal(await row.getAttribute("data-origin"),origin)
+  assert.equal(await row.locator("[data-colour-value]").innerText(),"#"+hexString(rgba).slice(0,6))
+}
+async function hoveredColourPair({source,instance,name,field,label,shared,local}){
+  const owners=[source,instance],key="state.hovered."+field
+  evidence.step="Prepare "+label+" on the two bound owners"
+  for(const owner of owners){
+    await select(owner)
+    if(await picker("Action").innerText()==="Unassigned")await assign(owner)
+  }
+  const design=await linkDesign(source,instance,name)
+  const originals={[source]:await paintedHover(source),[instance]:await paintedHover(instance)}
+  const before=await lease.store()
+  await button(page,"Edit Shared").click()
+  await inspectHover(definition,label)
+  const stored=await commit("Set shared "+label,"shared-set",()=>enterColour(definition,label,shared))
+  assert.deepEqual(stored.overrides,before.overrides)
+  assert.deepEqual(stored.sharedDesigns,{...before.sharedDesigns,[design]:{...before.sharedDesigns[design],
+    fields:{...before.sharedDesigns[design].fields,[key]:shared}}})
+  await button(page,"Editing Scope").click()
+  await page.getByRole("menuitemradio",{name:"This Screen",exact:true}).click()
+  const inherited={}
+  for(const owner of owners){
+    await verifyColour(owner,key,label,shared,"Shared Design")
+    inherited[owner]=await paintedHover(owner)
+    assert.notEqual(inherited[owner],originals[owner],"The shared Hovered value paints "+owner)
+  }
+  for(const [index,owner] of owners.entries()){
+    const peer=owners[1-index]
+    evidence.step="Exercise independent "+label+" on "+owner
+    await verifyColour(owner,key,label,shared,"Shared Design")
+    const normal=await designRaster(page)
+    assert.equal(await sampleHover("Hovered"),inherited[owner])
+    await invalidColour(label,inherited[owner],local)
+    const prior=await lease.store()
+    const edited=await commit("Override "+label+" on "+owner,"set",()=>enterColour(properties,label,local))
+    assert.deepEqual(edited.overrides,{...prior.overrides,[owner]:{...prior.overrides[owner],[key]:local}})
+    assert.deepEqual(edited.sharedDesigns,prior.sharedDesigns)
+    const ownPaint=await designRaster(page)
+    assert.notEqual(ownPaint,inherited[owner])
+    assert.equal(await sampleHover("Normal"),normal,"Normal paint ignores the Hovered edit")
+    assert.equal(await paintedHover(peer),inherited[peer],"The peer keeps its inherited paint")
+
+    await select(owner)
+    const unbound=await commit("Clear Action with "+label+" authored on "+owner,"behavior",
+      ()=>choose(picker("Action"),"Unassigned"))
+    assert.deepEqual(unbound.overrides[owner][key],local,"Clear preserves the dormant sparse state value")
+    assert.deepEqual(unbound.sharedDesigns,prior.sharedDesigns)
+    await orderHas(owner,false)
+    assert.equal(await picker("Action").innerText(),"Unassigned")
+    assert.equal(await trigger().count(),0)
+    assert.equal(await picker("Target Screen").count(),0)
+    await selectProperties(owner)
+    await properties().getByLabel("Search Properties").fill("Appearance States")
+    await properties().getByRole("combobox",{name:"State",exact:true}).waitFor({state:"hidden"})
+    assert.equal(await designRaster(page),normal,"An unbound owner continues painting its normal value")
+    await assign(owner)
+    await verifyColour(owner,key,label,local,"Instance Override")
+    assert.equal(await paintedHover(owner),ownPaint,"Reassignment recovers the persisted Hovered paint")
+
+    const restored=await commit("Reset "+label+" to Shared on "+owner,"reset",async()=>{
+      await button(properties(),"Reset "+label).click()
+      await page.getByRole("menuitem",{name:"Reset to Shared",exact:true}).click()
+    })
+    assert.equal(restored.overrides[owner]["core.shared"],design)
+    assert.equal(restored.overrides[owner][key],undefined)
+    assert.deepEqual(restored.sharedDesigns,prior.sharedDesigns)
+    await verifyColour(owner,key,label,shared,"Shared Design")
+    assert.equal(await paintedHover(owner),inherited[owner])
+    await commit("Undo Reset to Shared on "+owner,"reset",()=>button(page,"Undo").click(),-1)
+    assert.equal(await paintedHover(owner),ownPaint)
+    await commit("Redo Reset to Shared on "+owner,"reset",()=>button(page,"Redo").click())
+    assert.equal(await paintedHover(owner),inherited[owner])
+    if(owner===instance){
+      const undone=await commit("Retain the authored local "+label+" for reopen","reset",()=>button(page,"Undo").click(),-1)
+      assert.deepEqual(undone.overrides[owner][key],local)
+    }
+  }
+  return {source,instance,field,key,label,shared,local,design,inherited}
+}
+async function reopenHover(probes){
+  evidence.step="Capture the complete authored scene before reopening"
+  const bytes=await lease.journal()
+  // The raster covers the whole scene. Sample after both colour pairs have
+  // completed, so each reopened capture compares to the same saved journal.
+  const beforeReopen={}
+  for(const {source,instance} of probes){
+    beforeReopen[source]=await paintedHover(source)
+    beforeReopen[instance]=await paintedHover(instance)
+  }
+  assert.deepEqual(await lease.journal(),bytes)
+  record("Captured the four Hovered samples on the final revision",{beforeReopen})
+  evidence.step="Reopen the shared and independent Hovered colour values"
+  await editor.close();await open()
+  assert.deepEqual(await lease.journal(),bytes)
+  for(const probe of probes){
+    for(const [owner,colour,origin] of [[probe.source,probe.shared,"Shared Design"],[probe.instance,probe.local,"Instance Override"]]){
+      await verifyColour(owner,probe.key,probe.label,colour,origin)
+      const reopenedRaster=await paintedHover(owner)
+      assert.equal(reopenedRaster,beforeReopen[owner],"Reopen restores "+probe.label+" for "+owner)
+      record("Hover paint, linked scope, invalid input and recovered Action binding",{
+        id:"property-observations",owner,field:probe.field,state:"hovered",scope:"instance",shared:probe.design,
+        inheritedRaster:probe.inherited[owner],reopenedRaster,
+        verified:["control","effective-value","setter","preview","design","single-commit","scoped-reset",
+          "invalid-recovery","cancel","undo-redo","reopen","sibling-preserved"],
+      })
+      await select(owner)
+      await assertOptionsBinding()
+      for(const field of ["behavior.action","behavior.target","behavior.trigger"]){
+        record("Visual Action clears and reopens with its registered binding",{
+          id:"property-observations",owner,field,state:"normal",scope:"instance",
+          verified:field==="behavior.trigger"?["control","effective-value","read-only","reopen"]:
+            ["control","effective-value","setter","design","single-commit","cancel","reopen","sibling-preserved"],
+        })
+      }
+    }
+    record("Edited shared Hovered paint and observed both bound inheritors",{
+      id:"property-observations",owner:probe.source,field:probe.field,state:"hovered",scope:"shared-definition",
+      shared:probe.design,inheritors:[probe.source,probe.instance],verified:["control","setter","design","single-commit","reopen"],
+    })
+  }
+}
 try{
   await open()
   await until(async()=>await designRaster(page)===stock,"Original stock raster")
@@ -314,6 +526,11 @@ try{
   for(const id of [logo,text,blank])await orderHas(id,false)
   await select(image);assert.equal(await picker("Target Screen").innerText(),"Options")
   record("Reconnect restores bindings, eligible geometry and original type")
+  const imageHover=await hoveredColourPair({source:logo,instance:image,name:"Hovered Artwork",
+    field:"image.tint",label:"Hovered Image Tint",shared:[50,190,121,238],local:[212,87,152,200]})
+  const textHover=await hoveredColourPair({source:heading,instance:text,name:"Hovered Lettering",
+    field:"text.color",label:"Hovered Text Colour",shared:[91,212,177,255],local:[234,110,77,218]})
+  await reopenHover([imageHover,textHover])
   evidence.outcome="Passed";delete evidence.step
 }catch(error){
   evidence.failure=String(error.stack??error)

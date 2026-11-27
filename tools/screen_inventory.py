@@ -7,8 +7,8 @@ import subprocess
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
-from candidate import current, verification_identity
-from development_evidence import evidence_report
+from candidate import current
+from editor_evidence import fingerprint
 from inspector_presentation import field_decisions
 
 from storage import ROOT, STATE, save
@@ -554,6 +554,15 @@ def load(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
+def observed_record(path):
+    """An unavailable observation cannot supply current or historical detail."""
+    try:
+        record = load(path)
+    except (OSError, ValueError):
+        return {}
+    return record if isinstance(record, dict) else {}
+
+
 def requirement_index():
     spec = ROOT / "Prompt.md"
     lines = spec.read_text(encoding="utf-8-sig").splitlines()
@@ -577,7 +586,7 @@ def requirement_index():
     return lines, coverage, specification, discovered, fields
 
 
-def main_menu_details(index, menu):
+def main_menu_details(index, menu, accepted_editor=None):
     lines, coverage, specification, _, source_fields = index
     fields = {field: record.copy() for field, record in source_fields.items()}
 
@@ -659,12 +668,11 @@ def main_menu_details(index, menu):
     bindings = []
     used = set()
     observation_path = ROOT / "out/test-runs/embedded-engine/observations.json"
-    observations = load(observation_path) if observation_path.is_file() else {}
+    observations = observed_record(observation_path)
     embedded_check_ids = {check["id"] for check in observations.get("checks", [])}
-    actual_build = load(STATE/"studio-build.json") if current(True) else None
-    latest = latest_editor_checks(include_feedback=True)
-    accepted, evidence_error = {}, None
-    if actual_build and latest:
+    latest = latest_editor_checks(include_feedback=True) if accepted_editor is None else {}
+    accepted, evidence_error = accepted_editor or {}, None
+    if latest and current(True):
         try:
             accepted = accepted_editor_checks(latest, None, specification, editor_dependencies())
         except (OSError, ValueError, subprocess.SubprocessError) as error:
@@ -942,7 +950,7 @@ def main_menu_details(index, menu):
         for facet in ("verified", "listedOptions", "options"):
             evidence.setdefault(facet, set()).update(check.get(facet, []))
     row_proof = ROOT/"out/test-runs/main-menu-rows/observations.json"
-    row_run = load(row_proof) if row_proof.is_file() else {}
+    row_run = observed_record(row_proof)
     observed_rows = set()
     for measurement in row_run.get("rows", []):
         slot = measurement["id"].rsplit("/", 1)[-1]
@@ -955,25 +963,15 @@ def main_menu_details(index, menu):
     # manifest of a product receipt. Keep their observations historical.
     row_current = False
     name_proof = ROOT/"out/test-runs/main-menu-names/observations.json"
-    name_run = load(name_proof) if name_proof.is_file() else {}
+    name_run = observed_record(name_proof)
     name_measurements = name_run.get("names",{})
     named_owners = {m["id"] for m in name_measurements.get("owners",[])
                     if m["alias"] != m["original"] and m["revision"] < name_measurements["restored"]}
     name_current = False
     lock_proof = ROOT/"out/test-runs/main-menu-locks/observations.json"
-    lock_run = load(lock_proof) if lock_proof.is_file() else {}
+    lock_run = observed_record(lock_proof)
     locked_owners={m["id"] for m in lock_run.get("locks",{}).get("owners",[]) if m["restored"]>m["locked"]}
     lock_current = False
-    embedded_current = False
-    receipt = evidence_report(STATE, "embedded-suite-receipt.json")
-    engine_path = STATE / "engine-build.json"
-    installation_path = STATE / "installation.json"
-    if receipt and actual_build and all(path.is_file() for path in (observation_path, engine_path, installation_path)):
-        candidate = verification_identity()
-        if receipt.get("context", {}).get("candidate") == candidate and receipt.get("nonce") == observations.get("run"):
-            from engine_evidence import can_reuse, run_context, source_identity
-            embedded_current = can_reuse(receipt, run_context(candidate, source_identity(load(engine_path))),
-                                         observation_path.parent, load(installation_path)["sha256"])
     baseline_fields = load(CATALOGUE / "main-menu-fields.json")
     for owner in (authoring.HEADING, authoring.LOGO):
         baseline_fields[owner].update(authoring.VISUAL_HIT_SPECS)
@@ -1244,13 +1242,23 @@ def main_menu_details(index, menu):
                             contract["validation"] = "Reject values that raise automatic row Y above 65535."
                         journey = dict(contract=contract, editorJourney=property_journey(contract, tested_fields.get((id_, field), {})))
                     if registered_interaction:
+                        contract = interaction_contract(field, entries.get(id_), scope)
                         observations_for_field = interaction_observations.get((id_, field), [])
                         if source_action:
                             observations_for_field = [label for label in observations_for_field if label == "Restored stock Action assignment"]
-                        journey = dict(contract=interaction_contract(field, entries.get(id_), scope),
+                        journey = dict(contract=contract,
                                        editorJourney=dict(outcome="Passed" if observations_for_field else "Pending",
                                                           verified=list(dict.fromkeys(observations_for_field)),
                                                           pending=[] if observations_for_field else ["Verify in stopped Windows Studio."]))
+                        if field in SOURCE_ACTION_FIELDS and (observation := visual_action_observations.get(
+                                (id_, field, state, scope))):
+                            required = {"control", "effective-value", "reopen"}
+                            required.update({"read-only"} if field == "behavior.trigger" else {
+                                "setter", "design", "single-commit", "scoped-reset", "undo-redo", "cancel", "sibling-preserved"})
+                            pending = sorted(required - set(observation["verified"]))
+                            journey["editorJourney"] = dict(outcome="Partial" if pending else "Passed",
+                                verified=observation["verified"], pending=pending, receipts=observation["receipts"],
+                                testCases=["editor/visual-actions"])
                     if visual_condition:
                         contract = interaction_contract(field, None, scope)
                         contract.update(dependentFields=False, designEffect="Keep the source visibility rules and hide this owner's draw and descendants while the menu is unsettled.")
@@ -1877,9 +1885,19 @@ def main_menu_details(index, menu):
                                         reset="Restore Original or Creation Defaults, or remove the instance difference with Reset to Shared.",
                                         designEffect="Apply to this owner in the isolated state sample and the bound focus, pointer or keyboard interaction.")
                         observation = visual_action_observations.get((id_, field, state, scope), {})
-                        cases = ["editor/visual-actions"] if registered_numeric and state == "focused" and scope == "instance" else []
+                        tested_state = (registered_numeric and state == "focused" and scope == "instance"
+                                        or state == "hovered" and field in {"image.tint", "text.color"})
+                        cases = ["editor/visual-actions"] if tested_state else []
                         journey = dict(contract=contract, editorJourney=dict(
                             property_journey(contract, observation), receipts=observation.get("receipts", []), testCases=cases))
+                    if identity_proven or (id_, field) in source_pairs:
+                        proofs = ([{key: receipt[key] for key in ("path", "candidate", "sha256", "current")}
+                                   for receipt in identity_receipts if id_ in receipt["owners"]] if identity_proven else
+                                  [receipt for receipt, checks in ((source_area, source_checks), (placement_area, placement_checks))
+                                   if any(check.get("id") == "original-source-value" and
+                                          (check.get("owner"), check.get("field")) == (id_, field) for check in checks)])
+                        observed = journey.setdefault("editorJourney", {})
+                        observed["receipts"] = [*observed.get("receipts", []), *proofs]
                     bindings.append(dict(owner=id_,field=field,state=state,scope=scope,access=mode,
                         consumer=consumer(family, field, mode),registeredNumericConsumer=registered_numeric,
                         identityReadout=identity_readout,readoutProven=(identity_proven or source_verified or
@@ -1893,14 +1911,13 @@ def main_menu_details(index, menu):
                         runtimeIntegration=("Partial" if supported and part.startswith("entry/") and field in {"layout.x","layout.y"}
                             else "Implemented" if supported and part not in {"heading", "backdrop", "backdrop/image"} and field in {"layout.x","layout.y","text.scaleX"}
                             else "Open" if runtime_applicable else "Not Applicable"),
-                        runtimeVerification="Passed" if new_row and row_current or numeric_witness and embedded_current
-                            else "Pending" if runtime_applicable else "Not Applicable",
+                        runtimeVerification="Pending" if runtime_applicable else "Not Applicable",
                         preInventoryConsumer=(supported and part in {"image/vc_logo","entry/1"} and
                             field in {"layout.x","layout.y","text.scaleX"}) or earlier_readout,
                         observedEdit="main-menu-rows" if new_row else numeric_witness,
                         **journey,
                         validatedDevelopmentEvidence=identity_proven or source_verified or bool(journey.get("editorJourney",{}).get("verified")
-                            or new_row and row_current or numeric_witness and embedded_current
+                            or new_row and row_current
                             or field=="core.name" and id_ in named_owners and name_current
                             or field=="editor.lock" and id_ in locked_owners and lock_current)))
     counts = Counter(b["access"] for b in bindings)
@@ -1908,7 +1925,7 @@ def main_menu_details(index, menu):
     for field in used:
         decision = presentations[field]
         fields[field]["presentation"] = dict(group=decision["fields"][0], treatment=decision["treatment"],
-                                            firstPhase=decision["firstPhase"], case=decision["case"])
+                                            originalDeliveryRequirement=f"A/phase/{decision['firstPhase']}", case=decision["case"])
     cursor = load(CATALOGUE / "main-menu-appearance.json")["cursor"]
     for group in cursor["geometryPresentation"].values():
         for binding in bindings:
@@ -1943,7 +1960,7 @@ def main_menu_details(index, menu):
             observedWithValidEvidence=sum(b["validatedDevelopmentEvidence"] for b in bindings),
             independentlyObservedNumericEdits=sum(bool(b["observedEdit"]) for b in bindings)),
         numericEvidence=dict(run=observations.get("run"),build=observations.get("studio"),engine=observations.get("engine"),
-            path="out/test-runs/embedded-engine/observations.json",currentStudioBuild=embedded_current),
+            path="out/test-runs/embedded-engine/observations.json",currentStudioBuild=False),
         readoutEvidence=dict(current=bool(checked_owners),receipts=identity_receipts),
         sourceEvidence=source_area, placementEvidence=placement_area, captionAnchorEvidence=caption_anchor_area, captionTransformEvidence=transform_area, screenLayoutEvidence=layout_area,
         sizingEvidence=sizing_area, captionBoundsEvidence=caption_bounds_area, hitAreaEvidence=hit_area,
@@ -2270,9 +2287,9 @@ def screen_features(owners, bindings, routes):
                 crossScreen={route["id"]: route["target"] for route in routes})
 
 
-def inventory(screen_id=None, *, authored_instances=None):
+def inventory(screen_id=None, *, authored_instances=None, accepted_editor=None):
     index = requirement_index()
-    lines, _, specification, requirements, fields = index
+    lines, coverage, specification, requirements, fields = index
     catalogue = load(CATALOGUE / "wasm-menus.json")
     compiled = {row["id"]: row for row in catalogue["screens"]}
     connected = {**compiled, authoring.HUD_CAPTIONS["screen"]["id"]: authoring.HUD_CAPTIONS["screen"]}
@@ -2327,9 +2344,12 @@ def inventory(screen_id=None, *, authored_instances=None):
         status = dict(id=id_, name=name, order=order, kind=kind,
                       applicability=applicability, applicationReason=reason, inventoryComplete=False,
                       compiled=id_ in compiled, declaration=declaration, states=source["states"].get(id_, []),
-                      routes=routes[id_])
+                      routes=routes[id_], deliveryDependencies=coverage.get("screenDeliveryDependencies", {}).get(id_, ()),
+                      sourceRequirements=[key for key, requirement in requirements.items()
+                                          if key.startswith("A/section/") and declaration
+                                          and declaration.get("line") in requirement["source"]])
         if id_ == MAIN_MENU:
-            details = main_menu_details(index, compiled[MAIN_MENU])
+            details = main_menu_details(index, compiled[MAIN_MENU], accepted_editor)
             # Keep its specialized stock contracts and enrich their owners from the
             # same selection projection used by every Studio document.
             stock = {MAIN_MENU + ("/" + entry["path"] if entry["path"] else ""): entry for entry in details.pop("owners")}
@@ -2352,9 +2372,28 @@ def inventory(screen_id=None, *, authored_instances=None):
             "features": screen_features(owners, bindings, routes[id_]),
             "exclusions": {"screen": reason} if reason else {},
             "counts": {"owners": len(owners), "bindings": len(bindings)}}
+    for screen in screens.values():
+        # Review is tied to the enumerated source owners and binding identities.
+        # Runtime observations and editor feedback do not change the review key.
+        screen["inventoryFingerprint"] = fingerprint([
+            catalogue["profile"], screen["id"], screen["applicability"], screen["declaration"], screen["states"], screen["routes"],
+            screen["sourceRequirements"], screen["owners"],
+            [{name: binding.get(name) for name in ("owner", "field", "state", "scope", "access", "requirement")}
+             for binding in screen["bindings"]],
+        ])
+        review = coverage.get("screenEditorReviews", {}).get(screen["id"], {})
+        reviewed = bool(review.get("review")) and review.get("inventoryFingerprint") == screen["inventoryFingerprint"]
+        screen["inventoryComplete"] = reviewed and screen["applicability"] == "Applicable"
+        if reviewed and screen["applicability"] == "Review alternate profile" and review.get("exclusionReason"):
+            reason = review["exclusionReason"]
+            screen.update(applicability="Not Applicable", applicationReason=reason, exclusions={"screen": reason})
     if screen_id:
         return screens[screen_id]
-    surfaces = {id_: dict(id=id_, name=name, source=path, inventoryComplete=False,
+    surface_reviews = coverage.get("studioSurfaceReviews", {})
+    surfaces = {id_: dict(id=id_, name=name, source=path,
+                          inventoryComplete=(bool(surface_reviews.get(id_, {}).get("review"))
+                                             and surface_reviews[id_].get("fingerprint") == fingerprint([id_, name, path, specification])),
+                          inventoryFingerprint=fingerprint([id_, name, path, specification]),
                           stoppedEditorApplicable=id_ not in {"embedded", "export"},
                           implementation="Source registered" if path else "Deferred until Gate A")
                 for id_, (name, path) in SURFACES.items()}
@@ -2362,8 +2401,12 @@ def inventory(screen_id=None, *, authored_instances=None):
                 for category in ("core", "screenSpecific", "crossScreen")}
     features["system"] = ["installation", "source-catalogue", "authoring-journal", "electron-bridge",
                           "embedded-host", "diagnostics", "export", "release-verification"]
+    reviewed = all(screen["inventoryComplete"] or screen["applicability"] == "Not Applicable" and screen["applicationReason"]
+                   for screen in screens.values())
+    reviewed &= bool(screens and surfaces) and all(surface["inventoryComplete"] for surface in surfaces.values()
+                                                   if surface["stoppedEditorApplicable"])
     return dict(profile=catalogue["profile"], upstream=catalogue["upstream"], specification=specification,
-                inventoryComplete=False, screens=screens, surfaces=surfaces, families=families,
+                inventoryComplete=reviewed, screens=screens, surfaces=surfaces, families=families,
                 fields=fields, features=features, presets=authoring.PRESETS, navigationNotices=source["navigation"]["notices"],
                 counts=dict(screens=len(screens), compiledScreens=len(compiled), connectedScreens=len(connected),
                     surfaces=len(surfaces), families=len(families), owners=sum(s["counts"]["owners"] for s in screens.values()),

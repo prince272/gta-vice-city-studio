@@ -1,46 +1,60 @@
-"""Formal product verification after the stopped-editor milestone has passed."""
+"""Execute and validate shared Windows Gate A observations."""
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
-import uuid
 
 from candidate import current, verification_identity
-from development_evidence import BASELINE, evidence_path, evidence_report
-from editor_areas import EDITOR_AREAS
-from engine_evidence import can_reuse, records, run_context, source_identity
+from engine_evidence import source_identity
 from installation import digest, inventory
 from menu_catalogue import catalogue_provenance
 from protected_inputs import player_state
-from requirement_stages import targets
-from service_checks import unregistered_tests
+from delivery_receipts import file_proof, retained
+from service_checks import PRODUCT_SUITES
 from storage import ROOT, STATE, save
 
 
-def preserve_implementation(row, earlier):
-    # Coverage records implementation separately from this execution's tests.
-    row["implementation"] = list(dict.fromkeys([*row["implementation"], *earlier.get("implementation", [])]))
-    for field in ("editorAcceptance", "runtimeAcceptance", "implementationStatus", "blocker"):
-        if field in earlier:
-            row[field] = earlier[field]
+# These existing observations cover the sourced case or its named increment.
+# Partial observations remain increments and cannot satisfy a broader parent.
+SHARED_CASES = {
+    "A/case/CONN-02": "window-layout.mjs",
+    "A/case/CAPTION-02": "window-caption.mjs",
+    "A/case/CAPTION-03": "window-caption.mjs",
+    "A/case/CAPTION-05": "window-caption.mjs",
+    "A/case/CAPTION-06": "window-caption.mjs",
+    "A/case/CLEAN-01": "embedded-engine.mjs",
+    "A/case/TAB-03": "embedded-engine.mjs",
+    "A/case/CONN-08": "embedded-engine.mjs",
+    "A/case/CONN-03": "embedded-engine.mjs",
+    "A/case/CAPTION-09": "embedded-engine.mjs",
+}
+SHARED_INCREMENTS = {
+    "installation": "tools/installation.py",
+    **{suite.name: suite.script for suite in PRODUCT_SUITES},
+    **dict.fromkeys(("disconnected-shell", "embedded-navigation", "english-catalogue",
+                     "design-backdrop", "logo-authoring", "options-row", "document-camera",
+                     "document-workspace", "numeric-draft", "preview-sizes", "keyboard-move",
+                     "number-entry", "bound-design-navigation", "element-search", "folder-drop",
+                     "property-inspector", "history-dock", "drag-transaction", "disconnect",
+                     "protected-inputs"), "tests/e2e/embedded-engine.mjs"),
+    "window-layout": "tests/e2e/window-layout.mjs",
+}
+
+
+def shared_registrations():
+    from delivery_scope import obligation_id
+
+    return {**{obligation_id("A", None, "embeddedGame", key): "tests/e2e/" + script
+               for key, script in SHARED_CASES.items()},
+            **{obligation_id("A", None, "embeddedGame", "A/increment/" + key): script
+               for key, script in SHARED_INCREMENTS.items()}}
 
 
 def verified_rows(rows, gate, root):
     required = [row for row in rows.values() if row["gate"] == gate]
-    hashes = {}
-    for row in required:
-        if row.get("blocker") or row.get("result") != "Passed" or not row.get("tests") or not row.get("evidence"):
-            return False
-        for entry in row["evidence"]:
-            path = (root / entry["path"]).resolve()
-            if not path.is_relative_to(root) or not path.is_file():
-                return False
-            if path not in hashes:
-                hashes[path] = digest(path)
-            if hashes[path] != entry["sha256"]:
-                return False
-    return bool(required)
+    return bool(required) and all(row.get("result") == "Passed" and row.get("tests")
+                                  and not row.get("blocker") and retained(root, row.get("evidence"))
+                                  for row in required)
 
 
 def service_witness(suite, result):
@@ -58,7 +72,28 @@ def service_witness(suite, result):
     return dict(result, test=hashes[suite.script], inputs={site: hashes[site] for site in suite.sites})
 
 
-def verify_ready(gate, fresh, rows, previous, editor_candidate, identity, validate_editor, service_results):
+def verify_ready(attempt, delivery, service_results):
+    """Collect shared observations after every screen's embedded Play is verified."""
+    if delivery.execution_blockers("A", None):
+        raise ValueError("Whole-product Gate A prerequisites are incomplete")
+    from delivery_scope import obligation_id
+
+    rows = {key: dict(row) for key, row in delivery.snapshot["rows"].items()}
+    editor_candidate = delivery.snapshot["candidate"]
+    run_root = ROOT / "out/test-runs/shared-gate-a" / attempt
+    retained_root = run_root / "shared"
+    retained_root.mkdir(parents=True, exist_ok=False)
+
+    def archive(files, name):
+        proof = []
+        target = retained_root / name
+        target.mkdir()
+        for source_file in files:
+            if source_file.is_file():
+                path = target / source_file.name
+                path.write_bytes(source_file.read_bytes())
+                proof.append(file_proof(ROOT, path))
+        return proof
     if missing_tests := unregistered_tests(ROOT):
         raise ValueError(f"{len(missing_tests)} unregistered test file(s). Run python tools/studio.py check --list.")
     manifest_path = STATE / "installation.json"
@@ -69,46 +104,42 @@ def verify_ready(gate, fresh, rows, previous, editor_candidate, identity, valida
     # Partial witnesses have their own IDs. Never promote the broader named case
     # on the strength of a subset (e.g. ENG-01 still needs player-save isolation).
     def witness(key, name, sites, test, evidence, passed, blocked=False):
-        rows["A/increment/" + key] = dict(gate="A", name=name, section="Phase 1 / early Windows proof",
+        rows["A/increment/" + key] = dict(gate="A", name=name, section="Shared Windows observation",
              implementation=sites, tests=[test], evidence=evidence,
              result="Blocked" if blocked else "Passed" if passed else "Failed")
 
     witness("installation", "Installed resource inventory matches its protected baseline",
         ["tools/installation.py"], "python tools/studio.py inventory",
         [dict(path="docs/local-state/installation.json", sha256=digest(manifest_path))], same)
-    container_service = None
     for suite, result in service_results():
-        path = evidence_path(STATE, suite.name + "-test.json")
+        path = retained_root / (suite.name + "-test.json")
         record = service_witness(suite, result)
         save(path, record)
         proof = dict(path=path.relative_to(ROOT).as_posix(),sha256=digest(path))
         passed = record["status"] == "PASS"
         command = " ".join(suite.reproduction())
-        if suite.name == "container-presentation":
-            container_service = (command, proof, record["status"])
-        else:
-            witness(suite.name, suite.description, list(suite.sites), command, [proof], passed,
-                    blocked=record["status"] == "BLOCKED")
+        witness(suite.name, suite.description, list(suite.sites), command, [proof], passed,
+                blocked=record["status"] == "BLOCKED")
     shell_test = "tests/e2e/embedded-engine.mjs"
-    command = ["node", shell_test, "--shell"]
-    shell_path = ROOT / "out/test-runs/windows-shell/observations.json"
+    command = ["node", shell_test, "--shell", "--attempt", attempt]
+    shell_path = run_root / "shell/observations.json"
     shell_ok = False
     shell_evidence = []
     if (ROOT / "out/studio-build/renderer/index.html").is_file():
-        if current() or subprocess.run(["npm.cmd", "run", "build"], cwd=ROOT, capture_output=True).returncode == 0:
+        if current():
             ret = subprocess.run(command, cwd=ROOT)
             if ret.returncode == 0 and shell_path.is_file():
                 observed_shell = json.loads(shell_path.read_text())
                 shell_ok = (observed_shell["platform"] == "win32" and observed_shell["outcome"] == "Passed"
                     and [r["id"] for r in observed_shell["checks"]] == ["startup", "invalid-connection"])
-                shell_evidence = [dict(path=shell_path.relative_to(ROOT).as_posix(), sha256=digest(shell_path))]
+                shell_evidence = archive([shell_path], "shell")
     witness("disconnected-shell", "Windows startup, disabled Play and invalid installation rejection with zero guests",
         ["src/studio/main/index.cjs", "src/studio/renderer/connect-dialog.tsx"],
         " ".join(command), shell_evidence, shell_ok)
     layout_case = "tests/e2e/window-layout.mjs"
-    layout_file = ROOT / "out/test-runs/window-layout/observations.json"
-    layout_ok = shell_ok and subprocess.run(["node",layout_case], cwd=ROOT).returncode == 0
-    layout_proof = [dict(path=layout_file.relative_to(ROOT).as_posix(),sha256=digest(layout_file))] if layout_file.is_file() else []
+    layout_file = run_root / "window-layout/observations.json"
+    layout_ok = shell_ok and subprocess.run(["node", layout_case, "--attempt", attempt], cwd=ROOT).returncode == 0
+    layout_proof = archive([layout_file], "layout") if layout_ok else []
     witness("window-layout", "Native window bounds and keyboard/pointer pane sizes survive exiting and reopening Studio",
         ["src/studio/main/index.cjs","src/studio/renderer/studio.tsx"], "node " + layout_case,
         layout_proof, layout_ok)
@@ -123,10 +154,12 @@ def verify_ready(gate, fresh, rows, previous, editor_candidate, identity, valida
     rows["A/case/CONN-02"].update(implementation=dialog_sources,tests=["node "+layout_case],evidence=layout_proof,
         result="Passed" if dialogs_ok else "Failed",next="Recheck official dialog controls, tokens and focus on shell changes.")
     caption_test="tests/e2e/window-caption.mjs"
-    caption_dir=ROOT/"out/test-runs/window-caption"
+    caption_dir = run_root / "window-caption"
     caption_file=caption_dir/"observations.json"
-    caption_ok=shell_ok and subprocess.run(["node",caption_test],cwd=ROOT).returncode==0
+    caption_ok = shell_ok and subprocess.run(["node", caption_test, "--attempt", attempt], cwd=ROOT).returncode == 0
     caption=json.loads(caption_file.read_text()) if caption_ok else {}
+    caption_artifacts = archive([caption_file, *caption_dir.glob("*.png")], "caption") if caption_ok else []
+    caption_index = {Path(item["path"]).name: item for item in caption_artifacts}
     for case,theme in (("CAPTION-02","dark"),("CAPTION-03","light")):
         entry=caption.get("cases",{}).get(theme,{})
         picture=caption_dir/(theme+".png")
@@ -134,16 +167,15 @@ def verify_ready(gate, fresh, rows, previous, editor_candidate, identity, valida
             and picture.is_file() and digest(picture)==entry.get("sha256"))
         rows["A/case/"+case].update(implementation=["src/studio/main/index.cjs","src/studio/renderer/studio.tsx",
                 "src/studio/renderer/styles/studio.css"], tests=["node "+caption_test,"tests/e2e/native_caption.py"],
-            evidence=[dict(path=p.relative_to(ROOT).as_posix(),sha256=digest(p))
-                      for p in (caption_file,picture) if p.is_file()],
+            evidence=[caption_index[p.name] for p in (caption_file,picture) if p.name in caption_index],
             result="Passed" if ok else "Failed",next="Recheck on changes to the native window, styling, theme or Electron.")
-    caption_proof=[dict(path=caption_file.relative_to(ROOT).as_posix(),sha256=digest(caption_file))] if caption_file.is_file() else []
+    caption_proof=[caption_index[caption_file.name]] if caption_file.name in caption_index else []
     aligned=caption_ok and set(caption.get("cases",{}))=={"dark","light","system"}
     for theme,case in caption.get("cases",{}).items():
         picture=caption_dir/(theme+".png")
         aligned=aligned and len(case.get("alignment",{}).get("nativeGlyphs",[]))==3 and picture.is_file() and digest(picture)==case["sha256"]
         if aligned:
-            caption_proof.append(dict(path=picture.relative_to(ROOT).as_posix(),sha256=case["sha256"]))
+            caption_proof.append(caption_index[picture.name])
     interaction=caption.get("interaction",{})
     optically_checked=aligned and interaction.get("escapeRetainedFocus") and interaction.get("reopenedTheme")=="dark"
     for state_name in ("focus","hover"):
@@ -151,17 +183,15 @@ def verify_ready(gate, fresh, rows, previous, editor_candidate, identity, valida
         capture=interaction.get("statePictures",{}).get(state_name,{})
         optically_checked=optically_checked and picture.is_file() and capture.get("sha256")==digest(picture)
         if optically_checked:
-            caption_proof.append(dict(path=picture.relative_to(ROOT).as_posix(),sha256=capture["sha256"]))
+            caption_proof.append(caption_index[picture.name])
     for key,passed in (("CAPTION-05",aligned),("CAPTION-06",optically_checked)):
         rows["A/case/"+key].update(implementation=["src/studio/renderer/studio.tsx","src/studio/renderer/styles/studio.css"],
             tests=["node "+caption_test,"tests/e2e/native_caption.py"],evidence=caption_proof,
             result="Passed" if passed else "Failed",next="Repeat the native target and glyph measurements when caption geometry changes.")
-    engine_test = "node tests/e2e/embedded-engine.mjs"
+    engine_test = "python tools/studio.py verify --gate A"
     engine_proof = []
     suite_mode="Not Run"
-    source = context = nonce = None
-    run_root = ROOT / "out/test-runs/embedded-engine"
-    receipt_path=evidence_path(STATE,"embedded-suite-receipt.json")
+    source = None
     source_error=None
     engine_ok = False
     editing_ok = row_ok = drag_ok = camera_ok = inspector_ok = history_ok = False
@@ -195,24 +225,9 @@ def verify_ready(gate, fresh, rows, previous, editor_candidate, identity, valida
         except (ValueError,OSError,subprocess.CalledProcessError) as exc:
             source_error=str(exc)
         if pair_current and design_current and source and current() and verification_identity() == editor_candidate:
-            context=run_context(editor_candidate,source)
-            receipt=None
-            if same and not fresh and receipt_path.is_file():
-                try:
-                    saved=evidence_report(STATE,"embedded-suite-receipt.json")
-                    if can_reuse(saved,context,run_root,baseline["sha256"]):
-                        receipt=saved
-                except (ValueError,KeyError,OSError):
-                    pass
-            if receipt:
-                nonce=receipt["nonce"]
-                suite_mode="Reused"
-                exit_code=0
-            else:
-                suite_mode="Executed"
-                nonce=uuid.uuid4().hex
-                run=subprocess.run(["node",shell_test],cwd=ROOT,env={**os.environ,"STUDIO_PROOF_NONCE":nonce})
-                exit_code=run.returncode
+            suite_mode = "Executed"
+            run = subprocess.run(["node", shell_test, "--shared", "--attempt", attempt], cwd=ROOT)
+            exit_code = run.returncode
             if (run_root / "observations.json").is_file():
                 result = json.loads((run_root / "observations.json").read_text())
                 checks = {x["id"]: x for x in result["checks"]}
@@ -222,7 +237,8 @@ def verify_ready(gate, fresh, rows, previous, editor_candidate, identity, valida
                         return False
                     engine_proof.append(dict(path=path.relative_to(ROOT).as_posix(),sha256=expected))
                     return True
-                same_candidate=(result.get("run")==nonce and result.get("engine")==built and
+                same_candidate=(result.get("run")==attempt and result.get("scope")=="shared" and result.get("platform")=="win32"
+                                and result.get("engine")==built and
                                 result.get("studio")==json.loads((STATE/"studio-build.json").read_text()))
                 if same_candidate:
                     retained("observations.json",digest(run_root/"observations.json"))
@@ -401,13 +417,13 @@ def verify_ready(gate, fresh, rows, previous, editor_candidate, identity, valida
     player_after=player_state()
     same = same and inventory(ROOT / "game-data")["sha256"] == baseline["sha256"]
     candidate=verification_identity()
-    if (suite_mode=="Executed" and all([same,player_before==player_after,engine_ok,editing_ok,
-            row_ok,camera_ok,design_ok,drag_ok,warm_ok,inspector_ok,history_ok,modal_ok,disconnect_ok,
-            commit_guard_ok,english_ok,live_theme_ok,workspace_ok,search_ok,drop_ok,draft_ok,close_ok,sizes_ok,nudge_ok,number_ok,bound_navigation_ok]) and candidate==context["candidate"] and source_identity(built)==source):
-        save(receipt_path,dict(baseline=BASELINE,context=context,nonce=nonce,records=records(),warm=warm["after"],
-             files={Path(entry["path"]).name:entry["sha256"] for entry in engine_proof}))
+    suite_passed = (suite_mode == "Executed" and exit_code == 0 and all([same, player_before == player_after, engine_ok,
+        editing_ok, row_ok, camera_ok, design_ok, drag_ok, warm_ok, inspector_ok, history_ok, modal_ok,
+        disconnect_ok, commit_guard_ok, english_ok, live_theme_ok, workspace_ok, search_ok, drop_ok,
+        draft_ok, close_ok, sizes_ok, nudge_ok, number_ok, bound_navigation_ok])
+        and candidate == editor_candidate and source_identity(built) == source)
     protected = dict(playerBefore=player_before,playerAfter=player_after,retailUnchanged=same)
-    protected_path=evidence_path(STATE, "player-integrity.json")
+    protected_path=retained_root / "player-integrity.json"
     save(protected_path,protected)
     witness("protected-inputs","Retail installation and ordinary Windows player folder retain their fingerprints across the suite",
             ["tools/protected_inputs.py","tools/installation.py"], engine_test,
@@ -434,45 +450,99 @@ def verify_ready(gate, fresh, rows, previous, editor_candidate, identity, valida
     rows["A/case/CAPTION-09"].update(implementation=["src/studio/renderer/studio.tsx","src/studio/main/index.cjs"],
         tests=[engine_test],evidence=engine_proof,result="Passed" if live_theme_ok and same and player_before==player_after else "Failed",
         next="Recheck all theme choices and input ownership in an active embedded session.")
-    focused = validate_editor(candidate)
-    for key, row in rows.items():
-        earlier = previous.get("requirements", {}).get(key, {})
-        preserve_implementation(row, earlier)
-        if (row["gate"] == "A" and row["result"] == "Not Run" and not row["tests"]
-                and set(targets(key, row)) <= {"editor", "design"}):
-            required = row.get("editorAcceptance", {}).get("requiredAreas", [])
-            if (row.get("editorAcceptance", {}).get("mapping") == "Complete" and required
-                    and all(name in focused and key[2:] in EDITOR_AREAS[name][1] for name in required)):
-                row.update(tests=[focused[name]["script"] for name in required],
-                           evidence=[dict(path=focused[name]["evidence"], sha256=focused[name]["sha256"])
-                                     for name in required], result="Passed", next="")
-    if container_service:
-        command, proof, status = container_service
-        for key in ("A/family/container-group-presets", "A/family/panel",
-                    "A/section/authoritative-properties-inspector-visual-blueprint-all-24-families"):
-            rows[key]["tests"].append(command)
-            rows[key]["evidence"].append(proof)
-            if status != "PASS" and rows[key]["result"] != "Failed":
-                rows[key]["result"] = "Blocked" if status == "BLOCKED" else "Failed"
-    for row in rows.values():
-        if canonical := row.get("sameObligationAs"):
-            proof = rows[canonical]
-            for field in ("implementation", "tests", "evidence", "result", "next"):
-                row[field] = proof[field]
-    results = {key: value["result"] for key, value in rows.items() if gate == "final" or value["gate"] == gate}
-    missing = [key for key in results if not rows[key]["tests"]]
-    gate_a = (candidate == editor_candidate and EDITOR_AREAS.keys() <= focused.keys()
-              and current() and same
-              and verified_rows(rows, "A", ROOT))
-    gate_b = gate_a and gate == "final" and verified_rows(rows, "B", ROOT)
-    report = dict(scope=gate, baseline=BASELINE, specification=identity,candidate=candidate,embeddedSuite=suite_mode,
-                  source=source,sourceError=source_error,focusedEditorChecks=focused,
-                  gateA="Verified" if gate_a else "Incomplete",
-                  gateB="Verified" if gate_b else "Incomplete" if gate_a else "Deferred",
-                  assetBaselineMatches=same, assetIdentity=observed["sha256"],
-                  inputEvidence=str(manifest_path.relative_to(ROOT).as_posix()),
-                  missingExecutableMappings=missing, results=results, requirements=rows)
-    save(evidence_path(STATE, "completion.json"), report)
-    print(f"Embedded suite: {suite_mode}. Gate A {report['gateA']}; Gate B {report['gateB']}. {len(missing)} missing test mappings. "
-          f"Protected installation matches inventory: {same}")
-    return 0 if (gate_b if gate == "final" else gate_a) and not missing else 1
+    passed = {obligation_id("A", None, "embeddedGame", key): row for key, row in rows.items()
+              if row.get("result") == "Passed" and row.get("evidence")
+              and (key in SHARED_CASES or key.removeprefix("A/increment/") in SHARED_INCREMENTS)}
+    proof = {entry["path"]: entry for row in passed.values() for entry in row["evidence"]}
+    observations = retained_root / "shared-observations.json"
+    save(observations, dict(scope="product", gate="A", attempt=attempt, candidate=candidate,
+                            embeddedSuite=suite_mode, embeddedPassed=suite_passed, source=source,
+                            sourceError=source_error, protected=protected, requirements=rows))
+    proof[observations.relative_to(ROOT).as_posix()] = file_proof(ROOT, observations)
+    return dict(observations=sorted(passed), evidence=list(proof.values()), suitePassed=suite_passed,
+                status="Passed" if suite_passed else "Failed" if suite_mode == "Executed" else "Blocked",
+                candidate=candidate, attempt=attempt, protected=protected,
+                release=delivery.contracts["A", None]["inputs"]["release"])
+
+
+def validate_shared(result, delivery):
+    manifest = json.loads((STATE / "installation.json").read_bytes())
+    protected = result["protected"]
+    return (result["suitePassed"] is True and result["candidate"] == delivery.snapshot["candidate"]
+            and result["release"] == delivery.contracts["A", None]["inputs"]["release"]
+            and protected["retailUnchanged"] is True and protected["playerBefore"] == protected["playerAfter"] == player_state()
+            and inventory(ROOT / "game-data")["sha256"] == manifest["sha256"])
+
+
+class HostChecks:
+    """Dispatch only registered journeys on their ordinary application hosts."""
+
+    def mandatory(self, gate, screen):
+        if gate == "play":
+            from engine_evidence import screen_obligations
+            return screen_obligations(screen)
+        if gate == "A":
+            from delivery_scope import obligation_id
+            return {obligation_id("A", None, "embeddedGame", "A/increment/" + name):
+                    dict(requirement="A/increment/" + name, host="embeddedGame") for name in SHARED_INCREMENTS}
+        return {}
+
+    def registrations(self, gate, screen):
+        if gate == "play":
+            from engine_evidence import screen_registrations
+            return screen_registrations(screen)
+        if gate == "A":
+            return shared_registrations()
+        from browser_evidence import BROWSER_RUNNER
+        return BROWSER_RUNNER.registrations(screen) if BROWSER_RUNNER is not None else {}
+
+    def package(self, root, product_a):
+        from browser_evidence import BROWSER_RUNNER, package_for_attempt
+        return package_for_attempt(root, product_a) if BROWSER_RUNNER is not None else None
+
+    def readiness(self, gate, screen, delivery):
+        if gate in {"A", "play"}:
+            return None if self.registrations(gate, screen) else f"No embedded journey is registered for {screen}."
+        from browser_evidence import BROWSER_RUNNER
+        if BROWSER_RUNNER is None:
+            return "The Web ZIP exporter and independent browser runner are pending implementation."
+        if not self.registrations(gate, screen):
+            return "Register the applicable independent browser journeys."
+        if not delivery.current_package:
+            return "Generate and independently extract a compatible Web ZIP for the current Gate A release."
+        return None
+
+    def run(self, gate, screen, attempt, delivery):
+        if delivery.execution_blockers(gate, screen):
+            raise ValueError("The selected host prerequisites are incomplete")
+        running = delivery.decisions.read(gate, screen)
+        if (running.get("attempt") != attempt or running.get("status") != "In Progress"
+                or running.get("contract") != delivery.contracts[gate, screen]["identity"]):
+            raise ValueError("No current verifier attempt authorizes this host operation")
+        if gate == "play":
+            from engine_evidence import run_embedded_play
+            return run_embedded_play(screen, attempt, delivery.editors[screen])
+        if gate == "A":
+            from service_checks import service_results
+            return verify_ready(attempt, delivery, service_results)
+        from browser_evidence import BROWSER_RUNNER
+        product_a = delivery.get("A")
+        package = delivery.current_package
+        if BROWSER_RUNNER is None or package is None:
+            raise ValueError("Current browser runner and compatible Web ZIP are required")
+        expected = delivery.contracts["B", screen]["inputs"].get("package")
+        if expected is not None and expected != package:
+            raise ValueError("Shared browser checks must use the ZIP accepted for every screen")
+        return BROWSER_RUNNER.run(screen, attempt, product_a, package)
+
+    def validate(self, gate, screen, result, delivery):
+        if gate == "play":
+            from engine_evidence import validate_embedded_play
+            return validate_embedded_play(screen, result, delivery.editors[screen])
+        if gate == "A":
+            return validate_shared(result, delivery)
+        from browser_evidence import BROWSER_RUNNER, validate_browser
+        expected = delivery.contracts["B", screen]["inputs"].get("package")
+        return (BROWSER_RUNNER is not None and (expected is None or expected == result["package"])
+                and delivery.current_package == result["package"]
+                and validate_browser(delivery.root, screen, result, delivery.get("A"), BROWSER_RUNNER))

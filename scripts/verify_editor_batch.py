@@ -51,10 +51,11 @@ def main():
     unknown = sorted(set(args.areas) - studio.EDITOR_AREAS.keys())
     if unknown:
         parser.error("unregistered test area(s): " + ", ".join(unknown))
+    scope = {"screen": args.screen} if args.screen else {}
     if args.plan:
-        return studio.verify_editor(*args.areas, resume=True, plan=True, acceptance=args.acceptance)
+        return studio.verify_editor(*args.areas, resume=True, plan=True, acceptance=args.acceptance, **scope)
     with studio.desktop_owner():
-        return studio.verify_editor(*args.areas, resume=True, acceptance=args.acceptance)
+        return studio.verify_editor(*args.areas, resume=True, acceptance=args.acceptance, **scope)
 
 
 if __name__ == "__main__":

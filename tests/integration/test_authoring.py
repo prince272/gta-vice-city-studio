@@ -305,6 +305,10 @@ class AuthoringTransactions(unittest.TestCase):
             eligible = model.APPEARANCE_FIELDS.intersection(baseline)
             if model.menu_button(preset, owner):
                 eligible.update(model.STATE_COLOURS)
+            elif kind := model.visual_state_kind(owner, preset):
+                eligible.update(field for field, base in model.BUTTON_STATE_BASE.items()
+                                if field in model.STATE_COLOURS and base in baseline
+                                and base in model.APPEARANCE["interactiveVisualFields"][kind])
             self.assertEqual(eligible, set(domains.get(key, {})), key)
             for field in eligible:
                 with self.subTest(owner=key, field=field):
@@ -1060,6 +1064,45 @@ class AuthoringTransactions(unittest.TestCase):
         self.assertEqual(edit("undo")["bindings"],bound["bindings"])
         self.assertEqual(edit("redo")["bindings"],cleared["bindings"])
         verify_record(open_record(folder,"visual-actions"),"visual-actions")
+
+    def test_hovered_visual_colour_round_trips_shared_and_local_action_state(self):
+        from authoring import HEADING, LOGO
+
+        identity = "visual-hover-paint"
+        folder, edit = self.journal_fixture(identity)
+        journal = folder / "installation.json"
+        image = edit("duplicate", element=LOGO)["history"][-1]["element"]
+        text = edit("insert", parent=MAIN, preset="text")["history"][-1]["element"]
+        inherited, local = [205, 67, 120, 255], [40, 115, 240, 255]
+        for owners, field in (((LOGO, image), "state.hovered.image.tint"),
+                              ((HEADING, text), "state.hovered.text.color")):
+            design = edit("shared-create", element=owners[0], value=field)["history"][-1]["element"]
+            for owner in owners:
+                edit("shared-apply", element=owner, design=design)
+                edit("behavior", element=owner, target="MENUPAGE_OPTIONS")
+            initial = edit("shared-set", design=design, field=field, value=inherited)
+            normal = {owner: initial["selectionPaints"][owner]["normal"] for owner in owners}
+            for owner, peer in (owners, owners[::-1]):
+                with self.subTest(owner=owner, field=field):
+                    before = open_record(folder, identity)
+                    outcome = edit("set", element=owner, field=field, value=local)
+                    self.assertEqual(outcome["revision"], before["revision"] + 1)
+                    self.assertEqual(outcome["selectionPaints"][owner]["hovered"][field], local)
+                    self.assertEqual(outcome["selectionPaints"][peer]["hovered"][field], inherited)
+                    self.assertEqual(outcome["selectionPaints"][owner]["normal"], normal[owner])
+                    stable = journal.read_bytes()
+                    with self.assertRaises(ValueError):
+                        edit("set", element=owner, field=field, value=[256, 0, 0, 255])
+                    self.assertEqual(journal.read_bytes(), stable)
+                    cleared = edit("behavior", element=owner, target=None)
+                    self.assertNotIn("hovered", cleared["selectionPaints"][owner])
+                    self.assertEqual(open_record(folder, identity)["overrides"][owner][field], local)
+                    assigned = edit("behavior", element=owner, target="MENUPAGE_OPTIONS")
+                    self.assertEqual(assigned["selectionPaints"][owner]["hovered"][field], local)
+                    reset = edit("reset", element=owner, field=field, resetTarget="shared")
+                    self.assertEqual(reset["selectionPaints"][owner]["hovered"][field], inherited)
+                    self.assertNotIn(field, open_record(folder, identity)["overrides"][owner])
+        verify_record(open_record(folder, identity), identity)
 
     def test_navigation_on_copied_visuals_remaps_focus_and_retains_creation_binding(self):
         from authoring import FOCUSABLE, RUNTIME_ENABLED, FOCUS_DIRECTIONS

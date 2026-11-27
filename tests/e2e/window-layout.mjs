@@ -5,7 +5,11 @@ import { fileURLToPath } from "node:url"
 import { _electron } from "playwright"
 
 const root=path.resolve(fileURLToPath(new URL("../../",import.meta.url)))
-const run=path.join(root,"out/test-runs/window-layout")
+const [flag, attempt, ...extra] = process.argv.slice(2)
+if (flag !== undefined && (flag !== "--attempt" || !/^[0-9a-f]{32}$/.test(attempt) || extra.length)) {
+  throw new Error("Expected --attempt <id> or no options")
+}
+const run=path.join(root,"out/test-runs",attempt ? `shared-gate-a/${attempt}/window-layout` : "window-layout")
 await fs.mkdir(run,{recursive:true})
 const output=path.join(run,"observations.json")
 const previous=await fs.readFile(output,"utf8").catch(error=>{

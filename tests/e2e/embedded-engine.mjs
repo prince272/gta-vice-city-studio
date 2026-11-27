@@ -3,7 +3,9 @@ import { createHash } from "node:crypto"
 import fs from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { execFile, spawnSync } from "node:child_process"
+import { execFile, spawn, spawnSync } from "node:child_process"
+import { once } from "node:events"
+import { createInterface } from "node:readline"
 import { promisify } from "node:util"
 import { _electron } from "playwright"
 import { findMenuEntry } from "./element-search.mjs"
@@ -14,45 +16,63 @@ import { exerciseMainNames } from "./main-menu-names.mjs"
 import { exerciseMainLocks } from "./main-menu-locks.mjs"
 
 const root = path.resolve(fileURLToPath(new URL("../../", import.meta.url)))
-const shellOnly = process.argv.includes("--shell")
-// The standalone entry (including npm test:engine) shares the same editor
-// prerequisite and native verifier lease as a product run. The gate supplies
-// the run nonce only when it dispatches the actual embedded journey.
-if (!shellOnly && !process.env.STUDIO_PROOF_NONCE) {
+const mainMenu = "MENUPAGE_START_MENU"
+const argv = process.argv.slice(2)
+const [mode, selection, flag, attempt] = argv
+const shellOnly = mode === "--shell" && argv.length === 3 && selection === "--attempt"
+const shared = mode === "--shared" && argv.length === 3 && selection === "--attempt"
+const screen = mode === "--screen" && (argv.length === 2 || argv.length === 4 && flag === "--attempt") ? selection : null
+const nonce = shared || shellOnly ? flag : screen ? attempt : null
+const screenArgs = screen ? ["--screen", screen] : []
+function studio(args, read = false) {
   const env = {...process.env}
-  // npm.cmd publishes its own resolved Node path to scripts. The verifier
-  // measures the actual executable; discard this redundant launcher hint.
+  // Internal dispatch data must not change the stopped-editor host identity.
+  delete env.STUDIO_GATE_EDITOR_AUTHORED
+  // npm.cmd exposes an absolute Node path. The verifier fingerprints the actual executable.
   if (env.npm_lifecycle_event === "test:engine" && env.NODE_EXE &&
       path.resolve(env.NODE_EXE).toLowerCase() === process.execPath.toLowerCase()) delete env.NODE_EXE
-  const gate = spawnSync("python", ["tools/studio.py", "verify", "--gate", "A", "--fresh"],
-    {cwd:root, env, stdio:"inherit", windowsHide:true})
+  const gate = spawnSync("python", ["tools/studio.py", ...args],
+    {cwd:root, env, stdio:read ? ["inherit","pipe","inherit"] : "inherit", encoding:"utf8", windowsHide:true})
   if (gate.error) throw gate.error
+  return gate
+}
+if (argv.length === 0 || screen && nonce === undefined) {
+  const gate = studio(["verify", "--embedded-play", "--screen", screen ?? mainMenu, "--fresh"])
   process.exit(gate.status ?? 1)
 }
-const run = path.join(root, "out/test-runs", shellOnly ? "windows-shell" : "embedded-engine")
-await fs.mkdir(run, { recursive: true })
+if ((!shared && !screen && !shellOnly) || !/^[0-9a-f]{32}$/.test(nonce) || screen && !/^[A-Z0-9_]+$/.test(screen)) {
+  console.error("Expected --screen <source-screen-id> or a verifier-authorized attempt.")
+  process.exit(2)
+}
+const checkpoint = screen ? ["--embedded-play", ...screenArgs] : ["--gate", "A"]
+const authorized = studio(["gate-prerequisite", ...checkpoint, "--attempt", nonce],true)
+if (authorized.status !== 0) {
+  if (authorized.stdout) console.log(authorized.stdout.trim())
+  process.exit(authorized.status ?? 1)
+}
+const permission = JSON.parse(authorized.stdout)
+if (permission.status !== "Ready" || permission.gate !== (screen ? "play" : "A") || permission.screen !== screen) {
+  throw new Error("The host authorization does not match this embedded verification scope.")
+}
+if (screen && screen !== mainMenu) throw new Error(`No embedded journey is registered for ${screen}.`)
+if (process.env.STUDIO_TEST_INSTALL) throw new Error("Embedded verification requires the protected installation and isolated QA.")
+const run = path.join(root,"out/test-runs",screen ? path.join("embedded-play",screen,nonce) :
+  shellOnly ? path.join("shared-gate-a",nonce,"shell") : path.join("shared-gate-a",nonce))
+const authored = screen && permission.authored
+if (screen && (!authored?.edited?.path || !authored?.restored?.path)) throw new Error("The accepted editor checkpoints are unavailable.")
+await fs.mkdir(run,{recursive:true})
 const profile = path.join(run, "profile")
 const launch = () => _electron.launch({ cwd: root, args: ["--user-data-dir=" + profile,
-  ...(shellOnly?[]:["--lang=fr-FR","--accept-lang=fr-FR,fr"]), "."],
+  ...(shared?["--lang=fr-FR","--accept-lang=fr-FR,fr"]:[]), "."],
   timeout: 60000, chromiumSandbox: true })
-let app = await launch()
-const evidence = { platform: process.platform,run:process.env.STUDIO_PROOF_NONCE, checks: [], outcome: "Failed" }
+let app
+const leases = []
+const evidence = { platform: process.platform, run:nonce, scope:shellOnly ? "shell" : shared ? "shared" : "screen",
+  screen, host:"Windows Electron Studio", checks: [], outcome: "Failed" }
+if (screen) evidence.editorAuthored = authored
 const output = path.join(run, "observations.json")
 const fingerprint = bytes => createHash("sha256").update(bytes).digest("hex")
-async function preservePass() {
-  const previous = await fs.readFile(output).catch(err => {
-    if (err.code !== "ENOENT") throw err
-  })
-  if (!previous || JSON.parse(previous).outcome !== "Passed") return
-  const directory = path.join(run, "previous-pass")
-  await fs.mkdir(directory, {recursive:true})
-  for (const file of (await fs.readdir(run)).filter(name=>name.endsWith(".png") ||
-      name==="observations.json" || name==="registered-menus.json")) {
-    await fs.copyFile(path.join(run,file), path.join(directory,file))
-  }
-}
-await preservePass()
-const log = await fs.open(path.join(run, "studio.log"), "w")
+const log = await fs.open(path.join(run,"studio.log"),"wx")
 function attachLog() {
   const proc=app.process()
   proc.on("exit",(code,signal)=>console.log("Electron process exit",code,signal))
@@ -60,8 +80,27 @@ function attachLog() {
     log.write(data.toString().replace(/(127\.0\.0\.1:\d+\/)[a-f0-9]{64}/g, "$1[redacted]")).catch(console.error)
   })
 }
-attachLog()
 const record = (id, values) => { evidence.checks.push({ id, ...values }); console.log(id, values) }
+
+async function lease(scenario, checkpoint) {
+  const args = [path.join(root,"tests/e2e/caption-fallback-fixture.py"), run, scenario]
+  if (checkpoint) args.push(path.join(root,checkpoint.path))
+  const worker = spawn("python", args, {cwd:root,windowsHide:true})
+  let errors=""
+  worker.stderr.setEncoding("utf8").on("data",chunk=>{errors+=chunk})
+  const closed=once(worker,"close").then(([code])=>code)
+  let cleanup
+  const close=()=>cleanup??=(async()=>{
+    worker.stdin.end()
+    assert.equal(await closed,0,errors)
+  })()
+  leases.push(close)
+  const lines=createInterface({input:worker.stdout})
+  const [message]=await Promise.race([once(lines,"line"),closed.then(code=>{
+    throw Error(`QA fixture exited ${code}: ${errors}`)
+  })])
+  return {folder:JSON.parse(message).path,close}
+}
 const contents = () => app.evaluate(({BrowserWindow,webContents}) => {
   const [window]=BrowserWindow.getAllWindows()
   const shell=window.webContents
@@ -83,6 +122,8 @@ async function until(fn, timeout, label) {
 
 try {
   assert.equal(process.platform, "win32")
+  app = await launch()
+  attachLog()
   let page = await app.firstWindow()
   page.on("pageerror", e => console.error(e.message))
   await page.getByRole("dialog", {name:"Connect Game"}).waitFor()
@@ -103,7 +144,13 @@ try {
   assert.ok(await page.locator("#connection-status").innerText())
   assert.equal((await contents()).length, 1)
   record("invalid-connection", { dialogRetained: true, gameViews: 0 })
-  if (!shellOnly) {
+  if (screen) {
+    const { exerciseMainMenu } = await import("./embedded-main-menu.mjs")
+    evidence.engine=JSON.parse(await fs.readFile(path.join(root,"docs/local-state/engine-build.json")))
+    evidence.studio=JSON.parse(await fs.readFile(path.join(root,"docs/local-state/studio-build.json")))
+    await exerciseMainMenu({app,page,run,authored,lease,record,contents,until})
+  }
+  if (shared) {
     evidence.engine=JSON.parse(await fs.readFile(path.join(root,"docs/local-state/engine-build.json")))
     evidence.studio=JSON.parse(await fs.readFile(path.join(root,"docs/local-state/studio-build.json")))
     const folder = path.resolve(process.env.STUDIO_TEST_INSTALL || path.join(root,"game-data"))
@@ -155,12 +202,11 @@ try {
       await fs.unlink(wrongFile);await fs.rmdir(textDir);await fs.rmdir(translated)
     }
     const qaCandidate=path.join(root,"out","qa-installation")
-    const qaRecord=path.join(qaCandidate,".vice-city-studio","installation.json")
-    const readRecord=async()=>fs.readFile(qaRecord).then(fingerprint).catch(error=>{
+    const recordFor=folder=>fs.readFile(path.join(folder,".vice-city-studio","installation.json")).then(fingerprint).catch(error=>{
       if(error.code==="ENOENT") return null
       throw error
     })
-    const priorRecord=await readRecord()
+    const priorRecord=await recordFor(qaCandidate)
     await field.fill(qaCandidate)
     await page.getByRole("button",{name:"Connect",exact:true}).click()
     await page.locator('.connection-folder[data-state="validating"]').waitFor()
@@ -174,7 +220,7 @@ try {
     await page.getByRole("dialog").waitFor({state:"detached"})
     assert.ok(await page.getByText("No Game Connected",{exact:true}).isVisible())
     assert.equal((await contents()).length,1)
-    assert.equal(await readRecord(),priorRecord)
+    assert.equal(await recordFor(qaCandidate),priorRecord)
     record("cancel-validation",{duplicateRejected:true,recordUnchanged:true,gameViews:0})
     await open()
     const mainPid = await app.evaluate(() => process.pid)
@@ -505,9 +551,10 @@ try {
     assert.equal(resumedModal.ack,parked.ack)
     assert.deepEqual(await fs.readFile(originalRecord),originalJournal)
     assert.deepEqual(await fs.readdir(droppedCandidate),[])
-    // Edits are confined to a reusable QA copy. The real installation is only opened for baseline checks.
-    const qa = path.join(root,"out","qa-installation")
-    await promisify(execFile)("python",[path.join(root,"tools/qa_installation.py")],{cwd:root,windowsHide:true})
+    // The pending replacement owns a private journal and read-only aliases.
+    // The retail session has already prepared its ordinary runtime base.
+    const {folder:qa} = await lease("embedded-shared")
+    const readRecord=()=>recordFor(qa)
     const logoId = "MENUPAGE_START_MENU/image/vc_logo"
     const store = async () => JSON.parse(await fs.readFile(path.join(qa,".vice-city-studio","installation.json")))
     const savedRevision=expected=>until(async()=>{
@@ -1432,7 +1479,21 @@ try {
   process.exitCode = 1
   console.error(error)
 } finally {
-  await app.close()
+  const cleanup = []
+  try {
+    await app?.close()
+  } catch(error) {
+    cleanup.push(String(error))
+  }
+  for (const result of await Promise.allSettled(leases.map(close=>close()))) {
+    if (result.status === "rejected") cleanup.push(String(result.reason))
+  }
+  if (cleanup.length) {
+    evidence.outcome="Failed"
+    evidence.cleanupError=cleanup.join("\n")
+    process.exitCode=1
+    console.error(evidence.cleanupError)
+  }
   await log.close()
   await fs.writeFile(output,JSON.stringify(evidence,null,2))
 }

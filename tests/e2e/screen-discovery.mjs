@@ -7,7 +7,9 @@ import {inspectStockControls} from "./stock-control-inventory.mjs"
 
 const output=process.argv[2],evidence={outcome:"Failed",gameplaySessionsStarted:null,screens:[]}
 const lease=privateAuthoringLease(output,"main-menu-placement"),editor=stoppedEditor(evidence)
-const survey=path.basename(output)==="stock-control-inventory.json"
+const scope=path.basename(output)
+const mainSurvey=scope==="main-menu-stock-controls.json"
+const survey=mainSurvey || scope==="stock-control-inventory.json"
 const inspect = profileEditorStep(evidence,"Read selected stock inspector",inspectStockControls)
 const catalogue=async name=>JSON.parse(await fs.readFile(new URL("../../resources/catalogue/"+name+".json",import.meta.url)))
 let page
@@ -87,7 +89,9 @@ async function run(){
   assert.ok(!expected.some(screen=>screen.id.includes("LANGUAGE")), "Language screens are excluded")
   const forbidden=menu.screens.flatMap(screen=>screen.entries.filter(entry=>/LANGUAGE|CHANGELANG/.test(entry.action+" "+entry.target)))
   assert.deepEqual(forbidden,[])
-  for(const screen of expected){
+  const inspectedScreens=mainSurvey ? expected.filter(screen=>screen.id==="MENUPAGE_START_MENU") : expected
+  assert.ok(inspectedScreens.length,"The selected stock Inspector survey must have a source screen.")
+  for(const screen of inspectedScreens){
     evidence.step=screen.id
     const root=await reveal(screen.id),owner=screen.id
     const {records}=menuSourceOwners(screen)

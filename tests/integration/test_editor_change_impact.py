@@ -64,6 +64,9 @@ class EditorChangeImpact(unittest.TestCase):
                 ("tools/editor_imports.cjs", list(self.areas)),
                 ("src/studio/runtime-host/guest/boot.ts", []),
                 ("tools/product_gate.py", []),
+                ("tools/browser_evidence.py", []),
+                ("tools/web_zip/extract.py", []),
+                ("tests/web_zip/independent-host.mjs", []),
                 ("tools/control_inventory.py", []),
                 ("tools/control_sites.cjs", []),
                 ("tools/control_indirect.py", [])):
@@ -73,6 +76,41 @@ class EditorChangeImpact(unittest.TestCase):
                 after = self.identity()
                 self.assertEqual(sorted(n for n in self.areas if before[n] != after[n]), expected)
                 self.assertEqual(self.select("--paths", path)["areas"], expected)
+
+    def test_guest_only_rebuild_preserves_the_formal_stopped_editor_candidate(self):
+        state = self.root / "docs/local-state"
+        self.write("docs/coverage.json", '{"requirements":{}}')
+        self.write("src/studio/runtime-host/server.cjs", "// shared host")
+        self.write("src/studio/runtime-host/guest/boot.ts", "// initial guest")
+        self.write("vite.guest.config.ts", "// initial guest build")
+        self.write("out/studio-build/renderer/index.html", "unchanged renderer")
+        self.write("out/studio-build/guest/index.html", "initial guest")
+
+        def record_build():
+            self.write("docs/local-state/studio-build.json", json.dumps(dict(
+                inputs=candidate.inputs(), compiled=candidate.compiled(),
+                renderer=dict(inputs=candidate.inputs(True), compiled=candidate.compiled(True)))))
+
+        with patch.object(candidate, "STATE", state):
+            record_build()
+            stopped = candidate.verification_identity("editor")
+            play = candidate.verification_identity("A")
+            self.write("src/studio/runtime-host/guest/boot.ts", "// edited guest")
+            self.write("vite.guest.config.ts", "// edited guest build")
+            self.write("out/studio-build/guest/index.html", "rebuilt guest")
+            record_build()
+
+            self.assertTrue(candidate.current(True))
+            self.assertTrue(candidate.current())
+            self.assertEqual(candidate.verification_identity("editor"), stopped)
+            self.assertNotEqual(candidate.verification_identity("A"), play)
+
+            self.write("src/studio/runtime-host/server.cjs", "// edited shared host")
+            self.assertNotEqual(candidate.verification_identity("editor"), stopped)
+            self.write("src/studio/runtime-host/server.cjs", "// shared host")
+            self.write("out/studio-build/renderer/index.html", "rebuilt renderer")
+            record_build()
+            self.assertNotEqual(candidate.verification_identity("editor"), stopped)
 
     def test_unknown_and_deleted_inputs_conservatively_select_inventory(self):
         self.assertEqual(self.select("--paths", "new-runtime.conf")["areas"], list(self.areas))

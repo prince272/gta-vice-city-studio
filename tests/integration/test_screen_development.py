@@ -61,7 +61,8 @@ class ScreenDevelopment(unittest.TestCase):
             with self.subTest(mode=mode), patch.object(sys, "argv", ["verify_editor_batch.py", "--screen",
                     "MENUPAGE_MAP", "--plan", mode]), patch.object(studio, "verify_editor", return_value=0) as verify:
                 self.assertEqual(verify_editor_batch.main(), 0)
-                verify.assert_called_once_with("game-map", resume=True, plan=True, acceptance=acceptance)
+                verify.assert_called_once_with("game-map", resume=True, plan=True, acceptance=acceptance,
+                                               screen="MENUPAGE_MAP")
 
     def test_prepared_stale_simulated_and_invalidated_are_not_passes(self):
         tests = [dict(preparation="PREPARED", execution=outcome) for outcome in

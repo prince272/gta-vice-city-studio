@@ -3,6 +3,7 @@ from contextlib import redirect_stdout
 import io
 import json
 from pathlib import Path
+from types import SimpleNamespace
 import sys
 import tempfile
 import unittest
@@ -76,8 +77,9 @@ class ServiceChecks(unittest.TestCase):
         self.fixture("tests/integration/test_new.py", "raise AssertionError('must never be launched')")
         with (patch.object(product_gate, "ROOT", self.root),
               patch.object(product_gate, "inventory") as inventory,
-              self.assertRaisesRegex(ValueError, "1 unregistered test")):
-            product_gate.verify_ready("A", False, {}, {}, "candidate", "spec", None, None)
+              self.assertRaisesRegex(ValueError, "prerequisites are incomplete")):
+            delivery = SimpleNamespace(execution_blockers=lambda gate, screen: checks.unregistered_tests(self.root))
+            product_gate.verify_ready("attempt", delivery, None)
         inventory.assert_not_called()
 
     def test_report_keeps_independent_results_and_fails_on_unregistered_tests(self):

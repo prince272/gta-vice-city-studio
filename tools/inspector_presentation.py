@@ -173,8 +173,9 @@ def audit(rows, root=ROOT):
     if len(families) != len(set(families)):
         raise ValueError(f"Repeated inspector family: {[f for f in families if families.count(f) > 1]}")
     for field, group in assignments.items():
+        # The catalogue's firstPhase records original source lineage only.
         if f"A/case/{group['case']}" not in rows or f"A/phase/{group['firstPhase']}" not in rows:
-            raise ValueError(f"Unknown inspector phase or acceptance case for {field}")
+            raise ValueError(f"Unknown original delivery requirement or acceptance case for {field}")
 
     # New service registrations and new literal readouts also require a decision,
     # including fields first introduced on an authored preset or a Shared Design.

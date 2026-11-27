@@ -22,6 +22,27 @@ def ensure_directory(path, parent):
         raise ValueError(f"Unsafe asset cache directory: {path}")
 
 
+def active_embedded_fixture(root):
+    """Recognize the authorized runner's active private QA source directory."""
+    from delivery_receipts import ATTEMPT, Decisions
+
+    runs = ROOT / "out/test-runs"
+    if not root.is_relative_to(runs):
+        return False
+    parts = root.relative_to(runs).parts
+    if len(parts) == 3 and parts[0] == "shared-gate-a" and parts[-1].startswith("embedded-shared-"):
+        stage, screen, attempt = "A", None, parts[1]
+    elif len(parts) == 4 and parts[0] == "embedded-play" and parts[-1].startswith("embedded-screen-"):
+        stage = "play"
+        screen, attempt = parts[1:3]
+    else:
+        return False
+    if not ATTEMPT.fullmatch(attempt):
+        return False
+    decision = Decisions(ROOT, ROOT / "docs/local-state").read(stage, screen)
+    return decision.get("attempt") == attempt and decision["status"] == "In Progress"
+
+
 def prepare(root, manifest):
     fingerprint = manifest["sha256"]
     if not re.fullmatch("[0-9a-f]{64}", fingerprint):
@@ -29,6 +50,7 @@ def prepare(root, manifest):
     cache = ROOT / "out/asset-bases" / fingerprint
     for directory in (ROOT / "out", cache.parent, cache):
         ensure_directory(directory, directory.parent)
+    fixture = active_embedded_fixture(root)
     copied = reused = 0
     for row in manifest["entries"]:
         rel = Path(row["path"])
@@ -77,7 +99,10 @@ def prepare(root, manifest):
         info = file.stat()
         if info.st_nlink > 1:
             alias = ROOT / "out/qa-installation" / rel
-            if (info.st_nlink != 2 or info.st_mode & stat.S_IWRITE or not alias.is_file()
+            # A native attempt can attach one isolated journal to the same
+            # read-only inputs. Require both known aliases and no extra link.
+            links = 3 if fixture and source.samefile(file) else 2
+            if (info.st_nlink != links or info.st_mode & stat.S_IWRITE or not alias.is_file()
                     or alias.resolve() != alias or not file.samefile(alias)):
                 raise ValueError(f"Unexpected alias in runtime base: {rel}")
         if linked(file.lstat()) or digest(file) != row["sha256"]:

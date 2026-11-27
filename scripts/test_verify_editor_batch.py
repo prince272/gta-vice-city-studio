@@ -7,6 +7,7 @@ import sys
 import unittest
 from contextlib import ExitStack, nullcontext, redirect_stdout
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import verify_editor_batch as workflow
@@ -14,6 +15,7 @@ import candidate
 import editor_evidence
 import screen_inventory
 from development_evidence import BASELINE, evidence_path
+from delivery_receipts import Decisions
 
 
 class DependencyTests(unittest.TestCase):
@@ -22,7 +24,7 @@ class DependencyTests(unittest.TestCase):
             root = Path(location)
             state = root / "docs/local-state"
             state.mkdir(parents=True)
-            for name in ("Prompt.md", "docs/coverage.json"):
+            for name in ("Prompt.md", "docs/coverage.json", "docs/defects.json"):
                 shutil.copyfile(workflow.studio.ROOT / name, root / name)
             for module in (workflow.studio, screen_inventory):
                 stack.enter_context(patch.object(module, "ROOT", root))
@@ -148,7 +150,7 @@ class DependencyTests(unittest.TestCase):
                     (workflow.studio, "digest", lambda *_: "spec"),
                     (workflow.studio, "editor_dependencies", lambda: {"area": "dep"}),
                     (workflow.studio, "current", lambda *_: True),
-                    (workflow.studio, "verification_identity", lambda: "candidate"),
+                    (workflow.studio, "verification_identity", lambda *_: "candidate"),
                     (workflow.studio, "retained", lambda *args: True),
                 ):
                     stack.enter_context(patch.object(target, name, value))
@@ -265,7 +267,7 @@ class DependencyTests(unittest.TestCase):
                     (workflow.studio, "STATE", state),
                     (workflow.studio, "EDITOR_AREAS", {"area": ("tests/e2e/area.mjs", ())}),
                     (workflow.studio, "current", lambda *_: True),
-                    (workflow.studio, "verification_identity", lambda: run_state["candidate"]),
+                    (workflow.studio, "verification_identity", lambda *_: run_state["candidate"]),
                     (workflow.studio, "editor_dependencies", lambda: {"area": run_state["candidate"]}),
                     (workflow.studio, "editor_completion_blockers", lambda *_: []),
                     (workflow.studio, "player_state", lambda: {"player": "stable"}),
@@ -359,6 +361,140 @@ class DependencyTests(unittest.TestCase):
                 self.assertNotEqual(linked["second"], keys()["second"])
                 write("src/studio/renderer/design-canvas.tsx", "// shared renderer")
                 self.assertTrue(all(keys()[name] != shared[name] for name in areas))
+
+
+class ScreenEditorAcceptanceTests(unittest.TestCase):
+    """Evaluate simulated inputs in a temporary evidence store."""
+
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.state = self.root / "docs/local-state"
+        self.enterContext(patch.object(editor_evidence, "ROOT", self.root))
+        self.enterContext(patch.object(editor_evidence, "SHARED_SCREEN_EDITOR_REQUIREMENTS", ("A/case/TEST-01",)))
+        self.enterContext(patch.object(editor_evidence, "SCREEN_EDITOR_REQUIREMENTS", {}))
+        self.screen = "MENUPAGE_START_MENU"
+        self.area = "main-menu-screen-journey"
+        self.areas = {self.area: ("test.mjs", ("field/a", "case/TEST-01")),
+                      "game-map": ("map.mjs", ("field/unrelated",))}
+        self.evidence = self.root / f"out/test-runs/editor-only/simulated/{self.area}.json"
+        self.evidence.parent.mkdir(parents=True)
+        self.evidence.write_text("{}", encoding="utf-8")
+        self.artifacts = {}
+        for name, revision in (("edited", 8), ("restored", 12)):
+            journal = dict(base="1" * 64, revision=revision, runtimeRevision=revision)
+            checkpoint = self.evidence.with_name(f"authored-{name}.json")
+            workflow.studio.save(checkpoint, journal)
+            self.artifacts[name] = dict(journal, file=checkpoint.name, sha256=editor_evidence.digest(checkpoint))
+        self.observation = dict(authored=dict(self.artifacts, screen=self.screen, assets=editor_evidence.fingerprint([])))
+        self.authored = editor_evidence.authored_checkpoint(self.evidence, self.observation, self.screen, "2" * 64)
+        self.assertIsNotNone(self.authored)
+        self.receipt = dict(evidence=self.evidence.relative_to(self.root).as_posix(),
+                            candidate="candidate", dependencies="area inputs", sha256=editor_evidence.digest(self.evidence),
+                            verificationMode="acceptance", authored=self.authored)
+        self.archive = self.evidence.with_suffix(".receipt.json")
+        workflow.studio.save(self.archive, self.receipt)
+        mapping = dict(mapping="Complete", assertions="spec", requiredAreas=[self.area])
+        rows = {key: dict(gate="A", editorAcceptance=mapping.copy())
+                for key in ("A/field/a", "A/case/TEST-01", "A/field/unrelated")}
+        self.snapshot = dict(root=self.root, state=self.state, coverage=dict(requirements=rows, specification="spec"),
+                             rows=rows, exact={self.area: self.receipt}, specification="spec", candidate="candidate")
+        reference = dict(path=self.receipt["evidence"], candidate="candidate", sha256=self.receipt["sha256"])
+        self.binding = dict(owner=self.screen, field="a", state="normal", scope="instance",
+                            editorImplementation="Implemented", editorVerification="Passed", validatedDevelopmentEvidence=True,
+                            editorJourney=dict(receipts=[reference], verified=["control"], pending=[]))
+        self.projection = dict(id=self.screen, owners=[dict(id=self.screen)], bindings=[self.binding],
+                               applicability="Applicable", inventoryComplete=True, inventoryFingerprint="inventory")
+        self.decisions = Decisions(self.root, self.state)
+
+    def assessment(self):
+        return editor_evidence.screen_editor_acceptance(self.projection, self.areas, self.snapshot, [])
+
+    def pass_scope(self):
+        assessment = self.assessment()
+        self.assertEqual(assessment["status"], "Ready")
+        attempt = self.decisions.begin("editor", self.screen)
+        self.decisions.write(dict(attempt, status="Verified", inputs=assessment["inputs"],
+                                  authored=assessment["authored"], artifacts=assessment["artifacts"],
+                                  candidate=self.snapshot["candidate"], specification=self.snapshot["specification"],
+                                  host="stopped Windows Studio", gameplaySessionsStarted=0,
+                                  requirements=list(assessment["requirements"]), areaProofs=assessment["areaProofs"]))
+        self.assertEqual(self.assessment()["status"], "Verified")
+
+    def test_scope_requires_formal_decision_and_current_artifacts(self):
+        outcome = self.assessment()
+        self.assertEqual(outcome["status"], "Ready")
+        self.assertNotIn("A/field/unrelated", {item["original"] for item in outcome["requirements"].values()})
+        self.assertFalse(self.decisions.path("editor", self.screen).exists())
+        self.pass_scope()
+        self.evidence.with_name("authored-edited.json").write_text("damaged", encoding="utf-8")
+        self.assertEqual(self.assessment()["status"], "Stale")
+
+    def test_prerequisite_only_pass_cannot_bypass_owner_or_applicability_review(self):
+        self.pass_scope()
+        self.binding["editorJourney"]["pending"] = ["reopen"]
+        self.assertEqual(self.assessment()["status"], "Stale")
+        self.assertEqual(len(self.assessment()["bindingBlockers"]), 1)
+        self.binding["editorJourney"]["pending"] = []
+        self.projection["applicability"] = "Review alternate profile"
+        self.assertEqual(self.assessment()["status"], "Stale")
+        self.projection["applicability"] = "Not Applicable"
+        self.assertNotEqual(self.assessment()["status"], "Not Applicable")
+        self.projection["applicationReason"] = "Reviewed source sentinel"
+        self.assertEqual(self.assessment()["status"], "Not Applicable")
+
+    def test_new_attempt_supersedes_the_verified_decision_and_retains_its_archive(self):
+        self.pass_scope()
+        old = self.decisions.read("editor", self.screen)
+        self.decisions.begin("editor", self.screen)
+        self.assertEqual(self.assessment()["status"], "In Progress")
+        self.assertTrue(self.decisions.attempt_path(old["attempt"]).is_file())
+
+    def test_missing_or_duplicate_mappings_leave_obligations_open(self):
+        mapping = self.snapshot["coverage"]["requirements"]["A/case/TEST-01"]["editorAcceptance"]
+        for required in ([], [self.area, self.area], ["game-map"]):
+            mapping["requiredAreas"] = required
+            outcome = self.assessment()
+            self.assertEqual(outcome["status"], "Incomplete")
+            self.assertIn("A/case/TEST-01", outcome["pendingRequirements"])
+        self.projection["bindings"].append(self.binding)
+        with self.assertRaisesRegex(ValueError, "Duplicate editor obligation"):
+            self.assessment()
+
+    def test_reviewed_shared_mapping_expands_only_the_selected_screen(self):
+        mapping = self.snapshot["coverage"]["requirements"]["A/case/TEST-01"]["editorAcceptance"]
+        self.areas["connect-journey"] = ("connect.mjs", ("case/TEST-01",))
+        mapping["screens"] = {self.screen: dict(mapping="Complete", assertions="spec", requiredAreas=["connect-journey"])}
+        outcome = self.assessment()
+        self.assertIn("connect-journey", outcome["areas"])
+        self.assertIn("connect-journey", outcome["missingAreas"])
+        self.assertNotIn("game-map", outcome["areas"])
+        obligation = outcome["requirements"][f"editor/{self.screen}/A/case/TEST-01"]
+        self.assertEqual(obligation["scope"], "shared prerequisite")
+        self.assertFalse(obligation["verified"])
+
+    def test_authored_checkpoint_rejects_bad_scope_or_corrupt_files(self):
+        self.assertIsNone(editor_evidence.authored_checkpoint(self.evidence, self.observation, "MENUPAGE_MAP", "2" * 64))
+        self.evidence.with_name("authored-restored.json").unlink()
+        self.assertIsNone(editor_evidence.authored_checkpoint(self.evidence, self.observation, self.screen, "2" * 64))
+
+    def test_later_screen_plan_is_read_only_and_cannot_start_formal_execution(self):
+        studio = workflow.studio
+        registry = {"game-map": ("tests/e2e/game-map.mjs", ("section/map",))}
+        delivery = SimpleNamespace(active=self.screen)
+        with patch.multiple(studio, EDITOR_AREAS=registry), \
+                patch.object(studio, "screen_batch_areas", return_value=("game-map",)), \
+                patch.object(studio, "current", return_value=True), \
+                patch.object(studio, "verification_identity", return_value="candidate"), \
+                patch.object(studio, "latest_editor_report", return_value={}), \
+                patch.object(studio, "latest_editor_feedback_report", return_value={}), \
+                patch.object(studio, "editor_dependencies", return_value={"game-map": "current inputs"}), \
+                patch.object(studio, "delivery_state", return_value=(delivery, {}, [])) as state, \
+                patch.object(studio, "editor_child", side_effect=AssertionError("No native journey should start")), \
+                redirect_stdout(io.StringIO()):
+            self.assertEqual(studio.verify_editor("game-map", plan=True, acceptance=True, screen="MENUPAGE_MAP"), 0)
+            state.assert_not_called()
+            self.assertEqual(studio.verify_editor("game-map", acceptance=True, screen="MENUPAGE_MAP"), 1)
+            state.assert_called_once()
 
 
 if __name__ == "__main__":

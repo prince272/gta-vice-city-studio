@@ -18,7 +18,7 @@ Studio is a Windows desktop editor for a connected classic Vice City PC installa
 | Other placements | Studio's current dialogs use the main window. Game loading screens, engine artwork and splash textures are game content. No standalone secondary Studio branding surface, tray, Studio splash, file association, installed PWA or native mobile app was found. |
 | Android, iOS and web | These are optional design exports. Android has adaptive foreground, background and themed monochrome resources. iOS receives an opaque square. Web receives two maskable images and a manifest fragment. |
 
-The master is embedded during the renderer build. A fallback game installation or network connection is unnecessary to display it. The desktop package does not ship original game art. The private installer proof is unsigned and sets `asar: false` to make the existing Python services accessible. Phase 10 owns production packaging, ASAR/unpacked policy, runtime manifests, signing and release acceptance. The product version remains **0.1.0**. No release or tag was created. [Master](../src/studio/renderer/brand/studio.svg) · [Windows resource](../build/icon.ico) · [Main process](../src/studio/main/index.cjs) · [Renderer](../src/studio/renderer/studio.tsx) · [Delivery phases](../Prompt.md)
+The master is embedded during the renderer build. A fallback game installation or network connection is unnecessary to display it. The desktop package does not ship original game art. The private installer proof is unsigned and sets `asar: false` to make the existing Python services accessible. Technical section 10 owns production packaging, ASAR/unpacked policy, runtime manifests, signing and release acceptance. The product version remains **0.1.0**. No release or tag was created. [Master](../src/studio/renderer/brand/studio.svg) · [Windows resource](../build/icon.ico) · [Main process](../src/studio/main/index.cjs) · [Renderer](../src/studio/renderer/studio.tsx) · [Delivery framework](../Prompt.md#screen-by-screen-delivery-framework)
 
 ### Windows taskbar cache
 
@@ -78,7 +78,7 @@ The renderer and build identity include the branding assets. Check or regenerate
 
 ## Verification record for the selected dark artwork
 
-**PARTIALLY VERIFIED** across all requested platforms. Windows development, the local installer and shell icon resources were exercised on Windows 11. The Android, iOS and web exports are handoff resources. The product gates remain with the active delivery phase.
+**PARTIALLY VERIFIED** across all requested platforms. Windows development, the local installer and shell icon resources were exercised on Windows 11. The Android, iOS and web exports are handoff resources. The product gates remain with the active delivery stage.
 
 | Result | Check | Observation or evidence |
 | --- | --- | --- |

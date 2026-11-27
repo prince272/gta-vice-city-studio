@@ -184,6 +184,7 @@ EDITOR_AREAS = {
     "element-accessibility": ("tests/e2e/element-accessibility.mjs", ("case/ELTREE-03", "case/ELTREE-05", "case/THMB-12")),
     "screen-discovery": ("tests/e2e/screen-discovery.mjs", ("case/THMB-01", "case/THMB-02", "case/ELTREE-07", "field/core.name")),
     "stock-control-inventory": ("tests/e2e/screen-discovery.mjs", ("case/PROP-UX-04", "field/core.id")),
+    "main-menu-stock-controls": ("tests/e2e/screen-discovery.mjs", ("case/PROP-UX-04", "field/core.id")),
     "tree-selection": ("tests/e2e/tree-selection.mjs", ("case/THMB-03", "case/THMB-12", "case/ELTREE-06", "field/core.name")),
     "element-tree-insertion": ("tests/e2e/element-tree-insertion.mjs", ("case/ELTREE-03", "case/ELTREE-04", "case/ELTREE-05", "case/ELTREE-06", "case/THMB-01", "case/THMB-11", "case/THMB-12")),
     "element-search": ("tests/e2e/element-search.mjs", (
@@ -299,6 +300,7 @@ EDITOR_AREAS = {
         "field/behavior.action", "field/behavior.trigger", "field/focus.eligible")),
     "visual-actions": ("tests/e2e/visual-actions.mjs", (
         "field/behavior.action", "field/behavior.target", "field/behavior.trigger", "field/focus.order",
+        "field/image.tint", "field/text.color", "field/surface.opacity", "case/SHARED-02",
         "field/input.hitBounds", "field/input.insetLeft",
         "field/focus.eligible", "field/runtime.enabled", "family/text-screen-title-prompt-helper-text",
         "case/KBD-07", "case/PROP-UX-04", "case/PROP-UX-07")),
@@ -569,11 +571,32 @@ SCREEN_AREA_GROUPS = {
 
 CATALOGUE_REGRESSIONS = ("screen-discovery", "stock-control-inventory")
 
+# Requirements with a screen component covered by more than a single owner
+# or whose original source names the screen before a journey exists.
+SCREEN_EDITOR_REQUIREMENTS = {
+    "MENUPAGE_START_MENU": (
+        "A/case/MENU-01", "A/case/MENU-03", "A/case/MENU-05", "A/case/MENU-06",
+        "A/case/MENU-07", "A/case/MENU-08", "A/case/MENU-11", "A/case/SHARED-02",
+    ),
+}
 
-def screen_editor_areas(screen, areas=None):
+# These cover shared capabilities consumed when opening and editing a connected
+# document. Application-wide lifecycle and cross-screen assertions retain their
+# original product-wide obligations.
+SHARED_SCREEN_EDITOR_REQUIREMENTS = ("A/case/CONN-06", "A/case/CONN-10", "A/case/HOST-05", "A/case/GXT-01")
+SCREEN_AUTHORED_AREAS = {"MENUPAGE_START_MENU": "main-menu-screen-journey"}
+
+
+def screen_editor_areas(screen, areas=None, coverage=None):
     """Use stable receipt keys and registry order for focused screen checks."""
     registry = EDITOR_AREAS if areas is None else areas
     associated = set(SCREEN_AREA_GROUPS.get(screen, ()))
+    if coverage:
+        for row in coverage["requirements"].values():
+            mapping = row.get("editorAcceptance", {}).get("screens", {}).get(screen, {})
+            required = mapping.get("requiredAreas", ())
+            if isinstance(required, (list, tuple)):
+                associated.update(area for area in required if isinstance(area, str))
     return tuple(area for area in registry if area in associated or
                  screen == "MENUPAGE_START_MENU" and area.startswith("main-menu-"))
 

@@ -28,6 +28,20 @@ async function capture(name){
   await fs.writeFile(path.join(dir,name+".png"),bytes)
   return createHash("sha256").update(bytes).digest("hex")
 }
+async function checkpoint(name){
+  const bytes=await lease.journal(),saved=JSON.parse(bytes)
+  const assets=path.join(lease.folder(),".vice-city-studio","assets")
+  const entries=await fs.readdir(assets).catch(error=>{
+    if(error.code!=="ENOENT")throw error
+    return []
+  })
+  assert.deepEqual(entries,[],"The retained journal must be portable without additional authored assets.")
+  assert.equal(await canvas().getAttribute("data-design-revision"),String(saved.revision))
+  const file="authored-"+name+".json"
+  await fs.writeFile(path.join(dir,file),bytes,{flag:"wx"})
+  return {file,sha256:createHash("sha256").update(bytes).digest("hex"),
+    revision:saved.revision,runtimeRevision:saved.runtimeRevision,base:saved.base}
+}
 async function stockRows(){
   const source=JSON.parse(await fs.readFile(new URL("../../resources/catalogue/wasm-menus.json",import.meta.url),"utf8"))
   const menu=source.screens.find(screen=>screen.id===main)
@@ -132,6 +146,7 @@ try{
   assert.equal(await designRaster(page),mixed)
   const saved=await lease.journal();await editor.close();await open()
   assert.deepEqual(await lease.journal(),saved);assert.equal(await capture("03-reopened-main-menu"),mixed)
+  const editedCheckpoint=await checkpoint("edited")
   assert.ok(!(await pick(former)).includes(option));assert.deepEqual(await pick(moved),[option])
   await row(option).click({button:"right"});await page.getByRole("menuitem",{name:"Open Assigned Screen",exact:true}).click()
   const tabs=page.getByRole("tablist",{name:"Open documents"})
@@ -151,6 +166,8 @@ try{
   const finalBytes=await lease.journal();await editor.close();await open();assert.deepEqual(await lease.journal(),finalBytes)
   await until(async()=>await designRaster(page)===stock,"Restored stock after reopening")
   assert.equal(await capture("04-restored-main-menu"),stock)
+  evidence.authored={screen:main,edited:editedCheckpoint,restored:await checkpoint("restored"),
+    assets:createHash("sha256").update("[]").digest("hex")}
   evidence.checks.push({action:"Saved, reopened, navigated and restored the same multi-owner revision",editedSHA:mixed,stockSHA:stock,former,moved})
   evidence.outcome="Passed";delete evidence.step
 }catch(error){

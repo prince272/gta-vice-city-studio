@@ -101,11 +101,11 @@ Raw observations may contain DOM text, file paths and child output. Use the boun
 
 Stopped-editor verification fingerprints the installed Electron and automation runtimes, Pino and the JavaScript parser from the npm lock. It follows literal imports from host and test source through local modules and includes the installed dependencies of the reviewed packages. An unreviewed dependency, indirect loader or unreadable program makes the verifier hash the entire installed module tree.
 
-Supply all affected registered area names or their unique screen-neutral aliases with `--areas` at a batch boundary. The planner compares the latest attempt in each area with its retained observation, captures, protected player fingerprints, installed resources, host, assertion mapping, implementation and test dependencies. The shared renderer and its emitted bytes affect all stopped areas. The gameplay guest and independent test entry points have separate scopes. Unknown editor helpers are shared. The reviewed isolated Main Menu journeys check that every Connect Game opens a fixture inside the area’s own run directory. Their receipts bind the QA journal and both protected installations. Other journeys also bind the retail authoring journal. Old receipts without dependency identities require execution once. Reused receipts keep their original candidate. Use `--acceptance` for candidate-bound formal evidence. Use `python tools/studio.py verify --editor-only --editor-area <registered-area-or-alias>` for an intentional rerun or omit the area flags for the whole inventory. Every started area supersedes its previous receipt, and each finished area is checkpointed. Resume an interrupted batch with the same batch command.
+Supply all affected registered area names or their unique screen-neutral aliases with `--areas` at a batch boundary. The planner compares the latest attempt in each area with its retained observation, captures, protected player fingerprints, installed resources, host, assertion mapping, implementation and test dependencies. The shared renderer and its emitted bytes affect all stopped areas. The gameplay guest and independent test entry points have separate scopes. Unknown editor helpers are shared. The reviewed isolated Main Menu journeys check that every Connect Game opens a fixture inside the area’s own run directory. Their receipts bind the QA journal and both protected installations. Other journeys also bind the retail authoring journal. Old receipts without dependency identities require execution once. Reused receipts keep their original candidate. Use `--acceptance` for candidate-bound formal evidence. Use `python tools/studio.py verify --editor-only --editor-area <registered-area-or-alias>` for an intentional area rerun. Omit the area flags to reconcile the whole stopped inventory after all screens complete embedded Play verification. Every started area supersedes its previous receipt, and each finished area is checkpointed. Resume an interrupted batch with the same batch command.
 
 Run verification from the working tree and continue editing there. Each area records its own starting candidate and inputs. Rerun the same feedback batch after a confirmed fix to pick up affected areas. Requirement status reports an area as failed or interrupted when its current inputs and original run record match. Copied indexes from an older machine can show stale evidence. Use triage on the original run directory to investigate its recorded outcome.
 
-### Feedback loop and acceptance evidence across all phases
+### Screen feedback and formal acceptance
 
 Use the same loop for editor features, embedded game integration and Web ZIP at their respective delivery boundaries. Implement a related group within the active screen, then run programmatic checks, applicable builds and isolated fixtures. Select affected registered areas with `--areas` or plan the active screen by source ID. Use feedback mode for iteration.
 
@@ -116,7 +116,7 @@ python scripts/verify_editor_batch.py --screen MENUPAGE_START_MENU --feedback
 
 The fresh baseline writes feedback to `docs/local-state/screen-development/editor-feedback.json`. It may reuse matching feedback or acceptance receipts from this baseline. Identify whether a recorded failure comes from product behavior, fixture, assertion or runner. Fix the relevant source in the working tree and rerun feedback. Changes to shared renderer sources invalidate all stopped-area inputs. Use the matching host and focused checks during embedded-game or export work. One Studio verifier owns the shared desktop and tested inputs stay fixed during its run.
 
-At screen completion and stable phase or gate boundaries, run all applicable regressions together on the same candidate, build and host. For example, plan and run candidate-bound Main Menu acceptance.
+At the screen's formal editor milestone, run all applicable stopped-editor journeys and shared prerequisites on a compatible candidate, build and host. Plan and run Main Menu acceptance before starting its embedded integration.
 
 ```powershell
 python scripts/verify_editor_batch.py --screen MENUPAGE_START_MENU --plan --acceptance
@@ -125,11 +125,22 @@ python scripts/verify_editor_batch.py --screen MENUPAGE_START_MENU --acceptance
 
 Formal receipts are written to `docs/local-state/screen-development/editor-acceptance.json`. Only candidate-bound acceptance runs supply formal receipts. Earlier receipt indexes and run directories remain available for investigation at their original paths.
 
-Before Gate A, pass the complete editor-only inventory with zero gameplay starts. Then verify the authored revision and Design/Play parity in the ordinary embedded game. Gate A must pass before implementing Web ZIP and verifying its extracted output on an independent HTTP host for Gate B.
+The screen needs all applicable owners, mappings, journeys, shared prerequisites and regressions to pass with zero gameplay starts. Implementation feedback and passing service tests help diagnose gaps. Current formal editor acceptance permits embedded Play verification.
 
 `python scripts/profile_editor_run.py out/test-runs/editor-only/<run-id>` reports per-area timings and available operation counts. New runs record elapsed time directly. Historical estimates depend on original file timestamps.
 
-`python tools/studio.py verify --gate A` and `python tools/studio.py verify --gate final` write the current [formal gate decision](docs/local-state/screen-development/completion.json). The command returns before Play Game if editor mappings or candidate-bound acceptance evidence are outstanding. The standalone npm engine test uses the same gate and desktop owner. Runtime-only cases stay open at their applicable host. Whole-product verification uses the retail baseline in `game-data` and separate authoring QA in `out/qa-installation`. Use `--fresh` for a new embedded run after editor acceptance. Gate B requires the accepted revision in an independently hosted extracted Web ZIP. Keep the product goal active until both gates pass.
+### Embedded Play and whole-product verification
+
+| Command | Required evidence |
+|---|---|
+| `python tools/studio.py verify --embedded-play --screen MENUPAGE_START_MENU` | Current formal editor acceptance for Main Menu and its applicable shared prerequisites. Prove the accepted revision, real rendering and behavior through Connect Game and explicit Play Game. Keep Main Menu active until its embedded Play verification passes. |
+| `python tools/studio.py verify --gate A` | Current editor and embedded Play evidence for every applicable screen, plus all mandatory shared and product-wide Gate A obligations on compatible inputs. |
+| `python tools/studio.py verify --gate B --screen MENUPAGE_START_MENU` | Current Verified whole-product Gate A, a compatible actual extracted ZIP and independently hosted browser evidence for the named screen. The unscoped `--gate B` reconciles all applicable screens and shared export obligations. |
+| `python tools/studio.py verify --gate final` | Both whole-product gates Verified, complete executable mappings, protected installation and player integrity, and compatible final release evidence. |
+
+Gate A is the whole-product decision. The direct engine runner uses the same prerequisites and desktop owner as its applicable verification command. Use `--fresh` to request new applicable observations with prerequisites intact. Status and planning are read-only. Protected retail inputs remain in `game-data` and authoring QA uses isolated state. Retain formal and historical receipts under their original identities. When accepted inputs or assertions change, rerun the affected journeys if compatibility cannot be established.
+
+Start Web ZIP implementation only after whole-product Gate A is Verified. Use the read-only `python tools/studio.py gate-prerequisite --gate B` interlock to inspect eligibility. Suspend Gate B when that prerequisite becomes stale. The final extracted ZIP must run through independent HTTP(S) hosting with browser evidence for every applicable screen and mandatory shared export requirement. See [receipt compatibility and invalidation](docs/development.md#delivery-evidence-and-invalidation).
 
 ## Game files
 

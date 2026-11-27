@@ -1,4 +1,4 @@
-"""Check repository-local destinations and Markdown anchors without opening a network connection."""
+"""Check local Markdown links and the specification's requirement index."""
 from argparse import ArgumentParser
 from collections import Counter
 from pathlib import Path, PurePosixPath
@@ -6,6 +6,7 @@ import json
 import posixpath
 import re
 import subprocess
+import sys
 from urllib.parse import unquote, urlsplit
 
 
@@ -16,6 +17,7 @@ ANCHOR = re.compile(r"""<a\s+(?:id|name)=["']([^"']+)["']""", re.I)
 HEADING = re.compile(r"^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
+SCREEN_GATE_A = re.compile(r"\bscreen gates? a\b|--gate(?:\s+|=)A\s+--screen\b", re.I)
 
 
 def document_lines(text):
@@ -86,6 +88,44 @@ def audit(root, files):
     return {"markdownFiles": len(anchors), "links": dict(sorted(counts.items())), "problems": problems}
 
 
+def audit_delivery_mapping(root):
+    sys.path.insert(0, str(root / "tools"))
+    from installation import digest
+    from requirement_stages import source_digest
+    from studio import discover
+
+    spec = root / "Prompt.md"
+    lines = spec.read_text(encoding="utf-8-sig").splitlines()
+    rows = discover(lines)
+    coverage = json.loads((root / "docs/coverage.json").read_bytes())
+    mapped = coverage["requirements"]
+    problems = []
+    for name in ("Prompt.md", "AGENTS.md", "Goal.txt", "README.md", "docs/development.md",
+                 "docs/input-validation.md", "docs/continuation.md"):
+        for number, line in enumerate((root / name).read_text(encoding="utf-8-sig").splitlines(), 1):
+            if SCREEN_GATE_A.search(line):
+                problems.append(f"{name}:{number}: use embedded Play verification for a screen checkpoint")
+    if any(line.startswith("| Delivery phase |") for line in lines):
+        problems.append("Prompt.md still includes the former delivery schedule")
+    phase_keys = {f"A/phase/{number}" for number in range(1, 12)} | {"B/phase/12"}
+    if phase_keys != {key for key in rows if "/phase/" in key}:
+        problems.append("Prompt.md must preserve all twelve original delivery requirement IDs in the crosswalk")
+    if coverage["specification"] != digest(spec):
+        problems.append("docs/coverage.json refers to a different Prompt.md")
+    if rows.keys() != {key for key in mapped if "/increment/" not in key}:
+        problems.append("Prompt.md and docs/coverage.json requirement IDs differ")
+    for key in rows.keys() & mapped.keys():
+        row = rows[key]
+        entry = mapped[key]
+        if any(row.get(field) != entry.get(field) for field in ("gate", "source", "sameObligationAs")):
+            problems.append(f"docs/coverage.json has a stale source mapping for {key}")
+        for host, declaration in entry.get("delivery", {}).items():
+            if (host not in row["targets"] or row.get("stageReviewRequired")
+                    or declaration.get("assertions") != source_digest(row, lines)):
+                problems.append(f"docs/coverage.json has an unreviewed delivery scope for {key} ({host})")
+    return {"discovered": len(rows), "mapped": len(mapped), "problems": sorted(problems)}
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--tracked", action="store_true",
@@ -100,6 +140,9 @@ def main():
         deleted = subprocess.check_output(["git", "ls-files", "-z", "--deleted"], cwd=ROOT)
         files.difference_update(file.decode("utf-8") for file in deleted.split(b"\0") if file)
     report = audit(ROOT, files)
+    mapping = audit_delivery_mapping(ROOT)
+    report["requirementMappings"] = {key: value for key, value in mapping.items() if key != "problems"}
+    report["problems"].extend(mapping["problems"])
     print(json.dumps(report, indent=2))
     return int(bool(report["problems"]))
 

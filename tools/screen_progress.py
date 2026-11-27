@@ -76,20 +76,20 @@ def binding_record(binding, exact_evidence=()):
                                        optionListingPending=journey.get("listingPending", [])))
 
 
-def screen_record(screen, registry, snapshot, defects, detailed=False):
+def screen_record(screen, registry, snapshot, defects, detailed=False, *, delivery=None):
     identity = screen["id"]
     exact_evidence = {(receipt["evidence"], receipt["candidate"], receipt["sha256"])
                       for receipt in snapshot["exact"].values()}
     bindings = [binding_record(binding, exact_evidence) for binding in screen.get("bindings", [])]
     if len({binding["id"] for binding in bindings}) != len(bindings):
         raise ValueError(f"Duplicate owner/property/state/scope binding on {identity}")
-    scoped = screen_editor_areas(identity, registry)
+    scoped = screen_editor_areas(identity, registry, snapshot.get("coverage"))
     tests = [area_case(area, identity, registry, snapshot) for area in scoped]
     unknown = sorted({binding["originalRequirement"] for binding in bindings} - snapshot["rows"].keys())
     requirements = sorted({item for case in tests for item in case["requirements"]}
                           | {binding["originalRequirement"] for binding in bindings})
     pending_requirements = sorted(set(requirements) & snapshot["pendingRequirements"])
-    applicable = screen.get("applicability") != "Not Applicable"
+    applicable = screen.get("applicability") != "Not Applicable" or not screen.get("applicationReason")
     local_defects = [defect for defect in defects if defect["screen"] == identity and
                      (defect["verification"] != "VERIFIED" or defect["regressionArea"] not in snapshot["exact"])]
     implementation = Counter(binding["implementationStatus"] for binding in bindings)
@@ -126,6 +126,25 @@ def screen_record(screen, registry, snapshot, defects, detailed=False):
                   pendingEditorRequirements=pending_requirements,
                   focusedAreas=list(scoped), catalogueRegressions=list(CATALOGUE_REGRESSIONS),
                   blockers=blockers, defects=[defect["id"] for defect in local_defects])
+    if delivery is not None and identity in delivery.editors:
+        from delivery_scope import VERIFIED
+
+        formal = delivery.editors[identity]
+        play = delivery.get("play", identity)
+        b = delivery.get("B", identity)
+        play_verified = play["status"] == VERIFIED
+        result.update(editorVerification=formal["status"], runtimeVerification=play["status"],
+                      embeddedPlayVerification=play["status"], screenGateB=b["status"],
+                      embeddedPlayEligibility="Blocked" if delivery.execution_blockers("play", identity) else "Ready",
+                      screenCycle=VERIFIED if play_verified else "Incomplete",
+                      gateBEligibility="Ready" if delivery.get("A")["status"] == VERIFIED else "Deferred",
+                      fullDelivery=VERIFIED if play_verified and b["status"] == VERIFIED else "Incomplete",
+                      active=identity == delivery.active, blockers=formal["blockers"])
+        if detailed:
+            result.update(formalEditor=formal, embeddedPlay=play, browserAcceptance=b)
+    elif delivery is not None:
+        result.update(embeddedPlayVerification="Not Applicable", screenGateB="Not Applicable",
+                      screenCycle="Not Applicable", fullDelivery="Not Applicable")
     if detailed:
         result.update(inventory=dict(screen, bindings=bindings), tests=tests, defectDetails=local_defects,
                       requirementProgress={key: snapshot["requirements"][key] for key in requirements
@@ -133,21 +152,25 @@ def screen_record(screen, registry, snapshot, defects, detailed=False):
     return result
 
 
-def master_record(inventory, registry, snapshot, defects, gates):
-    screens = [screen_record(screen, registry, snapshot, defects) for screen in inventory["screens"].values()]
+def master_record(inventory, registry, snapshot, defects, gates, *, delivery):
+    screens = [screen_record(screen, registry, snapshot, defects, delivery=delivery)
+               for screen in inventory["screens"].values()]
     screens.sort(key=lambda screen: (screen["order"] if screen["order"] is not None else float("inf"), screen["id"]))
     known = {screen["id"] for screen in screens}
     if unknown := {defect["screen"] for defect in defects} - known:
         raise ValueError("Defect records refer to undiscovered screens: " + ", ".join(sorted(unknown)))
     applicable = [screen for screen in screens if screen["applicable"]]
-    active = next((screen["id"] for screen in applicable if screen["editorVerification"] != "EDITOR VERIFIED"), None)
     tests = [area_case(area, None, registry, snapshot) for area in registry]
     bindings = sum(screen["propertyBindings"] for screen in screens)
-    return dict(baseline=snapshot["baseline"], candidate=snapshot["candidate"], activeScreen=active,
+    return dict(baseline=snapshot["baseline"], candidate=snapshot["candidate"], activeScreen=delivery.active,
                 provisional=not inventory.get("inventoryComplete") or any(screen["provisional"] for screen in screens),
                 discoveredScreens=len(screens), applicableScreens=len(applicable),
-                screenEditorVerification=proportion(sum(screen["editorVerification"] == "EDITOR VERIFIED"
+                screenEditorVerification=proportion(sum(screen["editorVerification"] == "Verified"
                                                         for screen in applicable), len(applicable)),
+                embeddedPlayVerification=proportion(sum(screen["embeddedPlayVerification"] == "Verified"
+                                                       for screen in applicable), len(applicable)),
+                screenFullDelivery=proportion(sum(screen["fullDelivery"] == "Verified" for screen in applicable),
+                                               len(applicable)),
                 propertyBindings=bindings, elementOwners=sum(screen["owners"] for screen in screens),
                 applicableElementFamilies=len(inventory.get("families", [])),
                 featureCounts={category: len(entries) for category, entries in inventory.get("features", {}).items()},
@@ -158,18 +181,44 @@ def master_record(inventory, registry, snapshot, defects, gates):
                 defects=defects, gates=gates, screens=screens, environmentError=snapshot["environmentError"])
 
 
-def next_action(master, inventory, outcomes):
+def next_action(master, inventory, outcomes, *, delivery):
     identity = master["activeScreen"]
     if identity is None:
-        return dict(activeScreen=None, nextAction="Review shared Studio surfaces and formal stopped-editor acceptance.")
+        a, b = delivery.get("A"), delivery.get("B")
+        if a["status"] != "Verified":
+            return dict(activeScreen=None, stage="Whole-product Gate A", blockers=a["blockers"],
+                        command="python tools/studio.py verify --gate A")
+        if b["status"] != "Verified":
+            screen = next((name for name in delivery.order if delivery.get("B", name)["status"] != "Verified"), None)
+            decision = delivery.get("B", screen)
+            readiness = delivery.handlers.readiness("B", screen, delivery)
+            return dict(activeScreen=None, stage="Web ZIP implementation" if readiness else "Gate B",
+                        browserScreen=screen, blockers=([readiness] if readiness else decision["blockers"]),
+                        command=None if readiness else "python tools/studio.py verify --gate B" +
+                        (f" --screen {screen}" if screen else ""))
+        return dict(activeScreen=None, stage="Final product acceptance", status=delivery.final["status"],
+                    command="python tools/studio.py verify --gate final" if delivery.final["status"] != "Verified" else None)
     screen = next(screen for screen in master["screens"] if screen["id"] == identity)
+    formal = delivery.editors[identity]
+    if formal["status"] == "Verified":
+        play = delivery.get("play", identity)
+        return dict(activeScreen=identity, name=screen["name"], stage="Embedded Play verification", status=play["status"],
+                    blockers=play["blockers"], missingMappings=play["missingMappings"], unreviewed=play["unreviewed"],
+                    command=f"python tools/studio.py verify --embedded-play --screen {identity}")
     pending_defects = [item for item in master["defects"] if item["id"] in screen["defects"]
                        and outcomes.get(item["regressionArea"]) != "PASS"]
     defect = min(pending_defects, key=lambda item: outcomes.get(item["regressionArea"]) != "FAIL", default=None)
     first_pending = next((record for binding in inventory["screens"][identity].get("bindings", [])
                           if (record := binding_record(binding))["implementationStatus"] != "COMPLETE"), None)
     command = f"python scripts/verify_editor_batch.py --screen {identity} --plan --feedback"
-    if defect:
+    focus = delivery.snapshot["coverage"].get("editorScope", {}).get("nextFeedback", {}).get(identity)
+    if formal["status"] in {"Ready", "Stale", "Failed", "In Progress"} and not formal.get("bindingBlockers"):
+        command = f"python scripts/verify_editor_batch.py --screen {identity} --plan --acceptance"
+    elif focus in screen["focusedAreas"] and outcomes.get(focus) != "PASS" and (
+            not defect or outcomes.get(defect["regressionArea"]) != "FAIL"):
+        command = f"python scripts/verify_editor_batch.py --plan --areas {focus} --feedback"
+    elif defect:
         command = f"python scripts/verify_editor_batch.py --areas {defect['regressionArea']} --feedback"
-    return dict(activeScreen=identity, name=screen["name"], defect=defect, nextUnfinishedBinding=first_pending,
+    return dict(activeScreen=identity, name=screen["name"], stage="Stopped editor", status=formal["status"],
+                defect=defect, nextUnfinishedBinding=first_pending,
                 blockers=screen["blockers"], command=command if screen["focusedAreas"] else None)

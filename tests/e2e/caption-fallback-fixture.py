@@ -110,10 +110,17 @@ def prepare_linked_reset(root, state):
     edit("set",element=owner,field="image.source",value="FRONTEN1/background")
 
 
-def lease(parent, scenario):
-    output = ROOT / "out/test-runs/editor-only"
-    if (output not in (parent.parent, parent.parent.parent) or parent.resolve(strict=True) != parent):
-        raise ValueError("The caption fixture belongs in its editor-only evidence directory.")
+def lease(parent, scenario, checkpoint=None):
+    output = ROOT / "out/test-runs"
+    if scenario == "embedded-shared":
+        correct_parent = output / "shared-gate-a" == parent.parent
+    elif scenario == "embedded-screen":
+        correct_parent = output / "embedded-play" == parent.parent.parent
+    else:
+        correct_parent = output / "editor-only" in (parent.parent, parent.parent.parent)
+    if (not correct_parent or parent.resolve(strict=True) != parent
+            or (scenario == "embedded-screen") != (checkpoint is not None)):
+        raise ValueError("The QA fixture requires a matching evidence directory and checkpoint.")
     manifest = json.loads((ROOT / "docs/local-state/installation.json").read_text(encoding="utf-8"))
     _, english = verified_english(QA)
     if MISSING_KEY in english:
@@ -140,6 +147,8 @@ def lease(parent, scenario):
                     os.link(source, target)
                     aliases.callback(release_alias, target, source)
             overrides, history = {"unavailable-caption": seed_caption, "game-language": seed_language,
+                                  "embedded-shared": lambda: ({}, []),
+                                  "embedded-screen": lambda: ({}, []),
                                   "caption-translations": seed_language,
                                   "caption-upgrade": lambda: ({}, []),
                                   "linked-caption-upgrade": lambda: ({}, []),
@@ -272,7 +281,18 @@ def lease(parent, scenario):
             if scenario == "main-menu-font-size":
                 for original in state["originals"].values():
                     original.pop("text.size", None)
-            save(root / ".vice-city-studio/installation.json", state)
+            journal = root / ".vice-city-studio/installation.json"
+            if checkpoint is None:
+                save(journal, state)
+            else:
+                accepted = checkpoint.resolve(strict=True)
+                if (accepted != checkpoint or not accepted.is_relative_to(output / "editor-only")
+                        or accepted.name not in ("authored-edited.json", "authored-restored.json")):
+                    raise ValueError("The runtime fixture requires a retained editor acceptance journal.")
+                data = accepted.read_bytes()
+                verify_record(json.loads(data), base)
+                journal.parent.mkdir()
+                journal.write_bytes(data)
             if scenario == "caption-upgrade":
                 with (parent / "legacy-journal.json").open("xb") as evidence:
                     evidence.write((root / ".vice-city-studio/installation.json").read_bytes())
@@ -374,4 +394,5 @@ def lease(parent, scenario):
 
 
 if __name__ == "__main__":
-    lease(Path(sys.argv[1]), sys.argv[2] if len(sys.argv)>2 else "unavailable-caption")
+    lease(Path(sys.argv[1]), sys.argv[2] if len(sys.argv)>2 else "unavailable-caption",
+          Path(sys.argv[3]) if len(sys.argv)>3 else None)
