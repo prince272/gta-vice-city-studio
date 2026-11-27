@@ -118,6 +118,8 @@ EDITOR_AREAS = {
     "canvas-wheel-controls": ("tests/e2e/canvas-wheel-verify.mjs", (
         "case/KBD-10", "case/KBD-11", "section/smart-guides-and-snapping",
         "case/ICONLIB-03", "case/MENU-UX-05", "case/MENU-UX-06", "case/MENU-UX-09")),
+    "menu-item-typography": ("tests/e2e/menu-item-typography.mjs", (
+        "case/ICONLIB-03", "case/MENU-UX-05", "case/MENU-UX-06", "case/MENU-UX-09")),
     "standard-menu-typography": ("tests/e2e/standard-menu-typography.mjs", ("field/text.face", "field/text.size", "case/PROP-UX-06")),
     "source-names": ("tests/e2e/source-names.mjs", ("field/core.name", "field/core.screen", "case/ELTREE-03", "case/ELTREE-07", "case/NAV-12")),
     "caption-ink": ("tests/e2e/caption-ink.mjs", ("case/MENU-07", "case/THMB-10", "case/ELTREE-06")),
@@ -512,7 +514,7 @@ SCREEN_AREA_GROUPS = {
         "shared-caption-font-hit", "shared-caption-font-variants", "shared-caption-effects",
         "shared-heading-passes", "shared-image-cursor-parts", "shared-cursor-shadow-offsets",
         "shared-image-design", "caption-translations", "caption-upgrade", "game-language", "studio-feedback",
-        "number-format", "canvas-wheel-controls", "source-names", "caption-ink", "design-navigation-targets",
+        "number-format", "canvas-wheel-controls", "menu-item-typography", "source-names", "caption-ink", "design-navigation-targets",
         "navigation-map", "assets-search", "shared-definition-uses", "authored-caption-typography",
         "authored-row-typography", "design-text-density", "studio-font-recovery", "element-accessibility",
         "tree-selection", "element-tree-insertion", "element-search", "shared-container-design",

@@ -248,9 +248,10 @@ nav { display: flex; flex-direction: column; align-items: center; flex: 0 0 48px
 }
 .properties-panel { display:flex; flex-direction:column; height:100%; min-width:0; container:inspector / inline-size; }
 .property-header { flex:none; display:grid; gap:8px; padding:8px 12px; }
-.property-owner { display:grid; justify-items:start; min-width:0; gap:var(--property-label-gap); padding-inline:calc(2 * var(--spacing)); }
-.property-owner h2 { min-width:0; max-width:100%; overflow-wrap:anywhere; font-weight:600; }
-.property-owner [data-slot=badge] { max-inline-size:100%; }
+.property-owner { display:flex; align-items:center; min-width:0; gap:calc(2 * var(--spacing)); padding-inline:calc(2 * var(--spacing)); }
+.property-owner h2 { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+.property-owner [data-slot=badge] { max-inline-size:60%; }
+.asset-properties .property-owner { padding-inline:0; }
 .property-section-fields { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; padding-block-start:var(--spacing); }
 .property-section-fields,
 .property-section-fields [data-slot=field-group],
@@ -337,10 +338,11 @@ details > summary { cursor:pointer; }
 }
 .property-font-options, .property-resource-options { width:min(max(var(--anchor-width),18rem),var(--available-width)); min-width:0; }
 .property-choice-list { width:max-content; min-width:min(var(--anchor-width),var(--available-width)); max-width:var(--available-width); }
-/* Property menus live in a portal outside the inspector's type scope. */
-[data-property-options] :is([role=option],[role=menuitemradio],[role=menuitem]),
+/* Property options live in a portal outside the inspector's type scope. */
+[data-property-options] [role=option],
 [data-slot=color-picker-fields] :is(input,button),
 .asset-properties section { font-size:var(--property-text-size); }
+[data-slot=dropdown-menu-content][data-property-options] { width:max-content; max-width:var(--available-width); }
 .property-choice-list [data-slot=select-item] > span:first-child { min-width:0; flex-shrink:1; white-space:normal; overflow-wrap:anywhere; }
 /* Keep the reason for an unavailable option legible inside the popup. */
 .property-resource-options [role=option][aria-disabled=true],
@@ -391,8 +393,18 @@ canvas[data-preview-kind=mask] {
   gap:var(--property-label-gap);
   min-width:0;
 }
-.property-boolean > .property-value-action { width:auto; max-width:100%; justify-self:start; }
-.property-boolean-status { min-width:0; overflow-wrap:anywhere; }
+.property-row.property-boolean {
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  align-content:center;
+  column-gap:var(--property-column-gap);
+  min-block-size:var(--property-height);
+}
+.property-boolean > .property-value-action { justify-self:end; }
+/* Keep Reset clickable where the adjacent toggle extends its pointer target. */
+.property-boolean > .property-value-action > button { position:relative; z-index:1; }
+.property-boolean-label { min-width:0; overflow-wrap:anywhere; }
+.property-boolean-status { display:block; color:var(--muted-foreground); }
 :is(.property-fields,.asset-properties) :is([data-slot=field-label],[data-slot=field-legend],.property-row dt,.property-strip-label,.property-compound-trigger > span:first-child,.property-alignment > span) {
   color:var(--property-label-color);
   font-size:var(--property-text-size);
@@ -484,6 +496,12 @@ canvas[data-preview-kind=mask] {
 .property-compound-trigger > span:first-child { grid-column:1; }
 .property-compound-trigger > .property-summary { grid-area:2 / 1 / 3 / -1; }
 .property-compound-trigger [data-slot=accordion-trigger-icon] { grid-area:1/2; margin:0; }
+.property-compound-trigger:focus-visible { outline:none; box-shadow:none; }
+.property-compound-trigger:focus-visible > span:first-child {
+  color:var(--foreground);
+  text-decoration:underline;
+  text-underline-offset:3px;
+}
 .selection-colour-summary { display:grid; grid-template-columns:auto minmax(0,1fr) auto minmax(2ch,auto) auto; align-items:center; gap:6px; font-variant-numeric:tabular-nums; }
 .property-summary-swatch { display:inline-block; width:0.75em; height:0.75em; margin-inline-end:0.35em; border-radius:2px; box-shadow:0 0 0 1px color-mix(in srgb,currentColor 35%,transparent); }
 .property-summary {

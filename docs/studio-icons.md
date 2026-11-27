@@ -17,6 +17,23 @@ Numeric zoom and preview sizes, preview states, graphics sample counts, individu
 
 The command glyph uses the row's foreground and the shared SVG alignment. Submenu triggers in both menu primitives now dim when disabled. Check and radio glyphs and submenu chevrons keep their existing trailing positions. The item owns focus and activation.
 
+## Menu typography
+
+Dropdown and context command labels use Tailwind `text-xs/5`. Its 12 CSS px size matches Studio's compact menu text. The 20 CSS px line height and 4 CSS px vertical padding on each side give single-line commands 28 CSS px rows with room for 16 CSS px icons and indicators. Group headings keep their medium weight and hints keep their muted colour and wider tracking. [Dropdown primitives](../src/studio/renderer/components/ui/dropdown-menu.tsx) · [Context primitives](../src/studio/renderer/components/ui/context-menu.tsx)
+
+| Menu text | Baseline CSS px | Command layout CSS px |
+| --- | ---: | ---: |
+| Dropdown item, submenu trigger, checkbox and radio | 14 | 12 |
+| Context item, submenu trigger, checkbox and radio | 14 | 12 |
+| Inspector Reset and colour-format rows | 13 | 12 |
+| Group headings and shortcut hints | 12 | 12 |
+
+The baseline row line height was 20 CSS px for ordinary commands and 18.57 CSS px for the property override. Inspector Reset used the narrow button's popup with a 128 CSS px minimum. Its longer commands wrapped across two or three lines. Portalled property command menus now measure their content within the available width. Select and Combobox options remain under the 13 CSS px property rule. Title-bar buttons, toolbar triggers, game captions and Windows dialogs have separate typography owners. [Shared CSS](../src/studio/renderer/styles/studio.css) · [Baseline observations](../out/test-runs/editor-only/f96a224998c3420abc4497fcf7549889/menu-item-typography/menu-item-typography.json)
+
+Source inspection covered 60 tracked TSX files and identified 120 JSX uses of the shared command variants and headings. The shortcut exports and the context submenu, checkbox and radio wrappers have no live callers. Their size comes from the same shared tokens. The live check samples File, Edit, View, Help, Theme, drawing guides, element context commands, Inspector Reset, colour format and the Mouse Settings group heading. [Source inventory](../out/menu-typography/source-audit.json) · [Windows matrix](../tests/e2e/menu-item-typography.mjs)
+
+The Windows baseline recorded 137 observations. The current run recorded 139, with an added keyboard round trip for the Invert Mouse Vertically checkbox. It covered Light, Dark and System at native 125% scale, plus renderer-emulated 100% and 150%. It confirmed 12 CSS px commands, 20 CSS px line height, 28 CSS px single-line rows, and separation from the 16 CSS px glyphs and indicators. Both measured Inspector Reset commands fit at all nine theme/scale combinations. The property label stayed at 13 CSS px. The isolated project journal was identical before and after, with zero gameplay starts. [Current observations](../out/test-runs/editor-only/38c9c6cc5ccd46b8b2ff99d865e078f0/menu-item-typography/menu-item-typography.json) · [Dark before](../out/test-runs/editor-only/f96a224998c3420abc4497fcf7549889/menu-item-typography/menu-typography-dark.png) · [Dark after](../out/test-runs/editor-only/38c9c6cc5ccd46b8b2ff99d865e078f0/menu-item-typography/menu-typography-dark.png)
+
 ## Stopped-editor evidence
 
 The `canvas-wheel-controls` area measures the View Options and Grid and Guides glyphs in Light and Dark. It checks SVG identity, 16 × 16 CSS pixel dimensions, 2-unit stroke, inherited colour, row alignment, accessible names, pointer transparency and separation from trailing check or submenu indicators. It also captures `view-options-dark.png` and `view-options-light.png` in the local run. `main-menu-preview-state` exercises pointer and keyboard navigation and submenu collision. These journeys are partial witnesses for `ICONLIB-03` and `MENU-UX-05/06/07/09`. The product-wide icon requirements also need System and forced colours, applicable routes beyond Main Menu, native text scaling, disabled and hover states and shortcut lanes. [Canvas wheel checks](../tests/e2e/canvas-wheel-verify.mjs) · [Preview State checks](../tests/e2e/main-menu-preview-state.mjs) · [Requirement mapping](coverage.json)

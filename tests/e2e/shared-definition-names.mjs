@@ -4,6 +4,7 @@ import path from "node:path"
 import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 import {composeNameAcrossBlur} from "./name-composition.mjs"
 import {assertFieldValidation} from "./field-validation.mjs"
+import {inspectPropertyOwner} from "./property-owner.mjs"
 
 const output=process.argv[2],dir=path.dirname(output),main="MENUPAGE_START_MENU",heading=main+"/heading"
 const evidence={outcome:"Failed",checks:[],gameplaySessionsStarted:null},editor=stoppedEditor(evidence)
@@ -65,6 +66,9 @@ try{
   const id=first.history[first.cursor-1].element,base=first.sharedDesigns[id]
   assert.equal(base.name,original)
   await button(page,"Edit Shared").click()
+  const identity=await inspectPropertyOwner(shared(),original,"Shared Design")
+  assert.ok(identity.truncated,"A long Shared Design name fits on one row")
+  evidence.checks.push({action:"Inspect the Shared Design heading",identity})
   await button(shared(),"Find Uses").press("Enter");await shared().getByText("No captions use this design.",{exact:true}).waitFor()
   for(const invalid of [renamed+"Z","A\u0007B"," "]){
     const bytes=await lease.journal();await enter(name(),invalid);await errorOn(name())

@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {inspectPropertyOwner} from "./property-owner.mjs"
 
 const output=process.argv[2], dir=path.dirname(output), main="MENUPAGE_START_MENU"
 const evidence={outcome:"Failed",checks:[],gameplaySessionsStarted:null}
@@ -26,7 +27,9 @@ try{
   const images=page.getByRole("region",{name:"Image assets"}),fonts=page.getByRole("region",{name:"Font assets"})
   const properties=page.getByRole("tabpanel",{name:"Properties",exact:true})
   await button(images,"Vice City Logo").click()
-  const selectedInProperties=await properties.getByRole("region",{name:"Selected image"}).isVisible()
+  const imageDetails=properties.getByRole("region",{name:"Selected image"})
+  const selectedInProperties=await imageDetails.isVisible()
+  evidence.checks.push(await inspectPropertyOwner(imageDetails,"Vice City Logo","Image"))
   evidence.inspection={owner:"FRONTEN1/vc_logo",selectedInProperties,selectedInBrowser:await images.getByRole("region",{name:"Selected image"}).isVisible(),
     resourceSelected:await button(images,"Vice City Logo").getAttribute("aria-pressed"),unchangedJournal:Buffer.compare(await lease.journal(),snapshot)===0}
   evidence.step="Find one stationary Assets query beneath the tabs"
@@ -62,9 +65,12 @@ try{
   const maskDetails=properties.getByRole("region",{name:"Selected image"})
   await maskDetails.getByText("FRONTEN1/vc_logom",{exact:true}).waitFor()
   await maskDetails.getByText(/texels · Mask/).waitFor()
+  evidence.checks.push(await inspectPropertyOwner(maskDetails,"Vice City Logo Mask","Mask"))
   assert.equal(await properties.getByRole("region",{name:"Selected font"}).count(),0)
   await browse("Bowlby One",fonts,"Bowlby One Regular")
-  await properties.getByRole("region",{name:"Selected font"}).waitFor({timeout:4000})
+  const fontDetails=properties.getByRole("region",{name:"Selected font"})
+  await fontDetails.waitFor({timeout:4000})
+  evidence.checks.push(await inspectPropertyOwner(fontDetails,"Bowlby One Regular","Font"))
   assert.equal(await properties.getByRole("region",{name:"Selected image"}).count(),0)
   assert.equal(await images.locator("li button").count(),0)
   await tab("Elements").click();assert.equal(await elements.inputValue(),"Options")

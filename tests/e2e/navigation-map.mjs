@@ -440,7 +440,9 @@ try{
     const focus=map.locator('.react-flow__node[data-id="'+main+'"]')
     if(expected){
       await route.focus();await route.press("Space")
-      await map.getByRole("region",{name:"Navigation details"}).getByText("Authored binding",{exact:true}).waitFor()
+      const details=map.getByRole("region",{name:"Navigation details"})
+      await details.getByText("Vice City Logo",{exact:true}).waitFor()
+      await details.getByText("Frontend.cpp · line 4900",{exact:true}).waitFor()
     }
     const before=await lease.journal()
     await focus.focus();await focus.press("Control+z");await focus.press("Delete");await focus.press("Escape")

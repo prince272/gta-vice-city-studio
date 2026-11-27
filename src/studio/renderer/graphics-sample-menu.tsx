@@ -9,9 +9,9 @@ export function GraphicsSampleMenu({sample,change}:{sample:GraphicsSample;change
       <DropdownMenuCheckboxItem checked={sample.loaded} closeOnClick={false}
         onCheckedChange={loaded=>change(setGraphicsCapabilities(sample,loaded,sample.maxSamples))}><Gamepad2 aria-hidden/>Game Loaded</DropdownMenuCheckboxItem>
       <DropdownMenuSeparator/>
-      <DropdownMenuLabel>Sample Device MSAA Limit</DropdownMenuLabel>
       <DropdownMenuRadioGroup value={String(sample.maxSamples)}
         onValueChange={value=>change(setGraphicsCapabilities(sample,sample.loaded,Number(value)))}>
+        <DropdownMenuLabel>Sample Device MSAA Limit</DropdownMenuLabel>
         {[1,2,4,8,16].map(max=><DropdownMenuRadioItem key={max} value={String(max)} closeOnClick={false}>
           {max===1?"1 Sample":max+" Samples"}</DropdownMenuRadioItem>)}
       </DropdownMenuRadioGroup>

@@ -26,7 +26,7 @@ import { Switch } from "@/components/ui/switch"
 import { Toggle } from "@base-ui/react/toggle"
 import { ToggleGroup } from "@base-ui/react/toggle-group"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
-import { Badge } from "@/components/ui/badge"
+import { PropertyOwner } from "./property-owner"
 import { Button } from "@/components/ui/button"
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger } from "@/components/ui/combobox"
 import { DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -305,12 +305,16 @@ function NumericSwitch({field,label,value,mixedNext=true,emptyLabel="Mixed",disa
   },[value])
   const props={id,ref:controlRef,"aria-label":label,"aria-labelledby":propertyLabelIds(id,label),"aria-describedby":problem?issueId:undefined,disabled:disabled||!!problem}
   return <Field className="property-row property-boolean" data-property-id={field} {...propertyPresentation(reset,origin)}>
-    <PropertyLabel id={id} term={label}/><div className="property-value-action">
-      {value===null?<><span className="property-boolean-status">{emptyLabel}</span><Checkbox {...props} checked={!mixedNext} indeterminate onCheckedChange={()=>{
+    <div className="property-boolean-label">
+      <PropertyLabel id={id} term={label}/>
+      {value===null && <span className="property-boolean-status">{emptyLabel}</span>}
+    </div>
+    <div className="property-value-action">
+      {reset}
+      {value===null?<Checkbox {...props} checked={!mixedNext} indeterminate onCheckedChange={()=>{
         restoreFocus.current=document.activeElement===controlRef.current
         commit(Number(mixedNext))
-      }}/></>:<Switch {...props} checked={value} onCheckedChange={checked=>commit(Number(checked))}/>}
-      {reset}
+      }}/>:<Switch {...props} checked={value} onCheckedChange={checked=>commit(Number(checked))}/>}
     </div>
     {problem && <span id={issueId} className="sr-only">{problem}</span>}
   </Field>
@@ -1367,7 +1371,7 @@ export function SharedDesignProperties({keyboardCells,visualSources,paint,design
     <div className="property-header">
       <InputGroup><InputGroupInput aria-label="Search Properties" placeholder="Search Properties" value={query}
         onChange={event=>setQuery(event.target.value)}/><InputGroupAddon><Search aria-hidden="true"/></InputGroupAddon></InputGroup>
-      <div className="property-owner"><h2 title={definition.name}>{definition.name}</h2></div>
+      <PropertyOwner name={definition.name} descriptor="Shared Design"/>
     </div>
     <ScrollArea className="min-h-0 flex-1">
     <div className="property-fields">
@@ -2839,7 +2843,7 @@ export function SelectionProperties({hierarchyInspector,previewOrder,navigation,
   return <ModifiedProperties.Provider value={modifiedFields}><section className="properties-panel" aria-label="Selected properties">
     <div className="property-header"><InputGroup><InputGroupInput aria-label="Search Properties" placeholder="Search Properties"
       value={query} onChange={event=>setQuery(event.target.value)}/><InputGroupAddon><Search aria-hidden="true"/></InputGroupAddon></InputGroup>
-      <div className="property-owner"><h2>{count} Elements Selected</h2></div></div>
+      <PropertyOwner name={`${count} Elements Selected`}/></div>
     <ScrollArea className="min-h-0 flex-1"><div className="property-fields">
       {common && layouts.every(item=>item.visualState) && <InspectorSection label="Appearance States" search={query.trim()}>
         <VisualStateRows sources={layouts.map(item=>item.visualState!)} search={query.trim()} disabled={disabled}
@@ -3845,18 +3849,20 @@ function ContainerProperties({owners,definition=false,disabled,search,drafts,rem
         <div className="property-axes container-axis-fields">{match("Layout","Row Gap") && number("layout.rowGap","Row Gap","Row Gap")}
           {match("Layout","Column Gap") && number("layout.columnGap","Column Gap","Column Gap")}</div></>}
       {edges("Padding")}
-      {showClip && <Field className="property-row property-boolean" data-property-id={clipField} {...propertyPresentation(clipReset,origin?.(clipField))}>
-        <PropertyLabel id={clipId} term={clipLabel}/><div className="property-value-action">
-          <Checkbox id={clipId} aria-label={clipLabel} disabled={disabled}
-            checked={value(clipField)===1} indeterminate={value(clipField)===null}
-            onCheckedChange={checked=>commit(clipField,checked?1:0)}/>{clipReset}
-        </div>
-      </Field>}
     </>}
     {child && match("Layout","Absolute") && <NumericSwitch field="layout.absolute" label="Absolute"
       value={value("layout.absolute")===null?null:value("layout.absolute")===1} disabled={disabled}
       commit={next=>commit("layout.absolute",next)} reset={reset("layout.absolute","Absolute")}/>}
     {child && value("layout.absolute")===0 && edges("Margin")}
+    {showClip && <Field className="property-row property-boolean" data-property-id={clipField} {...propertyPresentation(clipReset,origin?.(clipField))}>
+      <PropertyLabel id={clipId} term={clipLabel}/>
+      <div className="property-value-action">
+        {clipReset}
+        <Checkbox id={clipId} aria-label={clipLabel} disabled={disabled}
+          checked={value(clipField)===1} indeterminate={value(clipField)===null}
+          onCheckedChange={checked=>commit(clipField,checked?1:0)}/>
+      </div>
+    </Field>}
   </>
 }
 
@@ -4880,8 +4886,7 @@ export function ElementProperties({gameMap,keyboard,skin,previewSkinResource,loc
         <InputGroupAddon><Search aria-hidden="true"/></InputGroupAddon>
         {query && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-xs" aria-label="Clear property search"
           onClick={()=>{filter("");search.current?.focus()}}><X/></InputGroupButton></InputGroupAddon>}</InputGroup>
-      <div className="property-owner"><h2 title={title}>{title}</h2>
-        {descriptor && <Badge variant="secondary" title={descriptor}><span className="truncate">{descriptor}</span></Badge>}</div>
+      <PropertyOwner name={title} descriptor={descriptor}/>
     </div>
     <ScrollArea className="min-h-0 flex-1">
       <div className="property-fields">{matches("Shared Design") && shared?.controls}
@@ -5347,6 +5352,11 @@ export function ElementProperties({gameMap,keyboard,skin,previewSkinResource,loc
             </ul>}
             {category==="Selection Colours" && paint && <SelectionColourRows groups={grouped} paint={paint}
               sample={colourSample} disabled={readOnly}/>}
+            {category==="Visibility" && showCondition && condition && <PropertyChoice field={runtimeCondition}
+              label="Condition" value={condition.value??"source"} disabled={readOnly||!!button && !!bindingProblem} help={button?bindingProblem:undefined}
+              options={conditionOptions}
+              commit={value=>void edit({command:"set",element:id,field:runtimeCondition,value:value==="source"?null:value})}
+              reset={resetField(runtimeCondition,"Condition",condition.local)}/>}
             {category==="Visibility" && showEditorVisibility && <NumericSwitch field={editorVisibility} label="Editor Visibility"
               value={values[editorVisibility]!==0} disabled={modeReadOnly}
               commit={value=>void edit({command:"set",element:id,field:editorVisibility,value})}
@@ -5356,11 +5366,6 @@ export function ElementProperties({gameMap,keyboard,skin,previewSkinResource,loc
               visibilityToggle(runtimeVisibility,"Runtime Visible",(values[runtimeVisibility]??originalFields?.[runtimeVisibility]??1)===1)}
             {category==="Visibility" && showRuntimeEnabled &&
               visibilityToggle(runtimeEnabled,"Runtime Enabled",interaction!.row!.bound && interaction!.row!.enabled,bindingProblem)}
-            {category==="Visibility" && showCondition && condition && <PropertyChoice field={runtimeCondition}
-              label="Condition" value={condition.value??"source"} disabled={readOnly||!!button && !!bindingProblem} help={button?bindingProblem:undefined}
-              options={conditionOptions}
-              commit={value=>void edit({command:"set",element:id,field:runtimeCondition,value:value==="source"?null:value})}
-              reset={resetField(runtimeCondition,"Condition",condition.local)}/>}
             {category==="Visibility" && showEditorLock && <NumericSwitch field="editor.lock" label="Editor Locked"
               value={locked} disabled={modeReadOnly} problem={inheritedLock?"Locked by owner":undefined} reset={null}
               commit={value=>void edit({command:"lock",element:id,value:value===1})}/>}

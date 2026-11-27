@@ -1,5 +1,5 @@
 {
-  "specification": "cb2a0821a0c294b0f4a5589c8203f826bf3cbfd907fdb52218c10d7c26d133dd",
+  "specification": "e255a323a992e0367e32fd607b0b372a48ec1c4f4e3d4b1646ce231dbf686fd3",
   "source": "Prompt.md (one-based lines; full rows/sections define applicability and expected result)",
   "targets": {
     "A": "Windows Electron Studio, isolated Design and embedded adapted reVC",
@@ -3645,13 +3645,13 @@
         "src/studio/renderer/studio.tsx",
         "src/studio/renderer/drawing-guides.tsx"
       ],
-      "tests": ["tests/e2e/canvas-wheel-verify.mjs"],
+      "tests": ["tests/e2e/canvas-wheel-verify.mjs", "tests/e2e/menu-item-typography.mjs"],
       "evidence": [],
       "result": "Not Run",
       "next": "Exercise the Main Menu View Options lanes in stopped Studio. Audit remaining menu states, command routes and trailing shortcut lanes for product-wide credit.",
       "editorAcceptance": {
         "mapping": "Partial",
-        "requiredAreas": ["canvas-wheel-controls"],
+        "requiredAreas": ["canvas-wheel-controls", "menu-item-typography"],
         "scope": "Main Menu View Options and Drawing Guides command icons, checks and submenu lanes in Light and Dark."
       }
     },
@@ -3782,13 +3782,13 @@
         "src/studio/renderer/features/interface-tool/elements/elements.tsx",
         "src/studio/renderer/graphics-sample-menu.tsx"
       ],
-      "tests": ["tests/e2e/canvas-wheel-verify.mjs"],
+      "tests": ["tests/e2e/canvas-wheel-verify.mjs", "tests/e2e/menu-item-typography.mjs"],
       "evidence": [],
       "result": "Not Run",
       "next": "The Main Menu View Options tests measure decorative command icons and guide actions. Observe remaining menu routes and justified value-list exceptions in stopped Studio.",
       "editorAcceptance": {
         "mapping": "Partial",
-        "requiredAreas": ["canvas-wheel-controls"],
+        "requiredAreas": ["canvas-wheel-controls", "menu-item-typography"],
         "scope": "View Options and Grid and Guides glyph identity, size, stroke and alignment on Main Menu."
       }
     },
@@ -3811,14 +3811,14 @@
         "src/studio/renderer/studio.tsx",
         "src/studio/renderer/drawing-guides.tsx"
       ],
-      "tests": ["tests/e2e/canvas-wheel-verify.mjs"],
+      "tests": ["tests/e2e/canvas-wheel-verify.mjs", "tests/e2e/menu-item-typography.mjs"],
       "evidence": [],
       "result": "Not Run",
       "next": "Observe View Options checkbox and submenu indicator separation, followed by the remaining command routes, radio and shortcut lanes.",
       "editorAcceptance": {
         "mapping": "Partial",
-        "requiredAreas": ["canvas-wheel-controls"],
-        "scope": "Main Menu leading glyphs and trailing checkbox and submenu indicators."
+        "requiredAreas": ["canvas-wheel-controls", "menu-item-typography"],
+        "scope": "Main Menu command text, row height, and separation from leading glyphs, checkbox and radio indicators, and submenu arrows."
       }
     },
     "A/case/MENU-UX-07": {
@@ -3872,14 +3872,14 @@
         "src/studio/renderer/studio.tsx",
         "src/studio/renderer/drawing-guides.tsx"
       ],
-      "tests": ["tests/e2e/canvas-wheel-verify.mjs"],
+      "tests": ["tests/e2e/canvas-wheel-verify.mjs", "tests/e2e/menu-item-typography.mjs"],
       "evidence": [],
       "result": "Not Run",
       "next": "Check Main Menu command names, inherited glyph colour and decorative semantics in Light and Dark. Observe System, forced colours and applicable remaining routes before product-wide credit.",
       "editorAcceptance": {
         "mapping": "Partial",
-        "requiredAreas": ["canvas-wheel-controls"],
-        "scope": "Main Menu row names, decorative glyphs and inherited colour in Light and Dark."
+        "requiredAreas": ["canvas-wheel-controls", "menu-item-typography"],
+        "scope": "Main Menu row names, decorative glyphs, inherited colour and command text at Light, Dark and System settings."
       }
     },
     "A/case/MENU-UX-10": {

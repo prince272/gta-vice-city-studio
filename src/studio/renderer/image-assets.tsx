@@ -9,6 +9,7 @@ import type {AuthoredRevision,EditCommand} from "../../core/menu-document"
 import {formatStudioNumber} from "../../core/number-format"
 import {ResourceThumbnail} from "./image-resource-picker"
 import type {AssetMatch,UsageSearch} from "../../core/asset-search"
+import {PropertyOwner} from "./property-owner"
 
 export function ImageAssets({matches,usage,sourceOnScreen,identity,saved,disabled,edit,assignment,selection,inspect,properties}:AssetInspection & {
   matches:AssetMatch;usage:UsageSearch;sourceOnScreen:ReadonlySet<string>;identity:string;saved:AuthoredRevision;disabled:boolean;edit:(request:EditCommand)=>Promise<boolean>;
@@ -46,7 +47,8 @@ export function ImageAssets({matches,usage,sourceOnScreen,identity,saved,disable
           <ResourceThumbnail identity={identity} image={item.image} mask={item.mask}/><span className="truncate">{item.label}</span>
         </Button></li>)}</ul>}
     {selected && metadata && properties && createPortal(<section aria-label="Selected image" className="grid gap-2 rounded-md border p-2 text-xs">
-      <p className="font-medium">{selected.label}</p><p className="break-all">{selected.id}</p>
+      <PropertyOwner name={selected.label} descriptor={selected.mask?"Mask":"Image"}/>
+      <p className="break-all">{selected.id}</p>
       <p>{formatStudioNumber(metadata.width)} × {formatStudioNumber(metadata.height)} texels · {selected.mask?"Mask":imported?"Imported PNG":selected.id.split("/")[0]}</p>
       {Object.hasOwn(stockImages,selected.image) && <details><summary>Installed source</summary>
         <p className="break-all">{imageDictionary(selected.id)} · {selected.mask?frontendMasks[selected.id as MaskId].entry:

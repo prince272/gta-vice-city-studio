@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from "react"
 import {createPortal} from "react-dom"
+import {PropertyOwner} from "./property-owner"
 import {Check,ImageOff} from "lucide-react"
 import {Button} from "@/components/ui/button"
 import {formatStudioNumber} from "../../core/number-format"
@@ -81,7 +82,7 @@ export function SplashAssets({identity,outroImage,matches,screen,selection,inspe
   return <section className="flex min-w-0 flex-col gap-2 p-2" aria-label="Splash image assets">
     <h2 className="text-sm font-medium">Splash Images</h2>
     {selected && catalogue && properties && createPortal(<section aria-label="Selected splash" className="min-w-0 rounded-md border p-2 text-xs">
-      <h3 className="font-medium">{selected.texture??selected.path}</h3>
+      <PropertyOwner name={selected.texture??selected.path} descriptor="Splash Image"/>
       <SplashPreview key={selected.id} asset={selected} load={catalogue.load} large/>
       <p className="break-all">{selected.path}</p><p>{selected.role}</p>
       {selected.error?<p role="status">Unavailable · {selected.error}</p>:

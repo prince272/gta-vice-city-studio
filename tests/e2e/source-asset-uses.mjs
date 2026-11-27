@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {button,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {inspectPropertyOwner} from "./property-owner.mjs"
 const output=process.argv[2],dir=path.dirname(output)
 const evidence={outcome:"Failed",checks:[],gameplaySessionsStarted:null},editor=stoppedEditor(evidence)
 const lease=privateAuthoringLease(output,"main-menu-placement")
@@ -19,12 +20,14 @@ try{
     const panel=page.getByRole("region",{name:scope==="splash"?"Selected splash":"Selected game text"})
     const find=button(panel,"Find Uses")
     await find.waitFor({timeout:6000})
+    const title=scope==="splash"?await panel.locator(".property-owner h2").innerText():name
+    const identity=await inspectPropertyOwner(panel,title,scope==="splash"?"Splash Image":"Game Text")
     if(await find.getAttribute("aria-expanded")!=="true")await find.press("Enter")
     const result=panel.getByRole("list",{name:"Source uses"})
     const uses=await result.getByRole("listitem").allTextContents()
     assert.deepEqual(uses,expected,search+" has only the confirmed source uses")
     if(!expected.length)await panel.getByText("No uses",{exact:true}).waitFor()
-    evidence.checks.push({asset:search,uses})
+    evidence.checks.push({asset:search,uses,identity})
   }
   const initial=await lease.journal(),stock=await designRaster(page)
   for(const [file,roles] of [
@@ -42,6 +45,7 @@ try{
     await browser.getByRole("tab",{name:"Elements",exact:true}).click()
     await page.locator('[data-instance-id="MENUPAGE_START_MENU"]').press("Enter")
     const panel=page.getByRole("region",{name:"Selected properties"})
+    evidence.checks.push(await inspectPropertyOwner(panel,"Main Menu","Screen"))
     await panel.getByLabel("Search Properties").fill("Language")
     await panel.getByRole("combobox",{name:"Language",exact:true}).click()
     await page.getByRole("option",{name:label,exact:true}).click()

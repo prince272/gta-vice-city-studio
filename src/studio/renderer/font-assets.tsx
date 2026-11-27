@@ -9,6 +9,7 @@ import type { StudioFontFace } from "../../core/font-resources"
 import { formatStudioNumber } from "../../core/number-format"
 import { FontSample } from "./font-family-picker"
 import type {AssetMatch,UsageSearch} from "../../core/asset-search"
+import {PropertyOwner} from "./property-owner"
 
 export function FontAssets({matches,usage,identity,faces,error,selection,inspect,properties,saved,ownerName}:AssetInspection & {
   matches:AssetMatch;usage:UsageSearch;identity:string;faces?:StudioFontFace[];error?:string;saved:AuthoredRevision;ownerName:(id:string)=>string|undefined;
@@ -31,11 +32,12 @@ export function FontAssets({matches,usage,identity,faces,error,selection,inspect
   return <section className="flex min-w-0 flex-col gap-2 p-2" aria-label="Font assets">
     <h2 className="text-sm font-medium">Fonts</h2>
     {selectedId && (selected || unavailable.includes(selectedId)) && properties && createPortal(<section aria-label="Selected font" className="min-w-0 rounded-md border p-2 text-xs">
-      {selected?<><p className="font-medium">{selected.family} {selected.style}</p>
+      <PropertyOwner name={selected?`${selected.family} ${selected.style}`:"Unavailable font"} descriptor="Font"/>
+      {selected?<>
         <FontSample identity={identity} face={selected}/>
         <p className="text-muted-foreground">Studio · {formatStudioNumber(selected.weight)}</p>
         {selected.notice && <details className="mt-2"><summary>License notice</summary><p className="wrap-anywhere">{selected.notice}</p></details>}
-        <p>Available in Design</p></>:<><p className="font-medium">Unavailable font</p>
+        <p>Available in Design</p></>:<>
         <p className="break-all">{selectedId}</p><p>Restore the Studio font file and reconnect, or choose another face.</p></>}
       <Button size="sm" variant="ghost" aria-expanded={showUses} onClick={()=>setExpanded(showUses?undefined:selectedId)}>
         <Search data-icon="inline-start" aria-hidden/>Find Uses

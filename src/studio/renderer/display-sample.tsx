@@ -33,9 +33,11 @@ function SettingSlider({NumberControl,adjust,...props}:SettingNumberProps & Pick
     </Slider.Root>
   </div>
 }
-function SettingSwitch({id,label,value,change}:{id:string;label:string;value:boolean;change:(checked:boolean)=>void}){
-  return <label className="property-row" data-property-id={id}><span>Sample Value</span>
-    <span className="inline-flex items-center gap-2"><Switch checked={value} aria-label={label} onCheckedChange={change}/>{label}</span></label>
+function SettingSwitch({id,label,status,value,change}:{id:string;label:string;status:string;value:boolean;change:(checked:boolean)=>void}){
+  return <label className="property-row property-boolean" data-property-id={id}>
+    <span className="property-boolean-label"><span>Sample Value</span><span className="property-boolean-status">{status}</span></span>
+    <span className="property-value-action"><Switch checked={value} aria-label={label+" Sample Value"} onCheckedChange={change}/></span>
+  </label>
 }
 function SettingChoice({id,value,items,label,change,disabled,caption="Sample Value"}:{id:string;value:number;items:{value:number;label:string}[];label:string;change:(next:number)=>void;disabled?:boolean;caption?:string}){
   return <div className="property-row" data-property-id={id}><span>{caption}</span>
@@ -50,7 +52,7 @@ export function DisplaySampleControl({entry,sample,change,text,NumberControl}:Sa
   if(!row?.id)return null
   const {id,choices,min,max}=row,value=sample[id],label=text(entry.captionKey)
   const setValue=(value:number)=>change({...sample,[id]:value})
-  if(row.type==="Toggle" && choices)return <SettingSwitch id={id} label={text(choices[value],entry)} value={!!value} change={next=>setValue(Number(next))}/>
+  if(row.type==="Toggle" && choices)return <SettingSwitch id={id} label={label} status={text(choices[value],entry)} value={!!value} change={next=>setValue(Number(next))}/>
   if(choices)return <SettingChoice id={id} label={label} value={value} items={choices.map((key,i)=>({value:i,label:text(key,entry)}))} change={setValue}/>
   if(min===undefined || max===undefined)return null
   return <SettingSlider NumberControl={NumberControl} id={id} label={label} value={value} min={min} max={max} integer={id==="setting.brightness"}
@@ -68,7 +70,7 @@ export function AudioSampleControl({entry,sample,change,text,NumberControl}:Samp
     if(audioProgress(entry,sample)===undefined)return <dl className="property-row" data-property-id={id}><dt>Sample Value</dt><dd>{text(source?.key??"FEA_NAH",entry)}</dd></dl>
     return <SettingSlider NumberControl={NumberControl} id={id} label={label} value={value} min={0} max={65} step={4} integer commit={setValue} adjust={adjust}/>
   }
-  if(row.type==="Toggle" && row.choices)return <SettingSwitch id={id} label={text(row.choices[value],entry)} value={!!value} change={next=>setValue(Number(next))}/>
+  if(row.type==="Toggle" && row.choices)return <SettingSwitch id={id} label={label} status={text(row.choices[value],entry)} value={!!value} change={next=>setValue(Number(next))}/>
   if(!sample.hardware && (entry.slot===3 || entry.slot===4))return <dl className="property-row" data-property-id={id}><dt>Sample Value</dt><dd>{text("FEA_NAH",entry)}</dd></dl>
   if(entry.slot===3){
     const items=[{value:-1,label:text("FEA_ADP",entry)},...sample.providers.map((name,i)=>({value:i,label:name})).filter(({label})=>!excludedProvider(label))]

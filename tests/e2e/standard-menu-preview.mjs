@@ -46,6 +46,47 @@ async function sample(name){
   await page.getByRole("menuitemradio",{name,exact:true}).press("Enter")
 }
 
+async function inspectSampleSwitch(owner,field,setting,initial,record,before){
+  const elements=page.getByLabel("Search Elements",{exact:true})
+  await elements.fill(owner)
+  await tree(owner).click()
+  await page.getByRole("tab",{name:"Properties",exact:true}).click()
+  const properties=page.getByRole("region",{name:"Selected properties"})
+  const search=properties.getByLabel("Search Properties",{exact:true})
+  await search.fill("Sample Value")
+  const row=properties.locator(`[data-property-id="${field}"].property-boolean`)
+  const label=row.locator(".property-boolean-label"),status=label.locator(".property-boolean-status")
+  const control=row.getByRole("switch",{name:setting+" Sample Value",exact:true})
+  await label.getByText("Sample Value",{exact:true}).waitFor()
+  async function read(checked){
+    const wording=checked?"ON":"OFF"
+    await until(async()=>await control.getAttribute("aria-checked")===String(checked) &&
+      await status.innerText()===wording,setting+" sample is "+wording)
+    return control.evaluate(node=>{
+      const row=node.closest(".property-boolean").getBoundingClientRect()
+      const label=node.closest(".property-boolean").querySelector(".property-boolean-label").getBoundingClientRect()
+      const toggle=node.getBoundingClientRect()
+      return {labelInset:label.left-row.left,endInset:row.right-toggle.right,gap:toggle.left-label.right,
+        centerOffset:(label.top+label.bottom-toggle.top-toggle.bottom)/2,focused:node===document.activeElement}
+    })
+  }
+  const original=await read(initial)
+  await control.press("Space")
+  const toggled=await read(!initial)
+  await control.press("Space")
+  const restored=await read(initial)
+  for(const geometry of [original,toggled,restored]){
+    assert.ok(Math.abs(geometry.labelInset)<=1 && Math.abs(geometry.endInset)<=1 &&
+      geometry.gap>0 && Math.abs(geometry.centerOffset)<=1,JSON.stringify({owner,field,geometry}))
+  }
+  assert.ok(toggled.focused && restored.focused,"Keyboard toggling retains the same sample control focus")
+  assert.deepEqual(await readFile(record),before)
+  evidence.checks.push({action:"Right-aligned sample switch and keyboard round trip",owner,field,initial,original,toggled,restored,
+    journalUnchanged:true})
+  await search.fill("")
+  await elements.fill("")
+}
+
 try{
   const parent=await journal()
   const [line]=await Promise.race([once(ready,"line"),fixtureClosed.then(([code])=>{
@@ -99,11 +140,13 @@ try{
   }
 
   await tree("MENUPAGE_DISPLAY_SETTINGS").click()
-  await page.getByText("Design preview is unavailable for Display.",{exact:false}).waitFor()
+  await page.locator('canvas[data-standard-screen="MENUPAGE_DISPLAY_SETTINGS"][data-drawn=true]').waitFor()
+  await inspectSampleSwitch("MENUPAGE_DISPLAY_SETTINGS/entry/9","setting.subtitles","Subtitles",false,record,before)
+  await inspectSampleSwitch("MENUPAGE_SOUND_SETTINGS/entry/5","setting.dynamicAcoustics","DYNAMIC ACOUSTIC MODELING",true,record,before)
   assert.deepEqual(await readFile(record),before)
   assert.deepEqual(await journal(),parent)
   assert.deepEqual((await editorFailure(page)).rendererErrors,[])
-  evidence.checks.push({displayPreviewUnavailable:true,journalUnchanged:true})
+  evidence.checks.push({displayPreviewDrawn:true,journalUnchanged:true})
   evidence.outcome="Passed"
 }catch(error){
   evidence.failure=String(error)

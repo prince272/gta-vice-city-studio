@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {button,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {inspectPropertyOwner} from "./property-owner.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -245,14 +246,7 @@ async function inspectAnchorStrips(){
         assert.ok(await button(field(horizontal),"Center").evaluate(el=>el===document.activeElement && el.matches(":focus-visible")))
         const file="backdrop-"+(i?"image":"root")+"-anchors-"+theme.toLowerCase()+"-"+width+".png"
         await panel.screenshot({path:path.join(directory,file)})
-        const identity=await panel.locator(".property-owner").evaluate(node=>{
-          const title=node.querySelector("h2"),badge=node.querySelector('[data-slot="badge"]')
-          const a=title.getBoundingClientRect(),b=badge.getBoundingClientRect(),row=node.getBoundingClientRect()
-          return {name:title.textContent,kind:badge.textContent,leftInset:a.left-row.left,gap:b.top-a.bottom,
-            alignment:Math.abs(a.left-b.left),rightInset:row.right-b.right}
-        })
-        assert.deepEqual([identity.name,identity.kind],i?["Background Image","Image"]:["Menu Backdrop","Backdrop"])
-        assert.ok(identity.leftInset>=6 && identity.rightInset>=6 && identity.gap>=4 && identity.gap<=12 && identity.alignment<=1,JSON.stringify(identity))
+        const identity=await inspectPropertyOwner(panel,i?"Background Image":"Menu Backdrop",i?"Image":"Backdrop")
         evidence.checks.push({id:"backdrop-anchor-strips",owner,width,theme,file,colours,identity})
         if(owner===image){
           await search("Texture")

@@ -97,6 +97,21 @@ async function stableBox(id){
   await page.locator('.design-selection[data-owner="'+id+'"]').waitFor()
   return bounds(id)
 }
+async function booleanLayout(control,field,mixed=false){
+  const geometry=await control.evaluate(node=>{
+    const row=node.closest(".property-boolean"),label=row.querySelector(".property-boolean-label,[data-slot='field-label']")
+    const status=label.querySelector(".property-boolean-status")
+    const outer=row.getBoundingClientRect(),text=label.getBoundingClientRect(),toggle=node.getBoundingClientRect()
+    const actions=node.closest(".property-value-action").getBoundingClientRect()
+    return {status:status?.textContent.trim()??null,labelInset:text.left-outer.left,
+      gap:actions.left-text.right,alignment:Math.abs(text.top+text.height/2-toggle.top-toggle.height/2),
+      endSpace:outer.right-toggle.right}
+  })
+  assert.equal(geometry.status,mixed?"Mixed":null)
+  assert.ok(Math.abs(geometry.labelInset)<=1 && geometry.gap>=4 && geometry.alignment<=1 &&
+    Math.abs(geometry.endSpace)<=1,JSON.stringify(geometry))
+  note("Inspect horizontal Boolean row",{field,mixed,...geometry})
+}
 async function selectionFrame(id){
   return page.locator('.design-selection[data-owner="'+id+'"]').evaluate(node=>{
     const canvas=document.querySelector("canvas.design-surface")
@@ -545,6 +560,7 @@ async function selectedVisibility(){
   await panel().getByLabel("Search Properties").fill("Runtime Visible")
   const mixed=panel().getByRole("checkbox",{name:"Runtime Visible",exact:true})
   assert.equal(await mixed.getAttribute("aria-checked"),"mixed")
+  await booleanLayout(mixed,"runtime.visible",true)
   await act("Restore the mixed selection to visible",()=>mixed.click())
   await until(async()=>await designRaster(page)===stock,"same visible menu after mixed edit")
   const hidden=await act("Hide source groups, heading, highlight shadow and row",()=>toggle("Runtime Visible").click())
@@ -563,8 +579,16 @@ async function selectedVisibility(){
   assert.deepEqual((await lease.store()).overrides,hidden.overrides)
   await until(async()=>await designRaster(page)===hiddenPaint,"reopened invisible selection")
   await act("Redo visibility Reset",()=>button(page,"Redo").click())
-  await row(start).click()
+  await inspect(start,"Visibility")
+  const fieldOrder=()=>panel().locator("[data-property-id]").evaluateAll(nodes=>nodes.map(node=>node.dataset.propertyId))
+  const visibility=await fieldOrder(),conditionIndex=visibility.indexOf("runtime.condition")
+  assert.ok(conditionIndex>=0 && ["runtime.visible","runtime.enabled","editor.visible","editor.lock"].every(field=>visibility.indexOf(field)>conditionIndex),
+    "Condition precedes the visibility switches")
   await row(options).click({modifiers:["Control"]})
+  await panel().getByLabel("Search Properties").fill("Navigation")
+  const navigation=await fieldOrder(),focusIndex=navigation.indexOf("focus.eligible")
+  assert.ok(focusIndex>=0 && navigation.indexOf("focus.order")>focusIndex,"Focusable precedes Focus Order")
+  note("Condition and focus dependencies determine the field order",{visibility,navigation})
   for(const [label,field] of [["Runtime Enabled","runtime.enabled"],["Focusable","focus.eligible"]]){
     await panel().getByLabel("Search Properties").fill(label)
     const value=await act("Disable selected "+label,()=>toggle(label).click())
@@ -610,6 +634,13 @@ async function run(){
   await selectedVisibility()
   const initial=await lease.store()
   const outer=await createContainer(main)
+  const created=await lease.journal()
+  await inspect(outer,"Layout")
+  const clip=panel().getByRole("checkbox",{name:"Clip content",exact:true})
+  await booleanLayout(clip,"layout.overflow")
+  const clipBox=await clip.boundingBox(),paddingBox=await button(panel(),"Padding").boundingBox()
+  assert.ok(clipBox.y>=paddingBox.y+paddingBox.height,"Clip content follows the Container padding controls")
+  assert.deepEqual(await lease.journal(),created)
   await numeric(outer,"X","123.456")
   await numeric(outer,"Y",55)
   await numeric(outer,"Rotation",31)

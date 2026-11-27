@@ -5,6 +5,7 @@ import { formatStudioNumber } from "../../core/number-format"
 import {SourceAssetUses} from "./source-asset-uses"
 import { dictionaryUses, dictionaryAssets, type GameTextInventory } from "../../core/game-text"
 import type { AssetInspection } from "./assets-browser"
+import { PropertyOwner } from "./property-owner"
 
 export function DictionaryAssets({inventory,savedLanguageId,englishDigest,matches,screenLanguages,selection,inspect,properties}:AssetInspection & {
   inventory:GameTextInventory;savedLanguageId:string;englishDigest:string;matches:import("../../core/asset-search").AssetMatch;screenLanguages:ReadonlySet<string>
@@ -17,7 +18,7 @@ export function DictionaryAssets({inventory,savedLanguageId,englishDigest,matche
   return <section className="flex min-w-0 flex-col gap-2 p-2" aria-label="Game text assets">
     <h2 className="text-sm font-medium">Game Text</h2>
     {selected && properties && createPortal(<section aria-label="Selected game text" className="min-w-0 rounded-md border p-2 text-xs">
-      <h3 className="font-medium break-all">{selected.filename}</h3>
+      <PropertyOwner name={selected.filename} descriptor="Game Text"/>
       <p className="break-all">{selected.path}</p>
       {selected.dictionary?<dl className="mt-2 space-y-1">
         {[

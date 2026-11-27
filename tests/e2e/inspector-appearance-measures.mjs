@@ -98,6 +98,30 @@ async function inspectDefinition(owner){
 }
 async function capture(){
   const original=(await panel().boundingBox()).width,bytes=await lease.journal()
+  const disclosure=button(panel(),"Individual Corners")
+  async function checkCompoundStyle(theme,width){
+    const style=await disclosure.evaluate(node=>{
+      const trigger=getComputedStyle(node),summary=getComputedStyle(node.querySelector(".property-summary"))
+      const reference=document.createElement("span")
+      reference.style.cssText="position:fixed;visibility:hidden;border-top:1px solid"
+      document.body.append(reference)
+      const expectedSummaryBorder=parseFloat(getComputedStyle(reference).borderTopWidth)*devicePixelRatio
+      reference.remove()
+      return {border:trigger.borderTopWidth,summaryBorder:summary.borderTopWidth,summaryBorderStyle:summary.borderTopStyle,
+        summaryBorderPhysical:parseFloat(summary.borderTopWidth)*devicePixelRatio,expectedSummaryBorder,dpr:devicePixelRatio,
+        outline:trigger.outlineStyle,shadow:trigger.boxShadow,keyboard:node.matches(":focus-visible"),
+        labelDecoration:getComputedStyle(node.firstElementChild).textDecorationLine}
+    })
+    assert.equal(style.border,"0px")
+    assert.equal(style.summaryBorderStyle,"solid")
+    assert.ok(style.expectedSummaryBorder>0 && Math.abs(style.summaryBorderPhysical-style.expectedSummaryBorder)<0.01,
+      "The summary border matches a one-CSS-pixel border at the current scale: "+JSON.stringify(style))
+    assert.equal(style.outline,"none")
+    assert.equal(style.shadow,"none")
+    assert.ok(style.keyboard,"The keyboard toggle keeps visible focus")
+    assert.equal(style.labelDecoration,"underline")
+    evidence.checks.push({action:"Keyboard disclosure focus without an outer border",theme,width,...style})
+  }
   async function resize(width){
     const current=(await panel().boundingBox()).width
     if(Math.abs(current-width)<=1)return
@@ -137,8 +161,10 @@ async function capture(){
       assert.equal(new Set(corners.map(Math.round)).size,width===520?4:width===320?2:1)
       assert.ok(await panel().evaluate(node=>node.scrollWidth<=node.clientWidth+1))
       await panel().screenshot({path:path.join(run,`individual-corners-${theme.toLowerCase()}-${width}.png`)})
-      await button(panel(),"Individual Corners").press("Space")
+      await disclosure.press("Space")
       await row(cornerFields[0]).waitFor({state:"hidden"})
+      await checkCompoundStyle(theme,width)
+      if(width===320)await disclosure.screenshot({path:path.join(run,`corners-focused-${theme.toLowerCase()}.png`)})
 
     }
   }

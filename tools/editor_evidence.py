@@ -99,7 +99,7 @@ LEASED_AREAS = frozenset({
     "radio-selector",
     "mouse-settings",
     "controller-setup", "keyboard-controls", "ordinary-menu-focus",
-    "persistence-recovery",
+    "persistence-recovery", "menu-item-typography",
     "shared-definition-names", "shared-definition-uses",
     "main-menu-editor-names", "main-menu-editor-locks",
     "main-menu-editor-visibility", "main-menu-inherited-locks",

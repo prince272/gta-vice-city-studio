@@ -20,6 +20,8 @@ async function open(){
   await tree(owner).press("Enter")
   await page.getByRole("tab",{name:"Properties",exact:true}).press("Enter")
   await props().getByLabel("Search Properties").fill("")
+  const geometry=button(props(),"Geometry")
+  if(await geometry.getAttribute("aria-expanded")==="false")await geometry.press("Enter")
   await page.locator('canvas[data-standard-screen="'+screen+'"][data-drawn=true]').waitFor()
 }
 async function sampleMenu(){
@@ -42,7 +44,11 @@ try{
   }
   await set("Segment Count",8)
   const resized=await until(async()=>{const frame=await designRaster(page);return frame!==stock && frame},"Eight segments are repainted")
-  assert.equal((await lease.store()).overrides[owner]["sp.bars.count"],8)
+  const published=await until(async()=>{
+    const state=await lease.store()
+    return state.overrides[owner]?.["sp.bars.count"]===8 && state
+  },"The eight-segment edit is published")
+  assert.equal(published.overrides[owner]["sp.bars.count"],8)
   const invalid=await set("Individual Width",13)
   assert.equal(await invalid.getAttribute("aria-invalid"),"true")
   await invalid.press("Escape")

@@ -49,29 +49,40 @@ async function setInspectorWidth(width){
   await page.mouse.down()
   await page.mouse.move(x+current-width,y,{steps:6})
   await page.mouse.up()
-  await until(async()=>Math.abs((await panel().boundingBox()).width-width)<=1,"320px Properties pane")
+  await until(async()=>Math.abs((await panel().boundingBox()).width-width)<=1,`${width}px Properties pane`)
 }
 
-async function checkSwitchLayout(field,label,modified,file){
+async function checkSwitchLayout(field,label,modified,width,file){
   const row=panel().locator(`[data-property-id="${field}"]`)
   const resetLabel=`Reset ${label} to Original`
   const resetButton=button(row,resetLabel)
-  assert.equal(await row.getByRole("switch",{name:label,exact:true}).isChecked(),modified)
+  const toggle=row.getByRole("switch",{name:label,exact:true})
+  assert.equal(await toggle.isChecked(),modified)
   assert.equal(await resetButton.count(),modified?1:0)
   await row.scrollIntoViewIfNeeded()
   await panel().locator(".property-owner").hover()
   await page.getByRole("tooltip").waitFor({state:"hidden"})
+  await row.scrollIntoViewIfNeeded()
   const geometry=await row.evaluate((element,resetLabel)=>{
-    const box=element.getBoundingClientRect(),style=getComputedStyle(element)
+    const box=element.getBoundingClientRect()
+    const labelGroup=element.querySelector(".property-boolean-label").getBoundingClientRect()
     const label=element.querySelector('[data-slot="field-label"]'),range=document.createRange()
     range.selectNodeContents(label)
     const labelBox=label.getBoundingClientRect()
-    const actions=element.querySelector(".property-value-action").getBoundingClientRect()
+    const actionsNode=element.querySelector(".property-value-action")
+    const actions=actionsNode.getBoundingClientRect(),text=range.getBoundingClientRect()
     const toggle=element.querySelector('[role="switch"]').getBoundingClientRect()
-    const reset=element.querySelector(`button[aria-label="${resetLabel}"]`)?.getBoundingClientRect()
-    return {label:range.toString(),lines:range.getClientRects().length,
-      labelInset:labelBox.left-box.left,actionInset:actions.left-box.left,endSpace:box.right-actions.right,
-      labelGap:actions.top-labelBox.bottom,expectedGap:parseFloat(style.rowGap),resetGap:reset?reset.left-toggle.right:null,
+    const resetNode=element.querySelector(`button[aria-label="${resetLabel}"]`)
+    const reset=resetNode?.getBoundingClientRect()
+    const middle=rect=>rect.top+rect.height/2
+    const edgeTarget=reset?document.elementFromPoint(reset.right-1,middle(reset)):null
+    return {label:range.toString(),labelInset:labelBox.left-box.left,
+      textEndSpace:labelGroup.right-text.right,labelGap:actions.left-labelGroup.right,
+      labelAlignment:Math.abs(middle(labelGroup)-middle(toggle)),endSpace:box.right-toggle.right,
+      resetGap:reset?toggle.left-reset.right:null,expectedResetGap:parseFloat(getComputedStyle(actionsNode).columnGap),
+      resetAlignment:reset?Math.abs(middle(reset)-middle(toggle)):null,
+      resetEdgeHit:reset?resetNode.contains(edgeTarget):null,resetSlot:resetNode?.dataset.slot,
+      resetEdgeTarget:edgeTarget?.closest("[data-slot]")?.dataset.slot,
       panelWidth:element.closest('[aria-label="Selected properties"]').getBoundingClientRect().width}
   },resetLabel)
   if(file){
@@ -80,11 +91,18 @@ async function checkSwitchLayout(field,label,modified,file){
   }
   observe("Inspect switch row layout",{field,modified,file,...geometry})
   assert.equal(geometry.label,label)
-  assert.equal(geometry.lines,1,JSON.stringify(geometry))
-  assert.ok(Math.abs(geometry.panelWidth-320)<=1 && Math.abs(geometry.labelInset)<=1 &&
-    Math.abs(geometry.actionInset)<=1 && geometry.endSpace>=-1,JSON.stringify(geometry))
-  assert.ok(geometry.labelGap>=4 && Math.abs(geometry.labelGap-geometry.expectedGap)<=1,JSON.stringify(geometry))
-  if(modified)assert.ok(geometry.resetGap!==null && geometry.resetGap>=0 && geometry.resetGap<=8,JSON.stringify(geometry))
+  assert.ok(Math.abs(geometry.panelWidth-width)<=1 && Math.abs(geometry.labelInset)<=1 &&
+    geometry.textEndSpace>=-1 && geometry.labelGap>=4 && geometry.labelAlignment<=1 &&
+    Math.abs(geometry.endSpace)<=1,JSON.stringify(geometry))
+  if(modified){
+    assert.ok(geometry.resetGap>0 && Math.abs(geometry.resetGap-geometry.expectedResetGap)<=1 &&
+      geometry.resetAlignment<=1 && geometry.resetEdgeHit,JSON.stringify(geometry))
+    await resetButton.focus()
+    await resetButton.press("Tab")
+    assert.ok(await toggle.evaluate(node=>node===document.activeElement),"Tab follows Reset with the switch")
+    await toggle.press("Shift+Tab")
+    assert.ok(await resetButton.evaluate(node=>node===document.activeElement),"Shift+Tab returns to Reset")
+  }
 }
 
 async function paint(revision){
@@ -209,14 +227,21 @@ const report=(field,facets={})=>evidence.checks.push({id:"property-observations"
 try {
   await connect()
   await inspect(main)
-  await setInspectorWidth(320)
-  await checkSwitchLayout("menu.borderPolicy",borders,false,"main-menu-border-switch-original.png")
+  const initialJournal=await lease.journal()
+  for(const width of [224,520,320]){
+    await setInspectorWidth(width)
+    await checkSwitchLayout("menu.borderPolicy",borders,false,width,width===320?"main-menu-border-switch-original.png":undefined)
+  }
+  const layoutOrder=await panel().locator("[data-property-id]").evaluateAll(nodes=>nodes.map(node=>node.dataset.propertyId))
+  assert.ok(layoutOrder.includes("menu.xMargin") && layoutOrder.indexOf("menu.borderPolicy")>layoutOrder.indexOf("menu.xMargin"),
+    "The border switch follows the text layout fields")
+  assert.deepEqual(await lease.journal(),initialJournal,"Width and focus checks leave the authoring journal intact")
   assert.equal(await panel().getByText("Left/Right Helper",{exact:true}).count(),0)
   assert.equal(Number(await input(firstX).inputValue()),320)
   assert.equal(Number(await input(firstY).inputValue()),100)
   await optionsAt(320,199)
   await inspect(start,"Editor Locked")
-  await checkSwitchLayout("editor.lock","Editor Locked",false)
+  await checkSwitchLayout("editor.lock","Editor Locked",false,320)
   await panel().getByLabel("Search Properties").fill("")
   await location(start,"Explicit",320,170)
   await location(options,"Automatic",320,199)
@@ -308,7 +333,7 @@ try {
     const current=await designRaster(page)
     return current!==originalFrame && current
   },"cleared framing painted")
-  await checkSwitchLayout("menu.borderPolicy",borders,true,"main-menu-border-switch-modified.png")
+  await checkSwitchLayout("menu.borderPolicy",borders,true,320,"main-menu-border-switch-modified.png")
   await reset(main,borders,["menu.borderPolicy"])
   await matchRaster(originalFrame)
   await undo(main,["menu.borderPolicy"])
