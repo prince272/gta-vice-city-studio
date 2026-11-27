@@ -30,7 +30,7 @@ import {DrawingGuideOptions} from "./drawing-guides"
 import {MouseSampleMenu} from "./mouse-sample-menu"
 import {GraphicsSampleMenu} from "./graphics-sample-menu"
 import {legacyFlag,legacyScreens,legacyValueParts} from "../../core/legacy-menu"
-import {standardMenuLayout,ordinaryScreenSpecs,standardMenuLayoutError} from "../../core/standard-menu-preview"
+import {standardMenuLayout,standardMenuLayoutError} from "../../core/standard-menu-preview"
 import {defaultGraphicsSample,graphicsHelperAlpha,graphicsHelperKey,graphicsScreen,graphicsValueOwners,focusGraphicsSample,resetGraphicsSample,type GraphicsSample} from "../../core/graphics-settings"
 import {controllerHelperKey,controllerScreen,resetControllerSample} from "../../core/controller-settings"
 import {helperFadeAlpha} from "../../core/menu-helper"
@@ -956,13 +956,13 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const paintValue=(id:string,field:string)=>design[id]?.[field]??originals?.[id]?.[field]
   const mainMenuDesign=hasCanvas && docs.active==="MENUPAGE_START_MENU"
   const screenLayout=originals && mainMenuLayout(design,originals)
-  const validateRowLayout=originals && (docs.selected===mainMenu || !!docs.selectedOwner?.entry && mainMenuDesign)?
+  const validateRowLayout=originals && docs.selectedOwner?.entry && mainMenuDesign?
     (field:string,value:number)=>{
       const proposed={...committed}
       applyNumber(proposed,docs.selected,field,value)
       return mainMenuLayoutError(proposed,originals,authored?.hierarchy)
     }:
-    (isStandardRow(docs.selected) || ordinaryScreenSpecs(docs.selected))?(field:string,value:number)=>{
+    isStandardRow(docs.selected)?(field:string,value:number)=>{
       const at=standardRowGeometry(docs.screen,docs.selected,committed),limits=elementNumbers(docs.selected)
       const capture=at && limits && field==="layout.placement"?standardPlacementDraft(at,committed[docs.selected],value,limits):undefined
       return capture?.error??standardMenuLayoutError(docs.screen,{...committed,

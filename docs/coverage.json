@@ -7127,14 +7127,14 @@
         "src/studio/renderer/styles/studio.css",
         "resources/catalogue/inspector-presentation.json"
       ],
-      "tests": ["tests/e2e/inspector-appearance-measures.mjs"],
+      "tests": ["tests/e2e/main-menu-layout.mjs", "tests/e2e/inspector-appearance-measures.mjs"],
       "evidence": [],
       "result": "Not Run",
       "next": "Extend the Main Menu appearance observations to specialized owners, group thresholds and additional native display scales.",
       "editorAcceptance": {
         "mapping": "Partial",
-        "requiredAreas": ["inspector-appearance-measures"],
-        "scope": "Stopped Main Menu label, summary and value order, four/two/one corner tracks, and filtered width at 224, 320 and 520 CSS px in Light and Dark."
+        "requiredAreas": ["main-menu-layout", "inspector-appearance-measures"],
+        "scope": "Stopped Main Menu label, summary and value order, four/two/one corner tracks, and filtered width at 224, 320 and 520 CSS px in Light and Dark. Screen Properties close up the Layout section space while eligible Element Properties retain Layout."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -7237,6 +7237,7 @@
         "src/studio/renderer/design-canvas.tsx"
       ],
       "tests": [
+        "tests/e2e/main-menu-layout.mjs",
         "tests/integration/test_requirement_discovery.py",
         "tests/integration/test_authoring.py",
         "tests/e2e/shared-image-design.mjs",
@@ -7263,6 +7264,7 @@
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
+          "main-menu-layout",
           "shared-cursor-shadow-offsets",
           "inspector-visual-pickers",
           "main-menu-image-layout",
@@ -7290,7 +7292,7 @@
           "main-menu-selection-caption-content",
           "stock-control-inventory"
         ],
-        "scope": "Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. L01/9 visual picker and section checks on stopped Main Menu. Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs. Tonal groups, stacked fields and the inline font specimen on the stopped Main Menu. Main Menu text colour channels, including the opacity and hue slider announcements for the committed RGBA bytes. Verify Main Menu Button artwork edits, scoped Reset and history through the stock, inserted and linked Menu Text owners. A rejected shared image removal must retain the linked row geometry and saved revision. Escape closes the Target Screen picker first. A second Escape cancels the unfinished Change Menu assignment, returns focus to Action and preserves the prior binding, Design pixels, focus order and journal. Exercise unassigned, command and mixed visual owners in visual-actions. A Main Menu Background Image linked to a historical Image definition retains exact untouched coordinates and dimensions through drag, nudge, resize, Undo/Redo, reopen, a shared edit and contextual Reset. Service cases also cover the source logo, an authored Image and the Menu Backdrop. Check mixed focus ranks and directional targets on a selected group and recover its saved state."
+        "scope": "Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. L01/9 visual picker and section checks on stopped Main Menu. Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs. Tonal groups, stacked fields and the inline font specimen on the stopped Main Menu. Main Menu text colour channels, including the opacity and hue slider announcements for the committed RGBA bytes. Verify Main Menu Button artwork edits, scoped Reset and history through the stock, inserted and linked Menu Text owners. A rejected shared image removal must retain the linked row geometry and saved revision. Escape closes the Target Screen picker first. A second Escape cancels the unfinished Change Menu assignment, returns focus to Action and preserves the prior binding, Design pixels, focus order and journal. Exercise unassigned, command and mixed visual owners in visual-actions. A Main Menu Background Image linked to a historical Image definition retains exact untouched coordinates and dimensions through drag, nudge, resize, Undo/Redo, reopen, a shared edit and contextual Reset. Service cases also cover the source logo, an authored Image and the Menu Backdrop. Check mixed focus ranks and directional targets on a selected group and recover its saved state. Screen Properties search omits removed Layout labels and field IDs."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -7317,6 +7319,7 @@
         "tools/inspector_presentation.py"
       ],
       "tests": [
+        "tests/e2e/main-menu-layout.mjs",
         "tests/integration/test_requirement_discovery.py",
         "tests/integration/test_authoring.py",
         "tests/e2e/shared-image-design.mjs",
@@ -7330,13 +7333,14 @@
       "editorAcceptance": {
         "mapping": "Partial",
         "requiredAreas": [
+          "main-menu-layout",
           "shared-cursor-shadow-offsets",
           "inspector-visual-pickers",
           "main-menu-image-layout",
           "shared-image-design",
           "main-menu-frames"
         ],
-        "scope": "Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. L01/9 visual picker and section checks on stopped Main Menu. Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs."
+        "scope": "Main Menu cursor geometry in the instance inspector and signed Cursor Shadow offsets in eligible image Shared Designs. L01/9 visual picker and section checks on stopped Main Menu. Direct Image Alignment on applicable Main Menu stock and authored images, compatible selections and Shared Designs. Switching between Screen and Element Properties refreshes the available Layout controls."
       },
       "runtimeAcceptance": {
         "outcome": "Unmapped"
@@ -12422,7 +12426,7 @@
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Observe origin, spacing, margin, helper or frame under each applicable source layout, including explicit rows, automatic slots, Reset, shared row placement and recovery. Embedded evidence remains open.",
+      "next": "Observe the saved value in each applicable source layout, including reopen and its effect on row placement, wrapping, hints or framing. Embedded evidence remains open.",
       "editorAcceptance": {
         "mapping": "Partial"
       },
@@ -12464,7 +12468,7 @@
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Observe origin, spacing, margin, helper or frame under each applicable source layout, including explicit rows, automatic slots, Reset, shared row placement and recovery. Embedded evidence remains open.",
+      "next": "Observe the saved value in each applicable source layout, including reopen and its effect on row placement, wrapping, hints or framing. Embedded evidence remains open.",
       "editorAcceptance": {
         "mapping": "Partial"
       },
@@ -12506,7 +12510,7 @@
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Observe origin, spacing, margin, helper or frame under each applicable source layout, including explicit rows, automatic slots, Reset, shared row placement and recovery. Embedded evidence remains open.",
+      "next": "Observe the saved value in each applicable source layout, including reopen and its effect on row placement, wrapping, hints or framing. Embedded evidence remains open.",
       "editorAcceptance": {
         "mapping": "Partial"
       },
@@ -12548,7 +12552,7 @@
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Observe origin, spacing, margin, helper or frame under each applicable source layout, including explicit rows, automatic slots, Reset, shared row placement and recovery. Embedded evidence remains open.",
+      "next": "Observe the saved value in each applicable source layout, including reopen and its effect on row placement, wrapping, hints or framing. Embedded evidence remains open.",
       "editorAcceptance": {
         "mapping": "Partial"
       },
@@ -12590,7 +12594,7 @@
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Observe origin, spacing, margin, helper or frame under each applicable source layout, including explicit rows, automatic slots, Reset, shared row placement and recovery. Embedded evidence remains open.",
+      "next": "Observe the saved value in each applicable source layout, including reopen and its effect on row placement, wrapping, hints or framing. Embedded evidence remains open.",
       "editorAcceptance": {
         "mapping": "Partial"
       },
@@ -12632,7 +12636,7 @@
       ],
       "evidence": [],
       "result": "Not Run",
-      "next": "Observe origin, spacing, margin, helper or frame under each applicable source layout, including explicit rows, automatic slots, Reset, shared row placement and recovery. Embedded evidence remains open.",
+      "next": "Observe the saved value in each applicable source layout, including reopen and its effect on row placement, wrapping, hints or framing. Embedded evidence remains open.",
       "editorAcceptance": {
         "mapping": "Partial"
       },

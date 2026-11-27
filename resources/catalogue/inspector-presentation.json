@@ -1,5 +1,13 @@
 {
   "arrangement": "L01/9",
+  "nonInspectorFields": [
+    "menu.startX",
+    "menu.startY",
+    "menu.lineHeight",
+    "menu.xMargin",
+    "menu.leftRightHelp",
+    "menu.borderPolicy"
+  ],
   "captionPaint": [
     {"label":"Text Shadow","fields":["text.shadowOffset","text.shadowColor"],"names":["Drop Shadow Offset","Shadow Offset","Shadow Colour","Text Shadow Colour"]},
     {"label":"Text Outline","fields":["text.outlineWidth","text.outlineColor"],"names":["Outline Width","Outline Colour","Text Outline Colour"]}
@@ -292,28 +300,6 @@
       ],
       "firstPhase": 7,
       "case": "PROP-UX-03"
-    },
-    {
-      "treatment": "Expandable compound",
-      "decision": "First Row Origin. This screen-owned pair sets the start of source row layout.",
-      "fields": [
-        "menu.startX",
-        "menu.startY"
-      ],
-      "firstPhase": 6,
-      "case": "PROP-UX-03"
-    },
-    {
-      "treatment": "Independent field",
-      "decision": "Row Spacing, Text Margin, Left/Right Helper and border policy. Each changes a different screen behavior. Preserve the source/branch guard.",
-      "fields": [
-        "menu.lineHeight",
-        "menu.xMargin",
-        "menu.leftRightHelp",
-        "menu.borderPolicy"
-      ],
-      "firstPhase": 6,
-      "case": "PROP-UX-04"
     },
     {
       "treatment": "Related controls with independent values",

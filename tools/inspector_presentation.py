@@ -154,6 +154,8 @@ def audit(rows, root=ROOT):
 
     catalogue = json.loads((root / "resources/catalogue/inspector-presentation.json").read_bytes())
     assignments = field_decisions(catalogue)
+    non_inspector = set(catalogue["nonInspectorFields"])
+    compare("Non-inspector fields assigned a control", set(), non_inspector & assignments.keys())
     inline_groups = (
         ["text.face", "text.weight", "text.style", "text.size"],
         *(["layout." + group + side for side in ("Left", "Top", "Right", "Bottom")]
@@ -201,7 +203,9 @@ def audit(rows, root=ROOT):
     registered.update(authoring.APPEARANCE_FIELDS)
     literal = re.compile(r'''(?:data-property-id=|\bfield=|\b(?:field|id):\s*)["']([a-z]\w*(?:\.[\w-]+)+)["']''')
     for path in [*sorted((root / "src/studio/renderer").rglob("*.tsx")), root / "src/core/menu-document.ts"]:
-        registered.update(literal.findall(path.read_text(encoding="utf-8-sig")))
+        fields = set(literal.findall(path.read_text(encoding="utf-8-sig")))
+        compare(f"Non-inspector field controls in {path.name}", set(), non_inspector & fields)
+        registered.update(fields)
 
     state_fields = set(authoring.BUTTON_STATE_BASE) | authoring.STATE_FONT_FIELDS
     state_bases = {key.split(".", 2)[2] for key in state_fields}
@@ -212,10 +216,10 @@ def audit(rows, root=ROOT):
                                .read_text(encoding="utf-8-sig").split("const fontAxes=[", 1)[1].split("] as const", 1)[0]))
     compare("Exact-face controls", {"text.weight", "text.style"}, face_axes)
     registered.update(face_axes)
-    compare("Inspector field decisions", registered - state_fields, set(assignments))
+    compare("Inspector field decisions", registered - state_fields, assignments.keys() | non_inspector)
     cursor_bindings = check_cursor_projection(authoring, assignments, authoring.CURSOR["geometryPresentation"])
     picker_fields = check_picker_previews(root, authoring, assignments, catalogue)
-    return dict(indexed=len(indexed), additional=len(assignments) - len(indexed), families=len(families),
+    return dict(indexed=len(indexed), additional=len(assignments.keys() - indexed), families=len(families),
                 generated=len(state_fields), derivedFaceControls=len(authoring.STATE_FONT_FACES) * len(face_axes),
                 cursorGeometryBindings=cursor_bindings, visualPickerFields=picker_fields,
                 imageAlignmentOwnerAxes=check_image_alignment(authoring, assignments), shortLabels=len(catalogue["shortLabels"]),

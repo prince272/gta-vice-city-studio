@@ -49,7 +49,7 @@ import { isSourceStyleDefinition,isSourceStyleKind,isSourceStyleField,sourceStyl
   surfaceRadius, surfaceCorner, mainBackground, layoutAnchorX, layoutAnchorY, isLayoutAnchor, LayoutAnchor,
   editorVisibility, runtimeVisibility, isImageSizeLimit, imageLimitFields, imageSizeBounds, imageSizeLimits, mainLogo,
   runtimeEnabled, runtimeCondition, focusable, focusOrder, focusInitial, focusDirections, settledMenuCondition,
-  mainMenuInteractionOwner, mainMenu, firstRowOrigin, menuRowSpacing, menuTextMargin, menuBorderPolicy, defaultMenuTextMargin,
+  mainMenuInteractionOwner, mainMenu,
   resolveDesignNavigationTarget, type FocusNeighbor, type FocusReference, type InteractionReferences,
   sharedImageProperties, surfaceBackingError, isSharedImageField, isSharedContainerSurfaceField, isImageSurfaceField, type ImageSurfaceField, type SharedImageField, type SharedCaptionField,type SharedCaptionFields,
   mainMenuHitRegion, paddingFields, paddedSize, rowContentBox, isPaddingField, paddingAxisFields, sourceLayoutPoint, sourceProperties, validInstanceName, nameValidationMessage,
@@ -3997,7 +3997,6 @@ export function ElementProperties({gameMap,keyboard,skin,previewSkinResource,loc
   const [hitInsetsOpen,setHitInsetsOpen]=useState(false)
   const [focusedPadding,setFocusedPadding]=useState<InsetEdge|null>(null)
   const [paddingOpen,setPaddingOpen]=useState(false)
-  const [firstOriginOpen,setFirstOriginOpen]=useState(false)
   const [cropOriginOpen,setCropOriginOpen]=useState(false)
   const [cropSizeOpen,setCropSizeOpen]=useState(false)
   const [openCorners,setOpenCorners]=useState<string[]>([])
@@ -4031,7 +4030,6 @@ export function ElementProperties({gameMap,keyboard,skin,previewSkinResource,loc
     resolveSampleField<ResourceValue>(null,field,imageValues,sample,imageOriginals)
   const showArtworkSize=(state:AppearanceSample)=>!!artworkAt?.(state) && matches(state==="normal"?"Appearance":"Appearance States","Button Image","Source Size","source.rasterSize",state+" Source Size")
   const hasButtonImage=appearanceSamples.some(({id})=>!!buttonResource("button.art",id))
-  const screenLayout=owner.kind==="screen" && original?.["menu.startX"] && originalFields
   const scale=original?.["text.scaleX"]
   const scaleValue=values["text.scaleX"]??originalFields?.["text.scaleX"]??scale?.original
   const verticalScale=original?.["text.scaleY"]
@@ -4380,13 +4378,7 @@ export function ElementProperties({gameMap,keyboard,skin,previewSkinResource,loc
   const insetSearch=!!normalized && matches("Hit Insets",...insetOrder.map(edge=>"Hit Inset "+insetNames[edge]))
   const paddingSearch=!!normalized && matches("Padding",...insetOrder.map(edge=>"Padding "+insetNames[edge]))
   const matchHit=hit && (matches("Layout","Hit Area","Source","Element Bounds","Insets") || hit.mode===HitArea.Insets && insetSearch)
-  const showFirstOrigin=screenLayout && matches("Layout","First Row Origin","First Row X","First Row Y")
-  const showRowSpacing=screenLayout && matches("Layout","Row Spacing")
-  const showTextMargin=screenLayout && matches("Layout","Text Margin")
-  const showClearBorders=screenLayout && Object.hasOwn(screenLayout,menuBorderPolicy) && matches("Layout","Keep Background Borders Clear")
-  const showLeftRightHelp=screenLayout && Object.hasOwn(screenLayout,"menu.leftRightHelp") && matches("Layout","Left/Right Helper")
-  if(arrangement && matchesContainerLayout(query) || showFirstOrigin || showRowSpacing || showTextMargin || showClearBorders || showLeftRightHelp ||
-    showOverflow || sizeLimits.length || showOwnedSize || !cursorOwner && showAspectLock || original && sizing &&
+  if(arrangement && matchesContainerLayout(query) || showOverflow || sizeLimits.length || showOwnedSize || !cursorOwner && showAspectLock || original && sizing &&
     (matches("Layout","Sizing","Size","Dimensions","W","H","Width","Height","Content","Fixed","layout.sizing","layout.width","layout.height") ||
       matchHit || padding && paddingSearch)) groups.push("Layout")
   const showPromptKey=sourcePrompt && matches("Content","Game Text Key",sourcePrompt.key,sourcePrompt.table??"")
@@ -4463,6 +4455,7 @@ export function ElementProperties({gameMap,keyboard,skin,previewSkinResource,loc
   if(visibleRecords.length && !owner.instance) groups.push("Original Settings")
   if(matches("Game","Language",...game.inventory.languages.map(language=>language.name))) groups.push("Game")
   const sections=[...new Set(id===radioOwner && groups.includes("Selection Colours")?["Selection Colours" as const,...groups]:groups)]
+    .filter(category=>owner.kind!=="screen" || category!=="Layout")
   function filter(value:string){setQuery(value);setCollapsedMatches([])}
   const set=(field:string)=>(value:number)=>{if(!readOnly)edit({command:"set",element:id,field,value})}
   const draftProps=(field:string)=>({partial:readOnly?undefined:drafts[field],remember:(text:string|undefined)=>setDraft(field,text),
@@ -4890,7 +4883,7 @@ export function ElementProperties({gameMap,keyboard,skin,previewSkinResource,loc
     </div>
     <ScrollArea className="min-h-0 flex-1">
       <div className="property-fields">{matches("Shared Design") && shared?.controls}
-        {groups.length===0 && !(matches("Shared Design") && shared?.controls) && <p role="status">No matching properties</p>}
+        {sections.length===0 && !(matches("Shared Design") && shared?.controls) && <p role="status">No matching properties</p>}
         <Accordion multiple value={normalized?sections.filter(c=>!collapsedMatches.includes(c)):expanded}
           onValueChange={next=>{const open=next as Category[]
             if(normalized)setCollapsedMatches(sections.filter(c=>!open.includes(c)))
@@ -4930,29 +4923,6 @@ export function ElementProperties({gameMap,keyboard,skin,previewSkinResource,loc
               {showFlipY && visibilityToggle(imageFlipY,"Flip Vertically",(values[imageFlipY]??originalFields?.[imageFlipY])===1)}
             </FieldGroup></fieldset>}{category==="Layout" && original && <fieldset disabled={lockedBackdropPart} className="min-w-0"><FieldGroup className="gap-2">
               {lockedBackdropPart && <FieldDescription>Unlock the backdrop parts to edit Layout.</FieldDescription>}
-              {screenLayout && <>
-                {showFirstOrigin && <CompoundProperty label="First Row Origin" valueFields={firstRowOrigin} search={normalized}
-                  open={firstOriginOpen} setOpen={setFirstOriginOpen}
-                  summary={`X ${formatStudioNumber(values[firstRowOrigin[0]]??screenLayout[firstRowOrigin[0]])} · Y ${formatStudioNumber(values[firstRowOrigin[1]]??screenLayout[firstRowOrigin[1]])} px`}>
-                  <div className="property-axes">
-                    {firstRowOrigin.map((field,index)=>{
-                      const marker=index===0?"X":"Y"
-                      return pairInput("",validateRowLayout)({field,label:`First Row ${marker}`,marker,
-                        value:values[field]??screenLayout[field],editable:true})
-                    })}
-                  </div>
-                </CompoundProperty>}
-                {showRowSpacing && <PropertyNumberField field={menuRowSpacing} label="Row Spacing" spec={original[menuRowSpacing]}
-                  value={values[menuRowSpacing]??screenLayout[menuRowSpacing]} presentation={designPixels}
-                  commit={set(menuRowSpacing)} validate={value=>validateRowLayout?.(menuRowSpacing,value)??null}
-                  resetControl={resetField(menuRowSpacing,"Row Spacing")} {...draftProps(menuRowSpacing)}/>}
-                {showTextMargin && <PropertyNumberField field={menuTextMargin} label="Text Margin" spec={original[menuTextMargin]}
-                  value={values[menuTextMargin]??screenLayout[menuTextMargin]} presentation={designPixels}
-                  help={(values[menuTextMargin]??screenLayout[menuTextMargin])===0?`Uses ${formatStudioNumber(defaultMenuTextMargin)} px`:undefined}
-                  commit={set(menuTextMargin)} resetControl={resetField(menuTextMargin,"Text Margin")} {...draftProps(menuTextMargin)}/>}
-                {showClearBorders && visibilityToggle(menuBorderPolicy,"Keep Background Borders Clear",(values[menuBorderPolicy]??screenLayout[menuBorderPolicy])===1)}
-                {showLeftRightHelp && visibilityToggle("menu.leftRightHelp","Left/Right Helper",(values["menu.leftRightHelp"]??screenLayout["menu.leftRightHelp"])===1)}
-              </>}
               {arrangement && <ContainerProperties owners={[arrangement]} disabled={readOnly} search={query} drafts={drafts}
                 remember={setDraft} preview={previewField} origin={field=>sharedOrigin(field)??baseline} reset={resetField}
                 commit={(field,value)=>void edit({command:"set",element:id,field,value})}

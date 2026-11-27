@@ -811,7 +811,7 @@ def main_menu_details(index, menu, accepted_editor=None):
         editor_evidence(accepted, "A/field/surface.color", "inspector-selection-colours"),
         editor_evidence(accepted, "A/field/core.parent", "main-menu-owned-parts"))
     placement_area, placement_checks = editor_evidence(accepted, "A/field/layout.placement", "main-menu-placement")
-    layout_area, layout_checks = editor_evidence(accepted, "A/field/menu.lineHeight", "main-menu-layout")
+    layout_area, layout_checks = editor_evidence(accepted, "A/case/PROP-UX-02", "main-menu-layout")
     sizing_area, sizing_checks = editor_evidence(accepted, "A/field/layout.sizing", "main-menu-sizing")
     backdrop_transform_area, backdrop_transform_checks = editor_evidence(accepted, "A/field/layout.x", "backdrop-transforms")
     backdrop_transform_observations = {check["field"]: check for check in backdrop_transform_checks if check.get("id") == "backdrop-transform"}
@@ -1129,7 +1129,7 @@ def main_menu_details(index, menu, accepted_editor=None):
             highlight_defaults = {**{field: spec["original"] for field, spec in highlight_specs.items()},
                                   **highlight_catalogue["shadowColours"]}
         if family == "Screen":
-            applicable = provenance | {"core.name","focus.initial"} | (prefix("menu") - {"menu.declaredAlign","menu.leftRightHelp"})
+            applicable = provenance | {"core.name","focus.initial"}
         else:
             applicable = identity.copy()
         visual_navigation = part in {"heading", "image/vc_logo"}
@@ -1185,8 +1185,6 @@ def main_menu_details(index, menu, accepted_editor=None):
             scopes = ["source"] if mode=="read" else ["editor"] if mode=="editor" else ["instance"]
             if (visual_navigation or source_action) and field=="behavior.trigger":
                 mode, scopes = "read", ["instance"]
-            if family=="Screen" and field.startswith("menu."):
-                scopes = ["screen"]
             # Source registration, screen membership and hierarchy belong to the
             # instance. Shareable visual fields resolve both shared and local edits.
             if mode=="edit" and field != "text.mode" and (id_ in source_styles or family not in {"Screen","Cursor","Highlight","Backdrop","Shadow"}) and not field.startswith(("core.","behavior.","focus.","runtime.","input.")):
@@ -1202,7 +1200,7 @@ def main_menu_details(index, menu, accepted_editor=None):
                 style_states.extend(states)
             for state in style_states:
                 for scope in scopes:
-                    supported = state=="normal" and scope in {"instance", "screen"} and field in baseline_fields.get(id_,{})
+                    supported = state=="normal" and scope=="instance" and field in baseline_fields.get(id_,{})
                     registered_interaction = (id_ in entries and field in (INTERACTION_FIELDS.keys() | SOURCE_ACTION_FIELDS)
                                               or visual_navigation and field in visual_interaction_fields
                                               or id_ == MAIN_MENU and field == "focus.initial")
@@ -1319,29 +1317,6 @@ def main_menu_details(index, menu, accepted_editor=None):
                         caption_number_fields | HEADING_FONT_VARIANTS | HEADING_TYPOGRAPHY_COLOURS |
                         ({"text.scaleY"} if id_ in entries else set()))
                     journey = {}
-                    if supported and scope == "screen":
-                        spec = baseline_fields[id_][field]
-                        effect = {
-                            "menu.startX": "Set the first automatic X. Automatic followers inherit the preceding X.",
-                            "menu.startY": "Set the first automatic Y and recalculate following automatic rows.",
-                            "menu.lineHeight": "Use the same row step for placement and strict Source hit bands.",
-                            "menu.xMargin": "Constrain wrapping captions to the screen edge. A stored zero uses 10 design pixels.",
-                            "menu.borderPolicy": "Clear the central Design area while retaining the four owned frame settings.",
-                        }[field]
-                        toggle = field == "menu.borderPolicy"
-                        default = recorded_originals.get(id_, {}).get(field, spec["original"])
-                        contract = dict(control="Switch" if toggle else "PropertyNumberField", scope=scope,
-                            default=("On" if default else "Off") if toggle else default,
-                            reset="Reset this field to the recorded Original", designEffect=effect,
-                            editableWhen="Main Menu is selected in stopped Design", immediate=toggle,
-                            calculatedIn=["Automatic row placement"] if field in {"menu.startX", "menu.startY", "menu.lineHeight"} else [])
-                        if toggle:
-                            contract["options"] = ["Off", "On"]
-                        else:
-                            contract.update(unit="design pixels", integer=True, limits=[spec["min"], spec["max"]])
-                        if field in {"menu.startY", "menu.lineHeight"}:
-                            contract["validation"] = "Reject values that raise automatic row Y above 65535."
-                        journey = dict(contract=contract, editorJourney=property_journey(contract, tested_fields.get((id_, field), {})))
                     if registered_interaction:
                         contract = interaction_contract(field, entries.get(id_), scope)
                         observations_for_field = interaction_observations.get((id_, field), [])
@@ -2068,7 +2043,8 @@ def main_menu_details(index, menu, accepted_editor=None):
         numericEvidence=dict(run=observations.get("run"),build=observations.get("studio"),engine=observations.get("engine"),
             path="out/test-runs/embedded-engine/observations.json",currentStudioBuild=False),
         readoutEvidence=dict(current=bool(checked_owners),receipts=identity_receipts),
-        sourceEvidence=source_area, placementEvidence=placement_area, captionAnchorEvidence=caption_anchor_area, captionTransformEvidence=transform_area, screenLayoutEvidence=layout_area,
+        sourceEvidence=source_area, placementEvidence=placement_area, captionAnchorEvidence=caption_anchor_area, captionTransformEvidence=transform_area,
+        screenPropertiesEvidence=layout_area,
         sizingEvidence=sizing_area, captionBoundsEvidence=caption_bounds_area, hitAreaEvidence=hit_area,
         paddingEvidence=padding_area, captionEvidence=caption_area, appearanceEvidence=appearance_area,
         logoAppearanceEvidence=logo_appearance_area,

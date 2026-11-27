@@ -1,29 +1,43 @@
 import assert from "node:assert/strict"
-import {assertFieldValidation} from "./field-validation.mjs"
+import {execFileSync} from "node:child_process"
 import fs from "node:fs/promises"
 import path from "node:path"
-import {button,elementOption,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {button,elementOption,chooseZoom,designRaster,editorFailure,privateAuthoringLease,root,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=process.argv[2], profile=path.join(path.dirname(output),"main-menu-layout-profile")
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
 const editor=stoppedEditor(evidence), lease=privateAuthoringLease(output,"main-menu-layout")
 const main="MENUPAGE_START_MENU", [start,options,quit]=[0,1,2].map(slot=>`${main}/entry/${slot}`)
 const frame=`${main}/backdrop/frame/left`
-const origin="First Row Origin", borders="Keep Background Borders Clear"
-const [firstX,firstY,spacing,margin]=["First Row X","First Row Y","Row Spacing","Text Margin"]
+const display="MENUPAGE_DISPLAY_SETTINGS"
+const detailedScreenOwners=[main,"MENUPAGE_OPTIONS",display,"MENUPAGE_GRAPHICS_SETTINGS","MENUPAGE_KEYBOARD_CONTROLS","MENUPAGE_LOADING_IN_PROGRESS"]
+const screenLayoutFields={
+  "menu.startX":"First Row X",
+  "menu.startY":"First Row Y",
+  "menu.lineHeight":"Row Spacing",
+  "menu.xMargin":"Text Margin",
+  "menu.borderPolicy":"Keep Background Borders Clear",
+  "menu.leftRightHelp":"Left/Right Helper",
+}
+const removedLabels=["First Row Origin",...Object.values(screenLayoutFields)]
+const removedFields=Object.keys(screenLayoutFields)
+const removedRows=removedFields.map(field=>`[data-property-id="${field}"]`).join(",")
 let page
 const tree=id=>page.locator(`[data-instance-id="${id}"]`)
 const panel=()=>page.getByRole("region",{name:"Selected properties"})
 const canvas=()=>page.locator('canvas[aria-label="Main Menu Design canvas"][data-drawn="true"]')
 const input=name=>panel().getByLabel(name,{exact:true})
 const picker=name=>panel().getByRole("combobox",{name,exact:true})
-const borderSwitch=()=>panel().getByRole("switch",{name:borders,exact:true})
+const elementsSearch=()=>page.getByLabel("Search Elements",{exact:true})
+const propsSearch=()=>panel().getByLabel("Search Properties",{exact:true})
 const read=lease.store
 const observe=(action,details={})=>evidence.checks.push({action,...details})
 
 async function connect(){
   page=await editor.launch(profile)
   await lease.connect(page)
+  await selectScreen(main)
+  await elementsSearch().fill("")
   if(await tree(main).getAttribute("aria-expanded")==="false")await tree(main).locator(".disclosure").click()
   await canvas().waitFor()
 }
@@ -33,10 +47,68 @@ async function inspect(id,query=""){
     await tree(`${main}/backdrop`).locator(".disclosure").click()
   await tree(id).click()
   await page.getByRole("tab",{name:"Properties",exact:true}).click()
-  await panel().getByLabel("Search Properties").fill(query)
-  if(id===main && query===""){
-    const toggle=button(panel(),origin)
-    if(await toggle.getAttribute("aria-expanded")==="false")await toggle.click()
+  await propsSearch().fill(query)
+}
+
+async function selectScreen(id){
+  await elementsSearch().fill(id)
+  const title=await tree(id).getAttribute("title")
+  await inspect(id)
+  await panel().locator(".property-owner").getByRole("heading",{name:title,exact:true}).waitFor()
+  await panel().locator('.property-owner [data-slot="badge"][title="Screen"]').waitFor()
+}
+
+async function assertNoScreenLayout(){
+  assert.equal(await panel().locator(".property-section-heading").filter({hasText:/^Layout$/}).count(),0)
+  assert.equal(await panel().locator(removedRows).count(),0)
+  for(const label of removedLabels)assert.equal(await panel().getByText(label,{exact:true}).count(),0,label)
+}
+
+async function checkScreenLayoutAbsence(id,stage){
+  evidence.step=`Inspect ${id} Screen Properties`
+  await selectScreen(id)
+  await assertNoScreenLayout()
+  const sections=await panel().evaluate(region=>{
+    const viewport=region.querySelector('[data-slot="scroll-area-viewport"]')
+    viewport.scrollTop=0
+    let previousBottom=viewport.getBoundingClientRect().top
+    return [...viewport.querySelectorAll('.property-fields > [data-slot="accordion"] > [data-slot="accordion-item"]')].map(item=>{
+      const heading=item.querySelector(".property-section-heading")
+      const {top,bottom}=item.getBoundingClientRect()
+      const section={label:heading?.textContent, gap:top-previousBottom}
+      previousBottom=bottom
+      return section
+    })
+  })
+  assert.ok(sections.length && sections.every(({label,gap})=>label && Math.abs(gap-8)<=1),JSON.stringify(sections))
+  const searches=["Layout",...removedLabels,...removedFields]
+  for(const query of searches){
+    evidence.step=`Search ${id} Properties for ${query}`
+    await propsSearch().fill(query)
+    if(query==="Layout")await assertNoScreenLayout()
+    else await panel().getByRole("status").filter({hasText:/^No matching properties$/}).waitFor()
+  }
+  await propsSearch().fill("Identity")
+  assert.equal(await button(panel(),"Identity").getAttribute("aria-expanded"),"true")
+  assert.equal((await panel().locator('[data-property-id="core.id"] dd').innerText()).trim(),id)
+  await propsSearch().fill("")
+  observe("Screen Properties omit Layout and its search results",{id:"screen-layout-absence",owner:id,stage,sections,searches,fields:removedFields})
+}
+
+async function checkConnectedScreenLayouts(){
+  const catalogue=async name=>JSON.parse(await fs.readFile(new URL(`../../resources/catalogue/${name}.json`,import.meta.url),"utf8"))
+  const [menu,hud]=await Promise.all([catalogue("wasm-menus"),catalogue("hud-bank-captions")])
+  for(const {id} of [...menu.screens,hud.screen]){
+    if(detailedScreenOwners.includes(id)){
+      await checkScreenLayoutAbsence(id,"stock")
+      continue
+    }
+    evidence.step=`Inspect ${id} Screen Properties`
+    await selectScreen(id)
+    await assertNoScreenLayout()
+    await propsSearch().fill("Layout")
+    await assertNoScreenLayout()
+    observe("Screen Properties omit Layout and its search results",{id:"screen-layout-absence",owner:id,stage:"stock",searches:["Layout"],fields:removedFields})
   }
 }
 
@@ -57,7 +129,7 @@ async function checkSwitchLayout(field,label,modified,width,file){
   const resetLabel=`Reset ${label} to Original`
   const resetButton=button(row,resetLabel)
   const toggle=row.getByRole("switch",{name:label,exact:true})
-  assert.equal(await toggle.isChecked(),modified)
+  assert.equal(await toggle.isChecked(),!modified)
   assert.equal(await resetButton.count(),modified?1:0)
   await row.scrollIntoViewIfNeeded()
   await panel().locator(".property-owner").hover()
@@ -86,7 +158,7 @@ async function checkSwitchLayout(field,label,modified,width,file){
       panelWidth:element.closest('[aria-label="Selected properties"]').getBoundingClientRect().width}
   },resetLabel)
   if(file){
-    assert.equal(await panel().getByLabel("Search Properties").inputValue(),"")
+    assert.equal(await propsSearch().inputValue(),label)
     await panel().screenshot({path:path.join(path.dirname(output),file),animations:"disabled"})
   }
   observe("Inspect switch row layout",{field,modified,file,...geometry})
@@ -139,7 +211,6 @@ const write=(id,label,value,fields)=>transact(id,`Set ${label} to ${value}`,asyn
   await control.press("Enter")
   await control.press("Tab")
 },1,fields)
-const reset=(id,label,fields)=>transact(id,`Reset ${label}`,()=>button(panel(),`Reset ${label} to Original`).click(),1,fields)
 const undo=(id,fields)=>transact(id,"Undo",()=>button(page,"Undo").click(),-1,fields)
 const redo=(id,fields)=>transact(id,"Redo",()=>button(page,"Redo").click(),1,fields)
 
@@ -168,39 +239,6 @@ async function location(id,mode,x,y){
   observe("Inspect evaluated location",{owner:id,mode,x,y})
 }
 
-async function reject(label,value,message,unchanged){
-  const before=await read(), control=input(label)
-  await control.fill(String(value))
-  await control.press("Enter")
-  assert.equal(await control.getAttribute("aria-invalid"),"true")
-  await assertFieldValidation(control, message)
-  await unchanged()
-  await control.press("Escape")
-  await until(async()=>await control.getAttribute("aria-invalid")!=="true","cleared invalid draft")
-  assert.deepEqual(await read(),before)
-  observe("Reject invalid draft",{label,value})
-}
-
-async function lifecycle(label,field,original,value,previous,next){
-  assert.equal(Number(await input(label).inputValue()),original)
-  const before=await read(), control=input(label)
-  await control.fill(String(value))
-  await next()
-  assert.deepEqual(await read(),before)
-  await control.press("Escape")
-  await previous()
-  await write(main,label,value,[field])
-  await next()
-  await reset(main,label,[field])
-  await previous()
-  await undo(main,[field])
-  await next()
-  await redo(main,[field])
-  await previous()
-  await write(main,label,value,[field])
-  await next()
-}
-
 const previewFocus=()=>canvas().getAttribute("data-focused-row")
 
 async function interactionPreview(enabled){
@@ -221,48 +259,108 @@ async function hitAt(y,selected){
   observe("Pick effective Source hit band",{owner:selected,y})
 }
 
-const common=["control","effective-value","setter","design","single-commit","scoped-reset","sibling-preserved","undo-redo","reopen"]
-const report=(field,facets={})=>evidence.checks.push({id:"property-observations",owner:main,field,...facets})
+async function checkElementLayout(){
+  evidence.step="Inspect element Layout and Editor Visibility"
+  await inspect(start)
+  await button(panel(),"Layout").waitFor()
+  await propsSearch().fill("Layout")
+  assert.equal(await button(panel(),"Layout").getAttribute("aria-expanded"),"true")
+  await picker("Sizing").waitFor()
+  observe("Element Properties retain Layout and its search results",{owner:start,field:"layout.sizing"})
+
+  const label="Editor Visibility",field="editor.visible"
+  await propsSearch().fill(label)
+  for(const width of [224,520,320]){
+    await setInspectorWidth(width)
+    await checkSwitchLayout(field,label,false,width)
+  }
+  const before=await read()
+  await panel().getByRole("switch",{name:label,exact:true}).press("Space")
+  await until(async()=>(await read()).editor?.[start]?.[field]===0,"Save hidden Editor Visibility")
+  await checkSwitchLayout(field,label,true,320,"main-menu-element-visibility-modified.png")
+  await button(panel(),`Reset ${label} to Original`).click()
+  const restored=await until(async()=>{
+    const saved=await read()
+    return saved.revision===before.revision+2 && saved
+  },"Restore Editor Visibility")
+  assert.deepEqual(restored.editor??{},before.editor??{})
+  assert.deepEqual(restored.overrides,before.overrides)
+  assert.equal(restored.runtimeRevision,before.runtimeRevision)
+}
+
+async function seedSavedLayout(){
+  // Open an existing record with screen values through the same authoring service used by Studio.
+  const fields={
+    [main]:{"menu.startX":240,"menu.startY":0,"menu.lineHeight":48,"menu.xMargin":270,"menu.borderPolicy":1},
+    [display]:{"menu.leftRightHelp":0},
+  }
+  const {base:identity,revision:initial}=await read()
+  let revision=initial
+  for(const [element,values] of Object.entries(fields)){
+    for(const [field,value] of Object.entries(values)){
+      execFileSync("python",["src/services/authoring.py",lease.folder()],{
+        cwd:root,input:JSON.stringify({command:"set",identity,revision,element,field,value}),
+        stdio:["pipe","ignore","pipe"],windowsHide:true,
+      })
+      revision++
+    }
+  }
+  const saved=await read()
+  assert.equal(saved.revision,revision)
+  for(const [owner,values] of Object.entries(fields))assert.deepEqual(saved.overrides[owner],values)
+  observe("Prepare saved screen values in the private installation",{id:"saved-screen-layout",fields,revision})
+  return lease.journal()
+}
 
 try {
   await connect()
-  await inspect(main)
   const initialJournal=await lease.journal()
-  for(const width of [224,520,320]){
-    await setInspectorWidth(width)
-    await checkSwitchLayout("menu.borderPolicy",borders,false,width,width===320?"main-menu-border-switch-original.png":undefined)
-  }
-  const layoutOrder=await panel().locator("[data-property-id]").evaluateAll(nodes=>nodes.map(node=>node.dataset.propertyId))
-  assert.ok(layoutOrder.includes("menu.xMargin") && layoutOrder.indexOf("menu.borderPolicy")>layoutOrder.indexOf("menu.xMargin"),
-    "The border switch follows the text layout fields")
-  assert.deepEqual(await lease.journal(),initialJournal,"Width and focus checks leave the authoring journal intact")
-  assert.equal(await panel().getByText("Left/Right Helper",{exact:true}).count(),0)
-  assert.equal(Number(await input(firstX).inputValue()),320)
-  assert.equal(Number(await input(firstY).inputValue()),100)
+  await checkConnectedScreenLayouts()
+  assert.deepEqual(await lease.journal(),initialJournal,"Screen inspection and search preserve the journal")
+  await selectScreen(main)
+  await elementsSearch().fill("")
+  await panel().screenshot({path:path.join(path.dirname(output),"main-menu-screen-without-layout.png"),animations:"disabled"})
+  await checkElementLayout()
   await optionsAt(320,199)
-  await inspect(start,"Editor Locked")
-  await checkSwitchLayout("editor.lock","Editor Locked",false,320)
-  await panel().getByLabel("Search Properties").fill("")
   await location(start,"Explicit",320,170)
   await location(options,"Automatic",320,199)
   await location(quit,"Automatic",320,228)
 
-  await inspect(main)
-  await write(main,firstY,110,["menu.startY"])
-  await optionsAt(320,199)
   await choose(start,"Placement","Automatic")
-  await optionsAt(320,139)
-  await inspect(main)
-  await reset(main,firstY,["menu.startY"])
   await optionsAt(320,129)
-  await reject(firstX,-1,/Enter a number from/,()=>optionsAt(320,129))
-  await lifecycle(firstX,"menu.startX",320,240,()=>optionsAt(320,129),()=>optionsAt(240,129))
-  await reject(firstY,65535,"Keep automatic row Y within 65535 design pixels.",()=>optionsAt(240,129))
-  await lifecycle(firstY,"menu.startY",100,0,()=>optionsAt(240,129),()=>optionsAt(240,29))
-  await reject(spacing,0,/Enter a number from/,()=>optionsAt(240,29))
-  await reject(spacing,31.5,"Enter a whole number.",()=>optionsAt(240,29))
-  await lifecycle(spacing,"menu.lineHeight",29,48,()=>optionsAt(240,29),()=>optionsAt(240,48))
-  await tree(main).click()
+  await inspect(main)
+  const inserted=await transact(undefined,"Insert a wrapping caption",async()=>{
+    await button(page,"Add Element").click()
+    await elementOption(page,"Menu Text Button").click()
+  })
+  const authored=inserted.history.at(-1).element
+  await inspect(authored,"Text")
+  await transact(authored,"Write a caption",async()=>{
+    const control=panel().locator('[data-property-id="text.literal"]').getByLabel("Text",{exact:true})
+    await control.fill("Choose a different destination")
+    await control.press("Control+Enter")
+  })
+  await choose(authored,"Wrapping","Wrap")
+  await location(authored,"Explicit",320,350)
+  await inspect(frame,"Opacity")
+  await write(frame,"Opacity",80,["surface.opacity"])
+  await inspect(main)
+  const stockLayout=await designRaster(page)
+  await editor.close()
+  evidence.step="Prepare saved screen layout values"
+  const seeded=await seedSavedLayout()
+  await connect()
+  await optionsAt(240,48)
+  await checkScreenLayoutAbsence(main,"reopened authored record")
+  await checkScreenLayoutAbsence(display,"reopened authored record")
+  assert.deepEqual(await lease.journal(),seeded,"Reopen and screen search preserve the authored values")
+  await selectScreen(main)
+  await elementsSearch().fill("")
+  await optionsAt(240,48)
+  const paintedLayout=await designRaster(page)
+  assert.notEqual(paintedLayout,stockLayout)
+  observe("Paint saved screen values after reopen",{owner:main,stockLayout,paintedLayout})
+
   const beforeHitTests=await read()
   await interactionPreview(true)
   await hitAt(45,start)
@@ -282,76 +380,21 @@ try {
   await write(options,"Y",0,["layout.y"])
   await optionsAt(0,0)
   await location(quit,"Automatic",0,48)
-  await inspect(main)
-  await write(main,firstX,0,["menu.startX"])
-  await location(start,"Automatic",0,0)
-  await location(options,"Explicit",0,0)
+  await undo(options,["layout.y"])
+  await optionsAt(0,48)
+  await redo(options,["layout.y"])
+  await optionsAt(0,0)
   await chooseZoom(page,75)
   await optionsAt(0,0)
   await chooseZoom(page,100)
-
   await inspect(main)
-  const inserted=await transact(undefined,"Insert a wrapping caption",async()=>{
-    await button(page,"Add Element").click()
-    await elementOption(page,"Menu Text Button").click()
-  })
-  const authored=inserted.history.at(-1).element
-  await inspect(authored,"Text")
-  await transact(authored,"Write a caption",async()=>{
-    const control=panel().locator('[data-property-id="text.literal"]').getByLabel("Text",{exact:true})
-    await control.fill("Choose a different destination")
-    await control.press("Control+Enter")
-  })
-  await inspect(authored,"Wrapping")
-  await choose(authored,"Wrapping","Wrap")
-  await location(authored,"Explicit",320,350)
-  await inspect(main)
-  const unwrapped=await designRaster(page)
-  const matchRaster=hash=>until(async()=>await designRaster(page)===hash,"matching Design raster")
-  await reject(margin,16385,/Enter a number from/,()=>matchRaster(unwrapped))
-  const previewMargin=input(margin)
-  await previewMargin.fill("270")
-  const wrapped=await until(async()=>{
-    const current=await designRaster(page)
-    return current!==unwrapped && current
-  },"caption wraps inside the authored margin")
-  await previewMargin.press("Escape")
-  await matchRaster(unwrapped)
-  await lifecycle(margin,"menu.xMargin",10,270,()=>matchRaster(unwrapped),()=>matchRaster(wrapped))
-  await write(main,margin,0,["menu.xMargin"])
-  await matchRaster(unwrapped)
-  await panel().getByText("Uses 10 px",{exact:true}).waitFor()
-  await undo(main,["menu.xMargin"])
-  await matchRaster(wrapped)
-  await inspect(frame,"Opacity")
-  await write(frame,"Opacity",80,["surface.opacity"])
-  await inspect(main)
-  const originalFrame=await designRaster(page)
-  const turnOn=()=>transact(main,"Keep Background Borders Clear",()=>borderSwitch().click(),1,["menu.borderPolicy"])
-  await turnOn()
-  const clearFrame=await until(async()=>{
-    const current=await designRaster(page)
-    return current!==originalFrame && current
-  },"cleared framing painted")
-  await checkSwitchLayout("menu.borderPolicy",borders,true,320,"main-menu-border-switch-modified.png")
-  await reset(main,borders,["menu.borderPolicy"])
-  await matchRaster(originalFrame)
-  await undo(main,["menu.borderPolicy"])
-  await matchRaster(clearFrame)
-  await redo(main,["menu.borderPolicy"])
-  await matchRaster(originalFrame)
-  await turnOn()
-  await matchRaster(clearFrame)
-
+  const finalRaster=await designRaster(page)
   const saved=await lease.journal()
   await editor.close()
   await connect()
-  await inspect(main)
   assert.deepEqual(await lease.journal(),saved)
-  await matchRaster(clearFrame)
-  assert.deepEqual(await Promise.all([firstX,firstY,spacing,margin].map(async label=>Number(await input(label).inputValue()))),[0,0,48,270])
-  assert.equal(await borderSwitch().getAttribute("aria-checked"),"true")
-  await location(start,"Automatic",0,0)
+  await until(async()=>await designRaster(page)===finalRaster,"matching Design raster after reconnect")
+  await location(start,"Automatic",240,0)
   await location(options,"Explicit",0,0)
   await location(quit,"Automatic",0,48)
   await location(authored,"Explicit",320,350)
@@ -362,10 +405,7 @@ try {
       .getAttribute("data-action-id"),"MENUACTION_CHANGEMENU")
   }
   observe("Reopen retains placement distinctions, frame edits and original Action IDs")
-  for(const field of ["menu.startX","menu.startY","menu.lineHeight","menu.xMargin"])
-    report(field,{verified:[...common,"preview","invalid-recovery","cancel",...(field==="menu.xMargin"?[]:["derived"])]})
-  report("menu.borderPolicy",{verified:common,listedOptions:["Off","On"],options:["Off","On"]})
-  observe("Left/Right Helper remains absent for Main Menu")
+  delete evidence.step
   evidence.outcome="Passed"
 } catch(error) {
   evidence.error=String(error.stack??error)

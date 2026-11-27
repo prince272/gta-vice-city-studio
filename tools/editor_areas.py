@@ -491,7 +491,7 @@ EDITOR_AREAS = {
                              "case/PROP-UX-02", "case/PROP-UX-03", "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
     "main-menu-layout": ("tests/e2e/main-menu-layout.mjs", (
         "field/menu.startX", "field/menu.startY", "field/menu.lineHeight", "field/menu.xMargin", "field/menu.borderPolicy",
-        "field/menu.leftRightHelp", "section/screen-menu-layout-and-native-text-bindings",
+        "section/screen-menu-layout-and-native-text-bindings",
         "field/layout.placement", "field/input.hitBounds", "case/PROP-UX-02", "case/PROP-UX-03",
         "case/PROP-UX-04", "case/PROP-UX-05", "case/PROP-UX-08")),
     "main-menu-sizing": ("tests/e2e/main-menu-sizing.mjs",

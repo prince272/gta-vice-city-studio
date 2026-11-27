@@ -560,7 +560,7 @@ def main():
         "evidenceEnvironmentError":evidence["environmentError"],
         "screens":{id_: {key: screen[key] for key in ("id", "name", "kind", "owners", "bindings", "exclusions")}
                    for id_, screen in inventory["screens"].items()},
-        "fields":fields, "families":catalogue["families"],
+        "fields":fields, "families":catalogue["families"], "nonInspectorFields":catalogue["nonInspectorFields"],
         "sourceOwners":owners, "presets":presets, "numericDomains":domains, "colourDomains":colours, "sharedFields":shared,
         "stockInspector":stock,
         "counts":{"indirectConsumers":len(indirect["rows"]), "numericBindings":sum(map(len, domains.values())), "colourBindings":sum(map(len, colours.values())),
