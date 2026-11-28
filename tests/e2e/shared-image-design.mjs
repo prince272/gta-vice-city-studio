@@ -3,6 +3,8 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import {button,elementOption,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
 
+import {assertSharedConstraintReferences} from "./constraint-journey.mjs"
+
 const output=process.argv[2]
 const focusedLayout=process.argv.includes("--shared-image-layout")
 const focusedSurface=process.argv.includes("--shared-image-surface")
@@ -193,7 +195,7 @@ async function sharedBounds(design,linked){
     ["layout.constraintY","y","Vertical",1280,720,["Top","Center","Bottom","Top and bottom","Scale"]],
   ]){
     await sizing(w,h)
-    const pixels=await raster(), extent=axis==="x"?w:h, reference=axis==="x"?800:600
+    const extent=axis==="x"?w:h, reference=axis==="x"?800:600
     const control=page.locator(`[data-property-id="${key}"]`).getByRole("combobox")
     const diagram=page.getByRole("group",{name:"Constraint diagram",exact:true})
     const origin=async()=>(await logoOrigin())[axis]
@@ -204,9 +206,11 @@ async function sharedBounds(design,linked){
       if(value===0)continue
       await sizing(800,600)
       const target=value===1?`${direction} center`:value===2?option:undefined
+      const previous=await lease.store()
       const state=await transaction(`Set ${direction.toLowerCase()} constraint to ${option}`,"shared-set",()=>
         target?button(diagram,target).press("Space"):selectChoice(`${direction} Constraint`,option))
       assert.equal(state.sharedDesigns[design].fields[key],value)
+      assertSharedConstraintReferences(previous,state,[logo,linked],{[key]:reference})
       assert.equal(await control.locator('[data-slot="select-value"]').innerText(),option)
       assert.equal(await diagram.getAttribute(`data-constraint-${direction.toLowerCase()}`),String(value))
       await until(async()=>Math.abs(await origin()-calibrated[axis])<0.002,"Keep the logo position at its reference size")
@@ -216,10 +220,21 @@ async function sharedBounds(design,linked){
       recordInherited(state,design,[logo,linked],key,["Saved "+option+" on the definition",
         "Both images inherit the same mode","Observed the resolved logo origin at "+w+" × "+h])
     }
+    const scaled=await lease.store(), scaledOrigin=await origin(), pixels=await raster()
     const reset=await transaction(`Restore the ${direction.toLowerCase()} constraint`,"reset-constraints",()=>
       button(page,"Reset constraints").click())
-    for(const axisField of ["layout.constraintX","layout.constraintY"])assert.equal(reset.sharedDesigns[design].fields[axisField],undefined)
-    await same(pixels,"The original image layouts are restored")
+    for(const axisField of ["layout.constraintX","layout.constraintY"])assert.equal(reset.sharedDesigns[design].fields[axisField],0)
+    assertSharedConstraintReferences(scaled,reset,[logo,linked],{[key]:extent})
+    await until(async()=>Math.abs(await origin()-scaledOrigin)<0.002,"Reset keeps the displayed image position")
+    await same(pixels,"Reset keeps the displayed image layouts")
+    const undone=await transaction("Undo the shared image reset","reset-constraints",()=>button(page,"Undo").click(),-1)
+    assert.deepEqual(undone.overrides,scaled.overrides)
+    assert.deepEqual(undone.sharedDesigns,scaled.sharedDesigns)
+    for(const option of options.slice(1).reverse())
+      await transaction(`Undo shared ${direction.toLowerCase()} ${option}`,"shared-set",()=>button(page,"Undo").click(),-1)
+    const restored=await lease.store()
+    assert.deepEqual(restored.overrides,initial.overrides)
+    assert.deepEqual(restored.sharedDesigns,initial.sharedDesigns)
   }
   await sizing(...savedViewport)
   for(const label of ["Minimum Size","Maximum Size"])assert.equal(await button(page,label).count(),0)

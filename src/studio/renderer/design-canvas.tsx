@@ -2897,7 +2897,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
       if(!ink)return
       const bounds={x:ink.left,y:ink.top,width:ink.right-ink.left,height:ink.bottom-ink.top}
       path.rect(bounds.x,bounds.y,bounds.width,bounds.height)
-      return {owner,path,bounds,clips}
+      return {owner,path,bounds,clips,rectangular:true}
     }
     if(!box || box.width<=0 || box.height<=0)return
     const shape=new Path2D()
@@ -2905,7 +2905,8 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
     const frame=layerFrames.get(owner)??new DOMMatrix()
     const matrix=box.matrix?frame.multiply(box.matrix):frame
     path.addPath(shape,matrix)
-    return {owner,path,clips,bounds:projectSelectionBox(box,matrix)}
+    const rectangular=matrix.is2D && matrix.b===0 && matrix.c===0
+    return {owner,path,clips,bounds:projectSelectionBox(box,matrix),rectangular}
   }
   const clipCandidates=declaredFocus.filter(id=>ownerClips.has(id))
   // A hover or inspector redraw can reuse the mask result until a shape, clip or viewport changes.

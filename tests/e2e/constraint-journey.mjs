@@ -28,6 +28,28 @@ export function response(box,field,mode,reference,extent){
   }
 }
 
+export function assertSharedConstraintReferences(before,after,owners,parents){
+  const basisField="core.sharedConstraintBasis",others={...after.overrides}
+  for(const owner of owners){
+    const {[basisField]:previous={},...beforeLocal}=before.overrides[owner]
+    const {[basisField]:references,...afterLocal}=after.overrides[owner]
+    assert.deepEqual(afterLocal,beforeLocal)
+    const siblings={...references}
+    for(const [axis,parent] of Object.entries(parents)){
+      assert.equal(afterLocal[axis],undefined)
+      const reference=references?.[axis]
+      assert.ok(reference,`Capture the ${axis} reference for ${owner}`)
+      assert.deepEqual(Object.keys(reference).sort(),["offset","parent","sizeOffset"])
+      assert.equal(reference.parent,parent)
+      assert.ok(Number.isFinite(reference.offset) && Number.isFinite(reference.sizeOffset))
+      delete siblings[axis]
+    }
+    assert.deepEqual(siblings,Object.fromEntries(Object.entries(previous).filter(([axis])=>!Object.hasOwn(parents,axis))))
+    others[owner]=before.overrides[owner]
+  }
+  assert.deepEqual(others,before.overrides)
+}
+
 export function constraintJourney(output,profile){
   const directory=path.dirname(output)
   const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}

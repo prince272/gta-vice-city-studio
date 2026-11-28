@@ -40,6 +40,29 @@ The 301-entry workload saved 40.68 ms per in-process edit (15.9%) and 25.26 ms f
 
 The eight profiled long-history edits made 24 streamed JSON writes before the change and 16 after. Each edit still made three atomic writes, including one byte copy for the previous record. Cumulative `prepare_publication` time went from 5.132 to 3.687 s. Cumulative Group and Panel migration-check time went from 0.599 to 0.254 s. Use these profiled samples to attribute work and the timed samples to compare elapsed time. [Baseline call profile](../out/studio-performance/publication-before.prof.txt) · [Comparison call profile](../out/studio-performance/publication-after.prof.txt)
 
+## Dense marquee selection
+
+The stopped Design marquee checks visible paths and clips at pointer release. The earlier implementation rasterized each candidate separately and read its covered pixels back. An unclipped axis-aligned rectangle can be included directly when its overlap with the marquee and viewport covers a whole pixel. The same mask check handles clipped paths, rotated or skewed paths, and partial-pixel intersections. The callers still build the same paths and pass them in the same order. [Selection coverage](../src/designer/canvas-selection.ts) · [Design regions](../src/studio/renderer/design-canvas.tsx)
+
+The isolated Chrome `158.0.8127.37` probe on this Windows host alternated baseline `907fe36` and working-tree samples after six paired warmups per fixture. It used an 800 × 600 backing area and 30 timed pairs across three marquee extents. The mixed scene uses 75% axis-aligned rectangles, 15% polygons and 10% clipped rectangles before count rounding. It retained exact selected owner IDs and order in each scene and 301 edge cases, including clipping, tiny slivers, viewport edges and empty intersections. The 250-element mixed scene selected 250, 182 and 111 owners. The 2,000-element mixed scene selected 2,000, 1,442 and 867. [Raw comparison](../out/layout-audit/marquee-current.json) · [Reproduction script](../scripts/benchmark_marquee.mjs)
+
+| Visible elements and shapes | Median elapsed, before → after | p95 elapsed, before → after | Readbacks for full frame, before → after |
+| --- | ---: | ---: | ---: |
+| 250 rectangles | 6.6 → below timer resolution | 12.1 → 0.1 ms | 250 → 0 |
+| 250 mixed | 6.6 → 1.7 ms | 12.2 → 3.0 ms | 250 → 60 |
+| 2,000 rectangles | 47.8 → 0.2 ms | 79.5 → 2.8 ms | 2,000 → 0 |
+| 2,000 mixed | 43.5 → 12.7 ms | 82.1 → 25.8 ms | 2,000 → 500 |
+
+The 250-element native target remains two refresh intervals for the whole input-to-paint operation. These timings cover the region coverage calculation with prebuilt paths. They exclude scene preparation, selection publication and painting. The 2,000-element case is the isolated scaling probe. To repeat the comparison, use Git, installed Chrome, the locked Playwright package and Node 22.13 or newer.
+
+```powershell
+node scripts/benchmark_marquee.mjs 907fe3606234bf979d8fc866dc486ffa49334700 out/layout-audit/marquee-current.json
+```
+
+On Windows candidate `f1663a8d`, the normal stopped Canvas Selection journey passed 11 observations in 70.430 s, with zero gameplay starts. It covered multi-selection, marquee membership, transformed clipped artwork, and keyboard and tree selection state. This is native correctness evidence at that candidate. [Canvas Selection feedback](../out/test-runs/editor-only/3a29bbd81ca34af2a21bdd5efd64dad2/canvas-selection/canvas-selection.json)
+
+The Shared Design constraint transaction also reuses each affected screen's hierarchy projection across linked uses. A separate synthetic helper comparison retained exact computed placement records in seven samples. Median preparation at 20 and 80 uses fell from 58.256 to 2.730 ms and from 556.272 to 8.557 ms. This measures helper execution without publication, rendering or user input. [Helper comparison](../out/layout-audit/shared-constraint-preparation.json)
+
 ## Native gesture evidence
 
 Both stopped-editor runs used isolated Main Menu leases, 125% Windows scale and 75% canvas zoom. Each passed move, rotate, resize, nudge, cancellation, queued Undo, rejected-save recovery and exact Undo restoration with zero gameplay starts. The original area took 115.938 s (104.360 s journey) and the comparison took 133.336 s (120.666 s journey). The observations are focused feedback at their recorded candidates. [Original run](../out/test-runs/editor-only/8cb86a597b0d48778ba5a69f17d9d20a/report.json) · [Comparison run](../out/test-runs/editor-only/41aa7ca306234ae986706f2f4076fcc5/report.json) · [Original frames](../out/test-runs/editor-only/8cb86a597b0d48778ba5a69f17d9d20a/main-menu-gesture-settlement/main-menu-gesture-settlement.json) · [Comparison frames](../out/test-runs/editor-only/41aa7ca306234ae986706f2f4076fcc5/main-menu-gesture-settlement/main-menu-gesture-settlement.json)

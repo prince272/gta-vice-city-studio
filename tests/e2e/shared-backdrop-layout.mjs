@@ -3,6 +3,8 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import {button,designRaster,editorFailure,privateAuthoringLease,stockMainMenuRaster,stoppedEditor,until} from "./stopped-editor.mjs"
 
+import {assertSharedConstraintReferences} from "./constraint-journey.mjs"
+
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
 const editor=stoppedEditor(evidence)
@@ -166,17 +168,28 @@ async function update(design,key,label,value,choice){
     await search(label)
   }
   assert.equal(result.sharedDesigns[design].fields[key],value)
-  assert.deepEqual(result.overrides,before.overrides);assert.deepEqual(result.hierarchy,before.hierarchy)
+  const isConstraint=key.startsWith("layout.constraint"),resetCommand=isConstraint?"reset-constraints":"shared-reset"
+  const rasterSize=(await canvas().getAttribute("data-raster")).split("x").map(Number)
+  const parents={[key]:rasterSize[key==="layout.constraintX"?0:1]}
+  if(isConstraint)assertSharedConstraintReferences(before,result,[owner],parents)
+  else assert.deepEqual(result.overrides,before.overrides)
+  assert.deepEqual(result.hierarchy,before.hierarchy)
   const final=await raster()
   if(final!==plain)facets.push("design")
-  const isConstraint=key.startsWith("layout.constraint"),resetCommand=isConstraint?"reset-constraints":"shared-reset"
   const resetButton=isConstraint?button(page,"Reset constraints"):button(control,"Reset "+label+" to Creation Defaults")
-  await commit("Reset shared "+label,resetCommand,()=>resetButton.click())
-  await same(plain,"Reset shared "+label)
-  await commit("Undo shared Reset "+label,resetCommand,()=>button(page,"Undo").click(),-1)
+  const reset=await commit("Reset shared "+label,resetCommand,()=>resetButton.click())
+  if(isConstraint){
+    assert.equal(reset.sharedDesigns[design].fields[key],0)
+    assertSharedConstraintReferences(result,reset,[owner],parents)
+  }
+  const resetRaster=isConstraint?final:plain
+  await same(resetRaster,"Reset shared "+label)
+  const undone=await commit("Undo shared Reset "+label,resetCommand,()=>button(page,"Undo").click(),-1)
+  assert.deepEqual(undone.overrides,result.overrides)
   await same(final,"Undo shared Reset restores "+label)
-  await commit("Redo shared Reset "+label,resetCommand,()=>button(page,"Redo").click())
-  await same(plain,"Redo shared Reset restores baseline "+label)
+  const redone=await commit("Redo shared Reset "+label,resetCommand,()=>button(page,"Redo").click())
+  assert.deepEqual(redone.overrides,reset.overrides)
+  await same(resetRaster,"Redo shared Reset restores "+label)
   await commit("Keep shared "+label,resetCommand,()=>button(page,"Undo").click(),-1)
   return {id:"property-observations",owner,field:key,scope:"shared-definition",state:"normal",verified:[...facets,"undo-redo","scoped-reset"]}
 }

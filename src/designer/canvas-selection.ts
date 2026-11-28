@@ -26,7 +26,14 @@ export function dragRectangle(start:Point,end:Point):LayoutBox {
     width:Math.abs(end.x-start.x),height:Math.abs(end.y-start.y)}
 }
 
-export type SelectionRegion={owner:string;path:Path2D;bounds:LayoutBox;clips:readonly Path2D[]}
+export type SelectionRegion={owner:string;path:Path2D;bounds:LayoutBox;clips:readonly Path2D[];rectangular?:boolean}
+
+function overlapsWholePixel(a:LayoutBox,b:LayoutBox,viewport:{width:number;height:number}){
+  const left=Math.ceil(Math.max(0,a.x,b.x)),top=Math.ceil(Math.max(0,a.y,b.y))
+  const right=Math.floor(Math.min(viewport.width,a.x+a.width,b.x+b.width))
+  const bottom=Math.floor(Math.min(viewport.height,a.y+a.height,b.y+b.height))
+  return right>left && bottom>top
+}
 
 function regionMask(surface:OffscreenCanvas,rect:LayoutBox,{path,bounds,clips}:Omit<SelectionRegion,"owner">,
                     viewport:{width:number;height:number}){
@@ -51,8 +58,15 @@ function regionMask(surface:OffscreenCanvas,rect:LayoutBox,{path,bounds,clips}:O
 
 export function marqueeOwners(rect:LayoutBox,regions:Iterable<SelectionRegion>,viewport:{width:number;height:number}):string[]{
   const owners:string[]=[]
-  const surface=new OffscreenCanvas(1,1)
+  let surface:OffscreenCanvas|undefined
   for(const region of regions){
+    // An unclipped rectangle covering a whole pixel is guaranteed to register in the mask.
+    // Keep raster coverage for slivers, transformed shapes and clipped layers.
+    if(region.rectangular && !region.clips.length && overlapsWholePixel(rect,region.bounds,viewport)){
+      owners.push(region.owner)
+      continue
+    }
+    surface??=new OffscreenCanvas(1,1)
     const pixels=regionMask(surface,rect,region,viewport)?.data
     if(!pixels)continue
     for(let i=3;i<pixels.length;i+=4){

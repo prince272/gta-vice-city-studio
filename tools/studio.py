@@ -842,6 +842,7 @@ if __name__ == "__main__":
         "selection-limits": ("main-menu-containers", "--selection-limits"),
         "selection-visibility": ("main-menu-containers", "--selection-visibility"),
         "stroke-reset": ("main-menu-image-geometry", "--stroke-reset"),
+        "image-size-limits": ("main-menu-image-geometry", "--size-limits"),
         "parent-reset": ("main-menu-containers", "--parent-reset"),
         "shared-image-bounds": ("shared-image-design", "--shared-image-bounds"),
         "shared-image-surface": ("shared-image-design", "--shared-image-surface"),

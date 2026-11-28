@@ -106,7 +106,7 @@ import {highlightEnabledShadow,highlightFade,highlightFill,highlightMotion,highl
   highlightShadowOffset,mainHighlight,mainHighlightShadow,type HighlightReadout} from "../../core/menu-highlight"
 import previewSizes from "../../../resources/catalogue/preview-sizes.json"
 import {previewFrame,previewFrameLimits,validPreviewFrame,type PreviewSize} from "../../core/preview-frame"
-import {calibrateStockConstraintBox,stockConstraintFrame,stockLogoConstraintUnits} from "../../core/layout-constraints"
+import {calibrateStockConstraintBox,LayoutConstraint,stockConstraintFrame,stockLogoConstraintUnits} from "../../core/layout-constraints"
 import {Dialog,DialogContent,DialogDescription,DialogFooter,DialogHeader,DialogTitle} from "@/components/ui/dialog"
 import { Elements } from "./features/interface-tool/elements/elements"
 import {placementViewport,presetDragFormat,type PresetGesture,type PresetTransport} from "./preset-insertion"
@@ -1802,13 +1802,47 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       })
       if(ids.length && basis.length===ids.length)request={...request,constraintBasis:Object.fromEntries(basis)} as EditCommand
     }
-    if(typeof request!=="function" && request.command==="reset-constraints" && capture?.revision===current.state.revision){
-      const ids="elements" in request?request.elements:"element" in request?[request.element]:[]
+    if(typeof request!=="function" && request.command==="reset-constraints" && !("design" in request) &&
+      capture?.revision===current.state.revision){
+      const ids="elements" in request?request.elements:[request.element]
       const bases=ids.flatMap(id=>{
         const horizontal=capture.basis(id,layoutConstraintX),vertical=capture.basis(id,layoutConstraintY)
         return horizontal && vertical?[[id,{[layoutConstraintX]:horizontal,[layoutConstraintY]:vertical}] as const]:[]
       })
       if(ids.length && bases.length===ids.length)request={...request,constraintBases:Object.fromEntries(bases)}
+    }
+    const sharedRequest=typeof request!=="function" &&
+      (request.command==="shared-set" || request.command==="reset-constraints" && "design" in request)?request:undefined
+    if(sharedRequest){
+      const definition=current.state.sharedDesigns[sharedRequest.design]
+      const fields=definition?.fields as Readonly<Record<string,unknown>>|undefined
+      const axes=fields && (sharedRequest.command==="reset-constraints"?
+        [layoutConstraintX,layoutConstraintY].filter(field=>(fields[field]??LayoutConstraint.Start)!==LayoutConstraint.Start):
+        isLayoutConstraint(sharedRequest.field) && (fields[sharedRequest.field]??LayoutConstraint.Start)!==sharedRequest.value?[sharedRequest.field]:[])
+      if(hasCanvas && definition && axes?.length){
+        const canvasParts=new Set(Object.values(canvasHierarchy.parts).flat())
+        const uses=Object.entries(current.state.sharedLinks).flatMap(([id,design])=>{
+          const onCanvas=Object.hasOwn(canvasHierarchy.parents,id) || canvasParts.has(id)
+          if(design!==sharedRequest.design || !onCanvas || locked(id) || hiddenInDesign(id) || arrangementOwner(id)?.inFlow)return []
+          const supported=elementNumbers(id,current.state.instances[id]?.preset)
+          const affected=axes.filter(field=>supported?.[field] && inherits(id,field,definition.kind))
+          return affected.length?[[id,affected] as const]:[]
+        })
+        if(uses.length && capture?.revision!==current.state.revision){
+          setMessage("The canvas is updating. Try changing the constraints again.")
+          return Promise.resolve(false)
+        }
+        if(capture && uses.length){
+          const bases=uses.flatMap(([id,affected])=>{
+            const entries=affected.flatMap(field=>{
+              const basis=capture.basis(id,field)
+              return basis?[[field,basis] as const]:[]
+            })
+            return entries.length===affected.length?[[id,Object.fromEntries(entries)] as const]:[]
+          })
+          if(bases.length)request={...sharedRequest,constraintBases:Object.fromEntries(bases),expectedRevision:capture.revision}
+        }
+      }
     }
     const requestedNavigation=docs.navigation.current
     const capturedLanguage=typeof request!=="function" && (request.command==="set" || request.command==="reset") &&

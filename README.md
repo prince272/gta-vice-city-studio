@@ -77,11 +77,12 @@ python tools/studio.py status A/field/core.parent
 python tools/studio.py check
 python tools/studio.py diagnose placement-publication
 python tools/studio.py diagnose selection-nudge
+python tools/studio.py diagnose image-size-limits
 python scripts/verify_editor_batch.py --plan --areas <affected-area-1> <affected-area-2> --feedback
 python scripts/verify_editor_batch.py --areas <affected-area-1> <affected-area-2> --feedback
 ```
 
-`check` runs the registered service, presenter and verifier regressions in parallel child processes. Use `--suite authoring-journal` to select one. The Placement diagnostic opens stopped Studio with a private stock Options fixture, chooses Explicit and immediately edits X. Its measurements stay in a diagnostic folder. The selection-nudge diagnostic opens a private Container fixture at X 123.46, selects it with Start Game, and checks Shift+Right and Undo. The full Placement journey includes creation of its own state, resets, Undo/Redo and reopen.
+`check` runs the registered service, presenter and verifier regressions in parallel child processes. Use `--suite authoring-journal` to select one. The Placement diagnostic opens stopped Studio with a private stock Options fixture, chooses Explicit and immediately edits X. Its measurements stay in a diagnostic folder. The selection-nudge diagnostic opens a private Container fixture at X 123.46, selects it with Start Game, and checks Shift+Right and Undo. The image-size-limits diagnostic compares the settled pre-gesture bounds, raster and journal with the result of pressing Escape during a constrained logo resize, then exercises typed limits and reopen. Run the corresponding full journey for stopped-editor feedback or acceptance.
 
 ### Investigate a failure
 

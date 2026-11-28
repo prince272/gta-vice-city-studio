@@ -408,13 +408,16 @@ async function imageVisibility(){
 
 async function sizeLimits(){
   const cases=[
-    {owner:logo,dimensions:["layout.width","layout.height"],labels:["Width","Height"],lower:116.46,upper:145.46},
-    {owner:cursor,dimensions:["sp.cursor.width","sp.cursor.height"],labels:["Cursor Width","Cursor Height"],lower:22.46,upper:45.46},
+    // The stock logo's 130 × 130 authored size projects to 162 × 174 preview px.
+    // Keep the original and the typed size inside the limits in both spaces.
+    {owner:logo,dimensions:["layout.width","layout.height"],labels:["Width","Height"],lower:116.46,upper:200.46,size:140.46},
+    {owner:cursor,dimensions:["sp.cursor.width","sp.cursor.height"],labels:["Cursor Width","Cursor Height"],lower:22.46,upper:45.46,size:45.46},
   ]
   for(const item of cases){
-    const {owner,dimensions,labels:dimensionLabels,lower,upper}=item
+    const {owner,dimensions,labels:dimensionLabels,lower,upper,size}=item
     await select(owner)
     if(owner===cursor)await fixedCursor()
+    if(owner===logo)await chooseZoom(page,75)
     const initial=await raster()
     for(const axis of ["Width","Height"]){
       const min=`layout.min${axis}`,max=`layout.max${axis}`
@@ -430,24 +433,28 @@ async function sizeLimits(){
       assert.equal(await minInput.getAttribute("aria-invalid"),"true")
       await minInput.press("Escape")
     }
+    await same(initial,"The existing size fits the new limits")
     if(owner===logo){
-      await chooseZoom(page,75)
       const handle=page.locator(`.design-selection[data-owner="${logo}"] [data-resize-handle="1,1"]`)
       const rect=await handle.boundingBox()
       assert.ok(rect)
       const point={x:rect.x+rect.width/2,y:rect.y+rect.height/2}
       const saved=await lease.journal()
+      const before=await readBounds(),beforePaint=await raster()
       await page.mouse.move(point.x,point.y)
       await page.mouse.down()
       await page.mouse.move(point.x+150,point.y+140,{steps:6})
-      await until(async()=>{const size=await readBounds();return size.width===upper && size.height===upper},
+      const draft=await until(async()=>{const box=await readBounds();return box.width===upper && box.height===upper && box},
         "Canvas resize clamps to the independent maxima")
+      await changed(beforePaint,"The capped drag visibly resizes the logo")
       assert.deepEqual(await lease.journal(),saved)
       await page.keyboard.press("Escape")
       await page.mouse.up()
-      await same(initial,"Cancel restores pre-gesture dimensions")
+      await same(beforePaint,"Cancel restores the pre-gesture raster")
+      const restored=await readBounds()
+      assert.deepEqual(restored,before,"Cancel restores the pre-gesture bounds")
       assert.deepEqual(await lease.journal(),saved)
-      evidence.checks.push({id:"size-limit-canvas",owner,savedMaximum:upper})
+      evidence.checks.push({id:"size-limit-canvas",owner,savedMaximum:upper,before,draft,restored})
     }
     for(const [index,field] of dimensions.entries()){
       const input=await control(field,dimensionLabels[index])
@@ -460,9 +467,9 @@ async function sizeLimits(){
         await same(prior,"Out-of-range sizing leaves Design unchanged")
         await input.press("Escape")
       }
-      await input.fill(String(upper))
+      await input.fill(String(size))
       const preview=await changed(prior,"Design previews the constrained dimension")
-      await transaction(owner,{[field]:upper},()=>input.press("Enter"))
+      await transaction(owner,{[field]:size},()=>input.press("Enter"))
       await same(preview,"The saved dimension matches its draft")
     }
     const sized=await changed(initial,"Sizes within the limits change the Design dimensions")
@@ -473,7 +480,7 @@ async function sizeLimits(){
     await same(sized,"Size limits and measured size survive reopen")
     for(const axis of ["Width","Height"]){
       const index=axis==="Width"?0:1
-      assert.equal(await (await control(dimensions[index],dimensionLabels[index])).inputValue(),expectedNumber(upper))
+      assert.equal(await (await control(dimensions[index],dimensionLabels[index])).inputValue(),expectedNumber(size))
       for(const [kind,value] of [["Min",lower],["Max",upper]]){
         const label=`${kind} ${axis}`,field=`layout.${kind.toLowerCase()}${axis}`
         assert.equal(await (await control(field,label)).inputValue(),expectedNumber(value))
@@ -482,7 +489,7 @@ async function sizeLimits(){
       }
     }
     for(const [index,field] of dimensions.entries())
-      await reset(owner,field,upper,{label:owner===logo?`Size ${dimensionLabels[index]}`:dimensionLabels[index]})
+      await reset(owner,field,size,{label:owner===logo?`Size ${dimensionLabels[index]}`:dimensionLabels[index]})
     await same(initial,"Sizing reset restores the captured dimensions")
     if(owner===cursor)await cursorSample("Off",false)
   }
@@ -758,6 +765,7 @@ async function previewSize(width,height){
 
 async function constraints(){
   await select(logo)
+  const starting=await lease.store(),initial=await raster()
   await search().fill("Constraints")
   const diagram=()=>panel().getByRole("group",{name:"Constraint diagram",exact:true})
   const unchanged=await lease.journal()
@@ -835,7 +843,26 @@ async function constraints(){
     await same(authored,"Redo preserves the current logo")
     observe(logo,field,editFacets,optionOrder(field))
   }
+  // Reset captures a new reference at the wider frame. Restore both axes and
+  // their saved references before the following image cases use this fixture.
+  let authored=await lease.store()
+  while(authored.cursor>starting.cursor){
+    const previous=authored
+    await button(page,"Undo").click()
+    authored=await until(async()=>{
+      const result=await lease.store()
+      assert.ok(result.revision<=previous.revision+1,"Each Undo publishes once")
+      return result.revision===previous.revision+1 && result
+    },"Undo the constraint fixture edit")
+    assert.equal(authored.cursor,previous.cursor-1)
+    await until(async()=>await surface().getAttribute("data-design-revision")===String(authored.revision),
+      "Publish the reverted constraints")
+  }
+  assert.equal(authored.cursor,starting.cursor)
+  assert.deepEqual(authored.overrides,starting.overrides)
+  assert.deepEqual(authored.originals,starting.originals)
   await previewSize(640,448)
+  await same(initial,"Undo restores the pre-constraint raster")
 }
 
 async function surfaces(){
@@ -1022,6 +1049,11 @@ try {
   }else if(path.parse(output).name==="cursor-flip-recovery")await transforms([sprite,shadow])
   else if(visibilityDiagnostic)await imageVisibility()
   else if(strokeReset)await strokeResetAfterReconnect()
+  else if(process.argv.includes("--size-limits")){
+    await previewSize(640,448)
+    await sizeLimits()
+    assert.deepEqual((await lease.store()).overrides,baseline.overrides)
+  }
   else await completeGeometry()
   await editor.close()
   assert.equal(evidence.gameplaySessionsStarted,0)

@@ -239,7 +239,7 @@
     },
     {
       "treatment": "Directly visible pair or strip",
-      "decision": "Constraints. Pair the five horizontal and vertical choices with a labelled keyboard-operable diagram. Distinguish mixed values from original placement and retain each axis reset. Hide these controls when the parent supplies placement through Auto Layout.",
+      "decision": "Place both five-mode dropdowns beside a labelled keyboard-operable diagram. Default to Left and Top. Show Mixed when selected values differ and reset both axes together. Hide the controls for children participating in Auto Layout.",
       "fields": [
         "layout.constraintX",
         "layout.constraintY"

@@ -180,13 +180,13 @@ All native commands require the trusted Studio top-level frame. Commands involvi
 | Journal commands | Contract |
 | --- | --- |
 | `set`, `set-fields`, `reset`, `replace-colour` | Supply the active field, owner or selection and applicable scope. Validate values, per-owner limits and dependent geometry or paint. Reset resolves the requested baseline. |
-| `reset-constraints` | Restore both responsive axes to the selected occurrence, selection or Shared Design baseline in one journal operation. The operation clears the corresponding captured references. |
+| `reset-constraints` | Set both responsive axes to Left and Top in one journal operation. An occurrence or selection with Design geometry captures its displayed box. A Shared Design records the changed axes and current references for its visible, editable inheriting uses. |
 | `rename`, `lock`, `language` | Validate the editor name, eligible lock transition or connected dictionary identity. Use the specific explicit reset value where supported. |
 | `behavior` | Resolve the registered action, matching target and trigger for each eligible owner. Design assignment records a binding without dispatching it. |
 | `move`, `resize`, `rotate-selection`, `resize-selection` | Apply validated transforms and measurements atomically to available owners in the current hierarchy. |
 | `hierarchy`, `order-selection`, `insert`, `delete`, `duplicate`, `copy-elements`, `paste` | Resolve parent, sibling index, placement, source-part ownership, preset and referenced resources. Copy reads a snapshot. Mutating operations validate the whole affected subtree. |
 | `shared-create`, `shared-duplicate`, `shared-rename`, `shared-delete`, `shared-apply`, `shared-detach` | Check definition kind, identity, name, current uses and owner eligibility before changing definitions or links. |
-| `shared-set`, `shared-set-fields`, `shared-reset`, `shared-replace-colour` | Validate the definition's property and the resolved values for linked owners. Preserve source and per-instance baselines for later reset. |
+| `shared-set`, `shared-set-fields`, `shared-reset`, `shared-replace-colour` | Validate the definition's property and the resolved values for linked owners. Preserve source and per-instance baselines for later reset. Responsive constraints also validate the captured revision, constraint ownership and parent-local reference. |
 | `image-import`, `image-replace`, `image-delete`, `image-restore` | Validate picked bytes before staging content. Resolve the asset and check current uses before removal. Restore addresses a replaced original. |
 | `undo`, `redo` | Require an available history entry at the current cursor. Replay its identified owner, values and dependent changes under the same transaction lock. |
 | `checkpoint-create` | Capture the current installation revision under a unique name. Reject a stale comparison or a full checkpoint registry. |

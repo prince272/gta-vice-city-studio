@@ -3625,6 +3625,81 @@ class AuthoringTransactions(unittest.TestCase):
         self.assertEqual(edit("redo")["sharedDesigns"], reset["sharedDesigns"])
         self.assertEqual(open_record(folder, identity)["history"][-1]["scope"], "shared")
 
+    def test_shared_constraint_reference_captures_preserve_inheritance_and_history(self):
+        from authoring import CONSTRAINT_BASIS, SHARED_CONSTRAINT_BASIS
+        identity = "shared-constraint-reference"
+        folder, edit = self.journal_fixture(identity)
+        horizontal, vertical = "layout.constraintX", "layout.constraintY"
+        parents = [edit("insert", parent=MAIN, preset="container")["history"][-1]["element"] for _ in range(3)]
+        first, second, offscreen = [
+            edit("insert", parent=parent, preset="container")["history"][-1]["element"] for parent in parents]
+        design = edit("shared-create", element=first, value="Shared frame")["history"][-1]["element"]
+        for owner in (first, second, offscreen):
+            revision = edit("shared-apply", element=owner, design=design)["revision"]
+        initial_bases = {owner: {horizontal: dict(parent=extent, offset=offset, sizeOffset=0)}
+                         for owner, extent, offset in zip((first, second, offscreen), (360, 480, 530), (0, 15, 23))}
+        right = edit("shared-set", design=design, field=horizontal, value=2,
+                     expectedRevision=revision, constraintBases=initial_bases)
+        for owner, axes in initial_bases.items():
+            self.assertEqual(right["sharedInherited"][owner][horizontal], 2)
+            self.assertEqual(right["sharedInherited"][owner][CONSTRAINT_BASIS[horizontal][0]], axes[horizontal]["parent"])
+            self.assertNotIn(SHARED_CONSTRAINT_BASIS, right["overrides"].get(owner, {}))
+        edit("shared-set", design=design, field=vertical, value=3)
+        local = edit("set", element=second, field=horizontal, value=4)
+        resets = {
+            first: {horizontal: dict(parent=560, offset=200, sizeOffset=0),
+                    vertical: dict(parent=320, offset=0, sizeOffset=75)},
+            second: {vertical: dict(parent=410, offset=3, sizeOffset=40)},
+        }
+        journal = folder / "installation.json"
+        before = journal.read_bytes()
+        with self.assertRaisesRegex(ValueError, "changed inherited constraints"):
+            edit("reset-constraints", design=design, expectedRevision=local["revision"],
+                 constraintBases={**resets, second: {**resets[second], horizontal: initial_bases[second][horizontal]}})
+        with self.assertRaisesRegex(ValueError, "Shared Design changed"):
+            edit("reset-constraints", design=design, expectedRevision=right["revision"], constraintBases=resets)
+        self.assertEqual(journal.read_bytes(), before)
+        reset = edit("reset-constraints", design=design, expectedRevision=local["revision"], constraintBases=resets)
+        event = reset["history"][-1]
+        self.assertEqual(reset["revision"], local["revision"] + 1)
+        self.assertEqual((event["command"], event["owners"], event["fields"]),
+                         ("reset-constraints", [first, second], [horizontal, vertical]))
+        self.assertEqual(reset["overrides"][second][horizontal], 4)
+        self.assertEqual(reset["sharedInherited"][offscreen][CONSTRAINT_BASIS[horizontal][0]], 530)
+        for owner, axes in resets.items():
+            for axis, basis in axes.items():
+                self.assertEqual(reset["sharedInherited"][owner][axis], 0)
+                self.assertEqual([reset["sharedInherited"][owner][key] for key in CONSTRAINT_BASIS[axis]], list(basis.values()))
+        self.assertEqual(edit("undo")["sharedInherited"], local["sharedInherited"])
+        self.assertEqual(edit("redo")["sharedInherited"], reset["sharedInherited"])
+        self.assertEqual(open_record(folder, identity)["overrides"][first][SHARED_CONSTRAINT_BASIS], resets[first])
+        released = edit("reset", element=second, field=horizontal, resetTarget="shared")
+        self.assertEqual(released["sharedInherited"][second][horizontal], 0)
+        self.assertEqual(released["sharedInherited"][second][CONSTRAINT_BASIS[horizontal][0]], 480)
+        edit("checkpoint-create", name="Shared references")
+        saved = open_record(folder, identity)
+        digest = saved["named-checkpoints"]["Shared references"]["snapshot"]
+        self.assertEqual(saved["design-snapshots"][digest]["runtime"][first][SHARED_CONSTRAINT_BASIS], resets[first])
+        with patch("authoring.verify_dictionary"):
+            duplicated = edit("duplicate", element=first)
+            clip = apply(folder.parent, dict(command="copy-elements", identity=identity,
+                                             revision=duplicated["revision"], elements=[first]))
+            pasted = edit("paste", parent=parents[0], clipboard=clip)
+            detached = edit("shared-detach", element=first)
+        copied_owners = [event["history"][-1]["element"] for event in (duplicated, pasted)]
+        for owner in copied_owners:
+            record = open_record(folder, identity)["overrides"][owner]
+            self.assertEqual(record[CONSTRAINT_BASIS[horizontal][0]], 560)
+            self.assertNotIn(SHARED_CONSTRAINT_BASIS, record)
+            self.assertNotIn("core.shared", record)
+        self.assertEqual(detached["overrides"][first][horizontal], 0)
+        self.assertEqual(detached["overrides"][first][CONSTRAINT_BASIS[horizontal][0]], 560)
+        self.assertNotIn(SHARED_CONSTRAINT_BASIS, open_record(folder, identity)["overrides"][first])
+        alternate = edit("shared-duplicate", design=design, value="Alternate frame")["history"][-1]["element"]
+        switched = edit("shared-apply", element=second, design=alternate)
+        self.assertNotIn(CONSTRAINT_BASIS[horizontal][0], switched["sharedInherited"][second])
+        self.assertNotIn(SHARED_CONSTRAINT_BASIS, open_record(folder, identity)["overrides"][second])
+
     @staticmethod
     def previous_layout_bytes(state):
         """Build a schema-2 fixture from a normal journal using only the former modes."""

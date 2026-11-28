@@ -997,10 +997,15 @@ type ReplaceColourCommand={command:"replace-colour";elements:string[];expectedRe
   ({value:Rgba8}|{resetTarget:"baseline"|"shared"})
 type SharedReplaceColourCommand={command:"shared-replace-colour";design:string;sample:AppearanceSample;source:Rgba8;fields:AppearanceField[]} &
   ({value:Rgba8}|{resetTarget:"baseline"})
+type SharedConstraintReferences={
+  constraintBases?:Record<string,Partial<Record<typeof layoutConstraintX|typeof layoutConstraintY,import("./layout-constraints").ConstraintBasis>>>
+  expectedRevision?:number
+}
 export type EditCommand = {command:"checkpoint-create"|"checkpoint-remove"|"checkpoint-rollback";name:string;expectedRevision:number} |
   ({command:"reset-constraints";constraintBases?:Record<string,
     Record<typeof layoutConstraintX|typeof layoutConstraintY,import("./layout-constraints").ConstraintBasis>>} &
-    ({element:string}|{elements:string[];expectedRevision:number}|{design:string})) |
+    ({element:string}|{elements:string[];expectedRevision:number})) |
+  ({command:"reset-constraints";design:string} & SharedConstraintReferences) |
   {command:"set";element:string;field:SkinResource;value:string;measurement?:SizeMeasurement} |
   ({command:"set";field:"behavior.setting";value:string;expectedRevision:number;measurements?:Record<string,SizeMeasurement>} &
     ({element:string;measurement?:SizeMeasurement}|{elements:string[]})) |
@@ -1015,7 +1020,7 @@ export type EditCommand = {command:"checkpoint-create"|"checkpoint-remove"|"chec
   {command:"shared-rename";design:string;value:string} |
   {command:"shared-duplicate";design:string;value:string} |
   {command:"shared-delete";design:string} |
-  ({command:"shared-set";design:string;language?:string;field:SourceStyleField|SharedCaptionField|SharedImageField|ContainerField|PolygonField;value:number|string|Rgba8|null} & SharedButtonMeasurements) |
+  ({command:"shared-set";design:string;language?:string;field:SourceStyleField|SharedCaptionField|SharedImageField|ContainerField|PolygonField;value:number|string|Rgba8|null} & SharedButtonMeasurements & SharedConstraintReferences) |
   ({command:"shared-reset";design:string;language?:string;field:SourceStyleField|SharedCaptionField|SharedImageField|ContainerField|PolygonField} & SharedButtonMeasurements) |
   {command:"set";element:string;field:typeof runtimeCondition;value:typeof settledMenuCondition|null;measurement?:SizeMeasurement} |
   {command:"set";elements:string[];expectedRevision:number;field:typeof runtimeCondition;value:typeof settledMenuCondition|null} |

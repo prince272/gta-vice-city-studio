@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import {button,designRaster,until} from "./stopped-editor.mjs"
-import {assertBox,constraintJourney,horizontal,label,main,response,vertical} from "./constraint-journey.mjs"
+import {assertBox,assertSharedConstraintReferences,constraintJourney,horizontal,label,main,response,vertical} from "./constraint-journey.mjs"
 
 const journey=constraintJourney(process.argv[2],"caption-constraints-profile")
 const {evidence,editor,lease,tree,field,search,select,open,size,bounds,controlText,diagramValue,visual,commit,choose,list,resetAll,insert,observe}=journey
@@ -103,20 +103,53 @@ async function sharedCaptions(){
   await commit("Link the third row","shared-apply",()=>button(page,"Apply Shared Design").click())
   await button(page,"Edit Shared").click();await search("Constraints")
   for(const id of axes){
+    const beforeOpen=await lease.journal()
     await list(id)
+    assert.deepEqual(await lease.journal(),beforeOpen)
     for(const mode of [1,2,3,4,0]){
       const after=await choose(id,mode,"shared-set",mode===0)
       assert.equal(after.sharedDesigns[design].fields[id],mode)
       assert.equal(after.overrides[rows[2]]["core.shared"],design)
       assert.equal(after.overrides[rows[2]][id],undefined)
     }
-    observe(rows[2],id,"shared-definition",["control","effective-value","setter","single-commit","sibling-preserved","cancel","scoped-reset"])
   }
-  await choose(horizontal,4,"shared-set");await choose(vertical,4,"shared-set")
+  await choose(horizontal,2,"shared-set");await choose(vertical,2,"shared-set")
+  await size(1280,720)
+  const owner=rows[2],moved=await bounds(owner),beforeScale=await lease.store()
+  const changeMode=await choose(horizontal,4,"shared-set")
+  assertBox(await bounds(owner),moved,"Changing a shared axis preserves the current linked caption")
+  assertSharedConstraintReferences(beforeScale,changeMode,[owner],{[horizontal]:1280})
+  const verticalScale=await choose(vertical,4,"shared-set")
+  assertSharedConstraintReferences(changeMode,verticalScale,[owner],{[vertical]:720})
+  await size(1920,1080)
+  const resized=await bounds(owner)
+  assertBox(resized,response(response(moved,horizontal,4,1280,1920),vertical,4,720,1080),"The shared change responds proportionally to resizing")
   const resetBoth=await resetAll()
-  for(const id of axes)assert.equal(resetBoth.sharedDesigns[design].fields[id]??0,0)
+  assertSharedConstraintReferences(verticalScale,resetBoth,[owner],{[horizontal]:1920,[vertical]:1080})
+  for(const id of axes){
+    assert.equal(resetBoth.sharedDesigns[design].fields[id]??0,0)
+    assert.equal(resetBoth.overrides[owner][id],undefined)
+    assert.equal(await controlText(id),label(id).startsWith("Horizontal")?"Left":"Top")
+  }
+  assertBox(await bounds(owner),resized,"Reset preserves the current linked caption")
+  const undone=await commit("Undo the shared constraint reset","reset-constraints",()=>button(page,"Undo").click(),-1)
+  assert.deepEqual(undone.overrides,verticalScale.overrides)
+  assert.deepEqual(undone.sharedDesigns,verticalScale.sharedDesigns)
+  assert.equal(await controlText(horizontal),"Scale")
+  assertBox(await bounds(owner),resized,"Undo restores shared modes and their references together")
+  const redone=await commit("Redo the shared constraint reset","reset-constraints",()=>button(page,"Redo").click())
+  assert.deepEqual(redone.overrides,resetBoth.overrides)
+  assert.deepEqual(redone.sharedDesigns,resetBoth.sharedDesigns)
+  assertBox(await bounds(owner),resized,"Redo restores shared defaults and their references together")
+  evidence.checks.push({id:"shared-responsive-pose",owner,moved,resized})
   await button(page,"Editing Scope").click()
   await page.getByRole("menuitemradio",{name:"This Screen",exact:true}).click()
+  const saved=await lease.journal(),restoredRaster=await raster()
+  await editor.close();await open();await size(1920,1080);await select(owner)
+  assert.deepEqual(await lease.journal(),saved)
+  assertBox(await bounds(owner),resized,"Reopen preserves the shared constraint reference")
+  await until(async()=>await raster()===restoredRaster,"Reopen preserves the shared reset raster")
+  for(const id of axes)observe(owner,id,"shared-definition",facets)
 }
 
 await journey.run(async()=>{

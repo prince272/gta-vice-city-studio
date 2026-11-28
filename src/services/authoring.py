@@ -497,6 +497,7 @@ SELECTION_FIELDS.update(STATION_STYLE_FIELDS)
 SHARED_LINK = "core.shared"
 SHARED_BASELINE = "core.sharedBaseline"
 SHARED_FIXED_SIZE = "core.sharedFixedSize"
+SHARED_CONSTRAINT_BASIS = "core.sharedConstraintBasis"
 SHARED_FIELDS = {FONT_FACE, FONT_SIZE, FONT_SCALE_X, *STATE_FONT_FIELDS}
 SHARED_BUTTON_FIELDS = (BUTTON_NUMBERS.keys() | BUTTON_RESOURCES | BUTTON_COLOURS |
                         BUTTON_STATE_BASE.keys() | {TEXT_COLOUR, *CAPTION_EFFECT_COLOURS})
@@ -1016,13 +1017,17 @@ def inherited_fields(definitions, local, owner):
             eligible.update(RESOURCE_CAPTION_FIELDS)
         return {field: value for field, value in fields.items()
                 if field in eligible and field not in local and field not in pinned}
-    return {field: value for field, value in fields.items() if field not in local and field not in pinned and field not in HELPER_FIELDS and field not in TOGGLE_FIELDS and field not in VALUE_LAYOUT
+    inherited = {field: value for field, value in fields.items() if field not in local and field not in pinned and field not in HELPER_FIELDS and field not in TOGGLE_FIELDS and field not in VALUE_LAYOUT
             and (definition.get("kind") not in VISUAL_STATE_FIELDS or field not in VISUAL_STATE_FIELDS[definition["kind"]]
                  or visual_state_field(owner, local.get(INSTANCE, {}).get("preset"), field))
             and (field not in FREE_IMAGE_LAYOUT or field in numbers)
             and (field not in {*PADDING, CAPTION_OVERFLOW, *CAPTION_TRANSFORMS} or field in numbers)
             and (owner not in SOURCE_FONT_OWNERS or field not in TEXT_FIELDS | CAPTION_POSITION | CAPTION_SIZE | SHARED_CAPTION_LAYOUT_FIELDS | CAPTION_EFFECT_FIELDS | {TEXT_COLOUR, OPACITY, FONT_SCALE_X})
             and (field not in HEADING_PASS or heading_pass_owner(owner, local))}
+    for field, basis in local.get(SHARED_CONSTRAINT_BASIS, {}).items():
+        if field in inherited:
+            inherited.update(constraint_reference_values(field, basis))
+    return inherited
 
 
 def shared_font_value(element, field, value, preset, *, authored=False):
@@ -1668,6 +1673,7 @@ def shared_edit(request, state, root, dictionaries):
         if command == "shared-detach":
             detached = {**inherited_fields(definitions, local, owner), **local}
             detached.pop(SHARED_FIXED_SIZE, None)
+            detached.pop(SHARED_CONSTRAINT_BASIS, None)
             if kind in ("caption","button-caption"):
                 detached.update(resolved_caption_content(state,owner,local))
                 detached.pop(SHARED_CAPTION_KEY,None)
@@ -1689,6 +1695,7 @@ def shared_edit(request, state, root, dictionaries):
                 linked = reserve_caption_key(state,owner,linked,definitions[design],dictionaries()[1])
             if local.get(SHARED_LINK) != design:
                 linked.pop(SHARED_FIXED_SIZE, None)
+                linked.pop(SHARED_CONSTRAINT_BASIS, None)
             if kind in ("caption","button-caption") and definitions[design]["fields"].get(SIZING) == FIXED:
                 linked = freeze_shared_caption_size(request,state,owner,linked)
             if kind == "image" and shared_image_target(owner, SIZING):
@@ -2054,6 +2061,55 @@ def validate_constraint_basis(basis):
             raise ValueError("The constraint parent or box offset is outside its supported range.")
 
 
+def constraint_reference_values(field, basis):
+    return dict(zip(CONSTRAINT_BASIS[field], (basis["parent"], basis["offset"], basis["sizeOffset"]), strict=True))
+
+
+def validate_constraint_axes(axes, fields):
+    if not isinstance(axes, dict) or not axes or not axes.keys() <= fields:
+        raise ValueError("Supply one constraint reference per edited axis.")
+    for basis in axes.values():
+        validate_constraint_basis(basis)
+
+
+def shared_constraint_placements(request, state, design, before, after):
+    captures = request.get("constraintBases")
+    if captures is None:
+        return {}
+    if request.get("expectedRevision") != state["revision"]:
+        raise ValueError("The Shared Design changed. Review its active uses before editing constraints.")
+    axes = LAYOUT_CONSTRAINTS.keys() if request["command"] == "reset-constraints" else {request["field"]}
+    definitions = state["sharedDesigns"]
+    prior_definitions, next_definitions = {**definitions, design: before}, {**definitions, design: after}
+    changes, views = {}, {}
+    for owner, references in captures.items():
+        local = state["overrides"].get(owner, {})
+        if local.get(SHARED_LINK) != design:
+            raise ValueError("Choose uses linked to this Shared Design.")
+        screen = owner_screen(owner)
+        if screen not in views:
+            views[screen] = hierarchy_projection(state, screen)
+        parents = views[screen]["parents"]
+        if lock_owner(owner, state.get("editor", {}), parents):
+            raise ValueError("Unlock the use before preserving its constraint geometry.")
+        instance = local.get(INSTANCE)
+        original = creation_defaults(instance) if instance else state["originals"].get(owner, {})
+        inherited_before = inherited_fields(prior_definitions, local, owner)
+        inherited_after = inherited_fields(next_definitions, local, owner)
+        effective_before = {**original, **inherited_before, **local}
+        if (container_layout(state, parents.get(owner)).get(FLOW, FREE) != FREE
+                and effective_before.get(ABSOLUTE) != 1):
+            raise ValueError("Use Ignore Auto Layout before preserving this use's constraint geometry.")
+        affected = {field for field in axes if field in inherited_after
+                    and effective_before.get(field, CONSTRAINT_START) != inherited_after[field]}
+        if references.keys() != affected:
+            raise ValueError("Supply references for exactly the changed inherited constraints.")
+        updated = {**local, SHARED_CONSTRAINT_BASIS: {**local.get(SHARED_CONSTRAINT_BASIS, {}), **references}}
+        if updated != local:
+            changes[owner] = dict(before=local, after=updated)
+    return changes
+
+
 def constraint_edit(request, before, original, inherited, *, linked, preset, refresh_constraint_reference):
     element, field, command = request["element"], request["field"], request["command"]
     if field not in numeric_fields(element, preset):
@@ -2081,7 +2137,7 @@ def constraint_edit(request, before, original, inherited, *, linked, preset, ref
     capture = request.get("constraintBasis", {}).get(element)
     if capture is not None:
         validate_constraint_basis(capture)
-        values.update(zip(basis_fields, (capture["parent"], capture["offset"], capture["sizeOffset"]), strict=True))
+        values.update(constraint_reference_values(field, capture))
     if linked or capture is not None or mode != original.get(field):
         values[field] = mode
     else:
@@ -5096,7 +5152,7 @@ def state_for_ui(state):
                           **({"caption":local[TEXT_CAPTION]} if TEXT_CAPTION in local else {})}
                    for owner,local in state["overrides"].items() if owner in caption_originals}
     reference_fields = FOCUS_REFERENCES | {RUNTIME_CONDITION}
-    geometry=lambda field: field not in TEXT_FIELDS and field not in (INSTANCE, LOCAL_WORDING, SHARED_CAPTION_KEY, TEXT_CAPTION, TEXT_LANGUAGE_MODES, FONT_FACE, SHARED_LINK, SHARED_BASELINE, SHARED_FIXED_SIZE, FOCUS_ORDER, SETTING_FIELD) and field not in reference_fields and field not in STATE_FONT_FACES and field not in APPEARANCE_FIELDS and field not in BEHAVIOR_FIELDS and field not in RESOURCE_FIELDS
+    geometry=lambda field: field not in TEXT_FIELDS and field not in (INSTANCE, LOCAL_WORDING, SHARED_CAPTION_KEY, TEXT_CAPTION, TEXT_LANGUAGE_MODES, FONT_FACE, SHARED_LINK, SHARED_BASELINE, SHARED_FIXED_SIZE, SHARED_CONSTRAINT_BASIS, FOCUS_ORDER, SETTING_FIELD) and field not in reference_fields and field not in STATE_FONT_FACES and field not in APPEARANCE_FIELDS and field not in BEHAVIOR_FIELDS and field not in RESOURCE_FIELDS
     hierarchies = document_hierarchies(state)
     parents = {key: parent for view in hierarchies.values() for key, parent in view["parents"].items()}
     selection_paints = {}
@@ -5354,7 +5410,7 @@ def verify_catalogued_record(state, identity):
             source_owner = item.get("source")
         if not snapshot and preset == "container" and values.keys() - (
                 PRESET_NUMBERS[preset].keys() | SHARED_CONTAINER_FIELDS | CONSTRAINT_BASIS_FIELDS
-                | {INSTANCE, SHARED_LINK, SHARED_BASELINE, RUNTIME_CONDITION}):
+                | {INSTANCE, SHARED_LINK, SHARED_BASELINE, SHARED_CONSTRAINT_BASIS, RUNTIME_CONDITION}):
             raise ValueError("Invalid Container property.")
         if values.keys() & CONSTRAINT_BASIS_FIELDS:
             for field, (reference, offset, size) in CONSTRAINT_BASIS.items():
@@ -5405,6 +5461,11 @@ def verify_catalogued_record(state, identity):
                     raise ValueError("Invalid captured caption dimensions.")
                 for axis,length in value.items():
                     validate_number(element,axis,length,preset)
+            elif key == SHARED_CONSTRAINT_BASIS and not snapshot:
+                validate_constraint_axes(value, LAYOUT_CONSTRAINTS.keys() & numeric_fields(element, preset).keys()
+                                         & shared_fields(shared_kind(element, preset)))
+                if SHARED_LINK not in values:
+                    raise ValueError("Shared constraint references require a definition link.")
             elif key == SHARED_BASELINE and not snapshot:
                 kind = shared_kind(element, preset)
                 supported = shared_fields(kind)
@@ -5799,6 +5860,8 @@ def verify_catalogued_record(state, identity):
                 event.get("command") != "reset" or event["resetTarget"] != "baseline"):
             raise ValueError("A caption Text Mode can only reset to its own baseline.")
         constraint_reset = event.get("command") == "reset-constraints"
+        shared_constraint_change = scope == "shared" and (constraint_reset or
+            event.get("command") == "shared-set" and event.get("field") in LAYOUT_CONSTRAINTS)
         if constraint_reset and (scope not in ("runtime", "shared") or event.get("fields") != list(LAYOUT_CONSTRAINTS)
                                  or "field" in event or "resetTarget" in event):
             raise ValueError("Invalid Constraints reset history.")
@@ -5828,6 +5891,7 @@ def verify_catalogued_record(state, identity):
                             and element in RADIO_IMAGES and key in RADIO_IMAGES
                          or scope == "runtime" and event.get("command") == "replace-colour" and key == element == RADIO_OWNER
                          or (scope == "editor" or colour_fields is not None) and key in PARENTS and has_menu_editor_flags(key) and key.split("/")[0] == element.split("/")[0]
+                         or shared_constraint_change and key in PARENTS and LAYOUT_CONSTRAINTS.keys() <= FIELDS.get(key, {}).keys()
                          or constraint_reset and scope == "runtime" and key in PARENTS
                          and LAYOUT_CONSTRAINTS.keys() <= FIELDS.get(key, {}).keys() and owner_screen(key) == owner_screen(element)
                          or scope == "runtime" and event.get("command") in ("set", "reset") and
@@ -5881,6 +5945,12 @@ def verify_catalogued_record(state, identity):
                         or SHARED_CAPTION_KEY in pair["before"] or SHARED_CAPTION_KEY not in pair["after"]
                         for pair in related.values())):
                 raise ValueError("Invalid shared caption key history.")
+        elif shared_constraint_change and related:
+            if (not isinstance(related, dict) or owners != list(related)
+                    or any(not isinstance(pair, dict) or not isinstance(pair.get("before"), dict)
+                           or not isinstance(pair.get("after"), dict) or pair["before"].get(SHARED_LINK) != element
+                           or pair["after"].get(SHARED_LINK) != element for pair in related.values())):
+                raise ValueError("Invalid Shared Constraints use history.")
         elif scope == "shared" and related:
             if (event["command"] not in ("shared-set","shared-reset") or event.get("field") != SIZING
                     or after.get("kind") not in ("caption","button-caption") or after["fields"].get(SIZING) != FIXED
@@ -5902,14 +5972,15 @@ def verify_catalogued_record(state, identity):
         if relation_scope == "editor":
             geometry_fields = {event["field"]}
             verify_changed_fields(before, after, geometry_fields, event["field"])
-        if constraint_reset:
+        if shared_constraint_change:
+            geometry_field = set(LAYOUT_CONSTRAINTS) if constraint_reset else {event["field"]}
+            verify_changed_fields(before, after, {"fields"}, geometry_field)
+            verify_changed_fields(before.get("fields"), after.get("fields"), geometry_field, geometry_field)
+            geometry_fields = {SHARED_CONSTRAINT_BASIS}
+        elif constraint_reset:
             geometry_field = set(LAYOUT_CONSTRAINTS)
-            if scope == "shared":
-                verify_changed_fields(before, after, {"fields"}, geometry_field)
-                verify_changed_fields(before.get("fields"), after.get("fields"), geometry_field, geometry_field)
-            else:
-                geometry_fields = geometry_field | CONSTRAINT_BASIS_FIELDS | {SHARED_BASELINE}
-                verify_changed_fields(before, after, geometry_fields, geometry_field, element)
+            geometry_fields = geometry_field | CONSTRAINT_BASIS_FIELDS | {SHARED_BASELINE}
+            verify_changed_fields(before, after, geometry_fields, geometry_field, element)
         if event.get("command") in ("move", "rotate-selection", "resize-selection") and scope == "runtime":
             if event["command"] == "move":
                 geometry_fields.update(ROW_FLOW_FIELDS)
@@ -5978,6 +6049,14 @@ def verify_catalogued_record(state, identity):
             prior, following = pair["before"], pair["after"]
             saved_fields(placed, prior, relation_scope, historical_designs)
             saved_fields(placed, following, relation_scope, historical_designs)
+            if shared_constraint_change:
+                previous_refs = prior.get(SHARED_CONSTRAINT_BASIS, {})
+                following_refs = following.get(SHARED_CONSTRAINT_BASIS, {})
+                changed_refs = {key for key in previous_refs.keys() | following_refs.keys()
+                                if previous_refs.get(key) != following_refs.get(key)}
+                changed_modes = {key for key in geometry_field if before["fields"].get(key) != after["fields"].get(key)}
+                if not changed_refs <= changed_modes or not changed_refs <= following_refs.keys():
+                    raise ValueError("Shared Constraints history changed an unrelated coordinate reference.")
             if placed in RADIO_IMAGES and event.get("field") == IMAGE_SOURCE and event["command"] in ("set","reset"):
                 local_field = image_source_field(placed)
                 verify_changed_fields(prior,following,{local_field,SHARED_BASELINE},local_field)
@@ -7371,15 +7450,20 @@ def validate_edit_request(request):
             raise ValueError("Choose one element, selection, or Shared Design to reset its constraints.")
     if "constraintBases" in request:
         captures = request["constraintBases"]
-        owners = request.get("elements", [request.get("element")])
-        if (command != "reset-constraints" or "design" in request or not isinstance(captures, dict)
-                or captures.keys() != set(owners)):
-            raise ValueError("Supply the constraint references for every edited element.")
-        for axes in captures.values():
-            if not isinstance(axes, dict) or axes.keys() != LAYOUT_CONSTRAINTS.keys():
+        if not isinstance(captures, dict) or not captures or not all(isinstance(owner, str) for owner in captures):
+            raise ValueError("Supply constraint references by element.")
+        if request.get("design") and (command == "reset-constraints" or
+                                     command == "shared-set" and request.get("field") in LAYOUT_CONSTRAINTS):
+            fields = LAYOUT_CONSTRAINTS.keys() if command == "reset-constraints" else {request["field"]}
+        else:
+            owners = request.get("elements", [request.get("element")])
+            if command != "reset-constraints" or captures.keys() != set(owners):
+                raise ValueError("Supply the constraint references for every edited element.")
+            fields = LAYOUT_CONSTRAINTS.keys()
+            if any(not isinstance(axes, dict) or axes.keys() != fields for axes in captures.values()):
                 raise ValueError("Supply one constraint reference per axis.")
-            for capture in axes.values():
-                validate_constraint_basis(capture)
+        for axes in captures.values():
+            validate_constraint_axes(axes, fields)
     if command in ("set", "shared-set", "shared-reset") and not request.get("field"):
         raise ValueError("Choose a property to edit.")
     per_owner_faces = (command == "set" and "elements" in request and "faceValues" in request
@@ -7871,6 +7955,8 @@ def apply(root, request, on_write=None):
             if request.get("element") in PROMPT_RESOURCES:
                 raise ValueError("Apply the Shared Design to the source prompt.")
             scope, element, before, values = shared_edit(request, state, root, dictionaries)
+            if scope == "shared" and (command == "reset-constraints" or command == "shared-set" and field in LAYOUT_CONSTRAINTS):
+                placements = shared_constraint_placements(request, state, element, before, values)
             if command in ("shared-apply","shared-detach") and element in STANDARD_PRESENTATION["conditionalCaptionKeys"]:
                 staged={**state, "overrides":dict(state["overrides"])}
                 for resource,(parent, _) in PROMPT_RESOURCES.items():
