@@ -1,7 +1,11 @@
 import assert from "node:assert/strict"
+import {execFile} from "node:child_process"
 import fs from "node:fs/promises"
 import path from "node:path"
+import {fileURLToPath} from "node:url"
+import {promisify} from "node:util"
 import {button, chooseZoom, designRaster, editorFailure, elementOption, privateAuthoringLease, stoppedEditor, until} from "./stopped-editor.mjs"
+import {canvasInteraction, dragRotation, expectRotationHover, rotationCorner, rotationEndpoint, rotationGeometry, rotationSample} from "./rotation-gesture.mjs"
 
 const output = path.resolve(process.argv[2])
 const evidence = {checks: [], outcome: "Failed"}
@@ -22,9 +26,12 @@ async function single(id) {
   return outline.boundingBox()
 }
 async function gripCenter(direction) {
-  const box=await handles().and(page.locator('[data-resize-handle="'+direction+'"]')).boundingBox()
+  const box=await resizeGrip(direction).boundingBox()
   assert.ok(box,"The selected image exposes its "+direction+" resize grip")
   return {x:box.x+box.width/2,y:box.y+box.height/2}
+}
+function resizeGrip(direction){
+  return handles().and(page.locator('[data-resize-handle="'+direction+'"]'))
 }
 async function selectedImageCenter() {
   const [first,opposite]=await Promise.all([gripCenter("-1,-1"),gripCenter("1,1")])
@@ -36,6 +43,155 @@ function matches(a, b) {
 function check(name, passed, actual, expected) {
   evidence.checks.push({name, passed: Boolean(passed), actual, expected})
 }
+const resizeDirections=["ew-resize","nwse-resize","ns-resize","nesw-resize"]
+const rotationImage=/^url\("([^"]+)"\) 12 12, default$/
+
+async function cursorAt(page,point){
+  return page.evaluate(({x,y})=>{
+    const node=document.elementFromPoint(x,y)
+    return node && getComputedStyle(node).cursor
+  },point)
+}
+
+async function hoverCursor(page,point,expected){
+  await page.mouse.move(point.x,point.y)
+  return until(async()=>{
+    const actual=await cursorAt(page,point)
+    return (expected instanceof RegExp?expected.test(actual):actual===expected) && actual
+  },`Show ${expected} at ${point.x}, ${point.y}`)
+}
+
+async function cornerCursors(page,layout){
+  const corners=[]
+  for(const [index,point] of layout.points.entries()){
+    const vectors=[layout.points[(index+1)%4],layout.points[(index+3)%4]].map(({corner})=>{
+      const x=point.corner.x-corner.x,y=point.corner.y-corner.y,span=Math.hypot(x,y)
+      return {x:x/span,y:y/span}
+    })
+    const [first,second]=vectors
+    const sectors=Math.atan2(first.y+second.y,first.x+second.x)*180/Math.PI/45
+    const artwork=await hoverCursor(page,point,rotationImage)
+    const svg=decodeURIComponent(rotationImage.exec(artwork)[1].split(",")[1])
+    const facing=Number(/rotate\(([-\d.]+) 12 12\)/.exec(svg)?.[1])-90
+    assert.equal((facing+360)%360,((Math.round(sectors)*45)+360)%360,
+      "Rotation artwork follows the transformed exterior direction")
+    corners.push(artwork)
+  }
+  assert.equal(new Set(corners).size,4,"Each visible rotation corner has distinct artwork")
+  return corners
+}
+
+async function gripCursors(page,layout){
+  const [origin,right,,bottom]=layout.points.map(point=>point.corner)
+  const unit=point=>{
+    const x=point.x-origin.x,y=point.y-origin.y,length=Math.hypot(x,y)
+    return {x:x/length,y:y/length}
+  }
+  const horizontal=unit(right),vertical=unit(bottom)
+  const grips=[]
+  for(const hy of [-1,0,1]){
+    for(const hx of [-1,0,1]){
+      if(!hx && !hy)continue
+      const handle=`${hx},${hy}`
+      const x=hx*horizontal.x+hy*vertical.x,y=hx*horizontal.y+hy*vertical.y
+      const cursor=resizeDirections[(Math.round(Math.atan2(y,x)*4/Math.PI)+8)%4]
+      await resizeGrip(handle).hover()
+      const point=await gripCenter(handle)
+      let observed
+      try{
+        await until(async()=>{
+          observed=await resizeGrip(handle).evaluate((node,{x,y})=>({
+            hit:node===document.elementFromPoint(x,y),cursor:getComputedStyle(node).cursor,
+            mode:node.closest(".viewport")?.dataset.canvasInteraction,
+          }),point)
+          return observed.hit && observed.cursor===cursor && observed.mode==="resize"
+        },`Show ${cursor} on ${handle} with resize priority`)
+      }catch(error){
+        evidence.resizeCursorMismatch={handle,point,expected:cursor,observed}
+        throw error
+      }
+      grips.push({handle,point,cursor})
+    }
+  }
+  return grips
+}
+
+async function captureVisibleCursors(page,layout,grips){
+  const points=layout.points.map(({x,y},index)=>[`rotate-${index+1}`,x,y])
+  for(const cursor of resizeDirections){
+    const {point:{x,y}}=grips.find(grip=>grip.cursor===cursor)
+    points.push([cursor,x,y])
+  }
+  const width=await page.evaluate(()=>innerWidth)
+  const helper=fileURLToPath(new URL("./native_cursor.py",import.meta.url))
+  const {stdout}=await promisify(execFile)("python",[helper,String(await editor.processId()),String(width),
+    path.dirname(output),JSON.stringify(points)],{timeout:15000,windowsHide:true})
+  const report=JSON.parse(stdout)
+  evidence.nativeCursor=report
+  if(report.status==="PASS"){
+    const samples=Object.values(report.samples)
+    const rotation=samples.slice(0,4)
+    assert.equal(samples.length,points.length)
+    assert.equal(new Set(rotation.map(sample=>sample.sha256)).size,4,"Windows paints four different rotation cursors")
+    assert.equal(new Set(samples.slice(4).map(sample=>sample.sha256)).size,4,"Windows paints four different resize directions")
+    for(const {hotspot,width,height} of rotation){
+      assert.equal(hotspot[0],hotspot[1],"The rotation hotspot remains centered on both axes")
+      assert.ok(hotspot[0]>0 && hotspot[0]<Math.min(width,height),"The hotspot falls inside the visible Windows cursor")
+    }
+    check("Windows cursor bitmaps and hotspots are observed on the actual pointer",true,report,"four rotation and four resize bitmaps")
+  }
+}
+
+async function verifyTransformedCursors(page,lease){
+  const surface=page.locator("canvas.design-surface")
+  const panel=page.getByRole("region",{name:"Selected properties"})
+  const search=panel.getByLabel("Search Properties")
+  const angle=panel.getByLabel("Rotation",{exact:true})
+  const flip=panel.getByRole("switch",{name:"Flip Horizontally",exact:true})
+  await chooseZoom(page,50)
+  await single(logo)
+  await search.fill("Rotation")
+  const original=Number(await angle.inputValue())
+  async function publish(edit){
+    const before=await lease.store()
+    await edit()
+    const revision=await until(async()=>{
+      const current=await lease.store()
+      return current.revision===before.revision+1 && current.revision
+    },"Save the cursor geometry fixture")
+    await until(async()=>await surface.getAttribute("data-design-revision")===String(revision),"Paint the cursor geometry fixture")
+  }
+  async function setAngle(value){
+    if(Number(await angle.inputValue())===value)return
+    await publish(async()=>{await angle.fill(String(value));await angle.press("Enter")})
+  }
+  const tested=[]
+  for(const value of [0,15,30,45,60,90,135,180,225,270,315,359,-45,360]){
+    evidence.step=`Check cursor geometry at ${value} degrees`
+    await setAngle(value)
+    let layout=await rotationGeometry(page)
+    if(layout.points.some(point=>!point.available)){
+      await chooseZoom(page,25)
+      layout=await rotationGeometry(page)
+    }
+    await cornerCursors(page,layout)
+    await gripCursors(page,layout)
+    tested.push(value)
+  }
+  await setAngle(45)
+  await search.fill("Flip Horizontally")
+  await publish(()=>flip.press("Space"))
+  assert.equal(await flip.getAttribute("aria-checked"),"true")
+  const reflected=await rotationGeometry(page)
+  await cornerCursors(page,reflected)
+  await gripCursors(page,reflected)
+  await publish(()=>flip.press("Space"))
+  await search.fill("Rotation")
+  await setAngle(original)
+  check("Cursor directions follow transformed nested image geometry",true,{angles:tested,reflected:true},
+    "four rotation corners and eight resize grips at each angle and after reflection")
+}
+
 async function dragHandle(locator, dx, dy) {
   const b=await locator.boundingBox()
   assert.ok(b)
@@ -46,6 +202,85 @@ async function dragHandle(locator, dx, dy) {
   await page.mouse.down()
   await page.mouse.move(x+dx,y+dy,{steps:5})
   return {x,y,endX:x+dx,endY:y+dy}
+}
+async function verifyCornerRotation(page,lease,angle,surface){
+  await chooseZoom(page,75)
+  const layout=await rotationGeometry(page),far=await rotationGeometry(page,27)
+  assert.ok(layout.points.every(point=>point.available),"Four unoccluded corners are available at 75%")
+  const corners=await cornerCursors(page,layout)
+  const grips=await gripCursors(page,layout)
+  await captureVisibleCursors(page,layout,grips)
+  for(const point of far.points.filter(point=>point.available))await expectRotationHover(page,point,false)
+  const handle=page.locator('[data-resize-handle="-1,-1"]:visible')
+  const grip=await gripCenter("-1,-1")
+  await page.mouse.move(grip.x,grip.y)
+  assert.ok(await handle.evaluate((node,{x,y})=>node.contains(document.elementFromPoint(x,y)),grip))
+  await until(async()=>(await canvasInteraction(page))!=="rotate","Resize grip retains priority over the rotation zone")
+  assert.equal(await page.locator('.design-rotation-handle, .design-rotation-stem, button[aria-label="Rotate selection"]').count(),0)
+  const start=await rotationCorner(page,0),before=await lease.journal(),pixels=await designRaster(page)
+  const initial=Number(await angle.inputValue())
+  assert.equal(initial,0)
+  const saved=await lease.store()
+  const dimensions={...saved.originals[logo],...saved.overrides[logo]}
+  const [leading,across,,below]=layout.points.map(point=>point.corner)
+  const scale={x:Math.hypot(across.x-leading.x,across.y-leading.y)/dimensions["layout.width"],
+    y:Math.hypot(below.x-leading.x,below.y-leading.y)/dimensions["layout.height"]}
+  async function read(mode,raw,expected=raw){
+    const result=await until(async()=>{
+      const observed=await rotationSample(page)
+      return observed?.mode===mode && Math.abs(observed.raw-raw)<0.6 && Math.abs(observed.displayed-expected)<0.6 &&
+        Math.abs(Number(await angle.inputValue())-expected)<0.6 && observed
+    },`${mode} rotation at ${raw}°, displaying ${expected}°`)
+    if(mode==="magnetic" || mode==="shift")assert.equal(result.displayed,expected,"A constrained angle is exact")
+    assert.equal(await surface.evaluate(node=>getComputedStyle(node).cursor),corners[0],
+      "Rotation keeps its starting artwork through movement, snapping and modifiers")
+    return result
+  }
+  async function move(raw,mode,expected){
+    const target=rotationEndpoint(layout.pivot,start,raw-initial,scale)
+    await page.mouse.move(target.x,target.y,{steps:5})
+    return read(mode,raw,expected)
+  }
+  const observed=[]
+  await page.mouse.down()
+  await page.mouse.move(start.x+1,start.y)
+  assert.equal(Number(await angle.inputValue()),initial,"A sub-threshold pointer move leaves the angle unchanged")
+  assert.equal(await designRaster(page),pixels)
+  await page.mouse.up()
+  assert.deepEqual(await lease.journal(),before)
+  await expectRotationHover(page,start)
+  await page.mouse.down()
+  observed.push(await move(31,"free"),await move(43.8,"magnetic",45),await move(48,"magnetic",45),await move(51.5,"free"))
+  observed.push(await move(87.8,"magnetic",90),await move(94.9,"magnetic",90))
+  await page.keyboard.down("Alt")
+  observed.push(await read("precision",94.9))
+  await page.keyboard.down("Shift")
+  observed.push(await read("precision",94.9))
+  await page.keyboard.up("Alt")
+  observed.push(await read("shift",94.9,90))
+  await page.keyboard.up("Shift")
+  observed.push(await read("free",94.9))
+  observed.push(await move(90.6,"magnetic",90),await move(97.8,"free"))
+  await page.mouse.move(layout.pivot.x,layout.pivot.y)
+  observed.push(await read("free",97.8))
+  const reentry=rotationEndpoint(layout.pivot,start,-60,scale)
+  await page.mouse.move(reentry.x,reentry.y)
+  observed.push(await read("free",97.8))
+  const resumed=rotationEndpoint(layout.pivot,reentry,10,scale)
+  await page.mouse.move(resumed.x,resumed.y,{steps:4})
+  observed.push(await read("free",107.8))
+  assert.equal(await canvasInteraction(page),"rotate","An active rotation keeps cursor ownership away from a corner")
+  assert.deepEqual(await lease.journal(),before)
+  const rotatingPixels=await designRaster(page)
+  assert.notEqual(rotatingPixels,pixels)
+  await surface.press("Escape")
+  await page.mouse.up()
+  await until(async()=>Number(await angle.inputValue())===initial && await designRaster(page)===pixels,"Cancel the magnetic rotation")
+  assert.deepEqual(await lease.journal(),before)
+  assert.notEqual(await surface.evaluate(node=>getComputedStyle(node).cursor),corners[0],"Escape releases the rotation cursor without another move")
+  await expectRotationHover(page,layout.pivot,false)
+  check("Four invisible rotation corners give resize priority and preserve free, magnetic and modifier paths",
+    true,{points:layout.points,samples:observed},"primary and diagonal capture/release, Alt precedence, pivot recovery and Escape")
 }
 // Run inside the existing isolated selection journey with its original candidate identity.
 async function exerciseArrangement(page,lease,evidence,screen){
@@ -105,9 +340,6 @@ async function exerciseArrangement(page,lease,evidence,screen){
   const ids=fixture.map(item=>item.id)
   const baseline=await lease.store()
   const viewport=await canvas.evaluate(node=>({width:node.width,height:node.height}))
-  const anchoredUnit=Math.min(viewport.width/640,viewport.height/448)
-  // Root Images use anchored Location units and source-menu Size units.
-  const sizeUnit={x:viewport.height/480,y:viewport.height/448}
   const otherFields=(overrides,axis)=>Object.fromEntries(Object.entries(overrides).filter(([field])=>field!==axis))
   const commands=[
     ["Align Left","x","width","start"],["Align Center","x","width","center"],["Align Right","x","width","end"],
@@ -117,7 +349,7 @@ async function exerciseArrangement(page,lease,evidence,screen){
   for(const [label,axis,size,mode] of commands){
     await select(ids)
     const after=await transaction(()=>invoke(label),"move")
-    const spans=fixture.map(item=>item[size]*sizeUnit[axis]/anchoredUnit)
+    const spans=fixture.map(item=>item[size])
     const first=fixture[0][axis],last=fixture[2][axis]
     const end=Math.max(...fixture.map((item,index)=>item[axis]+spans[index]))
     const gap=(last-first-spans[0]-spans[1])/2
@@ -173,7 +405,7 @@ try {
     const label=axis+" Policy"
     await page.getByLabel("Search Properties").fill(label)
     await page.getByRole("combobox",{name:label,exact:true}).press("Enter")
-    await page.getByRole("option",{name:"Hug",exact:true}).click()
+    await page.getByRole("option",{name:"Hug Contents",exact:true}).click()
     const revision=initial.revision+1
     initial=await until(async()=>{
       const saved=await lease.store()
@@ -216,8 +448,8 @@ try {
       check("Fixed pointer outline matches source submission "+id,matches(observed,expected),observed,expected)
     }
     if(id!==backdrop && id!==gameCursor){
-      const count=await page.getByRole("button",{name:"Rotate selection"}).count()
-      check("Source visual with authored rotation has a rotation grip "+id,count===1,count,1)
+      const corner=await rotationCorner(page)
+      check("Source visual exposes corner rotation "+id,true,corner,"invisible outside region")
     }
   }
   await button(page,"View Options").click()
@@ -225,8 +457,7 @@ try {
   await page.getByRole("menuitemradio",{name:"Off",exact:true}).click()
   const frame=backdrop+"/frame/left"
   await row(frame).click()
-  const sourceGrip=page.getByRole("button",{name:"Rotate selection"})
-  if(await sourceGrip.count()){
+  {
     const panel=page.getByRole("region",{name:"Selected properties"})
     await panel.getByLabel("Search Properties").fill("Rotation")
     const angle=panel.getByLabel("Rotation",{exact:true})
@@ -246,7 +477,7 @@ try {
     })
     const trace=evidence.sourceFrameDraft={originalAngle,originalPixels,samples:[]}
     try{
-      trace.pointer=await dragHandle(sourceGrip,21,8)
+      trace.pointer=await dragRotation(page,21,8)
       await until(async()=>{
         const sample={angle:await angle.inputValue(),pixels:await designRaster(page),revision:await surface.getAttribute("data-design-revision")}
         const previous=trace.samples.at(-1)
@@ -269,7 +500,7 @@ try {
     const undone=await lease.store()
     assert.deepEqual(undone.overrides,initial.overrides)
     initial=undone
-    check("Dragging the source frame rotation grip updates its raster and writes only its angle",true,draft,"one undoable rotation")
+    check("Dragging outside the source frame corner updates its raster and writes only its angle",true,draft,"one undoable rotation")
   }
   evidence.displayScale = await editor.displayScale()
   const sizes = []
@@ -282,12 +513,13 @@ try {
     }))
     sizes.push(boxes)
     check("Eight square logo handles at " + zoom, boxes.length === 8 && boxes.every(b => Math.abs(b.width-b.height)<0.25), boxes, "eight squares")
-    const rotate = await page.locator(".design-rotation-handle:visible,[data-handle=rotate]:visible,[aria-label*=Rotate i].design-handle:visible").count()
-    check("Logo rotation handle at " + zoom, rotate === 1, rotate, 1)
+    const corner=await rotationCorner(page)
+    check("Logo exposes corner rotation at " + zoom,true,corner,"invisible outside region")
     const ancestor = await single(group)
     check("Group encloses its sole child at " + zoom, matches(ancestor,child), ancestor, child)
   }
-  check("Handle size survives canvas zoom", sizes[0].length === 8 && JSON.stringify(sizes[0]) === JSON.stringify(sizes[1]), sizes, "matching sizes")
+  check("Handle size survives canvas zoom",sizes.every(items=>items.length===8) && sizes[0].every((box,index)=>
+    Math.abs(box.width-sizes[1][index].width)<0.01 && Math.abs(box.height-sizes[1][index].height)<0.01),sizes,"matching sizes")
   const b = await single(start), a = await single(group)
   await row(start).click({modifiers:["Control"]})
   await until(async () => (await row(group).getAttribute("aria-selected")) === "true" && (await row(start).getAttribute("aria-selected")) === "true", "two selected owners")
@@ -300,11 +532,22 @@ try {
   check("Group plus Start Game shows one outer union", boxes.length === 1 && matches(boxes[0],union), boxes, union)
   assert.deepEqual(await lease.store(),initial)
   await single(logo)
-  if (await page.getByRole("button",{name:"Rotate selection"}).count()) {
+  {
     const panel=page.getByRole("region",{name:"Selected properties"})
     const surface=page.locator("canvas.design-surface")
     const persisted=async before=>{
-      await until(async()=> (await lease.store()).revision===before.revision+1,"one committed revision")
+      let observedRevision=before.revision
+      try{
+        await until(async()=>{
+          observedRevision=(await lease.store()).revision
+          assert.ok(observedRevision<=before.revision+1,"one edit must not publish more than one revision")
+          return observedRevision===before.revision+1
+        },"one committed revision")
+      }catch(error){
+        evidence.persistenceTimeout={before:before.revision,observed:observedRevision,
+          drawn:await surface.getAttribute("data-design-revision")}
+        throw error
+      }
       const after=await lease.store()
       await until(async()=> await surface.getAttribute("data-design-revision")===String(after.revision),"painted revision")
       return after
@@ -312,17 +555,22 @@ try {
     await single(logo)
     await panel.getByLabel("Search Properties").fill("Rotation")
     const rotation=panel.getByLabel("Rotation",{exact:true})
-    const rotate=page.getByRole("button",{name:"Rotate selection"})
+    await verifyCornerRotation(page,lease,rotation,surface)
     // After reparenting the saved X is parent-local. The opposite screen corner
     // must stay anchored even when the saved reparent frame has a translation.
     const beforeNested=await outlines().boundingBox()
-    await dragHandle(page.locator('[data-resize-handle="1,1"]:visible'),16,10)
+    const bottomGrip=page.locator('[data-resize-handle="1,1"]:visible')
+    const resizeHover=await hoverCursor(page,await gripCenter("1,1"),"nwse-resize")
+    await dragHandle(bottomGrip,16,10)
     await until(async()=> (await outlines().boundingBox()).width>beforeNested.width+2,"nested resize draft")
+    assert.equal(await surface.evaluate(node=>getComputedStyle(node).cursor),resizeHover,
+      "A held resize keeps its cursor after leaving the grip")
     const nested=await outlines().boundingBox()
     check("Nested child resize keeps its opposite corner",Math.abs(nested.x-beforeNested.x)<0.25 && Math.abs(nested.y-beforeNested.y)<0.25,
       {x:nested.x,y:nested.y},{x:beforeNested.x,y:beforeNested.y})
     await surface.press("Escape")
     await page.mouse.up()
+    assert.notEqual(await canvasInteraction(page),"resize","Cancelling a resize releases its cursor without another move")
     assert.deepEqual(await lease.store(),initial)
     await dragHandle(page.locator('[data-resize-handle="1,1"]:visible'),16,10)
     await page.mouse.up()
@@ -336,7 +584,7 @@ try {
     initial=resetNested
     const originalAngle=Number(await rotation.inputValue())
     const originalRaster=await designRaster(page)
-    await dragHandle(rotate,-27,5)
+    await dragRotation(page,-27,10)
     await until(async()=> Number(await rotation.inputValue())!==originalAngle,"live angle")
     await until(async()=> (await designRaster(page))!==originalRaster,"actual rotated image")
     assert.deepEqual(await lease.store(),initial)
@@ -346,16 +594,23 @@ try {
     check("Rotate a child then cancel",true,"restored inspector, pixels and journal","unchanged")
     const logoBox=await outlines().boundingBox()
     const logoPivot={x:logoBox.x+logoBox.width/2,y:logoBox.y+logoBox.height/2}
-    const gesture=await dragHandle(rotate,27,5)
-    // The menu projects 480 horizontal units and 448 vertical units per raster height.
-    const direction=(x,y)=>Math.atan2((y-logoPivot.y)*448/480,x-logoPivot.x)
-    const endpointAngle=originalAngle+(direction(gesture.endX,gesture.endY)-direction(gesture.x,gesture.y))*180/Math.PI
+    const gesture=await rotationCorner(page)
+    const endX=gesture.x+27,endY=gesture.y+5
+    await page.mouse.down()
+    await page.keyboard.down("Alt")
+    await page.mouse.move(endX,endY,{steps:5})
+    const originalSize={...initial.originals[logo],...initial.overrides[logo]}
+    const drawX=logoBox.width/originalSize["layout.width"],drawY=logoBox.height/originalSize["layout.height"]
+    const direction=(x,y)=>Math.atan2((y-logoPivot.y)/drawY,(x-logoPivot.x)/drawX)
+    const delta=direction(endX,endY)-direction(gesture.x,gesture.y)
+    const endpointAngle=originalAngle+Math.atan2(Math.sin(delta),Math.cos(delta))*180/Math.PI
     const previewAngle=await until(async()=>{
       const angle=Number(await rotation.inputValue())
       return Math.abs(angle-endpointAngle)<0.03 && angle
     },"Inspector reaches the final pointer position before release")
     await page.mouse.up()
     const rotated=await persisted(initial)
+    await page.keyboard.up("Alt")
     assert.equal(rotated.overrides[logo]["transform.rotation"],previewAngle)
     await button(page,"Undo").click()
     const undone=await persisted(rotated)
@@ -378,7 +633,12 @@ try {
     await single(group)
     await chooseZoom(page,75)
     const groupPixels=await designRaster(page)
-    await dragHandle(rotate,23,4)
+    const groupCorner=await rotationCorner(page)
+    const groupPivot=(await rotationGeometry(page)).pivot
+    const groupEnd=rotationEndpoint(groupPivot,groupCorner,34)
+    await page.mouse.down()
+    await page.mouse.move(groupEnd.x,groupEnd.y,{steps:8})
+    evidence.groupRotationProbe={start:groupCorner,end:groupEnd,sample:await rotationSample(page)}
     await until(async()=> (await designRaster(page))!==groupPixels,"Group rotation draft")
     await page.mouse.up()
     const groupRotated=await persisted(resized)
@@ -401,20 +661,26 @@ try {
     }
     await selectPair()
     const pair=await outlines().boundingBox()
-    await dragHandle(rotate,20,5)
+    assert.equal(await surface.getAttribute("data-rotation-eligible"),"true","The two logo copies share a rotation basis")
+    const pairCorner=await rotationCorner(page)
+    const pairPivot={x:pair.x+pair.width/2,y:pair.y+pair.height/2}
+    const pairEnd=rotationEndpoint(pairPivot,pairCorner,24)
+    await page.mouse.down()
+    await page.mouse.move(pairEnd.x,pairEnd.y,{steps:8})
+    evidence.pairRotationProbe={start:pairCorner,end:pairEnd,sample:await rotationSample(page)}
     await page.mouse.up()
     const bothRotated=await persisted(copied)
     for(const id of [logo,copy])assert.notEqual(bothRotated.overrides[id]["transform.rotation"],copied.overrides[id]["transform.rotation"])
     // The pivot follows the visible union. Each image centre comes from its
     // opposite resize grips because the viewport can clip its outline.
     const angle=(bothRotated.overrides[logo]["transform.rotation"]-copied.overrides[logo]["transform.rotation"])*Math.PI/180
-    const pivot={x:pair.x+pair.width/2,y:pair.y+pair.height/2},axialRatio=480/448
+    const pivot={x:pair.x+pair.width/2,y:pair.y+pair.height/2}
     const rotatedBoxes={}
     for(const id of [logo,copy]){
       rotatedBoxes[id]=await single(id)
       const center=originalCenters[id]
-      const dx=center.x-pivot.x,dy=(center.y-pivot.y)/axialRatio
-      const target={x:pivot.x+dx*Math.cos(angle)-dy*Math.sin(angle),y:pivot.y+(dx*Math.sin(angle)+dy*Math.cos(angle))*axialRatio}
+      const dx=center.x-pivot.x,dy=center.y-pivot.y
+      const target={x:pivot.x+dx*Math.cos(angle)-dy*Math.sin(angle),y:pivot.y+dx*Math.sin(angle)+dy*Math.cos(angle)}
       const actual=await selectedImageCenter()
       check("Selected image centre rotates about the common pivot "+id,
         Math.hypot(actual.x-target.x,actual.y-target.y)<0.25,actual,target)
@@ -454,8 +720,11 @@ try {
     await lock.click()
     const locked=await persisted(visible)
     await single(group)
-    check("Locked descendant protects Group resize and rotation",await handles().count()===0 && await rotate.count()===0,
-      {resize:await handles().count(),rotate:await rotate.count()},{resize:0,rotate:0})
+    const lockedCorner=(await rotationGeometry(page)).points.find(point=>point.available)
+    assert.ok(lockedCorner)
+    await expectRotationHover(page,lockedCorner,false)
+    check("Locked descendant protects Group resize and rotation",await handles().count()===0,
+      {resize:await handles().count(),interaction:await canvasInteraction(page)},{resize:0,rotation:false})
     await row(copy).locator("..").getByRole("button",{name:/^Unlock Element/}).click()
     const unlocked=await persisted(locked)
     assert.deepEqual(unlocked.overrides,pairUndo.overrides)
@@ -464,7 +733,7 @@ try {
     await until(async()=>await row(group).getAttribute("aria-selected")==="true" && await row(logo).getAttribute("aria-selected")==="true","ancestor plus child selected")
     check("Overlapping Group and child selection has one outer outline",
       await outlines().count()===1 && matches(await outlines().boundingBox(),expectedGroup),await outlines().boundingBox(),expectedGroup)
-    await dragHandle(rotate,18,4)
+    await dragRotation(page,18,4)
     await page.mouse.up()
     const overlapped=await persisted(unlocked)
     assert.deepEqual(overlapped.overrides[logo],unlocked.overrides[logo])
@@ -489,10 +758,13 @@ try {
       await button(page,"View Options").click()
       await page.getByRole("menuitemcheckbox",{name:"Interaction Preview"}).click()
     }
+    const previewCorner=(await rotationGeometry(page)).points.find(point=>point.available)
+    assert.ok(previewCorner)
     await togglePreview()
+    await expectRotationHover(page,previewCorner,false)
     check("Design interaction preview suppresses editing overlays",
-      await outlines().count()===0 && await rotate.count()===0 && await handles().count()===0,
-      {outlines:await outlines().count(),rotate:await rotate.count(),resize:await handles().count()},"all zero")
+      await outlines().count()===0 && await handles().count()===0,
+      {outlines:await outlines().count(),interaction:await canvasInteraction(page),resize:await handles().count()},"no outlines, resize handles or rotation cursor")
     await togglePreview()
     await single(start)
     await panel.getByLabel("Search Properties").fill("Sizing")
@@ -548,6 +820,7 @@ try {
     assert.deepEqual(restored.overrides,pairUndo.overrides)
     await editor.close()
     page=await editor.launch(path.join(path.dirname(output),"selection-profile"))
+    const reopenedSurface=page.locator("canvas.design-surface")
     await lease.connect(page)
     await expand(main);await expand(group)
     await single(copy)
@@ -560,40 +833,69 @@ try {
         await cdp.send("Emulation.setDeviceMetricsOverride",{...viewport,mobile:false,deviceScaleFactor:dpr})
         const observed=await page.evaluate(()=>devicePixelRatio)
         assert.ok(Math.abs(observed-dpr)<0.001,"applied renderer DPI "+observed+" vs "+dpr)
-        for(const zoom of [12.5,25,50,75,100,150,200,300,400,800]){
-          await chooseZoom(page,zoom)
-          const dimensions=await handles().evaluateAll(nodes=>nodes.map(node=>{
-            const {width,height}=node.getBoundingClientRect()
-            return {width,height}
-          }))
-          const grip=await page.getByRole("button",{name:"Rotate selection"}).boundingBox()
-          const outline=await outlines().boundingBox()
-          const reopenedGrip=page.getByRole("button",{name:"Rotate selection"})
-          const icon=await reopenedGrip.locator("svg.lucide-rotate-cw").boundingBox()
-          const stem=await reopenedGrip.locator(".design-rotation-stem").boundingBox()
-          // Intersect the vertical centreline with the actual quadrilateral,
-          // reconstructed independently from the four native resize grips.
-          const corners=await Promise.all(["-1,-1","1,-1","1,1","-1,1"].map(gripCenter))
-          const mid=outline.x+outline.width/2
-          const edge=Math.min(...corners.flatMap((a,i)=>{
-            const b=corners[(i+1)%4],t=(mid-a.x)/(b.x-a.x)
-            return t>=0 && t<=1?[a.y+t*(b.y-a.y)]:[]
-          }))
-          check("Connected rotation icon at emulated DPR "+observed+" and zoom "+zoom,
-            grip && icon && stem && Math.abs(grip.width-24)<0.1 && Math.abs(grip.height-24)<0.1 &&
-            Math.abs(icon.width-16)<0.1 && Math.abs(icon.height-16)<0.1 &&
-            Math.abs(grip.x+12-mid)<0.3 && Math.abs(icon.x+8-mid)<0.3 &&
-            Math.abs(stem.y-grip.y-grip.height)<0.25 && Math.abs(stem.y+stem.height-edge)<0.3,
-            {grip,icon,stem,edge},"24 px target, 16 px icon, stem meets selection edge")
+        const exercised=[]
+        for(const zoom of [12.5,25,50,75,100,150,200,300,400,500,800]){
+          evidence.step=`Check resize grips and rotation bands at DPR ${observed} and ${zoom}% zoom`
+          if(zoom===500){
+            const viewport=await page.locator(".viewport").boundingBox()
+            await page.mouse.move(viewport.x+viewport.width/2,viewport.y+viewport.height/2)
+            const zoomValue=async()=>Number(await reopenedSurface.getAttribute("data-zoom"))
+            const before=await zoomValue()
+            const desired=Math.log2(5/before)
+            await page.keyboard.down("Control")
+            try{
+              await page.mouse.wheel(0,-300*desired)
+              const first=await until(async()=>{const value=await zoomValue();return value>before && value},"Wheel zoom advances")
+              // CDP can scale wheel deltas while renderer DPR is emulated.
+              // Use the actual first zoom to calibrate the correction.
+              if(Math.abs(first-5)>=0.001){
+                const scale=Math.log2(first/before)/desired
+                await page.mouse.wheel(0,-300*Math.log2(5/first)/scale)
+              }
+              await until(async()=>Math.abs(await zoomValue()-5)<0.001,"Wheel zoom to 500%")
+            }
+            finally{await page.keyboard.up("Control")}
+          }else await chooseZoom(page,zoom)
+          let geometry
+          const dimensions=await until(async()=>{
+            geometry=await reopenedSurface.evaluate(node=>{
+              const viewport=node.closest(".viewport")
+              return {zoom:node.dataset.zoom,outlines:Array.from(viewport.querySelectorAll(".design-selection"),outline=>(
+                {owner:outline.dataset.owner,grips:Array.from(outline.querySelectorAll("[data-resize-handle]"),grip=>{
+                  const {width,height}=grip.getBoundingClientRect()
+                  return {width,height}
+                })}))}
+            })
+            const measured=geometry.outlines.find(outline=>outline.owner===copy)?.grips
+            return measured?.length===8 && measured
+          },"The selected image paints its eight resize grips").catch(error=>{
+            evidence.zoomGripMismatch={dpr:observed,zoom,owner:copy,geometry}
+            throw error
+          })
+          const {points}=await rotationGeometry(page),distant=(await rotationGeometry(page,27)).points
+          const visible=points.findIndex((point,index)=>point.available && distant[index].available)
+          // At large zooms the viewport clips remote corners, where the pointer cannot enter.
+          if(visible>=0){
+            await expectRotationHover(page,points[visible])
+            await expectRotationHover(page,distant[visible],false)
+            exercised.push(zoom)
+            check("Rotation hit distance stays in CSS pixels at DPR "+observed+" and zoom "+zoom,true,
+              {near:points[visible],far:distant[visible]},"12 px enters and 27 px falls outside the region")
+          }
           check("Rotated image handles at renderer DPR "+observed+" and zoom "+zoom,
             dimensions.length===8 && dimensions.every(b=>Math.abs(b.width-8)<0.1 && Math.abs(b.height-8)<0.1),
             dimensions,"eight 8 × 8 CSS pixel squares")
         }
+        assert.ok(exercised.length>=3,"At least three zooms expose a measurable rotation corner at DPR "+observed)
       }
     } finally {await cdp.send("Emulation.clearDeviceMetricsOverride");await cdp.detach()}
 
+    await verifyTransformedCursors(page,lease)
+
   }
   await exerciseArrangement(page,lease,evidence,main)
+  if(process.argv.includes("--require-native-cursor"))
+    assert.equal(evidence.nativeCursor?.status,"PASS",evidence.nativeCursor?.reason ?? "Windows cursor observation is required")
   evidence.outcome = evidence.checks.every(item => item.passed) ? "Passed" : "Failed"
 } catch (error) {
   evidence.error = String(error.stack ?? error)

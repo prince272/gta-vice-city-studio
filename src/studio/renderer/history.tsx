@@ -9,12 +9,14 @@ import {formatStudioNumber} from "../../core/number-format"
 
 const fields:Record<string,string>={"layout.x":"X","layout.y":"Y","text.mode":"Text Mode","text.face":"Font Family","text.scaleX":"Horizontal Font Scale","text.size":"Font Size","core.name":"Rename","editor.lock":"Editor Locking","game.language":"Language",
   "layout.placement":"Placement","layout.sizing":"Sizing","layout.width":"Width","layout.height":"Height",
+  "layout.gap":"Gap","layout.wrap":"Wrap","layout.wrapGap":"Wrap Gap",
+  "layout.constraintX":"Horizontal Constraint","layout.constraintY":"Vertical Constraint",
   "transform.rotation":"Rotation","transform.flipX":"Flip Horizontally","transform.flipY":"Flip Vertically",
   "editor.visible":"Editor Visibility","runtime.visible":"Runtime Visible","runtime.enabled":"Runtime Enabled","runtime.condition":"Condition",
   "focus.eligible":"Focusable","focus.order":"Focus Order","focus.initial":"Default Selection","focus.up":"Focus Up",
   "focus.down":"Focus Down","focus.left":"Focus Left","focus.right":"Focus Right"}
 const commands:Record<string,string>={hierarchy:"Change Visual Order","order-selection":"Change Visual Order",move:"Move",resize:"Resize",insert:"Add Element",duplicate:"Duplicate",paste:"Paste",delete:"Delete Elements",behavior:"Change Action",
-  "rotate-selection":"Rotate","resize-selection":"Resize",
+  "rotate-selection":"Rotate","resize-selection":"Resize","reset-constraints":"Reset Constraints",
   "image-import":"Import Image","image-replace":"Replace Image","image-delete":"Delete Image","image-restore":"Reset Asset to Original",
   "checkpoint":"Saved history checkpoint","shared-create":"Create Shared Design","shared-duplicate":"Duplicate Shared Design","shared-rename":"Rename Shared Design","shared-apply":"Apply Shared Design",
   "shared-detach":"Detach Shared Design","shared-set":"Edit Shared Design","shared-reset":"Reset Shared Design","shared-delete":"Delete Shared Design"}

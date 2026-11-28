@@ -1,4 +1,9 @@
 {
+  "reference": {"width": 640, "height": 448},
   "standard": {"width": 800, "height": 600},
-  "wide": {"width": 1280, "height": 720}
+  "wide": {"width": 1280, "height": 720},
+  "fullHd": {"width": 1920, "height": 1080},
+  "quadHd": {"width": 2560, "height": 1440},
+  "ultrawide": {"width": 3440, "height": 1440},
+  "ultraHd": {"width": 3840, "height": 2160}
 }

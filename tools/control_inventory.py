@@ -402,7 +402,7 @@ def site_coverage(source, fields, commands):
              "navigation-map":"navigation","navigation-graph":"navigation","history":"shell"}
     controls = {"PropertyNumberField":"numeric", "CalculatedNumber":"numeric", "CaptionText":"caption",
                 "CaptionResource":"caption", "InstanceName":"names", "PropertyColour":"colour",
-                "PropertyChoice":"choice","CaptionLayoutChoice":"choice","NumericSwitch":"choice","AnchorStrip":"choice",
+                "PropertyChoice":"choice","CaptionLayoutChoice":"choice","NumericSwitch":"choice","ConstraintControls":"choice",
                 "PropertyReset":"reset","SharedDesignPicker":"shared","ImageResourcePicker":"assets","FontFamilyPicker":"assets"}
     # Each link below identifies a related test source, independently of execution.
     # Match narrow functions/components before consulting the containing module.

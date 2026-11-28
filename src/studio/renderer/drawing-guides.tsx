@@ -1,4 +1,4 @@
-import {useLayoutEffect,useRef,useState} from "react"
+import {useCallback,useLayoutEffect,useRef,useState} from "react"
 import {Crosshair,Eye,Grid2X2,LockKeyhole,LockKeyholeOpen,Magnet,Ruler as RulerIcon,SeparatorHorizontal,SeparatorVertical,Trash2} from "lucide-react"
 import {ContextMenu,ContextMenuContent,ContextMenuGroup,ContextMenuItem,ContextMenuTrigger} from "@/components/ui/context-menu"
 import {DropdownMenuCheckboxItem,DropdownMenuGroup,DropdownMenuItem,DropdownMenuSeparator,
@@ -84,18 +84,27 @@ function Ruler({axis,projection,preview}:{axis:DrawingGuide["axis"];projection:P
   return <div aria-hidden="true" className={"design-ruler ruler-"+axis}>{marks}</div>
 }
 
-interface DragGuide {pointer:number;start:number;initial:number;unit:number;origin:number}
+interface DragGuide {pointer:number;target:HTMLDivElement;start:number;initial:number;unit:number;origin:number}
 function GuideLine({guide,projection,preview,update,remove}:{guide:DrawingGuide;projection:Projection;preview:Extent
   update:(edit:Partial<Pick<DrawingGuide,"position"|"locked">>)=>void;remove:()=>void}){
   const {axis,locked}=guide,horizontal=axis==="y",bounds=range(axis,preview)
   const [draft,setDraft]=useState<number>()
   const drag=useRef<DragGuide|null>(null),keyDraft=useRef<number|undefined>(undefined)
   const position=draft??guide.position
-  function cancel(){drag.current=null;keyDraft.current=undefined;setDraft(undefined)}
+  const cancel=useCallback(()=>{
+    const active=drag.current
+    drag.current=null
+    if(active){
+      window.removeEventListener("blur",cancel)
+      if(active.target.hasPointerCapture(active.pointer))active.target.releasePointerCapture(active.pointer)
+    }
+    keyDraft.current=undefined
+    setDraft(undefined)
+  },[])
   function pointerPosition(gesture:DragGuide,event:React.PointerEvent){
     return guidePosition(gesture.initial+((horizontal?event.clientY:event.clientX)-gesture.start)/gesture.unit,bounds)
   }
-  useLayoutEffect(()=>{cancel()},[guide.position,locked,projection.origin,projection.unit,preview.width,preview.height])
+  useLayoutEffect(()=>{cancel();return cancel},[cancel,guide.position,locked,projection.origin,projection.unit,preview.width,preview.height])
   const name=horizontal?"Horizontal guide":"Vertical guide"
   return <ContextMenu><ContextMenuTrigger render={<div role="slider" tabIndex={0} id={"drawing-guide-"+guide.id}
     className={"design-drawing-guide guide-"+axis} data-locked={locked || undefined} aria-label={name}
@@ -111,8 +120,9 @@ function GuideLine({guide,projection,preview,update,remove}:{guide:DrawingGuide;
       if(locked)return
       event.preventDefault()
       event.currentTarget.setPointerCapture(event.pointerId)
-      drag.current={pointer:event.pointerId,start:horizontal?event.clientY:event.clientX,initial:guide.position,
+      drag.current={pointer:event.pointerId,target:event.currentTarget,start:horizontal?event.clientY:event.clientX,initial:guide.position,
         unit:projection.unit,origin:projection.origin}
+      window.addEventListener("blur",cancel)
     }}
     onPointerMove={event=>{
       const active=drag.current

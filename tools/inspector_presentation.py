@@ -66,7 +66,7 @@ def check_cursor_projection(service, assignments, groups):
     for group in groups.values():
         fields = list(group["fields"])
         decision = assignments[fields[0]]
-        if decision["treatment"] != "Expandable compound" or fields != decision["fields"]:
+        if decision["treatment"] != "Directly visible pair or strip" or fields != decision["fields"]:
             raise ValueError(f"Incorrect inspector grouping or child order for {fields}")
         for scope in group["scopes"]:
             for field in fields:
@@ -106,7 +106,7 @@ def check_caption_pairs(service, assignments, pairs):
         fields = pair["fields"]
         if len(fields) != 2 or pair["unit"] not in {"×", "px"} or projected.intersection(fields):
             raise ValueError(f"Invalid caption axes or units for {pair['label']}")
-        if assignments[fields[0]]["fields"] != fields or assignments[fields[0]]["treatment"] != "Expandable compound":
+        if assignments[fields[0]]["fields"] != fields or assignments[fields[0]]["treatment"] != "Directly visible pair or strip":
             raise ValueError(f"Caption inspector disagrees with the registered group for {fields}")
         for field in fields:
             if field not in service.shared_fields("caption") or field not in service.FIELDS[service.HEADING]:

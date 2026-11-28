@@ -1,8 +1,10 @@
-import sizes from "../../../../resources/catalogue/preview-sizes.json" with {type:"json"}
+import {validPreviewFrame} from "../../../core/preview-frame.ts"
 
 type Asset = {path:string;size:number}
+type LogoAxis = {start:number;extent:number}
 type Revision = {
   revision:number;preview:{width:number;height:number};logoX:number;logoY:number;
+  logoLayout?:{horizontal?:LogoAxis;vertical?:LogoAxis};
   mainRows:{x:number;y:number;scale:number}[]
 }
 function record(value:unknown):value is Record<string,unknown> {
@@ -10,6 +12,9 @@ function record(value:unknown):value is Record<string,unknown> {
 }
 function inRange(value:unknown,min:number,max:number):value is number {
   return typeof value==="number" && Number.isFinite(value) && value>=min && value<=max
+}
+function logoAxis(value:unknown):value is LogoAxis {
+  return record(value) && inRange(value.start,-1e9,1e9) && inRange(value.extent,0,16384)
 }
 
 export function runtimeEntries(input:unknown,installation=false):Asset[] {
@@ -37,12 +42,21 @@ export function gameRevision(input:unknown):Revision {
       !inRange(input.logoX,-16384,16384) || !inRange(input.logoY,-16384,16384))
     throw Error("Invalid saved game revision or logo position.")
   const preview=input.preview,rows=input.mainRows
-  if(!record(preview) || !Object.values(sizes).some(size=>size.width===preview.width && size.height===preview.height))
+  if(!validPreviewFrame(preview))
     throw Error("The saved preview size is unavailable.")
+  const logo=input.logoLayout
+  if(logo!==undefined && (!record(logo) || logo.horizontal!==undefined && !logoAxis(logo.horizontal) ||
+      logo.vertical!==undefined && !logoAxis(logo.vertical)))throw Error("The saved logo constraint geometry is invalid.")
   if(!Array.isArray(rows) || rows.length!==3)throw Error("The saved Main Menu needs three rows.")
   for(const row of rows){
     if(!record(row) || !inRange(row.x,-16384,16384) || !inRange(row.y,-16384,16384) || !inRange(row.scale,.01,16))
       throw Error("The saved Main Menu position or font scale is invalid.")
   }
   return input as Revision
+}
+
+export function gameRevisionMetrics(revision:Revision):Float32Array {
+  const {horizontal,vertical}=revision.logoLayout??{}
+  return new Float32Array([...revision.mainRows.flatMap(row=>[row.x,row.y,row.scale]),
+    Number(!!horizontal)+2*Number(!!vertical),horizontal?.start??0,horizontal?.extent??0,vertical?.start??0,vertical?.extent??0])
 }

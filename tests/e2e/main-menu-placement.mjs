@@ -12,8 +12,8 @@ const main = "MENUPAGE_START_MENU"
 const owners = [
   {id:main+"/image/vc_logo", x:27, y:8, mode:"Explicit", options:["Explicit"]},
   {id:main+"/entry/0", x:320, y:170, mode:"Explicit", options:["Automatic","Explicit"]},
-  {id:main+"/entry/1", x:320, y:199, mode:"Automatic", options:["Automatic","Explicit","Automatic Y"]},
-  {id:main+"/entry/2", x:320, y:228, mode:"Automatic", options:["Automatic","Explicit","Automatic Y"]},
+  {id:main+"/entry/1", x:320, y:199, mode:"Automatic", options:["Automatic","Explicit"]},
+  {id:main+"/entry/2", x:320, y:228, mode:"Automatic", options:["Automatic","Explicit"]},
 ]
 const optionsId = owners[2].id
 const lease=privateAuthoringLease(output,"main-menu-placement"), {journal,store}=lease
@@ -176,9 +176,6 @@ async function optionsLifecycle(x,y) {
   await choose("Automatic")
   await axes("Automatic",320,199)
   await optionsPainted(320,199)
-  await choose("Automatic Y")
-  await axes("Automatic Y",0,199)
-  await optionsPainted(0,199)
   await choose("Explicit")
   await axes("Explicit",0,0)
   await optionsPainted(0,0)
@@ -241,17 +238,12 @@ async function exercise(owner) {
   }
   await reset("Location Y")
   await axes("Explicit",x,y)
-  if (options.includes("Automatic Y")) {
-    await choose("Automatic Y")
-    await setAxis("X",x+42)
-    await axes("Automatic Y",x+42,y)
-    await reset("Location X")
-    await axes("Automatic Y",x,y)
-    await reset("Placement")
-  } else if (options.includes("Automatic")) {
+  if (id===owners[1].id) {
     await choose("Automatic")
     await axes("Automatic",320,100)
     await optionsPainted(320,129)
+    await reset("Placement")
+  } else if (mode==="Automatic") {
     await reset("Placement")
   }
   await axes(mode,x,y)
@@ -303,19 +295,10 @@ async function exercise(owner) {
 
 async function automaticDependencies() {
   const start=owners[1],options=owners[2],quit=owners[3]
-  await select(options.id)
-  await choose("Automatic Y")
-  await setAxis("X",355)
   await select(start.id)
   await setAxis("X",381)
   await setAxis("Y",193)
   await select(options.id)
-  await axes("Automatic Y",355,222)
-  await optionsPainted(355,222)
-  await select(quit.id)
-  await axes("Automatic",355,251)
-  await select(options.id)
-  await reset("Placement")
   await axes("Automatic",381,222)
   await optionsPainted(381,222)
   await select(quit.id)
@@ -325,13 +308,8 @@ async function automaticDependencies() {
   await reset("Location Y")
   await select(options.id)
   await axes("Automatic",320,199)
-  await choose("Automatic Y")
-  await axes("Automatic Y",355,199)
-  await reset("Location X")
-  await reset("Placement")
-  await axes("Automatic",320,199)
   assert.deepEqual((await store()).overrides,baseline.overrides)
-  evidence.checks.push({owner:options.id,action:"Automatic Y keeps X and follows predecessor; Automatic inherits both",revision:edits.revision})
+  evidence.checks.push({owner:options.id,action:"Automatic rows follow their predecessor on both axes",revision:edits.revision})
 }
 
 async function dragStockRows(){
@@ -346,7 +324,27 @@ async function dragStockRows(){
     await outline.waitFor()
     const box=await outline.boundingBox(),view=await canvas().boundingBox()
     assert.ok(box && view,"The selected caption has a resolved canvas outline")
-    const grab={x:box.x+box.width/2,y:box.y+box.height/2}
+    const grab=await canvas().evaluate((node,box)=>{
+      const view=node.getBoundingClientRect(),scaleX=node.width/view.width,scaleY=node.height/view.height
+      const left=Math.max(0,Math.floor((box.x-view.x)*scaleX)),top=Math.max(0,Math.floor((box.y-view.y)*scaleY))
+      const right=Math.min(node.width,Math.ceil((box.x+box.width-view.x)*scaleX))
+      const bottom=Math.min(node.height,Math.ceil((box.y+box.height-view.y)*scaleY))
+      const width=right-left, height=bottom-top
+      if(width<=0 || height<=0)return null
+      const {data}=node.getContext("2d").getImageData(left,top,width,height)
+      let best=null, nearest=Infinity
+      for(let i=0;i<data.length;i+=4){
+        if(data[i]!==255 || data[i+1]!==150 || data[i+2]!==225 || data[i+3]!==255)continue
+        const dx=(i/4)%width+0.5,dy=Math.floor(i/4/width)+0.5
+        const distance=(dx-width/2)**2+(dy-height/2)**2
+        if(distance<nearest){
+          nearest=distance
+          best={x:view.x+(left+dx)/scaleX,y:view.y+(top+dy)/scaleY}
+        }
+      }
+      return best
+    },box)
+    assert.ok(grab,"The drag starts on visible stock caption ink")
     const scale=view.height/480
     const moving=rows.indexOf(owner)
     const frames=[]
@@ -355,11 +353,13 @@ async function dragStockRows(){
       await page.mouse.move(grab.x,grab.y)
       await page.mouse.down()
       held=true
+      evidence.dragProbe={owner:owner.id,grab,box,view,original}
       for(const distance of [delta/2,delta]){
         evidence.step="Preview drag of "+owner.id+" at "+distance+" design px"
         await page.mouse.move(grab.x+distance*scale,grab.y,{steps:4})
         const next=await until(async()=>{
           const actual=await measureRows(),shift=distance*original[moving].height/480
+          evidence.dragProbe.measured={distance,expectedShift:shift,actual}
           return Math.abs(actual[moving].left-original[moving].left-shift)<2 && actual
         },evidence.step)
         frames.push(next)
@@ -387,8 +387,9 @@ async function dragStockRows(){
       await until(async()=>await raster()===finalRaster,"Reopen retains the isolated result")
       assert.deepEqual(await journal(),finalJournal)
       evidence.checks.push({owner:owner.id,action:"Pointer drag moves only the grabbed stock caption",
-        distance:delta,original,frames,final,revision:saved.revision,undoRedo:true,reopened:true})
+        distance:delta,grab,original,frames,final,revision:saved.revision,undoRedo:true,reopened:true})
       delete evidence.dragPreview
+      delete evidence.dragProbe
       await undo()
       await until(async()=>await raster()===originalRaster,"Restore the stock placement fixture")
       assert.deepEqual((await store()).overrides,baseline.overrides)

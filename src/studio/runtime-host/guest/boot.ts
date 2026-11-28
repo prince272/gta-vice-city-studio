@@ -2,7 +2,7 @@ import { ArchiveStreamer } from "../../../../vendors/wasm-com-br/packages/runtim
 import { mountPersistent } from "../../../../vendors/wasm-com-br/packages/runtime/src/saves"
 import type { EmscriptenModule } from "../../../../vendors/wasm-com-br/packages/runtime/src/types"
 import { formatStudioNumber } from "../../../core/number-format"
-import { gameRevision, runtimeEntries } from "./wire"
+import { gameRevision, gameRevisionMetrics, runtimeEntries } from "./wire"
 
 const canvas = document.querySelector<HTMLCanvasElement>("#canvas")!
 const sizeToRaster=()=>canvas.style.setProperty("--raster-ratio",String(canvas.width/Math.max(1,canvas.height)))
@@ -85,7 +85,7 @@ async function boot() {
     onRuntimeInitialized(this: Engine) {
       engine=this
       const apply = (data: typeof published) => {
-        const metrics=new Float32Array(data.mainRows.flatMap((row:{x:number;y:number;scale:number})=>[row.x,row.y,row.scale]))
+        const metrics=gameRevisionMetrics(data)
         if (!this.ccall("StudioInitializeRevision","number",["number","number","number","array","number"],
           [data.revision,data.logoX,data.logoY,new Uint8Array(metrics.buffer),metrics.length]))
           throw new Error("The engine rejected the saved revision")

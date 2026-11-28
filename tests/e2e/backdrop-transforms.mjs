@@ -3,6 +3,7 @@ import {createHash} from "node:crypto"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {button,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {expectRotationHover, rotationCorner, rotationGeometry} from "./rotation-gesture.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -169,21 +170,19 @@ async function turnGrip(owner,sign){
   await select(owner)
   const angle=await control("transform.rotation")
   const before=await lease.store()
-  const grip=page.getByRole("button",{name:"Rotate selection"})
-  const viewport=await canvas().boundingBox(),handle=await grip.boundingBox()
-  assert.ok(handle)
-  const x=handle.x+handle.width/2,y=handle.y+handle.height/2
+  const viewport=await canvas().boundingBox(),{x,y}=await rotationCorner(page)
   const dx=32,dy=6
   const observedAngle=(px,py)=>Math.atan2((py-viewport.y-viewport.height/2)*448/viewport.height,
     (px-viewport.x-viewport.width/2)*640/viewport.width)
   const expected=sign*(observedAngle(x+dx,y+dy)-observedAngle(x,y))*180/Math.PI
   const bytes=await lease.journal(),plain=await designRaster(page)
-  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+dx,y+dy,{steps:5})
+  await page.mouse.down();await page.keyboard.down("Alt");await page.mouse.move(x+dx,y+dy,{steps:5})
   const paint=await changed(plain,"Rotation preview for "+owner)
   assert.deepEqual(await lease.journal(),bytes)
   const draft=Number(await angle.inputValue())
   assert.ok(Math.abs(draft-expected)<1,`${owner} angle ${draft}, expected ${expected}`)
   const result=await commit("Rotate "+owner,"rotate-selection",()=>page.mouse.up())
+  await page.keyboard.up("Alt")
   assert.deepEqual(result.overrides,{...before.overrides,[owner]:{...before.overrides[owner],"transform.rotation":draft}})
   await same(paint,"Rotation commits its preview")
   await commit("Undo rotation of "+owner,"rotate-selection",()=>button(page,"Undo").click(),-1)
@@ -230,7 +229,9 @@ async function protectedPart(){
   await search("")
   const reset=button(page,"Reset to Original")
   assert.ok(await reset.isDisabled(),"Whole-element Reset preserves protected geometry")
-  assert.equal(await page.getByRole("button",{name:"Rotate selection"}).count(),0)
+  const corner=(await rotationGeometry(page)).points.find(point=>point.available)
+  assert.ok(corner)
+  await expectRotationHover(page,corner,false)
   const bytes=await lease.journal(),raster=await designRaster(page)
   await canvas().press("ArrowRight")
   assert.deepEqual(await lease.journal(),bytes)

@@ -73,7 +73,7 @@ async function number(label){return page.getByLabel(label,{exact:true}).and(page
 async function setBound(label,key,n,bad,shared=false){
   await search(label)
   const ctrl=await number(label)
-  if(!await ctrl.isVisible())await button(page,label.startsWith("Min")?"Minimum Size":"Maximum Size").click()
+  await ctrl.waitFor()
   const raw=await lease.journal(),before=await pixels()
   await ctrl.fill(String(bad));await ctrl.press("Enter");assert.equal(await ctrl.getAttribute("aria-invalid"),"true")
   await ctrl.press("Escape");assert.deepEqual(await lease.journal(),raw);await same(before,"Reject "+label)
@@ -180,7 +180,7 @@ async function sharedSizes(){
   const fixed=await pixels()
   for(const [label,key,n] of limits){
     await search(label);const input=await number(label)
-    if(!await input.isVisible())await button(page,label.startsWith("Min")?"Minimum Size":"Maximum Size").click()
+    await input.waitFor()
     const reset=await commit("Reset shared "+label,"shared-reset",()=>button(page,"Reset "+label+" to Creation Defaults").click())
     assert.equal(reset.sharedDesigns[design].fields[key],undefined);await same(fixed,"Reset a shared size limit")
     const undo=await commit("Undo shared limit Reset","shared-reset",()=>button(page,"Undo").click(),-1)
@@ -202,7 +202,7 @@ async function sharedSizes(){
     observation(owner,"layout.sizing","shared-definition",["control","effective-value","setter","scoped-reset","single-commit","undo-redo","reopen","cancel","sibling-preserved","design","dependent-fields"],["Content","Fixed"])
     for(const [label,key,n] of limits){
       await search(label);const input=await number(label)
-      if(!await input.isVisible())await button(page,label.startsWith("Min")?"Minimum Size":"Maximum Size").click()
+      await input.waitFor()
       assert.equal(Number(await input.inputValue()),n)
       observation(owner,key,"shared-definition",["control","effective-value","setter","scoped-reset","single-commit","undo-redo","reopen","cancel","invalid-recovery","preview","sibling-preserved","design"])
     }
@@ -223,6 +223,16 @@ async function sharedSizes(){
 async function readBox(id){await select(id);return selectionBounds(id)}
 try{
   await open(true);await size(1280,720);await chooseZoom(page,25)
+  const cropJournal=await lease.journal()
+  await select(image,"Crop")
+  for(const key of ["image.cropX","image.cropY","image.cropWidth","image.cropHeight"]){
+    const input=field(key).getByRole("textbox")
+    await input.waitFor()
+    assert.equal(await input.evaluate(node=>!!node.closest(".property-axes") && !node.closest(".property-compound-body")),true)
+  }
+  for(const label of ["Crop Origin","Crop Size"])assert.equal(await button(page,label).count(),0)
+  assert.deepEqual(await lease.journal(),cropJournal)
+  evidence.checks.push({action:"Crop fields are directly editable in pairs",owner:image})
   const originalFrame=await pixels()
   await reflectedResize();await same(originalFrame,"Restore original group after reflected resize")
   await select(image,"Sizing")
@@ -243,6 +253,10 @@ try{
   const opening=await lease.journal()
   await sizing().press("Escape");assert.deepEqual(await lease.journal(),opening);await same(stock,"Cancel Sizing menu")
   await mode("Fixed")
+  await search("Size Limits")
+  for(const [label] of limits)await (await number(label)).waitFor()
+  for(const label of ["Minimum Size","Maximum Size"])assert.equal(await button(page,label).count(),0)
+  evidence.checks.push({action:"Size limits are directly editable in pairs",owner:image})
   for(const [axis,n] of [["Width",320.25],["Height",224]]){
     await search("Size");const ctrl=dimension(axis),before=await pixels(),raw=await lease.journal()
     assert.equal(Number(await ctrl.inputValue()),axis==="Width"?640:448)
@@ -296,7 +310,7 @@ try{
   for(const [label,key] of limits){
     await search(label)
     const input=await number(label)
-    if(!await input.isVisible())await button(page,label.startsWith("Min")?"Minimum Size":"Maximum Size").click()
+    await input.waitFor()
     const old=await lease.store(),n=old.overrides[image][key]
     const changed=await commit("Reset child "+label,"reset",()=>button(page,"Reset "+label+" to Original").click())
     assert.equal(changed.overrides[image][key],undefined)

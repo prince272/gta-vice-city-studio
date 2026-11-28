@@ -79,7 +79,7 @@ async function expectedBox(owner,x,y,width,height){
 async function checkLim(label,key,value,invalid){
   await search(label)
   const ctrl=input(label)
-  if(!await ctrl.isVisible())await button(page,label.startsWith("Min")?"Minimum Size":"Maximum Size").click()
+  await ctrl.waitFor()
   const journal=await lease.journal(),pixels=await designRaster(page)
   await ctrl.fill(String(invalid));assert.equal(await ctrl.getAttribute("aria-invalid"),"true")
   await ctrl.press("Enter");await ctrl.press("Escape")
@@ -211,7 +211,7 @@ try{
   await select(backdrop)
   for(const [label,key] of [["Min Width","layout.minWidth"],["Min Height","layout.minHeight"],["Max Width","layout.maxWidth"],["Max Height","layout.maxHeight"]]){
     await search(label)
-    if(!await input(label).isVisible())await button(page,label.startsWith("Min")?"Minimum Size":"Maximum Size").click()
+    await input(label).waitFor()
     const limit=(await lease.store()).overrides[backdrop][key]
     const reset=await commit("Reset "+label,"reset",()=>button(page,"Reset "+label+" to Original").click())
     assert.equal(reset.overrides[backdrop][key],undefined)

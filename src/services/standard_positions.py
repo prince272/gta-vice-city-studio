@@ -3,6 +3,9 @@
 from dataclasses import dataclass
 
 
+AUTOMATIC, EXPLICIT = 0, 1
+
+
 @dataclass(frozen=True)
 class StandardRow:
     previous: str | None
@@ -12,6 +15,15 @@ class StandardRow:
     y: float
     origin: tuple[float, float]
     spacing: float
+
+
+def source_row_position(x, y, previous, origin, spacing):
+    placement = AUTOMATIC if (x, y) == (0, 0) else EXPLICIT
+    if placement == AUTOMATIC:
+        x = previous[0] if previous else origin[0]
+    if y == 0:
+        y = previous[1] + spacing if previous else origin[1]
+    return placement, x, y
 
 
 def catalogue_rows(screens, roles, default_origin, default_spacing, custom_layouts):
@@ -24,13 +36,8 @@ def catalogue_rows(screens, roles, default_origin, default_spacing, custom_layou
         for entry in screen["entries"]:
             if entry["slot"] == 0 and entry["action"] == "MENUACTION_LABEL":
                 continue
-            x, y = entry["x"], entry["y"]
-            mode = 1 if y else 2 if x else 0
-            if mode == 0:
-                x = point[0] if point else origin[0]
-            if mode != 1:
-                y = point[1] + spacing if point else origin[1]
+            placement, x, y = source_row_position(entry["x"], entry["y"], point, origin, spacing)
             if roles.get(entry["id"]) in ("row", "slot"):
-                rows[entry["id"]] = StandardRow(previous, point, mode, x, y, origin, spacing)
+                rows[entry["id"]] = StandardRow(previous, point, placement, x, y, origin, spacing)
             previous, point = entry["id"], (x, y)
     return rows

@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {button,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {rotationCorner, rotationEndpoint, rotationGeometry} from "./rotation-gesture.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",checks:[]},editor=stoppedEditor(evidence)
@@ -98,17 +99,17 @@ try{
   await edit("French",()=>page.getByRole("option",{name:"French",exact:true}).click())
   await choice("text.mode","Content","Literal Text")
   await wording("Rester ~ ici")
-  const rotate=page.getByRole("button",{name:"Rotate selection"})
-  await rotate.locator("svg").waitFor()
+  await rotationCorner(page)
   await page.screenshot({path:path.join(directory,"french-selection.png")})
   await compare("French menu choice with stock shadow")
   const beforeRotate=await lease.store(),original=await designRaster(page)
-  for(const dx of [-20,20]){
-    const b=await rotate.boundingBox(),x=b.x+3,y=b.y+b.height/2
-    await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+dx,y+4,{steps:5})
+  for(const degrees of [-24,24]){
+    const {pivot}=await rotationGeometry(page),start=await rotationCorner(page)
+    const target=rotationEndpoint(pivot,start,degrees)
+    await page.mouse.down();await page.mouse.move(target.x,target.y,{steps:5})
     await until(async()=>await designRaster(page)!==original,"rotate French choice from button padding")
     assert.deepEqual(await lease.store(),beforeRotate)
-    if(dx<0){await canvas.press("Escape");await page.mouse.up()}
+    if(degrees<0){await canvas.press("Escape");await page.mouse.up()}
     else{
       await edit("Rotate French choice clockwise",()=>page.mouse.up())
       const saved=await lease.store()

@@ -20,8 +20,10 @@ async function open(){
   await tree(owner).press("Enter")
   await page.getByRole("tab",{name:"Properties",exact:true}).press("Enter")
   await props().getByLabel("Search Properties").fill("")
-  const geometry=button(props(),"Geometry")
-  if(await geometry.getAttribute("aria-expanded")==="false")await geometry.press("Enter")
+  for(const section of ["Geometry","Image Resource"]){
+    const heading=button(props(),section)
+    if(await heading.getAttribute("aria-expanded")==="false")await heading.press("Enter")
+  }
   await page.locator('canvas[data-standard-screen="'+screen+'"][data-drawn=true]').waitFor()
 }
 async function sampleMenu(){
@@ -36,6 +38,31 @@ try{
   evidence.step="Open the connected Mouse Settings screen and its first slider"
   await open()
   const store=await lease.store(),stock=await designRaster(page)
+  evidence.step="Inspect the grouped segment heights and bar shadow"
+  const journal=await lease.journal()
+  const heights=button(props(),"Height Range"),shadow=button(props(),"Bar Shadow")
+  const firstHeight=props().getByLabel("First Height",{exact:true}),lastHeight=props().getByLabel("Last Height",{exact:true})
+  const shadowOffset=props().getByLabel("Shadow Offset",{exact:true})
+  const shadowColour=props().locator('[data-property-id="sp.bars.shadow"]')
+  const search=props().getByLabel("Search Properties")
+  const geometry=button(props(),"Geometry")
+  if(await geometry.getAttribute("aria-expanded")==="false")await geometry.press("Enter")
+  assert.equal(await heights.count(),0)
+  assert.equal(await firstHeight.inputValue(),"8")
+  assert.equal(await lastHeight.inputValue(),"25")
+  await search.fill("Height Range")
+  await firstHeight.waitFor();await lastHeight.waitFor()
+  await search.fill("Last Height")
+  await lastHeight.waitFor()
+  assert.equal(await firstHeight.isVisible(),false)
+  await search.fill("Bar Shadow")
+  await shadowOffset.waitFor()
+  await shadowColour.waitFor()
+  assert.equal(await shadow.getAttribute("aria-expanded"),"true")
+  await search.fill("")
+  assert.deepEqual(await lease.journal(),journal)
+  evidence.checks.push({action:"Segment heights stay direct and Bar Shadow preserves its separate controls",owner,
+    fields:["sp.bars.smallHeight","sp.bars.bigHeight","sp.bars.shadowOffset","sp.bars.shadow"],journalUnchanged:true})
   async function set(label,value){
     const input=props().getByLabel(label,{exact:true})
     await input.fill(String(value))
@@ -75,6 +102,9 @@ try{
   frame=await editedFrame("segment spacing","meter.gap",1.75,frame,()=>set("Segment Gap",1.75))
   frame=await editedFrame("continuous track","meter.presentation",1,frame,()=>choose("Slider Appearance","Continuous"))
   assert.equal(await props().getByLabel("Segment Count",{exact:true}).count(),0)
+  assert.equal(await heights.isVisible(),false)
+  assert.equal(await firstHeight.isVisible(),false)
+  assert.equal(await lastHeight.isVisible(),true)
   for(const [label,field,resource,option] of [
     ["Track Image","meter.trackImage","FRONTEN1/background","Background"],
     ["Fill Image","meter.fillImage","FRONTEN1/vc_logo","Vice City Logo"],

@@ -166,6 +166,20 @@ try {
   await guideMenu()
   await page.getByRole("menuitem",{name:"Add Vertical Guide",exact:true}).click()
   const first=Number(await guide().getAttribute("aria-valuenow"))
+  const cursorStyle=locator=>locator.evaluate(element=>getComputedStyle(element).cursor)
+  await guide().hover()
+  assert.equal(await cursorStyle(guide()),"col-resize")
+  await guide().evaluate(element=>element.addEventListener("pointerdown",event=>{
+    element.dataset.observedPointer=String(event.pointerId)
+  },{once:true}))
+  const guideCapturesPointer=()=>guide().evaluate(element=>element.hasPointerCapture(Number(element.dataset.observedPointer)))
+  await page.mouse.down()
+  try{
+    assert.equal(await guideCapturesPointer(),true,"A guide drag owns its resize cursor through pointer capture")
+    await page.keyboard.press("Escape")
+    await until(async()=>!await guideCapturesPointer(),"Escape releases the guide cursor before mouse-up")
+  }finally{await page.mouse.up()}
+  assert.equal(Number(await guide().getAttribute("aria-valuenow")),first)
   await guide().press("Shift+ArrowRight")
   await until(async()=>Number(await guide().getAttribute("aria-valuenow"))===first+10,"move the guide ten logical pixels")
   await guide().press("Enter")
@@ -186,6 +200,7 @@ try {
   const camera=async()=>canvas().evaluate(el=>({x:Number(el.dataset.panX),y:Number(el.dataset.panY)}))
   await button(page,"Pan").click()
   await pan().waitFor()
+  assert.equal(await cursorStyle(pan()),"grab")
   const origin=await camera()
   async function dragPan(dx,dy,cancel){
     const rect=await pan().boundingBox()
@@ -193,10 +208,15 @@ try {
     await page.mouse.move(x,y)
     await page.mouse.down()
     try{
+      await until(async()=>await cursorStyle(pan())==="grabbing","Held pan uses the closed hand")
       await page.mouse.move(x+dx,y+dy,{steps:3})
       await until(async()=>{const p=await camera();return Math.abs(p.x-origin.x-dx)<0.01 && Math.abs(p.y-origin.y-dy)<0.01},"live pan")
-      if(cancel)await page.keyboard.press("Escape")
+      if(cancel){
+        await page.keyboard.press("Escape")
+        await until(async()=>await cursorStyle(pan())==="grab","Escape restores the open hand before mouse-up")
+      }
     }finally{await page.mouse.up()}
+    await until(async()=>await cursorStyle(pan())==="grab","Pan completion restores the open hand")
   }
   await dragPan(19,24,true)
   await until(async()=>{const p=await camera();return p.x===origin.x && p.y===origin.y},"cancel pan")

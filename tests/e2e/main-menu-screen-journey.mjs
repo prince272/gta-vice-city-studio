@@ -80,6 +80,67 @@ async function stockRows(){
       "Source wording for "+menu.entries[index].id)
   }
 }
+async function stockRowFrames(){
+  async function size(width,height){
+    const raster=`${width}x${height}`
+    if(await canvas().getAttribute("data-raster")!==raster){
+      await button(page,"Preview Size").click()
+      await page.getByRole("menuitemradio",{name:`${width} × ${height}`,exact:true}).click()
+    }
+    await until(async()=>await canvas().getAttribute("data-raster")===raster,"Stock row frames at "+raster)
+  }
+  const samples=[]
+  for(const [width,height] of [[800,600],[1280,720]]){
+    await size(width,height)
+    const rows=[]
+    for(const [index,y] of [170,199,228].entries()){
+      const owner=`${main}/entry/${index}`
+      await inspect(owner,"Location")
+      const box=await page.locator(`.design-selection[data-owner="${owner}"]`).evaluate(outline=>{
+        const surface=document.querySelector("canvas.design-surface"), view=surface.getBoundingClientRect()
+        const bounds=outline.getBoundingClientRect()
+        const x=(bounds.left-view.left)*surface.width/view.width
+        const y=(bounds.top-view.top)*surface.height/view.height
+        return {x:320+(x-surface.width/2)*480/surface.height,y:y*448/surface.height,
+          width:bounds.width*surface.width/view.width*480/surface.height,
+          height:bounds.height*448/view.height}
+      })
+      assert.ok(Object.values(box).every(Number.isFinite) && box.width>0 && box.height>0,JSON.stringify({owner,box}))
+      const start=320+(400-width/2)*480/height
+      assert.ok(Math.abs(box.x+box.width/2-start)<1,"Default Left preserves the calibrated caption box " + JSON.stringify({owner,box}))
+      assert.ok(Math.abs(box.y-y*600/height)<1,"Default Top preserves the calibrated caption box " + JSON.stringify({owner,box}))
+      rows.push({owner,anchor:{x:320,y},box})
+    }
+    const raster=await (width===800?designRaster(page):capture("01-stock-main-menu-wide"))
+    samples.push({width,height,raster,rows})
+  }
+  evidence.step="Render the remaining preset frames and a custom frame"
+  const frameSamples=[]
+  async function checkFrame(width,height){
+    const box=await canvas().evaluate(element=>({
+      width:element.width,height:element.height,position:JSON.parse(element.dataset.logoOrigin),
+    }))
+    assert.deepEqual([box.width,box.height],[width,height])
+    assert.ok(Number.isFinite(box.position.x) && Number.isFinite(box.position.y))
+    frameSamples.push(box)
+  }
+  for(const [width,height] of [[640,448],[1920,1080],[2560,1440],[3440,1440],[3840,2160]]){
+    await size(width,height)
+    await checkFrame(width,height)
+  }
+  await button(page,"Preview Size").click()
+  await page.getByRole("menuitem",{name:"Custom Size…",exact:true}).click()
+  const custom=page.getByRole("dialog",{name:"Custom Preview Size",exact:true})
+  await custom.getByLabel("Width",{exact:true}).fill("913")
+  await custom.getByLabel("Height",{exact:true}).fill("637")
+  await button(custom,"Apply").click()
+  await until(async()=>await canvas().getAttribute("data-raster")==="913x637","Render the 913 × 637 frame")
+  await checkFrame(913,637)
+  evidence.checks.push({id:"responsive-preview-frames",samples:frameSamples})
+  await size(800,600)
+  await until(async()=>await designRaster(page)===stock,"Restore the standard stock raster after measuring the wide preview")
+  evidence.checks.push({id:"stock-row-layout-boxes",samples})
+}
 async function edit(label,perform,delta=1){
   evidence.step=label
   const before=await lease.store();await perform()
@@ -106,11 +167,17 @@ async function pick(point){
 }
 async function type(label,value){await input(label).fill(value);await input(label).press("Enter")}
 try{
-  await open();await until(async()=>await designRaster(page)===stock,"Verified stock canvas")
+  await open()
+  await until(async()=>await designRaster(page)===stock,"Verified stock canvas").catch(async error=>{
+    evidence.observedStockRaster=await capture("00-observed-stock-main-menu")
+    throw error
+  })
   const baseline=await lease.store(),untouched=await lease.journal()
   assert.equal(await capture("01-stock-main-menu"),stock)
   const owners=await inspectMainMenuOwners(page);assert.equal(owners.length,17)
   await stockRows()
+  evidence.step="Measure untouched row layout boxes at both preview aspects"
+  await stockRowFrames()
   assert.deepEqual(await lease.journal(),untouched)
   evidence.checks.push({id:"main-menu-owners",action:"Verified stock pixels and all 17 source identities",owners})
   evidence.step="Probe the original Options caption"

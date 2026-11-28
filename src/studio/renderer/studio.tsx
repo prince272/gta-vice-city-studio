@@ -48,7 +48,7 @@ import { useDocuments, DocumentsBar, PersistDocumentWorkspace } from "./document
 import {arrangeHierarchy,axisPolicy,containerEdges} from "../../designer/container-scene"
 import {OutroDesignCanvas} from "./outro-stage"
 import {outroArt,stockOutroImage,type StageImageRef,outroSamples,outroScreen} from "../../core/outro-stage"
-import { DesignCanvas,HudBankDesignCanvas,loadDesignFace,StandardMenuDesignCanvas,setUsedImages,releaseDesignResources,useDesignBackdrop,useDesignContent,useDesignGlyphCoverage,type DesignImageDraw,type DesignTextRow,type PreparedNudge,type SharedGeometryPreview } from "./design-canvas"
+import { DesignCanvas,HudBankDesignCanvas,loadDesignFace,StandardMenuDesignCanvas,setUsedImages,releaseDesignResources,useDesignBackdrop,useDesignContent,useDesignGlyphCoverage,type ConstraintCapture,type DesignImageDraw,type DesignTextRow,type PreparedNudge,type SharedGeometryPreview } from "./design-canvas"
 import type {MenuTextPaint,TextLayout} from "../../designer/menu-text"
 import {BackdropPreviewMenu,useBackdropPreview} from "./backdrop-preview"
 import {HighlightPreviewMenu,useHighlightPreview} from "./highlight-preview"
@@ -67,7 +67,7 @@ import { formatStudioNumber,normalizeAuthoredNumber } from "../../core/number-fo
 import { authoredInstance, emptyScreenHierarchy, screenHierarchy, canAssignMenuNavigation, mainMenuInteractionOwner, mainHeading, mainBackdrop, mainBackground, mainFrames, mainMenuPadding,
   containerLayout,HitArea, hitAreaError, hitInsetFields, paddedSize, paddingFields, paddingAxisFields, isPaddingField, type PaddingField, surfaceOpacity, textureAddress, textureFilter, imageFit, imageAlignX, imageAlignY, buttonStateImages,buttonLayoutError,buttonCrop,buttonCropLimits,imageCrop, imageCropError, imageCropLimit, imageCropFields, ImageFit,
   stockImageLayout, supportsCaptionTypography, imageTransformFor, imageOverflow, aspectLock, lockedDimensionEdit, imageSizeBounds, imageSizeLimits, isImageSizeLimit,
-  surfaceCorner, surfaceRadius, layoutAnchorX, layoutAnchorY, LayoutAnchor, editorVisibility, runtimeVisibility, sharedImageOwner, sharedImageTarget, surfaceBackingError, isImageSurfaceField,
+  surfaceCorner, surfaceRadius, layoutConstraintX, layoutConstraintY, isLayoutConstraint, editorVisibility, runtimeVisibility, sharedImageOwner, sharedImageTarget, surfaceBackingError, isImageSurfaceField,
   sourceStyleKind,sourceStyleKinds,isSourceStyleDefinition, mainMenu, mainMenuRowPermission, interactionReferences, previewFocusOrder, previewSelectionFocusOrder, focusOrder, focusInitial, runtimeCondition,
   focusDirections, settledMenuCondition, mainMenuLayout, mainMenuLayoutError, defaultMenuTextMargin,
   type CaptionTypographyOwner, type ImageCrop, type ImageLayout, ImageOverflow, type LayoutBox } from "../../core/menu-document"
@@ -105,6 +105,9 @@ import {backdropMotionNumbers,backdropPreviousScreens,fadeIncrement,fadeThreshol
 import {highlightEnabledShadow,highlightFade,highlightFill,highlightMotion,highlightOffsets,highlightShadowColour,
   highlightShadowOffset,mainHighlight,mainHighlightShadow,type HighlightReadout} from "../../core/menu-highlight"
 import previewSizes from "../../../resources/catalogue/preview-sizes.json"
+import {previewFrame,previewFrameLimits,validPreviewFrame,type PreviewSize} from "../../core/preview-frame"
+import {calibrateStockConstraintBox,stockConstraintFrame,stockLogoConstraintUnits} from "../../core/layout-constraints"
+import {Dialog,DialogContent,DialogDescription,DialogFooter,DialogHeader,DialogTitle} from "@/components/ui/dialog"
 import { Elements } from "./features/interface-tool/elements/elements"
 import {placementViewport,presetDragFormat,type PresetGesture,type PresetTransport} from "./preset-insertion"
 import {PanSurface} from "./pan-surface"
@@ -188,12 +191,15 @@ const arrangementIcons={left:AlignStartVertical,center:AlignCenterVertical,right
   top:AlignStartHorizontal,middle:AlignCenterHorizontal,bottom:AlignEndHorizontal,
   horizontal:AlignHorizontalSpaceBetween,vertical:AlignVerticalSpaceBetween}
 function CanvasViewCommands({zoom,changeZoom,fit,previewId,changePreview,canZoom,mapOpen,canOpen,switchMap,trigger,arrange,restrictions}:{
-  zoom:number;changeZoom:(value:number)=>void;fit:()=>void;previewId?:keyof typeof previewSizes
-  changePreview:(value:keyof typeof previewSizes)=>void;canZoom:boolean;mapOpen:boolean;canOpen:boolean
+  zoom:number;changeZoom:(value:number)=>void;fit:()=>void;previewId?:PreviewSize
+  changePreview:(value:PreviewSize)=>void;canZoom:boolean;mapOpen:boolean;canOpen:boolean
   switchMap:()=>void;trigger:React.RefObject<HTMLButtonElement|null>;arrange?:(command:Arrangement)=>void;restrictions:ArrangementRestrictions
 }){
   const host=useRef<HTMLDivElement>(null),widths=useRef(new Map<string,number>())
   const [overflow,setOverflow]=useState<0|1|2>(0)
+  const [custom,setCustom]=useState<{width:string;height:string}>()
+  const currentFrame=previewId && previewFrame(previewId)
+  const customFrame=custom && {width:Number(custom.width),height:Number(custom.height)}
   useLayoutEffect(()=>{
     const group=host.current,bar=group?.parentElement,workspace=bar?.closest<HTMLElement>(".design-workspace")
     if(!group || !bar || !workspace)return
@@ -235,15 +241,17 @@ function CanvasViewCommands({zoom,changeZoom,fit,previewId,changePreview,canZoom
   </>
   const zoomItems=zoomPresets.filter(level=>!mapOpen||level<=3).map(level=>
     <DropdownMenuItem key={level} onClick={()=>changeZoom(level)}>{formatStudioNumber(level*100)}%</DropdownMenuItem>)
-  const sizeItems=previewId && <DropdownMenuRadioGroup value={previewId} onValueChange={value=>{
-    if(value==="standard"||value==="wide")changePreview(value)
+  const sizeItems=currentFrame && <><DropdownMenuRadioGroup value={typeof previewId==="string"?previewId:""} onValueChange={value=>{
+    if(Object.hasOwn(previewSizes,value))changePreview(value as keyof typeof previewSizes)
   }}>{Object.entries(previewSizes).map(([id,size])=><DropdownMenuRadioItem key={id} value={id} closeOnClick>
     {formatStudioNumber(size.width)} × {formatStudioNumber(size.height)}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup>
+    <DropdownMenuSeparator/>
+    <DropdownMenuItem onClick={()=>setCustom({width:String(currentFrame.width),height:String(currentFrame.height)})}>Custom Size…</DropdownMenuItem></>
   return <div ref={host} className="flex flex-1 items-center justify-end gap-1">
     {!overflow && arrange && <span data-command="align" className="me-auto"><Menu name="Align" label={<><AlignStartVertical/>Align<ChevronDown/></>}>
       {arrangeItems}</Menu></span>}
-    {!overflow && previewId && <span data-command="size"><Menu name="Preview Size" label={<><Monitor/>
-      {formatStudioNumber(previewSizes[previewId].width)} × {formatStudioNumber(previewSizes[previewId].height)}<ChevronDown/></>}>{sizeItems}</Menu></span>}
+    {!overflow && currentFrame && <span data-command="size"><Menu name="Preview Size" label={<><Monitor/>
+      {formatStudioNumber(currentFrame.width)} × {formatStudioNumber(currentFrame.height)}<ChevronDown/></>}>{sizeItems}</Menu></span>}
     {canZoom && overflow!==2 && <><span data-command="zoom"><Menu name="Zoom" label={<><ZoomIn/>
       {formatStudioNumber(zoom*100)}%<ChevronDown/></>}>{zoomItems}</Menu></span><Button data-command="fit" variant="ghost" size="sm" onClick={fit}><Scan/>Fit</Button></>}
     {!overflow?<Tooltip><TooltipTrigger render={<Button data-command="map" ref={trigger} variant={mapOpen?"default":"ghost"}
@@ -261,6 +269,30 @@ function CanvasViewCommands({zoom,changeZoom,fit,previewId,changePreview,canZoom
           <DropdownMenuCheckboxItem checked={mapOpen} disabled={!canOpen} closeOnClick onCheckedChange={switchMap}>
             <Workflow/>Navigation Map</DropdownMenuCheckboxItem>
         </DropdownMenuContent></DropdownMenu>}
+    <Dialog open={!!custom} onOpenChange={open=>{if(!open)setCustom(undefined)}}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Custom Preview Size</DialogTitle>
+          <DialogDescription>Enter the design frame width and height in pixels.</DialogDescription>
+        </DialogHeader>
+        {custom && <form onSubmit={event=>{
+          event.preventDefault()
+          if(validPreviewFrame(customFrame)){changePreview(customFrame);setCustom(undefined)}
+        }}>
+          <FieldGroup>
+            <Field><FieldLabel htmlFor="preview-frame-width">Width</FieldLabel>
+              <Input id="preview-frame-width" type="number" min={previewFrameLimits.minWidth} max={previewFrameLimits.maxSide} value={custom.width}
+                onChange={event=>setCustom({...custom,width:event.currentTarget.value})}/></Field>
+            <Field><FieldLabel htmlFor="preview-frame-height">Height</FieldLabel>
+              <Input id="preview-frame-height" type="number" min={previewFrameLimits.minHeight} max={previewFrameLimits.maxSide} value={custom.height}
+                onChange={event=>setCustom({...custom,height:event.currentTarget.value})}/></Field>
+            {!validPreviewFrame(customFrame) && <FieldError>Use whole pixels and a frame no larger than 4,096 × 2,160 pixels in total area.</FieldError>}
+          </FieldGroup>
+          <DialogFooter className="mt-4"><Button type="button" variant="outline" onClick={()=>setCustom(undefined)}>Cancel</Button>
+            <Button type="submit" disabled={!validPreviewFrame(customFrame)}>Apply</Button></DialogFooter>
+        </form>}
+      </DialogContent>
+    </Dialog>
   </div>
 }
 
@@ -424,7 +456,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const activeHierarchy=screenHierarchy(authored?.hierarchy,docs.active)
   const canvasHierarchy=useMemo(()=>activeHierarchy??emptyScreenHierarchy(docs.active),[activeHierarchy,docs.active])
   const locked=(element:string)=>!!lockingOwner(element,authored?.editor,authored?.hierarchy)
-  const preview=previewSizes[docs.previewSize]
+  const preview=previewFrame(docs.previewSize)
   const [busy, setBusy] = useState(false)
   const [map, setMap] = useState(false)
   const [info, setInfo] = useState("")
@@ -438,6 +470,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
   const navigationViews=useRef(new Map<string,GraphView>())
   const mapCommands=useRef<MapCommands|null>(null),mapTrigger=useRef<HTMLButtonElement>(null)
   const arrangementControls=useRef<ArrangementControls|null>(null)
+  const constraintCapture=useRef<ConstraintCapture|null>(null)
   const [arrangementRestrictions,setArrangementRestrictions]=useState<ArrangementRestrictions>({})
   const [mapZoom,setMapZoom]=useState(1)
   const graph=useMemo(()=>{
@@ -836,13 +869,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       const original=field==="layout.x" && at?at.x:field==="layout.y" && at?at.y:before[field]
       if(value!==original && Object.hasOwn(before,field))result[field]=value
     }
-    if(at && (at.placement===PlacementMode.Automatic && ("layout.x" in result || "layout.y" in result) ||
-        at.placement===PlacementMode.AutomaticY && "layout.y" in result)){
+    if(at?.placement===PlacementMode.Automatic && ("layout.x" in result || "layout.y" in result)){
       result["layout.placement"]=PlacementMode.Explicit
-      if(at.placement===PlacementMode.Automatic){
-        result["layout.x"]??=at.x
-        result["layout.y"]??=at.y
-      }
+      result["layout.x"]??=at.x
+      result["layout.y"]??=at.y
     }
     return result
   }
@@ -912,7 +942,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             (mainMenuInteractionOwner(element,authored.instances[element]?.preset) || element===mainHeading || authored.instances[element]?.preset==="text")):
           Object.hasOwn(originals?.[element]??{},field)))continue
       if((field==="layout.width" || field==="layout.height" || field==="layout.sizing") && originals?.[element]?.["layout.sizing"]===undefined)continue
-      if((field==="layout.x" || field==="layout.y" || field==="layout.placement" || isTransformField(field) || isImageSizeLimit(field) || field===layoutAnchorX || field===layoutAnchorY) && !Object.hasOwn(originals?.[element]??{},field))continue
+      if((field==="layout.x" || field==="layout.y" || field==="layout.placement" || isTransformField(field) || isImageSizeLimit(field)) && !Object.hasOwn(originals?.[element]??{},field))continue
+      if(isLayoutConstraint(field) && !elementNumbers(element,authored?.instances[element]?.preset)?.[field])continue
       if(designId===activeShared && !Object.hasOwn(local??{},target) && !authored.sharedBaseline[element]?.includes(target) &&
           (sharedDefinition?.kind!=="button-caption" || !isButtonArtworkField(field) || mainMenuInteractionOwner(element,authored.instances[element]?.preset))){
         if(resource){
@@ -990,7 +1021,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       data.setData(presetDragFormat,token)
       data.effectAllowed="copy"
       setPresetGesture({...source,context:placementContext,token,surface,viewport:placementViewport(surface),
-        anchorX:fields?.[layoutAnchorX]??LayoutAnchor.Start,anchorY:fields?.[layoutAnchorY]??LayoutAnchor.Start,consumed:false})
+        constraintX:typeof fields?.[layoutConstraintX]==="number"?fields[layoutConstraintX]:0,
+        constraintY:typeof fields?.[layoutConstraintY]==="number"?fields[layoutConstraintY]:0,consumed:false})
       return true
     },
     end:()=>setPresetGesture(undefined),
@@ -1355,7 +1387,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     return supportsCaptionTypography(element,authored?.instances[element]?.preset) && !!authored?.captionOriginals[element]
   }
   function textLayout(element:MovableElement,fields:FieldValues,
-                      captions:Record<string,CaptionValues>,anchorX:number):TextLayout|undefined {
+                      captions:Record<string,CaptionValues>,anchorX:number,frame=preview):TextLayout|undefined {
     if(!hasCaptionLayout(element) || !originals?.[element] || !authored)return
     const values=fields[element], source=originals[element]
     const authoredWording=usesAuthoredCaptionTypography(authored.captionOriginals[element],captions[element],
@@ -1371,7 +1403,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     // rules. Authored wrapping text can inherit the screen's edge constraint.
     const margin=menuCoordinates && typography.wrapping!==TextWrap.NoWrap?mainMenuLayout(fields,originals).margin:defaultMenuTextMargin
     if(margin!==defaultMenuTextMargin){
-      const half=preview.width/(2*(preview.height/480))
+      const half=frame.width/(2*(frame.height/480))
       const leftEdge=320-half+margin, rightEdge=320+half-margin
       typography.bound=typography.align===TextAlign.Left?Math.min(typography.bound,rightEdge):
         typography.align===TextAlign.Right?Math.max(typography.bound,leftEdge):
@@ -1414,7 +1446,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       tint:buttonColour(id,imageTint,active),fill:buttonColour(id,"surface.color",active),stroke:buttonColour(id,"surface.borderColor",active)}
   }
   function measure(element:MovableElement,fields:FieldValues,captions:Record<string,CaptionValues>,sample:AppearanceSample="normal",
-                   size=resolvedSize(element,fields,sample),font?:{id?:FontFaceId;handle:number|null|undefined},anchorX?:number) {
+                   size=resolvedSize(element,fields,sample),font?:{id?:FontFaceId;handle:number|null|undefined},anchorX?:number,reference?:{width:number;height:number}) {
     const source=originals?.[element]
     if(!source)return
     if(element===mainBackdrop || element===mainBackground)return {width:source["layout.width"],height:source["layout.height"],
@@ -1435,10 +1467,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const scale=fields[element]?.["text.scaleX"]??originalScale
     const verticalScale=fields[element]?.["text.scaleY"]??source["text.scaleY"]
     const typography=originals?textLayout(element,fields,captions,anchorX??
-      sourceLayoutPoint(element,mainMenuGeometry(element,fields,originals,authored?.hierarchy),authored?.hierarchy).x):undefined
+      sourceLayoutPoint(element,mainMenuGeometry(element,fields,originals,authored?.hierarchy),authored?.hierarchy).x,reference):undefined
     const exactScale=heading || !!typography
     const intrinsic=content.measure(caption(element,captions[element]).lines,role,size,font?font.handle:fontHandle(face),
-      exactScale?scale:undefined,verticalScale,typography)
+      exactScale?scale:undefined,verticalScale,typography,reference)
     const stock=content.measure(caption(element).lines,role,originalSize,fontHandle(originalFonts?.[element]),
       heading?originalScale:undefined,source["text.scaleY"])
     // The presenter scales submitted glyph X about the row's centre. Height
@@ -1489,14 +1521,14 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     const preview=activeRank?.field==="core.order"?activeRank:undefined
     return hierarchyPaintOrder(canvasHierarchy,preview?.ids,preview?.index)
   },[authored,activeRank,canvasHierarchy])
-  const arranging=hasCanvas && authored && originals && content?.arrange &&
-    Object.keys(authored.instances).some(id=>Object.hasOwn(originals[id]??{},"layout.flow"))?
+  const arranging=hasCanvas && authored && originals && content?.arrange?
     arrangeHierarchy(canvasHierarchy,design,originals,id=>{
       if(!movable(id) || !originals[id])return
       const source=originals[id],fields=design[id]??{}
       const point=mainMenuGeometry(id,design,originals,authored.hierarchy)
       if(canvasHierarchy.children[id])return {...point,width:0,height:0}
-      const natural=measure(id,design,designCaptions,sampleFor(id))
+      const baselineRaster=authored.instances[id]?previewSizes.reference:stockConstraintFrame
+      const natural=measure(id,design,designCaptions,sampleFor(id),undefined,undefined,undefined,baselineRaster)
       if(!natural)return
       const contentSize=rowSize(id,design,natural)
       const isImage=id===mainLogo || isAuthoredImage(id)
@@ -1506,9 +1538,14 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       const width=used("width"),height=used("height")
       const typography=isImage?undefined:textLayout(id,design,designCaptions,point.x)
       const anchor=isImage?0:typography?alignmentFraction(typography.align):isHeading(id)?1:0.5
-      const origin=isImage?point:{x:point.x-width*anchor,y:point.y+(natural.top??0)}
+      const top=isHeading(id) || typography?natural.top??0:0
+      const origin=isImage?point:{x:point.x-width*anchor,y:point.y+top}
       return {...origin,width,height}
-    },content.arrange,paintOrder):undefined
+    },content.arrange,paintOrder,{root:{reference:previewSizes.reference,current:preview},
+      stockBasis:(id,reference)=>!authored.instances[id]?{
+        box:calibrateStockConstraintBox(reference,reference,stockLogoConstraintUnits),units:stockLogoConstraintUnits,
+      }:undefined,
+      limits:id=>imageSizeBounds({...originals[id],...design[id]})}):undefined
   function layoutSize<T extends {width:number;height:number}>(id:string,measured:T|undefined){
     const size=arranging?.sizes.get(id)
     return measured && size?{...measured,...size}:measured
@@ -1539,6 +1576,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       values["layout.heightPolicy"]=axisPolicy(local,baseline,"height")
     }
     return {specs,values,preview:{...values,...design[id]},size:arranging?.sizes.get(id),position:arranging?.origins.get(id),child,
+      inFlow:child && values["layout.absolute"]!==1,
       canFill:{width:canFill("width"),height:canFill("height")},hasFillChild:{width:hasFillChild("width"),height:hasFillChild("height")}}
   }
   const authoredImages:DesignImageDraw[]=originals && hasCanvas?Object.entries(authored?.instances??{}).flatMap(([id,item])=>{
@@ -1547,8 +1585,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     if(!size)return []
     return [{id,size,position:mainMenuGeometry(id,design,originals,authored?.hierarchy),opacity:opacity(id),layout:imageLayout(id),
       selection:item.preset==="image"?selectedImage(id,designImages):undefined,aspectLocked:paintValue(id,aspectLock)===1,minimumSize:minimumRadius(id)*2,
-      bounds:imageSizeBounds({...originals[id],...design[id]}),horizontal:paintValue(id,layoutAnchorX)??LayoutAnchor.Source,
-      vertical:paintValue(id,layoutAnchorY)??LayoutAnchor.Source}]
+      bounds:imageSizeBounds({...originals[id],...design[id]})}]
   }):[]
   function hasPreviewVisual(id:string){
     if(!isAuthoredImage(id))return true
@@ -1753,11 +1790,32 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     if(typeof request!=="function" && (request.command==="set" || request.command==="reset") &&
       "element" in request && request.element===docs.selected && isCaptionField(request.field) && selectedCaptionOwner!==docs.selected)
       request={...request,element:selectedCaptionOwner}
+    const capture=constraintCapture.current
+    if(typeof request!=="function" && request.command==="set" && isLayoutConstraint(request.field??"") &&
+      capture?.revision===current.state.revision){
+      const field=request.field!
+      const ids="elements" in request && request.elements?request.elements:
+        "element" in request && request.element?[request.element]:[]
+      const basis=ids.flatMap(id=>{
+        const value=capture.basis(id,field)
+        return value?[[id,value] as const]:[]
+      })
+      if(ids.length && basis.length===ids.length)request={...request,constraintBasis:Object.fromEntries(basis)} as EditCommand
+    }
+    if(typeof request!=="function" && request.command==="reset-constraints" && capture?.revision===current.state.revision){
+      const ids="elements" in request?request.elements:"element" in request?[request.element]:[]
+      const bases=ids.flatMap(id=>{
+        const horizontal=capture.basis(id,layoutConstraintX),vertical=capture.basis(id,layoutConstraintY)
+        return horizontal && vertical?[[id,{[layoutConstraintX]:horizontal,[layoutConstraintY]:vertical}] as const]:[]
+      })
+      if(ids.length && bases.length===ids.length)request={...request,constraintBases:Object.fromEntries(bases)}
+    }
     const requestedNavigation=docs.navigation.current
     const capturedLanguage=typeof request!=="function" && (request.command==="set" || request.command==="reset") &&
       isLocalizedCaptionField(request.field)?game.saved:undefined
     const saving=typeof request!=="function" && request.command==="set" && "element" in request && request.element && request.field &&
       request.field!=="layout.placement" && request.field!=="layout.sizing" && request.field!=="input.hitBounds" &&
+      !isLayoutConstraint(request.field) &&
       request.field!==textFace && request.field!==cursorCondition && !Object.values(focusDirections).some(field=>field===request.field) &&
       request.field!==focusInitial && !fieldState(request.field,textFace) && request.value!==undefined
       ? {identity,element:request.element,field:request.field,value:request.value,language:capturedLanguage!==undefined?captionLanguage:undefined} : null
@@ -1808,10 +1866,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             const position=mainMenuGeometry(element,current.state.overrides,originals,authored?.hierarchy)
             const next=fields[element]
             // Match the journal's capture of calculated axes as they become writable.
-            if(position.placement===PlacementMode.Automatic && command.value!==PlacementMode.Automatic)
+            if(position.placement===PlacementMode.Automatic && command.value===PlacementMode.Explicit){
               next["layout.x"]??=normalizeAuthoredNumber(position.x)
-            if(position.placement!==PlacementMode.Explicit && command.value===PlacementMode.Explicit)
               next["layout.y"]??=normalizeAuthoredNumber(position.y)
+            }
           }
           if(command.command==="move" && hasCaptionLayout(element) && command.position){
             fields[element]={...fields[element],"layout.placement":PlacementMode.Explicit,
@@ -2561,8 +2619,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
       id,specs,original:originals[id],overrides:authored.overrides[id]??{},effective:{...originals[id],...inspected[id]},
       previewValues:{...originals[id],...design[id]},previewSize,
       uvs:resolvedUvs(inspected),previewUvs:resolvedUvs(design),
-      crop:crop && art?{source:frontendImages[art],values:crop,preview:buttonCrop(art,{...originals[id],...design[id]}),
-        limits:buttonCropLimits(artImages,artValues)}:crop && selected?{source:frontendImages[selected.image],values:crop,preview:cropFor(id,design,designImages)??crop}:undefined,
+      crop:crop && art?{source:frontendImages[art],values:crop,limits:buttonCropLimits(artImages,artValues)}:
+        crop && selected?{source:frontendImages[selected.image],values:crop}:undefined,
       size,contentSize:movable(id) && size?.sizing===SizingMode.Fixed?extent(id,{...inspected,[id]:{...inspected[id],"layout.sizing":SizingMode.Content}},
         committedCaptions,sampleFor(id)):size,
       minimumSize:minimumRadius(id)*2,
@@ -3054,10 +3112,8 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
     <Icon/>{label}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup>
   const authoredCanvas=hasCanvas && logo && originals && authored && (mainMenuDesign || canvasHierarchy.order.length>0 || pickerParent!==undefined || presetGesture) ? <DesignCanvas hierarchy={canvasHierarchy} containerFields={design} containerOriginals={originals!} visualOrder={paintOrder} identity={identity} revision={authored?.revision??0} x={logo.x} y={logo.y}
                 insertionSurface={insertionSurface} presetGesture={placementEnabled && presetGesture?.context===placementContext?presetGesture:undefined}
-                arrangementControls={arrangementControls} onArrangementRestrictions={setArrangementRestrictions}
+                arrangementControls={arrangementControls} constraintCapture={constraintCapture} onArrangementRestrictions={setArrangementRestrictions}
                 logoOpacity={opacity(mainLogo)}
-                logoAnchorX={paintValue(mainLogo,layoutAnchorX)??LayoutAnchor.Source}
-                logoAnchorY={paintValue(mainLogo,layoutAnchorY)??LayoutAnchor.Source}
                 images={{logo:selectedImage(mainLogo,designImages)!,background:selectedImage(mainBackground,designImages)!}}
                 imageLayouts={{logo:imageLayout(mainLogo),background:imageLayout(mainBackground)}}
                 authoredImages={authoredImages}
@@ -3387,7 +3443,7 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
                 <SourceCanvas aria-label={docs.screen.name+" Design canvas"} tabIndex={0} className="design-surface" width={preview.width} height={preview.height}
                   style={{transform:`translate(-50%, -50%) translate(${paintedCamera.panX}px,${paintedCamera.panY}px) scale(${zoom})`}}/>}{authoredCanvas}</CanvasLayers>}
               </TabsContent>}
-              {hasCanvas && camera.tool==="pan" && <PanSurface key={identity+"/"+docs.active+"/"+docs.previewSize} view={camera}
+              {hasCanvas && camera.tool==="pan" && <PanSurface key={identity+"/"+docs.active+"/"+preview.width+"/"+preview.height} view={camera}
                 preview={position=>setPanPreview(position?{view:camera,position}:undefined)} commit={changeView}/>}
               {(docs.blocked||message) && !writeProblem && <Alert variant="destructive" className="absolute inset-x-0 top-0 z-10 wrap-anywhere">
                 <CircleAlert aria-hidden="true" />
@@ -3462,7 +3518,10 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             shadowValues={sharedUses.includes(mainCursorShadow)?{...originals?.[mainCursorShadow],...committed[mainCursorShadow]}:undefined}
             layoutDrafts={docs.numericDrafts[activeShared]??{}}
             effectiveFace={definitionFaces.length===1?definitionFaces[0]:undefined} resetFaces={resetFaces} effectiveSizes={definitionSizes} mixedFaces={definitionFaces.length>1}
-            rememberLayout={(field,text)=>docs.setFieldDraft(field,text,activeShared)} containerUsers={sharedUses.flatMap(id=>{const owner=arrangementOwner(id);return owner?[owner]:[]})} installation={identity} cropLimit={sharedCropLimit}
+            rememberLayout={(field,text)=>docs.setFieldDraft(field,text,activeShared)} containerUsers={sharedUses.flatMap(id=>{const owner=arrangementOwner(id);return owner?[owner]:[]})}
+            constraintUsers={sharedUses.map(id=>({
+              inFlow:!!arrangementOwner(id)?.inFlow || !elementNumbers(id,authored?.instances[id]?.preset)?.[layoutConstraintX],
+            }))} installation={identity} cropLimit={sharedCropLimit}
             captionMetricError={sharedCaptionMetricError} limitUsers={field=>sharedUses.filter(id=>Object.hasOwn(originals?.[id]??{},field) && inherits(id,field))
               .map(id=>({...originals?.[id],...committed[id]}))}
             surfaceUses={field=>sharedUses.filter(id=>inherits(id,field)).map(imageSurface)}
@@ -3579,8 +3638,6 @@ function Studio({preferences}:{preferences:Awaited<ReturnType<Window["studio"]["
             arrangement={arrangementOwner(docs.selected)} sizing={sizing} originalFields={sourceFields} hit={hit} hitPreview={hitPreview} interaction={interactionInspector}
             validateRowLayout={validateRowLayout}
             minimumSize={docs.selected===mainCursor?minimumRadius(mainCursorSprite)*2:minimumRadius(docs.selected)*2}
-            cropPreview={cropFor(docs.selected,design,designImages)}
-            artworkCropPreview={mainMenuInteractionOwner(docs.selected,authored?.instances[docs.selected]?.preset)?image=>buttonCrop(image,{...sourceFields,...design[docs.selected]}):undefined}
             imageUvPreview={typed?.identity===identity && typed.element===docs.selected && frameUvFields.includes(typed.field)
               ?design[docs.selected]:undefined}
             artworkAt={mainMenuInteractionOwner(docs.selected,authored?.instances[docs.selected]?.preset)?sample=>buttonResource(docs.selected,"button.art",sampleLayers(sample))?.image??null:undefined}

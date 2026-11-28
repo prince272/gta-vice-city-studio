@@ -269,9 +269,7 @@ async function sharedEdits(name, kind, owners) {
     assert.equal(linked.overrides[id]["core.shared"], design)
   }
   await button(page, "Edit Shared").click()
-  for (const [section, label] of [["Minimum Size", "Min Width"], ["Maximum Size", "Max Width"]]) {
-    if (!await input(label).isVisible()) await button(page, section).click()
-  }
+  for (const {label} of limits) await input(label).waitFor()
   const values = [0, 190.75, 12.25, 54.75]
   for (const [i, {key, label}] of limits.entries()) {
     const next = await transact("Set " + name + " " + label, "shared-set", () => enter(label, values[i]))

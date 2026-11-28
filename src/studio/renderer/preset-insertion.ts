@@ -15,8 +15,8 @@ export interface PresetGesture extends PresetSource {
   context: string
   surface: HTMLCanvasElement
   viewport: string
-  anchorX: number
-  anchorY: number
+  constraintX: number
+  constraintY: number
   consumed: boolean
 }
 

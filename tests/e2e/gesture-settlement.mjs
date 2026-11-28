@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {decodeFrame,retainFrame} from "./design-frame.mjs"
+import {canvasInteraction,dragRotation,rotationGeometry} from "./rotation-gesture.mjs"
 import {button,chooseZoom,designRaster,editorFailure,expectedNumber,privateAuthoringLease,root,stoppedEditor,until} from "./stopped-editor.mjs"
 
 const output=path.resolve(process.argv[2])
@@ -94,6 +95,50 @@ async function nextFrames(){
     requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))))
 }
 
+async function expectCursor(mode,value){
+  return until(async()=>{
+    const cursor=await canvas().evaluate(node=>getComputedStyle(node).cursor)
+    const matches=value instanceof RegExp?value.test(cursor):value===cursor
+    return matches && await canvasInteraction(page)===mode && cursor
+  },`Show the ${mode} cursor (${value})`)
+}
+
+async function traceTemporaryPan(){
+  await canvas().evaluate(node=>{
+    const viewport=node.closest(".viewport")
+    const types=["pointerdown","gotpointercapture","pointermove","pointerup","lostpointercapture","pointercancel",
+      "keydown","keyup","focus","blur"]
+    const records=[]
+    let latestPointer,frame=0
+    function state(){
+      return {mode:viewport.dataset.canvasInteraction,transform:node.style.transform,
+        capture:latestPointer===undefined?null:node.hasPointerCapture(latestPointer),focused:document.activeElement===node}
+    }
+    function sample(label){
+      const {x,y,width,height}=node.getBoundingClientRect()
+      return {type:label,time:performance.now(),rect:{x,y,width,height},cursor:getComputedStyle(node).cursor,...state()}
+    }
+    function record(event){
+      if(event instanceof PointerEvent)latestPointer=event.pointerId
+      if(records.length<60)records.push({type:event.type,time:performance.now(),pointer:event.pointerId,
+        button:event.button,buttons:event.buttons,x:event.clientX,y:event.clientY,code:event.code,
+        target:event.target instanceof Element?(event.target.getAttribute("aria-label")??event.target.tagName):"window",...state()})
+      if(!frame)frame=requestAnimationFrame(()=>{
+        frame=0
+        if(records.length<60)records.push(sample("frame"))
+      })
+    }
+    records.push(sample("before Space"))
+    for(const type of types)window.addEventListener(type,record,true)
+    window.gestureSettlementStopPanTrace=()=>{
+      for(const type of types)window.removeEventListener(type,record,true)
+      cancelAnimationFrame(frame)
+      delete window.gestureSettlementStopPanTrace
+      return [...records,sample("after release")]
+    }
+  })
+}
+
 async function settleGesture({name,original,before,beforeRaster,beforeJournal,command,fields,release,
   cancel=false,key,expectedX,expectEscape=false}){
   const draft=await until(async()=>{
@@ -176,7 +221,9 @@ async function beginDrag(target,grip,dx,dy){
 async function drag({name,handle,dx,dy,command,fields,cancel=false,escapeAfter=false}){
   const pose=await startPose(name)
   const target=handle?handle():canvas()
-  const {x,y}=await beginDrag(target,handle?await target.boundingBox():pose.original,dx,dy)
+  const {x,y}=command==="rotate-selection"?await dragRotation(page,dx,dy):
+    await beginDrag(target,handle?await target.boundingBox():pose.original,dx,dy)
+  if(command==="move")await expectCursor("move","move")
   await settleGesture({...pose,command,fields,cancel,expectEscape:escapeAfter,release:async()=>{
     if(cancel)await page.keyboard.press("Escape")
     await page.mouse.up()
@@ -184,6 +231,102 @@ async function drag({name,handle,dx,dy,command,fields,cancel=false,escapeAfter=f
     // Real post-release pointer moves carry buttons=0 while the service saves.
     await page.mouse.move(x+dx+11,y+dy+8,{steps:4})
   }})
+}
+
+async function cursorOwnership(){
+  evidence.step="Keep move, marquee and temporary pan cursors through cancellation"
+  const before=await lease.journal()
+  const {pivot,points}=await rotationGeometry(page)
+  const corner=points.find(point=>point.available)
+  assert.ok(corner,"The selected logo exposes a visible rotation corner")
+  const rotate=async()=>expectCursor("rotate",/^url\(/)
+  const move=async()=>expectCursor("move","move")
+
+  await page.mouse.move(pivot.x,pivot.y)
+  await move()
+  await page.mouse.down()
+  try{
+    await page.mouse.move(corner.x,corner.y,{steps:4})
+    await move()
+    await page.keyboard.press("Escape")
+    await rotate()
+  }finally{await page.mouse.up()}
+
+  const control=button(page,"View Options"),bounds=await control.boundingBox()
+  assert.ok(bounds,"The View Options control is visible outside the canvas")
+  const controlPoint={x:bounds.x+bounds.width/2,y:bounds.y+bounds.height/2}
+  const controlCursor=()=>control.evaluate((node,{x,y})=>{
+    const pointed=document.elementFromPoint(x,y)
+    return node.contains(pointed) && !pointed.closest(".viewport") && getComputedStyle(pointed).cursor
+  },controlPoint)
+  const resting=await controlCursor()
+  assert.ok(resting && resting!=="move","The View Options control has its idle cursor")
+  await page.mouse.move(pivot.x,pivot.y)
+  await move()
+  await page.mouse.down()
+  try{
+    await page.mouse.move(controlPoint.x,controlPoint.y,{steps:4})
+    await move()
+    await until(async()=>await controlCursor()==="move","Retain the move cursor over View Options while held")
+    await page.keyboard.press("Escape")
+    await until(async()=>await controlCursor()===resting && !await canvasInteraction(page),
+      "Restore the View Options cursor immediately after Escape")
+  }finally{await page.mouse.up()}
+  assert.deepEqual(await lease.journal(),before,"Cancelling the cross-canvas drag leaves the journal unchanged")
+  evidence.checks.push({name:"An active move owns the cursor over View Options until Escape",held:"move",restored:resting})
+
+  await page.mouse.move(pivot.x,pivot.y)
+  await move()
+  await page.keyboard.down("Shift")
+  try{
+    await expectCursor("marquee","crosshair")
+    await page.mouse.down()
+    try{
+      await page.mouse.move(corner.x,corner.y,{steps:4})
+      await page.locator(".design-marquee").waitFor()
+      await page.keyboard.up("Shift")
+      await expectCursor("marquee","crosshair")
+      await page.keyboard.press("Escape")
+      await page.locator(".design-marquee").waitFor({state:"detached"})
+      await rotate()
+    }finally{await page.mouse.up()}
+  }finally{await page.keyboard.up("Shift")}
+
+  const initial=await canvas().boundingBox()
+  await traceTemporaryPan()
+  try{
+    await page.keyboard.down("Space")
+    await expectCursor("pan","grab")
+    await page.mouse.down()
+    try{
+      await page.mouse.move(pivot.x,pivot.y,{steps:4})
+      await until(async()=>!near(initial,await canvas().boundingBox(),3),"Observe the temporarily panned canvas")
+      await page.keyboard.up("Space")
+      await expectCursor("pan","grabbing")
+      await page.keyboard.press("Escape")
+      await until(async()=>near(initial,await canvas().boundingBox(),0.25),"Restore the canvas after cancelling pan")
+      await move()
+    }finally{await page.mouse.up()}
+  }finally{
+    await page.keyboard.up("Space")
+    evidence.temporaryPanTrace=await page.evaluate(()=>window.gestureSettlementStopPanTrace()).catch(error=>({error:String(error)}))
+  }
+
+  await page.mouse.move(corner.x,corner.y)
+  await rotate()
+  await page.keyboard.down("Space")
+  try{
+    await expectCursor("pan","grab")
+    await page.mouse.down()
+    try{await expectCursor("pan","grabbing")}
+    finally{await page.mouse.up()}
+    await expectCursor("pan","grab")
+  }finally{await page.keyboard.up("Space")}
+  await rotate()
+  assert.deepEqual(await lease.journal(),before,"Cancelled gestures and a stationary pan leave the journal unchanged")
+  evidence.checks.push({name:"Pointer gestures recover without waiting for a mouse move",
+    move:["move","move","rotate"],marquee:["crosshair","crosshair","rotate"],
+    pan:["grab","grabbing","move","grab","grabbing","grab","rotate"]})
 }
 
 async function nudge(){
@@ -654,9 +797,10 @@ try{
   await lease.connect(page)
   evidence.viewport=await prepareCanvas()
   const initial=await lease.store(),initialRaster=await designRaster(page)
+  await cursorOwnership()
   await drag({name:"Escape during a logo drag",dx:34,dy:31,cancel:true})
   await drag({name:"Keep a released logo move visible",dx:48,dy:44,command:"move",fields:["layout.x","layout.y"]})
-  await drag({name:"Keep a released logo rotation visible",handle:()=>button(page,"Rotate selection"),dx:39,dy:14,
+  await drag({name:"Keep a released logo rotation visible",dx:39,dy:14,
     command:"rotate-selection",fields:["transform.rotation"],escapeAfter:true})
   await drag({name:"Keep a released logo resize visible",handle:()=>outline().locator('[data-resize-handle="1,1"]'),
     dx:31,dy:29,command:"resize",fields:["layout.width","layout.height"]})

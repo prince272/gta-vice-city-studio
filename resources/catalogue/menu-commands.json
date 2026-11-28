@@ -7,7 +7,7 @@
       "MENUPAGE_DISPLAY_SETTINGS/entry/9"
     ],
     "handler": "CMenuManager::ProcessOnOffMenuOptions()",
-    "dispatchLine": 5419,
+    "dispatchLine": 5435,
     "preference": "m_PrefsShowSubtitles",
     "savesSettings": true
   },
@@ -19,7 +19,7 @@
       "MENUPAGE_DISPLAY_SETTINGS/entry/6"
     ],
     "handler": "CMenuManager::ProcessOnOffMenuOptions()",
-    "dispatchLine": 5429,
+    "dispatchLine": 5445,
     "preference": "m_PrefsShowLegends",
     "savesSettings": false
   }

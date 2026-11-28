@@ -66,10 +66,10 @@ index a6a7a5b..374b20a 100644
      #   MODULARIZE/EXPORT_ES6 — the shell does `import("/reVC.js")` and calls the default export,
      #     the same shape the Generals port uses.
 diff --git a/src/core/Frontend.cpp b/src/core/Frontend.cpp
-index 3f4efec..d3b43fd 100644
+index 3f4efec..e668b58 100644
 --- a/src/core/Frontend.cpp
 +++ b/src/core/Frontend.cpp
-@@ -35,6 +35,114 @@
+@@ -35,6 +35,122 @@
  #include "FileLoader.h"
  #include "User.h"
  #include "sampman.h"
@@ -92,20 +92,28 @@ index 3f4efec..d3b43fd 100644
 +void StudioDrawMenuText(const wchar* caption,float centre,float top,float scale);
 +float StudioMenuTextWidth(const wchar* caption,int height);
 +static int studioLoadedRevision = -1, studioDrawnRevision = -1;
++static int studioLogoConstraints;
++static StudioPresentation::Rect studioConstrainedLogo{};
 +extern "C" EMSCRIPTEN_KEEPALIVE int StudioInitializeRevision(int revision, float logoX, float logoY,
 +                                                            const float* metrics,int count)
 +{
 +    if (revision < 0 || revision < studioLoadedRevision ||
 +        !(logoX >= -16384 && logoX <= 16384 && logoY >= -16384 && logoY <= 16384) ||
-+        !metrics || count!=9)
++        !metrics || count!=14)
 +        return 0;
-+    for(int i=0;i<count;i+=3) {
++    for(int i=0;i<9;i+=3) {
 +        if(!(metrics[i]>=-16384 && metrics[i]<=16384 && metrics[i+1]>=-16384 && metrics[i+1]<=16384 &&
 +             metrics[i+2]>=.01f && metrics[i+2]<=16.f)) return 0;
 +    }
++    const float mask=metrics[9], left=metrics[10], width=metrics[11], top=metrics[12], height=metrics[13];
++    if (!(mask==0 || mask==1 || mask==2 || mask==3) ||
++        !(left>=-1e9f && left<=1e9f && top>=-1e9f && top<=1e9f &&
++          width>=0 && width<=16384 && height>=0 && height<=16384)) return 0;
 +    studioLoadedRevision = revision;
 +    studioMainLogoX = logoX;
 +    studioMainLogoY = logoY;
++    studioLogoConstraints = int(mask);
++    studioConstrainedLogo = {left, top, left+width, top+height};
 +    for(int i=0;i<3;i++) studioMainRows[i]={metrics[3*i],metrics[3*i+1],metrics[3*i+2]};
 +    return 1;
 +}
@@ -184,7 +192,7 @@ index 3f4efec..d3b43fd 100644
  
  #ifdef __EMSCRIPTEN__
  // VC greys the resolution option out once a game is loaded because applying one resets the RW
-@@ -436,6 +544,10 @@ void DoRWStuffEndOfFrame(void);
+@@ -436,6 +552,10 @@ void DoRWStuffEndOfFrame(void);
  void
  CMenuManager::SwitchToNewScreen(int8 screen)
  {
@@ -195,7 +203,7 @@ index 3f4efec..d3b43fd 100644
  	bMenuChangeOngoing = true;
  	DoRWStuffStartOfFrame(0, 0, 0, 0, 0, 0, 255);
  	DrawBackground(true);
-@@ -1410,10 +1522,14 @@ CMenuManager::DrawStandardMenus(bool activeScreen)
+@@ -1410,10 +1530,14 @@ CMenuManager::DrawStandardMenus(bool activeScreen)
  					
  					wchar *curOptionName = TheText.Get(aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_EntryName);
  					float curOptionWidth = CFont::GetStringWidth(curOptionName, true);
@@ -212,7 +220,7 @@ index 3f4efec..d3b43fd 100644
  
  					} else if (!CFont::Details.rightJustify) {
  						leftXMax = aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_X;
-@@ -1438,7 +1554,7 @@ CMenuManager::DrawStandardMenus(bool activeScreen)
+@@ -1438,7 +1562,7 @@ CMenuManager::DrawStandardMenus(bool activeScreen)
  						leftXMax = 40;
  					}
  
@@ -221,7 +229,7 @@ index 3f4efec..d3b43fd 100644
  					int topYMax = y;
  					uint32 bottomYMin = y + MENU_DEFAULT_LINE_HEIGHT - 7; // Decreasing is not recommended. Because this actually is dependent to font scale, not line height.
  
-@@ -1503,6 +1619,17 @@ CMenuManager::DrawStandardMenus(bool activeScreen)
+@@ -1503,6 +1627,17 @@ CMenuManager::DrawStandardMenus(bool activeScreen)
  
  				if (section == 1) {
  					if (leftText) {
@@ -239,7 +247,7 @@ index 3f4efec..d3b43fd 100644
  						CFont::PrintString(MENU_X_LEFT_ALIGNED(aScreens[m_nCurrScreen].m_aEntries[i].m_X), MENU_Y(aScreens[m_nCurrScreen].m_aEntries[i].m_Y MINUS_SCROLL_OFFSET), leftText);
  					}
  
-@@ -2307,6 +2434,17 @@ CMenuManager::DrawFrontEnd()
+@@ -2307,6 +2442,17 @@ CMenuManager::DrawFrontEnd()
  	DrawBackground(false);
  }
  
@@ -257,7 +265,7 @@ index 3f4efec..d3b43fd 100644
  void
  CMenuManager::DrawBackground(bool transitionCall)
  {
-@@ -2329,21 +2467,7 @@ CMenuManager::DrawBackground(bool transitionCall)
+@@ -2329,21 +2475,7 @@ CMenuManager::DrawBackground(bool transitionCall)
  			if (m_nCurrScreen == MENUPAGE_MAP)
  				PrintMap();
  
@@ -280,7 +288,7 @@ index 3f4efec..d3b43fd 100644
  		} else {
  			m_nMenuFadeAlpha = 255;
  			m_firstStartCounter = 255;
-@@ -2351,21 +2475,7 @@ CMenuManager::DrawBackground(bool transitionCall)
+@@ -2351,21 +2483,7 @@ CMenuManager::DrawBackground(bool transitionCall)
  			if (m_nCurrScreen == MENUPAGE_MAP)
  				PrintMap();
  
@@ -303,7 +311,7 @@ index 3f4efec..d3b43fd 100644
  		}
  	} else {
  		menuBg.SaveCurrentCoors();
-@@ -2432,15 +2542,20 @@ CMenuManager::DrawBackground(bool transitionCall)
+@@ -2432,15 +2550,20 @@ CMenuManager::DrawBackground(bool transitionCall)
  					break;
  				}
  #endif
@@ -333,7 +341,7 @@ index 3f4efec..d3b43fd 100644
  		}
  
  		menuBg.UpdateMultipliers();
-@@ -2516,12 +2631,19 @@ CMenuManager::DrawBackground(bool transitionCall)
+@@ -2516,12 +2639,27 @@ CMenuManager::DrawBackground(bool transitionCall)
  	CFont::DrawFonts();
  	SetFrontEndRenderStates();
  
@@ -348,6 +356,14 @@ index 3f4efec..d3b43fd 100644
 +        auto box = StudioPresentation::logo(SCREEN_WIDTH, MENU_X(1.f), MENU_Y(1.f),
 +            main ? studioMainLogoX : 27.f, main ? studioMainLogoY : 8.f);
 +#ifdef __EMSCRIPTEN__
++        if (main && (studioLogoConstraints & 1)) {
++            box.left = studioConstrainedLogo.left;
++            box.right = studioConstrainedLogo.right;
++        }
++        if (main && (studioLogoConstraints & 2)) {
++            box.top = studioConstrainedLogo.top;
++            box.bottom = studioConstrainedLogo.bottom;
++        }
 +        box = StudioPresentation::renderLogo(int(SCREEN_WIDTH), int(SCREEN_HEIGHT), box);
 +#endif
 +        const uint8 alpha = m_firstStartCounter == 255 ? 255 : FadeIn(255);
@@ -359,7 +375,7 @@ index 3f4efec..d3b43fd 100644
  
  	if (m_ShowEmptyBindingError) {
  		static uint32 lastBindingError = CTimer::GetTimeInMillisecondsPauseMode();
-@@ -3198,6 +3320,9 @@ CMenuManager::LoadSettings()
+@@ -3198,6 +3336,9 @@ CMenuManager::LoadSettings()
  
  	m_lastWorking3DAudioProvider = m_nPrefsAudio3DProviderIndex;
  
@@ -369,7 +385,7 @@ index 3f4efec..d3b43fd 100644
  	if (m_PrefsLanguage == prevLang)
  		m_bLanguageLoaded = false;
  	else {
-@@ -4303,6 +4428,7 @@ CMenuManager::UserInput(void)
+@@ -4303,6 +4444,7 @@ CMenuManager::UserInput(void)
  
  	static int oldOption = -99;
  	oldOption = m_nCurrOption;
@@ -377,7 +393,7 @@ index 3f4efec..d3b43fd 100644
  #ifdef SCROLLABLE_PAGES
  	int firstOption = SCREEN_HAS_AUTO_SCROLLBAR ? m_nFirstVisibleRowOnList : 0;
  	int scrollOffset = aScreens[m_nCurrScreen].m_aEntries[firstOption].m_Y - aScreens[m_nCurrScreen].m_aEntries[0].m_Y;
-@@ -4317,11 +4443,12 @@ CMenuManager::UserInput(void)
+@@ -4317,11 +4459,12 @@ CMenuManager::UserInput(void)
  		// unused: CFont::GetStringWidth(TheText.Get(aScreens[m_nCurrScreen].m_aEntries[rowToCheck].m_EntryName), true);
  		// So they also wanted the compare X, but they abandoned the idea later on
  
@@ -392,7 +408,7 @@ index 3f4efec..d3b43fd 100644
  			if (m_nMouseOldPosX != m_nMousePosX || m_nMouseOldPosY != m_nMousePosY) {
  				m_nCurrOption = rowToCheck;
  				m_bShowMouse = true;
-@@ -4397,8 +4524,15 @@ CMenuManager::UserInput(void)
+@@ -4397,8 +4540,15 @@ CMenuManager::UserInput(void)
  		}
  
  		if (CPad::GetPad(0)->GetLeftMouseJustUp() && m_nCurrScreen != MENUPAGE_MAP) {
@@ -410,7 +426,7 @@ index 3f4efec..d3b43fd 100644
  			else if (m_nHoverOption == HOVEROPTION_NEXT_RADIO)
  				ChangeRadioStation(1);
  			else if (m_nHoverOption == HOVEROPTION_PREV_RADIO)
-@@ -4562,7 +4696,33 @@ CMenuManager::UserInput(void)
+@@ -4562,7 +4712,33 @@ CMenuManager::UserInput(void)
  			DMAudio.PlayFrontEndSound(SOUND_FRONTEND_ENTER_OR_ADJUST, 0);
  		}
  	}
@@ -444,7 +460,7 @@ index 3f4efec..d3b43fd 100644
  #ifdef CUSTOM_FRONTEND_OPTIONS
  	if (aScreens[m_nCurrScreen].m_aEntries[oldOption].m_Action < MENUACTION_NOTHING) {  // CFO check
  		CMenuScreenCustom::CMenuEntry &oldEntry = aScreens[m_nCurrScreen].m_aEntries[oldOption];
-@@ -4734,11 +4894,15 @@ CMenuManager::ProcessUserInput(uint8 goDown, uint8 goUp, uint8 optionSelected, u
+@@ -4734,11 +4910,15 @@ CMenuManager::ProcessUserInput(uint8 goDown, uint8 goUp, uint8 optionSelected, u
  			case MENUACTION_CHANGEMENU:
  			case MENUACTION_YES:
  			case MENUACTION_NO:
@@ -460,7 +476,7 @@ index 3f4efec..d3b43fd 100644
  			case MENUACTION_LANG_ENG:
  				m_PrefsLanguage = LANGUAGE_AMERICAN;
  				m_bFrontEnd_ReloadObrTxtGxt = true;
-@@ -4776,6 +4940,7 @@ CMenuManager::ProcessUserInput(uint8 goDown, uint8 goUp, uint8 optionSelected, u
+@@ -4776,6 +4956,7 @@ CMenuManager::ProcessUserInput(uint8 goDown, uint8 goUp, uint8 optionSelected, u
  				InitialiseChangedLanguageSettings();
  				SaveSettings();
  				break;
@@ -609,7 +625,7 @@ index 979ebbf..cd15b11 100644
  	ReadIniIfExists("Display", "RadarMode", &FrontEndMenuManager.m_PrefsRadarMode);
  	ReadIniIfExists("Display", "ShowLegends", &FrontEndMenuManager.m_PrefsShowLegends);
 diff --git a/src/skel/sdl2/sdl2.cpp b/src/skel/sdl2/sdl2.cpp
-index 57ea51f..fd08968 100644
+index 57ea51f..f187a82 100644
 --- a/src/skel/sdl2/sdl2.cpp
 +++ b/src/skel/sdl2/sdl2.cpp
 @@ -28,6 +28,10 @@ long _dwOperatingSystemVersion;
@@ -691,21 +707,78 @@ index 57ea51f..fd08968 100644
      return;
  }
  
-@@ -572,6 +609,14 @@ static const RwInt32 viceDefaultVideoMode = 6;   // 1280x720
+@@ -567,11 +604,33 @@ static const ViceVideoMode viceVideoModes[] = {
+ };
+ static const RwInt32 viceNumVideoModes = sizeof(viceVideoModes) / sizeof(viceVideoModes[0]);
+ static const RwInt32 viceDefaultVideoMode = 6;   // 1280x720
++static bool studioRasterActive;
+ 
++static bool viceStudioRasterAllowed(int width, int height)
++{
++    return width >= 320 && width <= 4096 && height >= 240 && height <= 4096 && width * height <= 4096 * 2160;
++}
++
++static ViceVideoMode viceStudioRaster(void)
++{
++    const int width = EM_ASM_INT({
++        const size = Module['studioPreviewWidth'];
++        return Number.isInteger(size) && size > 0 && size <= 4096 ? size : 0;
++    });
++    const int height = EM_ASM_INT({
++        const size = Module['studioPreviewHeight'];
++        return Number.isInteger(size) && size > 0 && size <= 4096 ? size : 0;
++    });
++    return viceStudioRasterAllowed(width, height) ? ViceVideoMode{width, height} : ViceVideoMode{};
++}
+ // The engine persists this in gta_vc.set, which needs a writable userfiles directory we do not
  // have. localStorage is the browser's equivalent and survives a reload just as well.
- static RwInt32 viceLoadVideoMode(void)
+-static RwInt32 viceLoadVideoMode(void)
++static RwInt32 viceLoadVideoMode(const ViceVideoMode& studio)
  {
-+    // The editor chooses the initial camera raster for a test session. Match
-+    // the engine's actual mode table without modifying a player preference.
-+    const int previewWidth = EM_ASM_INT({ return Module['studioPreviewWidth'] | 0; });
-+    const int previewHeight = EM_ASM_INT({ return Module['studioPreviewHeight'] | 0; });
 +    for (RwInt32 i = 0; i < viceNumVideoModes; ++i)
-+        if (viceVideoModes[i].w == previewWidth && viceVideoModes[i].h == previewHeight)
++        if (viceVideoModes[i].w == studio.w && viceVideoModes[i].h == studio.h)
 +            return i;
 +
      RwInt32 mode = EM_ASM_INT({
          try {
              var v = parseInt(localStorage.getItem("vice.mode"), 10);
+@@ -962,16 +1021,17 @@ psSelectDevice()
+      * psPostRWinit sizes the canvas to match. The page scales it to fit, so this is the render
+      * resolution, not the display size.
+      */
+-    // Start at whatever the Display menu last chose. Options -> Display can change it freely
+-    // afterwards; _psSelectScreenVM applies it without a device reset.
+-    const RwInt32 startMode = viceLoadVideoMode();
+-    const int chosenW = viceVideoModes[startMode].w;
+-    const int chosenH = viceVideoModes[startMode].h;
+-
+-    RsGlobal.maximumWidth = RsGlobal.width = chosenW;
+-    RsGlobal.maximumHeight = RsGlobal.height = chosenH;
+-    FrontEndMenuManager.m_nPrefsWidth = chosenW;
+-    FrontEndMenuManager.m_nPrefsHeight = chosenH;
++    const ViceVideoMode studio = viceStudioRaster();
++    const RwInt32 startMode = viceLoadVideoMode(studio);
++    const auto& stock = viceVideoModes[startMode];
++    studioRasterActive = studio.w != 0;
++    // A custom Studio raster is session-local. Keep the options menu index and
++    // saved preferences on the stock mode table.
++    const auto& raster = studioRasterActive ? studio : stock;
++    RsGlobal.maximumWidth = RsGlobal.width = raster.w;
++    RsGlobal.maximumHeight = RsGlobal.height = raster.h;
++    FrontEndMenuManager.m_nPrefsWidth = stock.w;
++    FrontEndMenuManager.m_nPrefsHeight = stock.h;
+     FrontEndMenuManager.m_nPrefsWindowed = 1;
+     FrontEndMenuManager.m_nPrefsVideoMode = FrontEndMenuManager.m_nDisplayVideoMode = startMode;
+     PSGLOBAL(fullScreen) = FALSE;
+@@ -1719,7 +1779,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE int ViceIconified(void)   { return WindowIconifi
+    RsGlobal.maximum*, which is the space the menu lays itself out in. */
+ extern "C" EMSCRIPTEN_KEEPALIVE void ViceSetResolution(int w, int h)
+ {
+-    if (w < 320 || h < 240) return;
++    if (w < 320 || h < 240 || (studioRasterActive && !viceStudioRasterAllowed(w, h))) return;
+     if (w == RsGlobal.maximumWidth && h == RsGlobal.maximumHeight) return;
+     SDL_SetWindowSize(PSGLOBAL(window), w, h);
+     resizeCB(w, h);
 diff --git a/src/studio/GameMenuText.cpp b/src/studio/GameMenuText.cpp
 new file mode 100644
 index 0000000..ea4b568
@@ -1058,10 +1131,10 @@ index 3c50192..a42f5d1 100644
  #ifdef GTA_PS2
 diff --git a/studio-design/ContainerLayout.cpp b/studio-design/ContainerLayout.cpp
 new file mode 100644
-index 0000000..1bb10b4
+index 0000000..aa651fa
 --- /dev/null
 +++ b/studio-design/ContainerLayout.cpp
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,253 @@
 +#include "ContainerLayout.h"
 +#include <algorithm>
 +#include <cmath>
@@ -1071,7 +1144,7 @@ index 0000000..1bb10b4
 +using Settings = StudioPresentation::ContainerSettings;
 +using Child = StudioPresentation::ContainerChild;
 +using Box = StudioPresentation::ContainerBox;
-+static_assert(sizeof(Settings) == 14 * sizeof(float) && sizeof(Child) == 10 * sizeof(float) &&
++static_assert(sizeof(Settings) == 16 * sizeof(float) && sizeof(Child) == 14 * sizeof(float) &&
 +              sizeof(Box) == 4 * sizeof(float), "Unexpected container presenter ABI");
 +
 +bool option(float value, int maximum) {
@@ -1083,10 +1156,19 @@ index 0000000..1bb10b4
 +float innerSize(float size, float before, float after) { return positive(size - before - after); }
 +float resolved(float fixed, float natural) { return fixed < 0 ? natural : fixed; }
 +
-+struct AxisChild { float size, before, after; bool fill; };
++struct AxisChild { float size, before, after, minimum, maximum; bool fill; };
++float constrained(float size, float minimum, float maximum) {
++    return maximum < 0 ? std::max(size, minimum) : std::clamp(size, minimum, maximum);
++}
 +AxisChild axis(const Child& child, bool horizontal) {
-+    return horizontal ? AxisChild{child.width, child.left, child.right, child.fillWidth != 0} :
-+                        AxisChild{child.height, child.top, child.bottom, child.fillHeight != 0};
++    const float minimum = horizontal ? child.minWidth : child.minHeight;
++    const float maximum = horizontal ? child.maxWidth : child.maxHeight;
++    const float size = constrained(horizontal ? child.width : child.height, minimum, maximum);
++    return horizontal ? AxisChild{size, child.left, child.right, minimum, maximum, child.fillWidth != 0} :
++                        AxisChild{size, child.top, child.bottom, minimum, maximum, child.fillHeight != 0};
++}
++float fit(AxisChild child, float size) {
++    return constrained(size, child.minimum, child.maximum);
 +}
 +
 +Box fromAxes(bool horizontal, float main, float cross, float mainSize, float crossSize) {
@@ -1097,8 +1179,9 @@ index 0000000..1bb10b4
 +    float left = 0, top = 0, right = 0, bottom = 0;
 +    for (int i = 0; i < count; ++i) {
 +        const auto& c = children[i];
-+        const float width = c.fillWidth ? innerSize(s.width - s.left - s.right, c.left, c.right) : c.width;
-+        const float height = c.fillHeight ? innerSize(s.height - s.top - s.bottom, c.top, c.bottom) : c.height;
++        const auto x = axis(c, true), y = axis(c, false);
++        const float width = x.fill ? fit(x, innerSize(s.width - s.left - s.right, x.before, x.after)) : x.size;
++        const float height = y.fill ? fit(y, innerSize(s.height - s.top - s.bottom, y.before, y.after)) : y.size;
 +        boxes[i + 1] = {c.x, c.y, width, height};
 +        left = std::min(left, c.x - c.left - s.left);
 +        top = std::min(top, c.y - c.top - s.top);
@@ -1110,6 +1193,62 @@ index 0000000..1bb10b4
 +                resolved(s.height, std::max(s.top, bottom - top) + s.bottom)};
 +}
 +
++struct StackSpan {
++    float left = 0, right = 0, next = 0, trailing = 0;
++
++    void append(float size, float gap) {
++        trailing = next + size;
++        left = std::min(left, next);
++        right = std::max(right, trailing);
++        next = trailing + gap;
++    }
++
++    float size() const { return right - left; }
++};
++
++struct StackLine {
++    int first, end, fills = 0;
++    bool boundedFill = false;
++    float cross = 0;
++    StackSpan span{};
++};
++
++float mainSize(AxisChild child, float share) {
++    const float margins = outerSize(0, child.before, child.after);
++    return child.fill ? fit(child, innerSize(share + margins, child.before, child.after)) : child.size;
++}
++float mainClaim(AxisChild child, float share = 0) {
++    if (child.fill && child.minimum == 0 && child.maximum < 0)
++        return outerSize(0, child.before, child.after) + share;
++    return outerSize(mainSize(child, share), child.before, child.after);
++}
++
++StackSpan filledSpan(const Child* children, const StackLine& line, bool row, float gap, float share) {
++    StackSpan span;
++    for (int i = line.first; i < line.end; ++i) {
++        const auto m = axis(children[i], row);
++        span.append(mainClaim(m, share), gap);
++    }
++    return span;
++}
++
++float fillShare(const Child* children, const StackLine& line, bool row, float gap, float available) {
++    if (!line.fills || line.span.size() > available) return 0;
++    const float share = line.boundedFill ? available : positive(available - line.span.trailing) / line.fills;
++    if ((!line.boundedFill && gap >= 0) || filledSpan(children, line, row, gap, share).size() <= available) return share;
++
++    // With a reversed cursor the full span can exceed the nominal end.
++    // Starting at a fitting minimum, greater shares can only increase a forward span.
++    float low = 0, high = share;
++    for (int i = 0; i < 32; ++i) {
++        const float middle = low + (high - low) * 0.5f;
++        if (middle == low || middle == high) break;
++        if (filledSpan(children, line, row, gap, middle).size() <= available) low = middle;
++        else high = middle;
++    }
++    return low;
++}
++
 +void stackLayout(const Settings& s, const Child* children, int count, Box* boxes) {
 +    const bool row = s.flow == 2;
 +    const int alignment = static_cast<int>(s.align);
@@ -1117,34 +1256,59 @@ index 0000000..1bb10b4
 +    const float across = (row ? alignment / 3 : alignment % 3) * 0.5f;
 +    const float mainStart = row ? s.left : s.top, mainEnd = row ? s.right : s.bottom;
 +    const float crossStart = row ? s.top : s.left, crossEnd = row ? s.bottom : s.right;
-+    float gap = s.spacing == 0 ? s.gap : 0;
-+    float occupied = count > 1 ? gap * (count - 1) : 0, crossNatural = 0;
-+    int fillCount = 0;
++    const float fixedMain = row ? s.width : s.height, fixedCross = row ? s.height : s.width;
++    const float available = innerSize(fixedMain, mainStart, mainEnd);
++    const float fixedGap = s.spacing == 0 ? s.gap : 0;
++    const bool wrap = s.wrap && fixedMain >= 0;
++    std::vector<StackLine> lines{{0, 0}};
 +    for (int i = 0; i < count; ++i) {
 +        const auto m = axis(children[i], row), t = axis(children[i], !row);
-+        occupied += outerSize(m.fill ? 0 : m.size, m.before, m.after);
-+        fillCount += m.fill;
-+        crossNatural = std::max(crossNatural, outerSize(t.size, t.before, t.after));
++        auto span = lines.back().span;
++        span.append(mainClaim(m), fixedGap);
++        if (wrap && lines.back().first != i && span.size() > available) {
++            lines.push_back({i, i});
++            span = {};
++            span.append(mainClaim(m), fixedGap);
++        }
++        auto& line = lines.back();
++        line.span = span;
++        line.end = i + 1;
++        line.fills += m.fill;
++        line.boundedFill |= m.fill && (m.minimum > 0 || m.maximum >= 0);
++        line.cross = std::max(line.cross, outerSize(t.size, t.before, t.after));
 +    }
-+    const float main = resolved(row ? s.width : s.height, mainStart + occupied + mainEnd);
-+    const float cross = resolved(row ? s.height : s.width, crossStart + crossNatural + crossEnd);
++    float naturalMain = 0, naturalCross = (lines.size() - 1) * s.wrapGap;
++    for (const auto& line : lines) {
++        naturalMain = std::max(naturalMain, line.span.size());
++        naturalCross += line.cross;
++    }
++    const float main = resolved(fixedMain, mainStart + naturalMain + mainEnd);
++    const float cross = resolved(fixedCross, crossStart + naturalCross + crossEnd);
 +    boxes[0] = fromAxes(row, 0, 0, main, cross);
-+    const float space = positive(main - mainStart - mainEnd - occupied);
-+    const float fillSpace = fillCount ? space / fillCount : 0;
-+    const float surplus = fillCount ? 0 : space;
-+    float cursor = mainStart, innerCross = innerSize(cross, crossStart, crossEnd);
-+    if (s.spacing == 0) cursor += surplus * along;
-+    else if (s.spacing == 1 && count > 1) gap = surplus / (count - 1);
-+    else if (s.spacing == 2 && count > 0) { gap = surplus / count; cursor += gap / 2; }
-+    else if (s.spacing == 3) { gap = surplus / (count + 1); cursor += gap; }
-+    for (int i = 0; i < count; ++i) {
-+        const auto m = axis(children[i], row), t = axis(children[i], !row);
-+        // Negative margins can overlap a peer and increase the length of a Fill item.
-+        const float mainSize = m.fill ? innerSize(fillSpace + outerSize(0, m.before, m.after), m.before, m.after) : m.size;
-+        const float crossSize = t.fill ? innerSize(innerCross, t.before, t.after) : t.size;
-+        const float offset = (innerCross - outerSize(crossSize, t.before, t.after)) * across;
-+        boxes[i + 1] = fromAxes(row, cursor + m.before, crossStart + offset + t.before, mainSize, crossSize);
-+        cursor += outerSize(mainSize, m.before, m.after) + gap;
++    const float innerMain = innerSize(main, mainStart, mainEnd), innerCross = innerSize(cross, crossStart, crossEnd);
++    const bool multiline = lines.size() > 1;
++    float lineStart = crossStart + (multiline ? (innerCross - naturalCross) * across : 0);
++    for (const auto& line : lines) {
++        const float share = fillShare(children, line, row, fixedGap, innerMain);
++        const auto span = line.boundedFill || (share > 0 && fixedGap < 0) ? filledSpan(children, line, row, fixedGap, share) : line.span;
++        const float surplus = line.fills && !line.boundedFill ? 0 : positive(innerMain - span.size());
++        const float lineCross = multiline ? line.cross : innerCross;
++        const int size = line.end - line.first;
++        float cursor = mainStart - span.left, gap = fixedGap;
++        if (s.spacing == 0) cursor += surplus * along;
++        else if (s.spacing == 1 && size > 1) gap = surplus / (size - 1);
++        else if (s.spacing == 2 && size > 0) { gap = surplus / size; cursor += gap / 2; }
++        else if (s.spacing == 3) { gap = surplus / (size + 1); cursor += gap; }
++        for (int i = line.first; i < line.end; ++i) {
++            const auto m = axis(children[i], row), t = axis(children[i], !row);
++            // Margins contribute to the line claim separately from the child boxes.
++            const float widthAlong = mainSize(m, share);
++            const float crossSize = t.fill ? fit(t, innerSize(lineCross, t.before, t.after)) : t.size;
++            const float offset = (lineCross - outerSize(crossSize, t.before, t.after)) * across;
++            boxes[i + 1] = fromAxes(row, cursor + m.before, lineStart + offset + t.before, widthAlong, crossSize);
++            cursor += outerSize(widthAlong, m.before, m.after) + gap;
++        }
++        lineStart += lineCross + s.wrapGap;
 +    }
 +}
 +
@@ -1166,8 +1330,8 @@ index 0000000..1bb10b4
 +        auto& width = widths[i % columns].size;
 +        auto& height = heights[i / columns].size;
 +        const auto& c = children[i];
-+        width = std::max(width, outerSize(c.width, c.left, c.right));
-+        height = std::max(height, outerSize(c.height, c.top, c.bottom));
++        width = std::max(width, outerSize(axis(c, true).size, c.left, c.right));
++        height = std::max(height, outerSize(axis(c, false).size, c.top, c.bottom));
 +    }
 +    float equal = 0;
 +    if (s.track == 1 && columns) {
@@ -1189,7 +1353,8 @@ index 0000000..1bb10b4
 +        const auto& c = children[i];
 +        const auto& col = widths[i % columns]; const auto& row = heights[i / columns];
 +        const float availableW = innerSize(col.size, c.left, c.right), availableH = innerSize(row.size, c.top, c.bottom);
-+        const float w = c.fillWidth ? availableW : c.width, h = c.fillHeight ? availableH : c.height;
++        const auto x = axis(c, true), y = axis(c, false);
++        const float w = x.fill ? fit(x, availableW) : x.size, h = y.fill ? fit(y, availableH) : y.size;
 +        boxes[i + 1] = {col.start + c.left + (availableW - w) * ax,
 +                        row.start + c.top + (availableH - h) * ay, w, h};
 +    }
@@ -1203,36 +1368,42 @@ index 0000000..1bb10b4
 +    const auto& s = *settings;
 +    if (!option(s.flow, 3) || !option(s.align, 8) || !option(s.spacing, 3) || !option(s.track, 1) ||
 +        !std::isfinite(s.columns) || s.columns < 1 || std::floor(s.columns) != s.columns ||
-+        !extent(s.gap) || !extent(s.rowGap) || !extent(s.columnGap) ||
++        !std::isfinite(s.gap) || !extent(s.rowGap) || !extent(s.columnGap) || !option(s.wrap, 1) || !extent(s.wrapGap) ||
 +        !extent(s.left) || !extent(s.top) || !extent(s.right) || !extent(s.bottom) ||
 +        !(s.width == -1 || extent(s.width)) || !(s.height == -1 || extent(s.height))) return 0;
 +    for (int i = 0; i < count; ++i) {
 +        const auto& c = children[i];
 +        if (!extent(c.width) || !extent(c.height) || !std::isfinite(c.x) || !std::isfinite(c.y) ||
 +            !std::isfinite(c.left) || !std::isfinite(c.top) || !std::isfinite(c.right) || !std::isfinite(c.bottom) ||
-+            !option(c.fillWidth, 1) || !option(c.fillHeight, 1) ||
++            !option(c.fillWidth, 1) || !option(c.fillHeight, 1) || !extent(c.minWidth) || !extent(c.minHeight) ||
++            !(c.maxWidth == -1 || (extent(c.maxWidth) && c.maxWidth >= c.minWidth)) ||
++            !(c.maxHeight == -1 || (extent(c.maxHeight) && c.maxHeight >= c.minHeight)) ||
 +            (c.fillWidth && s.width < 0) || (c.fillHeight && s.height < 0)) return 0;
 +    }
 +    if (s.flow == 0) freeLayout(s, children, count, boxes);
 +    else if (s.flow == 3) gridLayout(s, children, count, boxes);
 +    else stackLayout(s, children, count, boxes);
++    for (int i = 0; i <= count; ++i)
++        if (!std::isfinite(boxes[i].x) || !std::isfinite(boxes[i].y) ||
++            !extent(boxes[i].width) || !extent(boxes[i].height)) return 0;
 +    return 1;
 +}
 diff --git a/studio-design/ContainerLayout.h b/studio-design/ContainerLayout.h
 new file mode 100644
-index 0000000..20157de
+index 0000000..03afbeb
 --- /dev/null
 +++ b/studio-design/ContainerLayout.h
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,19 @@
 +#pragma once
 +
 +namespace StudioPresentation {
 +struct ContainerSettings {
 +    float flow, align, spacing, gap, columns, rowGap, columnGap;
-+    float left, top, right, bottom, width, height, track;
++    float left, top, right, bottom, width, height, track, wrap, wrapGap;
 +};
 +struct ContainerChild {
 +    float width, height, x, y, left, top, right, bottom, fillWidth, fillHeight;
++    float minWidth, maxWidth, minHeight, maxHeight;
 +};
 +struct ContainerBox { float x, y, width, height; };
 +

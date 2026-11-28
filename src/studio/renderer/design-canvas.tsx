@@ -1,9 +1,9 @@
 import {AuthoredCanvas,SourceCanvas} from "./canvas-layers"
+import {resizeCursor,rotationCursor,setActiveDesignCursor} from "./canvas-cursor"
 import {ContextMenu,ContextMenuContent,ContextMenuGroup,ContextMenuTrigger} from "@/components/ui/context-menu"
 import {placementViewport,presetDragFormat,type PresetGesture} from "./preset-insertion"
 import {elementPresets,presetNumbers} from "../../core/menu-document"
 import {neighboringGaps,snapPointer,type SnapScene} from "../../designer/canvas-snapping"
-import {RotateCw} from "lucide-react"
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react"
 import {arrangeSelection,arrangementCommands,type Arrangement,type ArrangementControls,type ArrangementMember,type ArrangementPlan,type ArrangementRestrictions} from "../../designer/selection-arrangement"
 import {elementNumbers,mainMenuGeometry,mainMenuInteractionOwner,type CanvasGeometryGesture} from "../../core/menu-document"
@@ -26,6 +26,7 @@ import {defaultRole,headingPosition,inspectMenuGlyphs,measureMenuText,registerDe
 import {alphaBounds,detailInkBounds,drawInCaptionBox,type InkBounds} from "../../designer/ink-bounds"
 import {displaySliderPixels} from "../../designer/display-slider"
 import {DrawingGuideOverlay} from "./drawing-guides"
+import {useSourcePanCursor} from "./pan-surface"
 import {useStandardRowGesture,type RowPlacement} from "./standard-row-gesture"
 import {type MouseSample} from "../../core/mouse-settings"
 import {barDirection,barField,barLayout,isMeterImage,meterArtworkFrame,settingBarRects,type BarColour,type MeterImage} from "../../core/segmented-slider"
@@ -42,7 +43,10 @@ import {defaultFontLabels,matchesRoleFace,type FontFaceId,type FontRole} from ".
 import {hudBankFit,hudBankSlant} from "../../core/hud-bank-captions"
 import {rectangleOutline,drawMenuImage,imageRectMatrix,imageTransformMatrix,resizeImageBox,transformImageQuad,type PaintContext,type ResizeAxis} from "../../designer/menu-image"
 import {fittedRadius,largestRadius} from "../../core/rectangle-radius"
-import {aspectLock,imageSizeBounds,imageTransformFor,PlacementMode,rowContentBox,stockImageLayout,logoViewProjection,LayoutAnchor,layoutAnchorX,layoutAnchorY,imageOverflow,ImageOverflow,type ImageSurface,type FieldValues,type TransformCommand,type SelectionTransform,type ImageLayout,type ImageTransform,type LayoutBox,type BoxEdges,type ImageSizeBounds} from "../../core/menu-document"
+import {aspectLock,imageSizeBounds,imageTransformFor,PlacementMode,rowContentBox,stockImageLayout,imageOverflow,ImageOverflow,type ImageSurface,type FieldValues,type TransformCommand,type SelectionTransform,type ImageLayout,type ImageTransform,type LayoutBox,type BoxEdges,type ImageSizeBounds} from "../../core/menu-document"
+import {LayoutConstraint,calibrateStockConstraintBox,readConstraintBox,readConstraintReference,readLayoutConstraints,readStockConstraintBasis,
+  resolveConstraintBox,stockConstraintFrame,stockLogoConstraintBox,stockLogoConstraintUnits,unresolveConstraintAxis,layoutConstraintX,layoutConstraintY,
+  type ConstraintBasis,type StockConstraintUnits} from "../../core/layout-constraints"
 import {arrangeButtonContent,buttonAppearance,buttonTransitionPhase,ButtonTransition,type ButtonArrangement,type ButtonEasing} from "../../core/menu-button"
 import {briefMessageOwners,statisticsLayout,statsScreen,briefsLayout,briefsScreen,statusPanelColour,fileMessageKey,loadProgress,hasSourcePrompt,promptKey,standardHelperKey,helperOwner,standardMenuLayout,standardMenuRows,type PromptState} from "../../core/standard-menu-preview"
 import {formatStudioNumber,normalizeAuthoredNumber} from "../../core/number-format"
@@ -51,6 +55,7 @@ import { defaultMenuFontSize, resolveCaption, type CaptionLines } from "../../co
 import { colourHex, type Rgba8 } from "../../core/menu-appearance"
 import { statisticsFrame,briefsFrame, clearBorderFrame, frameCorners, frameOwners, framePerimeter, type FramePoint } from "../../core/menu-frame"
 import {dragRectangle,marqueeOwners,projectSelectionBox,selectionGrip,type SelectionRegion} from "../../designer/canvas-selection"
+import {beginRotation,moveRotation,rotationAngleForStorage,rotationCornerAt,setRotationModifiers,type RotationSession} from "../../designer/canvas-rotation"
 import {mainHighlight,mainHighlightShadow,type HighlightReadout} from "../../core/menu-highlight"
 import {startMenuClock,advanceMenuClock} from "./menu-preview-clock"
 import {mainCursor,mainCursorShadow,mainCursorSprite,cursorRectangles,type CursorAppearance} from "../../core/menu-cursor"
@@ -60,7 +65,7 @@ import {hierarchyAncestors,hierarchyMoveRoots,authoredInstance,mainMenu,mainBack
 
 import {arrangeContainer,type ContainerPresenter} from "../../designer/container-layout"
 import {beginOpacityLayer,compositeOpacityLayer,paintContainerLayers,type ContainerBuffer} from "../../designer/container-composition"
-import {axisPolicy,type ArrangeChildren,type ArrangedScene} from "../../designer/container-scene"
+import {axisPolicy,type ArrangeChildren,type ArrangedScene,type ConstrainedLayer} from "../../designer/container-scene"
 
 interface FramePresenter extends TextPresenter,ContainerPresenter,SkinPosePresenter,MeterPresenter,RadioPresenter,KeyboardPresenter {
   _studioFrame(width:number,height:number):number
@@ -297,7 +302,13 @@ export function HudBankDesignCanvas({identity,captions,preview,view,zoom,selecte
   const detailSurface=useRef<HTMLCanvasElement>(null)
   const [bounds,setBounds]=useState<HudBounds[]>([])
   const [error,setError]=useState("")
-  const [pan,setPan]=useState<{start:Point;delta:Point}|null>(null)
+  const [pan,setPan]=useState<{pointer:number;start:Point;delta:Point}|null>(null)
+  function cancelPan(){
+    const canvas=surface.current
+    if(pan && canvas?.hasPointerCapture(pan.pointer))canvas.releasePointerCapture(pan.pointer)
+    setPan(null)
+  }
+  useSourcePanCursor(surface,pan?.pointer,cancelPan)
   const panX=view.panX+(pan?.delta.x??0), panY=view.panY+(pan?.delta.y??0)
 
   useEffect(()=>{
@@ -336,21 +347,24 @@ export function HudBankDesignCanvas({identity,captions,preview,view,zoom,selecte
     <SourceCanvas ref={surface} width={preview.width} height={preview.height} tabIndex={0}
       aria-label="HUD Design canvas" aria-description={captions.map(sample=>sample.text).join(" · ")}
       className="design-surface" data-zoom={zoom} data-pan-x={view.panX} data-pan-y={view.panY}
+      data-source-cursor={pan?"grabbing":undefined}
+      data-source-gesture={pan?"":undefined}
       style={{transform:`translate(-50%, -50%) translate(${panX}px,${panY}px) scale(${zoom})`}}
       onPointerDown={event=>{
-        if(event.button!==1)return
+        if(!event.isPrimary || event.button!==1 || pan)return
         event.preventDefault()
         event.currentTarget.setPointerCapture(event.pointerId)
-        setPan({start:{x:event.clientX,y:event.clientY},delta:{x:0,y:0}})
+        setPan({pointer:event.pointerId,start:{x:event.clientX,y:event.clientY},delta:{x:0,y:0}})
       }}
-      onPointerMove={event=>{if(pan)setPan({...pan,delta:{x:event.clientX-pan.start.x,y:event.clientY-pan.start.y}})}}
+      onPointerMove={event=>{if(pan?.pointer===event.pointerId)setPan({...pan,delta:{x:event.clientX-pan.start.x,y:event.clientY-pan.start.y}})}}
       onPointerUp={event=>{
-        if(!pan || event.button!==1)return
+        if(pan?.pointer!==event.pointerId || event.button!==1)return
         const clamp=(n:number)=>Math.max(-100000,Math.min(100000,n))
         changeView({...view,panX:clamp(view.panX+event.clientX-pan.start.x),panY:clamp(view.panY+event.clientY-pan.start.y)})
-        setPan(null)
+        cancelPan()
       }}
-      onLostPointerCapture={()=>setPan(null)}
+      onLostPointerCapture={event=>{if(pan?.pointer===event.pointerId)cancelPan()}}
+      onPointerCancel={event=>{if(pan?.pointer===event.pointerId)cancelPan()}} onBlur={cancelPan}
       onAuxClick={event=>{if(event.button===1)event.preventDefault()}}
       onClick={event=>{
         const rect=event.currentTarget.getBoundingClientRect()
@@ -372,7 +386,7 @@ const stockBackground=resolveImage(mainBackground)!
 const stockLogo=resolveImage(mainLogo)!
 export type CaptionExtent=Extent & {top:number;lines?:number}
 type MeasureCaption=(caption:CaptionLines,role?:MenuTextRole,size?:number,face?:DesignFace,scale?:number,verticalScale?:number,
-  typography?:TextLayout)=>CaptionExtent
+  typography?:TextLayout,referenceRaster?:Extent)=>CaptionExtent
 export function useDesignContent(identity:string,screen:MenuDocument|undefined,raster:Extent){
   const screenId=screen?.id
   type Sample={identity:string;screenId:string;raster:Extent;measure?:MeasureCaption;meter?:typeof settingBarRects;arrange?:ArrangeChildren}
@@ -384,11 +398,11 @@ export function useDesignContent(identity:string,screen:MenuDocument|undefined,r
       if(!active)return
       const cache=new Map<string,CaptionExtent>()
       function measure(caption:CaptionLines,role:MenuTextRole="row",size=defaultMenuFontSize,face=roleFace(role),scale=1,
-                       verticalScale?:number,typography?:TextLayout) {
-        const key=JSON.stringify([role,size,face,scale,verticalScale,typography,...caption.map(line=>line.map(run=>run.text).join(""))])
+                       verticalScale?:number,typography?:TextLayout,referenceRaster=raster) {
+        const key=JSON.stringify([referenceRaster,role,size,face,scale,verticalScale,typography,...caption.map(line=>line.map(run=>run.text).join(""))])
         const known=cache.get(key)
         if (known) return known
-        const extent=measureMenuText(presenter,raster,caption,scale,role,size,face,verticalScale,typography)
+        const extent=measureMenuText(presenter,referenceRaster,caption,scale,role,size,face,verticalScale,typography)
         if(cache.size>=64) cache.clear()
         cache.set(key,extent)
         return extent
@@ -463,7 +477,7 @@ const briefsBackdrop:BackdropAppearance={...stockBackdrop,sample:{quads:briefsFr
 const statisticsBackdrop:BackdropAppearance={...stockBackdrop,sample:{quads:statisticsFrame,alpha:255,previous:0,startup:false,tickAt:null}}
 const skinBackdrop:BackdropAppearance={...stockBackdrop,sample:{quads:skinFrame,alpha:255,previous:0,startup:false,tickAt:null}}
 const audioBackdrop:BackdropAppearance={...stockBackdrop,sample:{quads:audioFrame,alpha:255,previous:0,startup:false,tickAt:null}}
-type SourceOutline={box:LayoutBox;points:FramePoint[];pivot:Point;unit:Point;angle?:number}
+type SourceOutline={box:LayoutBox;points:FramePoint[];corners:Point[];pivot:Point;unit:Point;angle?:number}
 type ObserveShape=(owner:string,perimeter:FramePoint[],unit:Point,angle?:number)=>void
 
 function clipPerimeter(points:FramePoint[],width:number,height:number){
@@ -490,6 +504,7 @@ function clipPerimeter(points:FramePoint[],width:number,height:number){
 function sourceOutline(points:FramePoint[],width:number,height:number,unit:Point,angle?:number,frame?:DOMMatrix,clipSource=true):SourceOutline|undefined {
   const center=points.reduce((p,[x,y])=>({x:p.x+x/points.length,y:p.y+y/points.length}),{x:0,y:0})
   const pivot=frame?.transformPoint(center)??center
+  const corners=points.map(([x,y])=>frame?.transformPoint({x,y})??{x,y})
   if(frame)points=(clipSource?clipPerimeter(points,width,height):points).map(([x,y]):FramePoint=>{
     const point=frame.transformPoint({x,y});return [point.x,point.y]
   })
@@ -497,7 +512,7 @@ function sourceOutline(points:FramePoint[],width:number,height:number,unit:Point
   if(!points.length)return
   const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),x=Math.min(...xs),y=Math.min(...ys)
   const box={x,y,width:Math.max(...xs)-x,height:Math.max(...ys)-y}
-  if(box.width>0 && box.height>0)return {box,points,pivot,unit,angle}
+  if(box.width>0 && box.height>0)return {box,points,corners,pivot,unit,angle}
 }
 
 function observeImage(observe:ObserveShape|undefined,id:string,origin:Point,size:Extent,logical:Extent,layout:ImageLayout){
@@ -728,8 +743,14 @@ export function StandardMenuDesignCanvas({identity,screen,dictionary,english,pre
   const surface=useRef<HTMLCanvasElement>(null)
   const detailSurface=useRef<HTMLCanvasElement>(null)
   const [error,setError]=useState("")
-  const [pan,setPan]=useState<{start:Point;delta:Point}|null>(null)
+  const [pan,setPan]=useState<{pointer:number;start:Point;delta:Point}|null>(null)
   const mapDrag=useRef<{id:number;point:Point}|null>(null)
+  function cancelPan(){
+    const canvas=surface.current
+    if(pan && canvas?.hasPointerCapture(pan.pointer))canvas.releasePointerCapture(pan.pointer)
+    setPan(null)
+  }
+  useSourcePanCursor(surface,error?undefined:pan?.pointer,cancelPan)
   const activeMap=useRef(gameMap)
   activeMap.current=gameMap
   useEffect(()=>{
@@ -1079,6 +1100,83 @@ export function StandardMenuDesignCanvas({identity,screen,dictionary,english,pre
     return ()=>{active=false;stop?.();window.clearInterval(timer);window.clearTimeout(mapTimer);cancelAnimationFrame(frame)}
   },[identity,rows,rowFields,barImages,barColours,barProgress,mouse,display,graphics,graphicsAlpha,audio,radioNow,keyboard,skin,gameMap,skinLanguage,pressedSkin,screen.id,screen.titleKey,headingId,typeSignature,promptState,briefValues,statsValues,statsFill,slotValues,slotFill,slotStates,englishLayout,measure,labelKey,messageKey,messageTextOwner,messageY,blackMessage,statusFill,audioUnavailable,helperSlot,noticeAlpha,focusSignature,dictionary,english,preview,zoom,panX,panY])
 
+  const sourcePointer=useRef<Point>(undefined)
+  function sourceRowAt(canvas:HTMLCanvasElement,x:number,y:number){
+    const hit=hitAt(canvas,x,y)
+    return rows.find(row=>row.id===hit)
+  }
+  function mapBackAt({x,y}:Point){
+    const logicalX=320+(x-preview.width/2)/(preview.height/480),logicalY=y*448/preview.height
+    return logicalX>60 && logicalX<140 && logicalY>375 && logicalY<400
+  }
+  function skinActionAt(canvas:HTMLCanvasElement,clientX:number,clientY:number,hit=hitAt(canvas,clientX,clientY)){
+    if(!skin)return
+    const bounds=canvas.getBoundingClientRect()
+    const px=(clientX-bounds.left)*preview.width/bounds.width
+    const x=(px-preview.width/2)*480/preview.height+320,y=(clientY-bounds.top)*448/bounds.height
+    const value=(key:Parameters<typeof skinListValue>[1])=>skinListValue(rowFields[skinLayout.list],key)
+    if(x>value("sp.skin.panel.left") && x<640-value("sp.skin.panel.right") && y>=value("sp.skin.bodyTop") && y<448-value("sp.skin.panel.bottom")){
+      const row=Math.floor((y-value("sp.skin.bodyTop"))/value("sp.skin.rowHeight")),index=skin.first+row
+      return row<skin.visible && skin.assets[index]?{action:"list" as const,index}:undefined
+    }
+    if(hit?.endsWith("/use-skin"))return {action:"use" as const}
+    if(hit && hit===rows[0]?.id)return {action:"back" as const,id:hit}
+    if(hit?.endsWith("/scrollbar/up") || hit?.endsWith("/scrollbar/down"))
+      return {action:"step" as const,direction:hit.endsWith("/up")?-1:1}
+    const thumb=hit===skinLayout.list+"/scrollbar"?painted[hit+"/thumb"]:undefined
+    if(thumb)return {action:"page" as const,direction:y*preview.height/448<thumb.top?-1:1}
+  }
+  function previewActionAt(canvas:HTMLCanvasElement,clientX:number,clientY:number):{row:(typeof rows)[number];input:"select"|1|-1}|undefined{
+    const {x,y}=mapPoint(canvas,clientX,clientY)
+    if(screen.id===audioScreen){
+      const station=radioArrowAt(sampledRadio.current,x,y),radio=rows.find(row=>row.id===radioOwner)
+      if(radio && station)return {row:radio,input:station}
+    }
+    for(const row of selectableRows){
+      const bar=row.id+"/bars",progress=barProgress[bar],fixed=typography[row.id]?.fixed
+      if(progress===undefined || fixed?.clip && !containsInk(displaySliderPixels(fixed,preview.width,preview.height),x,y))continue
+      const direction=barDirection(preview.width,preview.height,row.y,x,y,progress,rowFields[bar],sampledBars.current[bar])
+      if(direction)return {row,input:direction}
+    }
+    const row=rowAt(y*448/preview.height)
+    if(row)return {row,input:"select" as const}
+  }
+  function updateSourceCursor(){
+    const canvas=surface.current,point=sourcePointer.current
+    if(!canvas)return
+    let value="default"
+    const navigating=!!(pan || mapDrag.current),moving=rowGesture.hasActivePointer()
+    canvas.toggleAttribute("data-source-gesture",navigating || moving)
+    if(navigating)value="grabbing"
+    else if(moving)value="move"
+    else if(point){
+      const {x,y}=point
+      if(gameMap?.interact){
+        const position=mapPoint(canvas,x,y)
+        if(mapBackAt(position))value="pointer"
+        else if(acceptsMapPoint(gameMap.view,position))value="grab"
+      }else if(keyboard && keyboardInteraction){
+        if(!bindingWarning && !keyboardWaiting(keyboard) && bindingHitAt(canvas,x,y))value="pointer"
+      }else if(skin && interactSkin){
+        if(skinActionAt(canvas,x,y))value="pointer"
+      }else if(focus?.interact){
+        const target=previewActionAt(canvas,x,y)
+        if(target){
+          const setting=typography[target.row.id]?.setting
+          value=setting?(setting.adjustable?"pointer":"not-allowed"):target.input==="select"?"pointer":"default"
+        }
+      }else{
+        const row=sourceRowAt(canvas,x,y)
+        if(row && rowGesture.canBegin(row.id))value="move"
+      }
+    }
+    if(canvas.dataset.sourceCursor!==value)canvas.dataset.sourceCursor=value
+  }
+  function sourcePointerEvent(event:React.PointerEvent<HTMLCanvasElement>,run:()=>void){
+    if(event.isPrimary && event.pointerType!=="touch")sourcePointer.current={x:event.clientX,y:event.clientY}
+    try{run()}finally{updateSourceCursor()}
+  }
+  useLayoutEffect(updateSourceCursor)
   return error?<p role="alert">{error}</p>:<>
     {skin?.errors.length? <p role="status" className="absolute top-2 left-2 z-10 rounded bg-popover px-2 py-1 text-xs">{skin.errors.join(" ")}</p>:null}
     {label?.unavailable && <p role="status" className="absolute top-2 left-2 z-10 rounded bg-popover px-2 py-1 text-xs text-popover-foreground">
@@ -1088,7 +1186,9 @@ export function StandardMenuDesignCanvas({identity,screen,dictionary,english,pre
       aria-label={`${screen.name} Design canvas`} aria-description={label?.text??helpText} className="design-surface" data-zoom={zoom}
       data-pan-x={view.panX} data-pan-y={view.panY}
       style={{transform:`translate(-50%, -50%) translate(${panX}px,${panY}px) scale(${zoom})`}}
-      onPointerDown={event=>{
+      onPointerEnter={event=>sourcePointerEvent(event,()=>{})}
+      onPointerLeave={()=>{sourcePointer.current=undefined;updateSourceCursor()}}
+      onPointerDown={event=>sourcePointerEvent(event,()=>{
         if(!event.isPrimary || pan)return
         rowGesture.resetClick()
         if(gameMap?.interact && event.button!==1){
@@ -1105,8 +1205,7 @@ export function StandardMenuDesignCanvas({identity,screen,dictionary,english,pre
         }
         if(event.button===0 && focus?.interact)return
         if(event.button===0){
-          const hit=hitAt(event.currentTarget,event.clientX,event.clientY)
-          const row=rows.find(item=>item.id===hit)
+          const row=sourceRowAt(event.currentTarget,event.clientX,event.clientY)
           if(row && rowPlacement.eligible(row.id)){
             if(row.id!==selected)select(row.id)
             rowGesture.begin(event,row.id,{x:row.x,y:row.y})
@@ -1116,9 +1215,9 @@ export function StandardMenuDesignCanvas({identity,screen,dictionary,english,pre
         if(event.button!==1)return
         event.preventDefault()
         event.currentTarget.setPointerCapture(event.pointerId)
-        setPan({start:{x:event.clientX,y:event.clientY},delta:{x:0,y:0}})
-      }}
-      onPointerMove={event=>{
+        setPan({pointer:event.pointerId,start:{x:event.clientX,y:event.clientY},delta:{x:0,y:0}})
+      })}
+      onPointerMove={event=>sourcePointerEvent(event,()=>{
         if(gameMap?.interact && event.isPrimary && !pan){
           const p=mapPoint(event.currentTarget,event.clientX,event.clientY),v=gameMap.view
           const drag=mapDrag.current
@@ -1141,25 +1240,24 @@ export function StandardMenuDesignCanvas({identity,screen,dictionary,english,pre
           }
           return
         }
-        if(!rowGesture.pointer(event) && pan && event.isPrimary)setPan({...pan,delta:{x:event.clientX-pan.start.x,y:event.clientY-pan.start.y}})
-      }}
-      onPointerUp={event=>{
+        if(!rowGesture.pointer(event) && pan?.pointer===event.pointerId)setPan({...pan,delta:{x:event.clientX-pan.start.x,y:event.clientY-pan.start.y}})
+      })}
+      onPointerUp={event=>sourcePointerEvent(event,()=>{
         if(gameMap?.interact && event.button===0){
           mapDrag.current=null
           if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId)
-          const p=mapPoint(event.currentTarget,event.clientX,event.clientY),x=320+(p.x-preview.width/2)/(preview.height/480),y=p.y*448/preview.height
-          if(x>60 && x<140 && y>375 && y<400)gameMap.back()
+          if(mapBackAt(mapPoint(event.currentTarget,event.clientX,event.clientY)))gameMap.back()
           return
         }
         if(interactSkin)setPressedSkin(undefined)
-        if(rowGesture.pointer(event,true) || !event.isPrimary || !pan || event.button!==1)return
+        if(rowGesture.pointer(event,true) || pan?.pointer!==event.pointerId || event.button!==1)return
         const clamp=(n:number)=>Math.max(-100000,Math.min(100000,n))
         changeView({...view,panX:clamp(view.panX+event.clientX-pan.start.x),panY:clamp(view.panY+event.clientY-pan.start.y)})
-        setPan(null)
-      }}
-      onLostPointerCapture={event=>{mapDrag.current=null;setPressedSkin(undefined);rowGesture.cancel(event.pointerId);if(event.isPrimary)setPan(null)}}
-      onPointerCancel={event=>{mapDrag.current=null;setPressedSkin(undefined);rowGesture.cancel(event.pointerId);if(event.isPrimary)setPan(null)}}
-      onBlur={()=>{mapDrag.current=null;rowGesture.cancel();setPan(null)}}
+        cancelPan()
+      })}
+      onLostPointerCapture={event=>sourcePointerEvent(event,()=>{mapDrag.current=null;setPressedSkin(undefined);rowGesture.cancel(event.pointerId);if(pan?.pointer===event.pointerId)cancelPan()})}
+      onPointerCancel={event=>sourcePointerEvent(event,()=>{mapDrag.current=null;setPressedSkin(undefined);rowGesture.cancel(event.pointerId);if(pan?.pointer===event.pointerId)cancelPan()})}
+      onBlur={()=>{sourcePointer.current=undefined;mapDrag.current=null;rowGesture.cancel();cancelPan();updateSourceCursor()}}
       onKeyDown={event=>{
         if(gameMap?.interact && !event.ctrlKey && !event.metaKey && !event.altKey){
           const {view:v,sample}=gameMap
@@ -1248,40 +1346,20 @@ export function StandardMenuDesignCanvas({identity,screen,dictionary,english,pre
           return
         }
         if(skin && interactSkin){
-          const bounds=event.currentTarget.getBoundingClientRect()
-          const px=(event.clientX-bounds.left)*preview.width/bounds.width
-          const x=(px-preview.width/2)*480/preview.height+320,y=(event.clientY-bounds.top)*448/bounds.height
-          const value=(key:Parameters<typeof skinListValue>[1])=>skinListValue(rowFields[skinLayout.list],key)
-          if(x>value("sp.skin.panel.left") && x<640-value("sp.skin.panel.right") && y>=value("sp.skin.bodyTop") && y<448-value("sp.skin.panel.bottom")){
-            const row=Math.floor((y-value("sp.skin.bodyTop"))/value("sp.skin.rowHeight"))
-            if(row<skin.visible && skin.assets[skin.first+row]){
-              setSkinLayer("list");select(skinLayout.list)
-              if(skin.assets[skin.first+row].id===skin.focus)skin.apply()
-              else skin.select(skin.first+row)
-            }
-          }else if(hit?.endsWith("/use-skin")){setSkinLayer("use");skin.apply()}
-          else if(hit===rows[0].id){setSkinLayer("back");skin.restore();interact(hit)}
-          else if(hit?.endsWith("/scrollbar/up") || hit?.endsWith("/scrollbar/down"))skin.step(hit.endsWith("/up")?-1:1)
-          else if(hit===skinLayout.list+"/scrollbar"){
-            const thumb=painted[hit+"/thumb"];if(thumb)skin.page(y*preview.height/448<thumb.top?-1:1)
-          }
+          const target=skinActionAt(event.currentTarget,event.clientX,event.clientY,hit)
+          if(target?.action==="list"){
+            setSkinLayer("list");select(skinLayout.list)
+            if(skin.assets[target.index].id===skin.focus)skin.apply()
+            else skin.select(target.index)
+          }else if(target?.action==="use"){setSkinLayer("use");skin.apply()}
+          else if(target?.action==="back"){setSkinLayer("back");skin.restore();interact(target.id)}
+          else if(target?.action==="step")skin.step(target.direction)
+          else if(target?.action==="page")skin.page(target.direction)
           return
         }
         if(focus?.interact){
-          const rect=event.currentTarget.getBoundingClientRect()
-          const x=(event.clientX-rect.left)*preview.width/rect.width,y=(event.clientY-rect.top)*preview.height/rect.height
-          if(screen.id===audioScreen){
-            const station=radioArrowAt(sampledRadio.current,x,y),radio=rows.find(row=>row.id===radioOwner)
-            if(radio && station){focus.choose(radio.id);activateRow(radio,station);return}
-          }
-          for(const row of selectableRows){
-            const bar=row.id+"/bars",progress=barProgress[bar],fixed=typography[row.id]?.fixed
-            if(progress===undefined || fixed?.clip && !containsInk(displaySliderPixels(fixed,preview.width,preview.height),x,y))continue
-            const direction=barDirection(preview.width,preview.height,row.y,x,y,progress,rowFields[bar],sampledBars.current[bar])
-            if(direction){focus.choose(row.id);activateRow(row,direction);return}
-          }
-          const row=rowAt(y*448/preview.height)
-          if(row){focus.choose(row.id);activateRow(row,"select")}
+          const target=previewActionAt(event.currentTarget,event.clientX,event.clientY)
+          if(target){focus.choose(target.row.id);activateRow(target.row,target.input)}
           return
         }
         if(hit)select(hit)
@@ -1309,65 +1387,83 @@ type ResizeGesture=PointerDelta & {kind:"image-resize";element:MovableElement;ha
   transform?:ImageTransform;aspectLocked:boolean;minimumSize:number;limits:ImageSizeBounds}
 type MoveSelection={ids:string[];roots:MovableElement[];revision:number}
 type TransformTarget={
-  id:MovableElement;position:Point;placement:number;center:Point;angle:number;reflected:boolean
-  toPosition:DOMMatrix;sizeOffset:DOMMatrix
+  id:MovableElement;position:Point;placement:number;center:Point;rotationCenter:Point;angle:number
+  toPosition:DOMMatrix;sizeOffset:DOMMatrix;rotationSpace:DOMMatrix
   size?:Extent;limits?:ImageSizeBounds;minimum:number;uniform:boolean;managed:boolean
 }
-type HandleGesture=PointerDelta & {
-  kind:"selection-transform";ids:string[]
-  box:LayoutBox;targets:TransformTarget[];source?:{owner:string;angle:number;pivot:Point};handle:readonly [ResizeAxis,ResizeAxis]|"rotate";start:Point;pointerToLocal:DOMMatrix
-}
+type ResizeHandle=readonly [ResizeAxis,ResizeAxis]
+type RotationPlan={space:DOMMatrix;pivot:Point;initial:number;source?:string;targets:TransformTarget[]}
+type RotationDraft={handle:"rotate";plan:RotationPlan;clientToLocal:DOMMatrix;rotation:RotationSession}
+type HandleGesture=PointerDelta & {kind:"selection-transform";ids:string[];targets:TransformTarget[]} &
+  (RotationDraft | {handle:ResizeHandle;box:LayoutBox;pointerToLocal:DOMMatrix;pixelScale:Point})
+type ActiveRotation=HandleGesture & RotationDraft
 function linear(matrix:DOMMatrix){
   return new DOMMatrix([matrix.a,matrix.b,matrix.c,matrix.d,0,0])
 }
+const preserveGeometry=(value:number,original:number)=>Math.abs(original-value)<1e-8?original:normalizeAuthoredNumber(value)
+const committedAngle=(angle:number,turn:number)=>rotationAngleForStorage(
+  preserveGeometry(rotationAngleForStorage(angle+turn,angle),angle),angle)
+const determinant=(m:DOMMatrix)=>m.a*m.d-m.b*m.c
+function similarity(m:DOMMatrix){
+  const x=m.a*m.a+m.b*m.b,y=m.c*m.c+m.d*m.d
+  const size=Math.max(x,y)
+  return Number.isFinite(size) && size>0 && Math.abs(x-y)<=size*1e-6 && Math.abs(m.a*m.c+m.b*m.d)<=size*1e-6
+}
 function transformAt(gesture:HandleGesture):TransformCommand{
-  const {box,targets,handle}=gesture
-  const center=gesture.source?.pivot??{x:box.x+box.width/2,y:box.y+box.height/2}
-  const delta=gesture.pointerToLocal.transformPoint({x:gesture.dx,y:gesture.dy})
-  const from=gesture.start
-  const radians=Math.atan2(from.y+delta.y-center.y,from.x+delta.x-center.x)-Math.atan2(from.y-center.y,from.x-center.x)
-  const around=new DOMMatrix().translate(center.x,center.y).rotate(radians*180/Math.PI).translate(-center.x,-center.y)
   const transforms:Record<string,SelectionTransform>={}
-  let resized=box
-  if(handle!=="rotate"){
-    const min={width:0.01,height:0.01},max={width:Infinity,height:Infinity}
-    for(const target of targets){
-      for(const axis of ["width","height"] as const){
-        const ratio=box[axis]/target.size![axis]
-        min[axis]=Math.max(min[axis],ratio*Math.max(0.01,target.minimum,target.limits!.min[axis]))
-        max[axis]=Math.min(max[axis],ratio*target.limits!.max[axis])
+  if(gesture.handle==="rotate"){
+    const {plan,rotation}=gesture
+    const turn=rotation.displayedRotation-rotation.initialRotation
+    if(plan.source)transforms[plan.source]={rotation:committedAngle(plan.initial,turn)}
+    else{
+      const {x,y}=plan.pivot
+      const localToCanvas=plan.space.inverse()
+      const around=localToCanvas.translate(x,y).rotate(turn%360).translate(-x,-y).multiply(plan.space)
+      for(const target of gesture.targets){
+        const at=target.rotationCenter,to=around.transformPoint(at)
+        const shift=target.toPosition.transformPoint({x:to.x-at.x,y:to.y-at.y})
+        const reflected=determinant(target.rotationSpace.multiply(localToCanvas))<0
+        const fixed=target.managed || gesture.targets.length===1
+        transforms[target.id]={x:fixed?target.position.x:preserveGeometry(target.position.x+shift.x,target.position.x),
+          y:fixed?target.position.y:preserveGeometry(target.position.y+shift.y,target.position.y),
+          rotation:committedAngle(target.angle,reflected?-turn:turn)}
       }
     }
-    resized=resizeImageBox(box,delta,handle,undefined,!!gesture.proportional || targets.some(t=>t.uniform),{x:1,y:1},0,{min,max})
+    return {command:"rotate-selection",elements:gesture.ids,expectedRevision:gesture.revision,transforms}
   }
-  const preserve=(value:number,original:number)=>Math.abs(original-value)<1e-8?original:normalizeAuthoredNumber(value)
-  function rotated(original:number,reflected=false){
-    const deltaAngle=Math.atan2(Math.sin(radians),Math.cos(radians))*180/Math.PI
-    let angle=original+(reflected?-deltaAngle:deltaAngle)
-    if(angle>360)angle-=360
-    if(angle< -360)angle+=360
-    return preserve(angle,original)
-  }
-  if(gesture.source)transforms[gesture.source.owner]={rotation:rotated(gesture.source.angle)}
+  const {box,targets,handle}=gesture
+  const delta=gesture.pointerToLocal.transformPoint({x:gesture.dx,y:gesture.dy})
+  const min={width:0.01,height:0.01},max={width:Infinity,height:Infinity}
   for(const target of targets){
-    const at=target.center,scale={x:resized.width/box.width,y:resized.height/box.height}
-    const to=handle==="rotate"?around.transformPoint(at):{x:resized.x+(at.x-box.x)*scale.x,y:resized.y+(at.y-box.y)*scale.y}
-    const shift=target.toPosition.transformPoint({x:to.x-at.x,y:to.y-at.y})
-    let x=target.position.x+shift.x,y=target.position.y+shift.y
-    if(handle==="rotate"){
-      transforms[target.id]={x:target.managed?target.position.x:preserve(x,target.position.x),y:target.managed?target.position.y:preserve(y,target.position.y),rotation:rotated(target.angle,target.reflected)}
-    }else{
-      const size=target.size!
-      const width=preserve(size.width*scale.x,size.width),height=preserve(size.height*scale.y,size.height)
-      const offset=target.sizeOffset.transformPoint({x:(width-size.width)/2,y:(height-size.height)/2})
-      x-=offset.x;y-=offset.y
-      transforms[target.id]={x:target.managed?target.position.x:preserve(x,target.position.x),y:target.managed?target.position.y:preserve(y,target.position.y),width,height}
+    for(const axis of ["width","height"] as const){
+      const ratio=box[axis]/target.size![axis]
+      min[axis]=Math.max(min[axis],ratio*Math.max(0.01,target.minimum,target.limits!.min[axis]))
+      max[axis]=Math.min(max[axis],ratio*target.limits!.max[axis])
     }
   }
-  return {command:handle==="rotate"?"rotate-selection":"resize-selection",elements:gesture.ids,expectedRevision:gesture.revision,transforms}
+  const resized=resizeImageBox(box,delta,handle,undefined,!!gesture.proportional || targets.some(t=>t.uniform),{x:1,y:1},0,{min,max})
+  const scale={x:resized.width/box.width,y:resized.height/box.height}
+  for(const target of targets){
+    const {center:at,size}=target
+    const to={x:resized.x+(at.x-box.x)*scale.x,y:resized.y+(at.y-box.y)*scale.y}
+    const shift=target.toPosition.transformPoint({x:(to.x-at.x)*gesture.pixelScale.x,y:(to.y-at.y)*gesture.pixelScale.y})
+    const width=preserveGeometry(size!.width*scale.x,size!.width),height=preserveGeometry(size!.height*scale.y,size!.height)
+    const offset=target.sizeOffset.transformPoint({x:(width-size!.width)/2,y:(height-size!.height)/2})
+    transforms[target.id]={x:target.managed?target.position.x:preserveGeometry(target.position.x+shift.x-offset.x,target.position.x),
+      y:target.managed?target.position.y:preserveGeometry(target.position.y+shift.y-offset.y,target.position.y),width,height}
+  }
+  return {command:"resize-selection",elements:gesture.ids,expectedRevision:gesture.revision,transforms}
 }
 type MoveMember={id:MovableElement;start:Point;toLocal:DOMMatrix}
 type Gesture=(PointerDelta & {kind:"pan"|MovableElement;selection?:MoveSelection;members:MoveMember[];positions?:Map<MovableElement,Point>}) | ResizeGesture | HandleGesture
+type CanvasPointer=Pick<PointerEvent,"clientX"|"clientY"|"isPrimary"|"button"|"pointerType"|"altKey"|"ctrlKey"|"metaKey"|"shiftKey">
+type CanvasPress=
+  {mode:"move";id:MovableElement;hit:string|null;selection?:MoveSelection;members:MoveMember[]}
+  | {mode:"select"|"preview";hit:string|null}
+  | {mode:"add";hit:string}
+  | {mode:"marquee";add:boolean}
+  | {mode:"cycle"}
+type CanvasCursor={mode:string;value:string}
 
 // Every movement root travels the same fraction of the requested displacement
 // when a local limit would be exceeded, including under different parent poses.
@@ -1393,7 +1489,6 @@ function movePositions(members:MoveMember[],motion:Point){
 const resizeHandles=[
   [-1,-1], [0,-1], [1,-1], [1,0], [1,1], [0,1], [-1,1], [-1,0],
 ] as const
-const resizeCursors=["ew-resize","nwse-resize","ns-resize","nesw-resize"]
 const directions:Record<string,Point>={ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0},ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1}}
 type KeyGesture={element:MovableElement;start:Point;delta:Point;keys:Set<string>;viewport:string;selection?:MoveSelection;
   members?:MoveMember[];positions:Map<MovableElement,Point>;shared?:SharedGeometryPreview}
@@ -1456,15 +1551,17 @@ function evaluateButton(motion:ButtonMotion,now:number) {
 }
 export type DesignImageDraw={id:MovableElement;position:Point;size:Extent & {sizing:SizingMode};
   opacity:number;layout:ImageLayout;selection?:ImageSelection;aspectLocked:boolean;minimumSize:number;
-  bounds:ImageSizeBounds;horizontal:LayoutAnchor;vertical:LayoutAnchor}
+  bounds:ImageSizeBounds}
 
 function textAlignment(row?:DesignTextRow) {
   return row?.presentation?alignmentFraction(row.presentation.paint.typography.align):0.5
 }
 
-export function DesignCanvas({insertionSurface:surface,presetGesture,contextCommands,geometryScope,arranging,hidden,selectionIds,selectMany,moveSelection,identity,revision,hierarchy,containerFields,containerOriginals,visualOrder,x:sourceX,y:sourceY,logoOpacity,logoAnchorX,logoAnchorY,images,imageLayouts,backdrop,highlight,measureHighlight,inspectHighlight,
+export type ConstraintCapture={revision:number;basis:(id:string,field:string)=>ConstraintBasis|undefined}
+
+export function DesignCanvas({insertionSurface:surface,presetGesture,contextCommands,geometryScope,arranging,hidden,selectionIds,selectMany,moveSelection,identity,revision,hierarchy,containerFields,containerOriginals,visualOrder,x:sourceX,y:sourceY,logoOpacity,images,imageLayouts,backdrop,highlight,measureHighlight,inspectHighlight,
   authoredImages,cursor,samplePointer,headings,previousScreen,previousTypography,previousPromptState,previousAudioUnavailable,sourceFocusRow,dictionary,english,resolveRows,resolveVisualStyle,extent,paddingFor,hitSettings,lineHeight,select,navigate,view,zoom,preview,selected,nudge,changeView,move,resizeImage,previewImageResize,previewTransform,previewMotion,commitTransform,logoAspectLocked,logoMinimumSize,logoSizeBounds,locked,
-  arrangementControls,onArrangementRestrictions,interactionPreview,eligibleFocus:declaredFocus,clippedFocus,inspectFocusClips,preferredFocus,neighbors,canActivate,focusLabel,hasHitArea}:{arranging?:ArrangedScene;identity:string;revision:number;hierarchy:import("../../core/menu-document").MenuHierarchy;containerFields:import("../../core/menu-document").FieldValues;containerOriginals:import("../../core/menu-document").FieldValues;visualOrder:readonly string[];x:number;y:number;logoOpacity:number;
+  arrangementControls,constraintCapture,onArrangementRestrictions,interactionPreview,eligibleFocus:declaredFocus,clippedFocus,inspectFocusClips,preferredFocus,neighbors,canActivate,focusLabel,hasHitArea}:{arranging?:ArrangedScene;identity:string;revision:number;hierarchy:import("../../core/menu-document").MenuHierarchy;containerFields:import("../../core/menu-document").FieldValues;containerOriginals:import("../../core/menu-document").FieldValues;visualOrder:readonly string[];x:number;y:number;logoOpacity:number;
   backdrop:BackdropAppearance;
   insertionSurface:React.RefObject<HTMLCanvasElement|null>;
   presetGesture?:PresetGesture;
@@ -1509,11 +1606,10 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   logoAspectLocked:boolean;
   logoMinimumSize:number;
   logoSizeBounds:ImageSizeBounds;
-  logoAnchorX:LayoutAnchor;
-  logoAnchorY:LayoutAnchor;
   contextCommands:(ids:string[],target:string)=>React.ReactNode;
   geometryScope?:{design:string;eligible:(id:string,gesture:CanvasGeometryGesture)=>boolean};
   arrangementControls:React.Ref<ArrangementControls>;onArrangementRestrictions:(value:ArrangementRestrictions)=>void;
+  constraintCapture:React.Ref<ConstraintCapture>;
   selectionIds:string[];selectMany:(ids:string[])=>void;
   moveSelection:(elements:string[],moves:Record<string,{position:Point}>,expectedRevision:number,preserveRowFlow?:true)=>Promise<void>;
   move:(element:MovableElement,position:Point,expectedRevision:number)=>Promise<void>}) {
@@ -1525,6 +1621,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   const logoInverse = useRef<DOMMatrix|undefined>(undefined)
   const [error,setError] = useState("")
   const [pointerDraft,setDrag]=useState<Gesture|null>(null)
+  const rotationDraft=useRef<ActiveRotation|null>(null)
   const drag=pointerDraft?.revision===revision?pointerDraft:null
   const [marquee,setMarquee]=useState<{start:Point;end:Point;pointer:number;revision:number;viewport:string;add:boolean}|null>(null)
   const paintedParts=useRef<Record<string,SourceOutline>>({})
@@ -1537,7 +1634,9 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
     Object.hasOwn(hierarchy.parts,id) || Object.values(hierarchy.parts).some(children=>children.includes(id)))
   const sourceShapes=inspectSource && sourceGeometry?.key===sourceKey?sourceGeometry.shapes:{}
 
-  function clearDrag(gesture=pointerDraft){
+  function clearDrag(gesture=rotationDraft.current??pointerDraft){
+    rotationDraft.current=null
+    cursorOwner.current=undefined
     setMarquee(null)
     if(gesture?.kind==="selection-transform")previewTransform(gesture.revision)
     else if(gesture?.kind==="image-resize")previewImageResize(gesture.revision)
@@ -1627,56 +1726,95 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   const visualOwners:MovableElement[]=[...headings.keys(),mainLogo,...authoredImages.map(image=>image.id)]
   const visualStyles=new Map(visualOwners.map(id=>
     [id,resolveVisualStyle(id,focused,invalidHover?undefined:hovered,invalidPress?undefined:pressed)] as const))
-  const logoProjection=logoViewProjection(preview,logoAnchorX,logoAnchorY)
   const authoredById=new Map<string,DesignImageDraw>(authoredImages.map(image=>[image.id,image]))
   const isContainer=(id:string)=>authoredInstance(id) && Object.hasOwn(hierarchy.children,id)
   const structuralContainer=(id:string)=>isContainer(id) && !authoredById.get(id)?.layout.surface
   const scaleX=preview.height/480,scaleY=preview.height/448
   const logicalProjection={x:{scale:scaleX,offset:preview.width/2-320*scaleX},y:{scale:scaleY,offset:0}}
-  function backdropOwnerProjection(id:string,parent:Extent){
+  const referenceFrame={width:640,height:448}
+  const atScreen=(id:string)=>hierarchy.parents[id]===hierarchy.parent
+  function fixedSourceBox(id:string,reference:LayoutBox,previous:Extent,parent:Extent,
+                          stock?:{box:LayoutBox;units:StockConstraintUnits}):ConstrainedLayer|undefined{
     const fields={...containerOriginals[id],...containerFields[id]}
-    return logoViewProjection(parent,fields[layoutAnchorX]??LayoutAnchor.Source,fields[layoutAnchorY]??LayoutAnchor.Source)
+    const basis=stock && readStockConstraintBasis(fields,reference,stock.box)
+    const modes=basis?.modes??readLayoutConstraints(fields)
+    if(modes.horizontal===undefined && modes.vertical===undefined)return
+    const referenceParent=basis?.referenceParent??readConstraintReference(fields,previous)
+    const authored=basis?.authored??readConstraintBox(fields,reference,modes)
+    const limits=imageSizeBounds(fields)
+    const units=stock && basis && {x:basis.calibrated.horizontal?stock.units.x:1,width:basis.calibrated.horizontal?stock.units.width:1,
+      y:basis.calibrated.vertical?stock.units.y:1,height:basis.calibrated.vertical?stock.units.height:1}
+    return {box:resolveConstraintBox(authored,referenceParent,parent,modes,limits),reference,authored,referenceParent,parent,modes,limits,units}
   }
-  const backdropProjection=backdropOwnerProjection(mainBackdrop,preview)
+  function projectionFor(id:string,source=logicalProjection,response=arranging?.constrained.get(id)){
+    function axis(position:"x"|"y",size:"width"|"height",mode:"horizontal"|"vertical",natural:number){
+      const initial=source[position]
+      const constraint=response?.modes[mode]
+      if(!response || constraint===undefined)return {...initial,sizeScale:natural,sizeOffset:0}
+      const original=response.referenceParent[size]
+      const ratio=constraint===LayoutConstraint.Scale && original>0?response.parent[size]/original:1
+      const unit=atScreen(id)?1:logicalProjection[position].scale
+      const frameOrigin=atScreen(id)?0:logicalProjection[position].offset
+      const scale=unit*(ratio || 1)*(response.units?.[position]??1)
+      const sizeScale=unit*ratio*(response.units?.[size]??1)
+      const offset=frameOrigin+unit*response.box[position]-response.reference[position]*scale
+      return {scale,offset,sizeScale,sizeOffset:unit*response.box[size]-response.reference[size]*sizeScale}
+    }
+    return {x:axis("x","width","horizontal",scaleX),y:axis("y","height","vertical",scaleY)}
+  }
+  const savedLogoSize=extent(mainLogo)
+  const originFor=(id:string)=>({x:containerOriginals[id]["layout.x"],y:containerOriginals[id]["layout.y"],
+    width:containerOriginals[id]["layout.width"],height:containerOriginals[id]["layout.height"]})
+  const logoReference=savedLogoSize && {x:sourceX,y:sourceY,...savedLogoSize}
+  const logoResponse=logoReference && atScreen(mainLogo)?fixedSourceBox(mainLogo,logoReference,referenceFrame,preview,
+    {box:stockLogoConstraintBox(logoReference,originFor(mainLogo)),units:stockLogoConstraintUnits}):
+    arranging?.constrained.get(mainLogo)
+  const logoProjection=projectionFor(mainLogo,logicalProjection,logoResponse)
+  const projectSize=(size:Extent,projection:ReturnType<typeof projectionFor>)=>({
+    width:Math.max(0,size.width*projection.x.sizeScale+projection.x.sizeOffset),
+    height:Math.max(0,size.height*projection.y.sizeScale+projection.y.sizeOffset),
+  })
+  function rectangularProjection(parent:Extent,reference:Extent){
+    return {x:{scale:parent.width/reference.width,offset:0},y:{scale:parent.height/reference.height,offset:0}}
+  }
   const backdropExtent=extent(mainBackdrop)!
-  const backdropSize={width:backdropExtent.width*backdropProjection.x.scale,height:backdropExtent.height*backdropProjection.y.scale}
+  function storedOrigin(id:string){
+    return {x:containerFields[id]?.["layout.x"]??containerOriginals[id]["layout.x"],
+      y:containerFields[id]?.["layout.y"]??containerOriginals[id]["layout.y"]}
+  }
+  const backdropReference={...storedOrigin(mainBackdrop),...backdropExtent}
+  const backdropUnits={...stockLogoConstraintUnits,width:stockConstraintFrame.width/referenceFrame.width}
+  const stockBackdrop={box:calibrateStockConstraintBox(backdropReference,originFor(mainBackdrop),backdropUnits),units:backdropUnits}
+  const backdropResponse=fixedSourceBox(mainBackdrop,backdropReference,referenceFrame,preview,stockBackdrop)
+  const backdropProjection=projectionFor(mainBackdrop,rectangularProjection(preview,referenceFrame),backdropResponse)
+  const backdropSize=backdropResponse?projectSize(backdropExtent,{
+    x:backdropResponse.modes.horizontal===undefined?{...backdropProjection.x,sizeScale:backdropProjection.x.scale}:backdropProjection.x,
+    y:backdropResponse.modes.vertical===undefined?{...backdropProjection.y,sizeScale:backdropProjection.y.scale}:backdropProjection.y,
+  }):{width:backdropExtent.width*backdropProjection.x.scale,height:backdropExtent.height*backdropProjection.y.scale}
   const drawableBackdrop=backdropSize.width>0 && backdropSize.height>0
   const backdropScale={x:backdropSize.width/preview.width,y:backdropSize.height/preview.height}
   const padding=paddingFor(mainBackdrop)
   const contentWidth=Math.max(0,backdropExtent.width-padding.left-padding.right)
   const contentHeight=Math.max(0,backdropExtent.height-padding.top-padding.bottom)
-  const contentSize={width:contentWidth*backdropProjection.x.scale,height:contentHeight*backdropProjection.y.scale}
+  const contentSize={width:backdropExtent.width>0?contentWidth*backdropSize.width/backdropExtent.width:0,
+    height:backdropExtent.height>0?contentHeight*backdropSize.height/backdropExtent.height:0}
   const paintsBackdrop=contentSize.width>0 && contentSize.height>0
   const contentScale={x:contentSize.width/preview.width,y:contentSize.height/preview.height}
-  const backgroundProjection=backdropOwnerProjection(mainBackground,contentSize)
-  const childUnit=paintsBackdrop?{x:backgroundProjection.x.scale/contentScale.x,y:backgroundProjection.y.scale/contentScale.y}:{x:0,y:0}
-  function placedProjection(id:string,horizontal:LayoutAnchor,vertical:LayoutAnchor,source:typeof logicalProjection,localSource=source){
-    // Coordinates keep their creation basis when an element is reparented.
-    const owner=hierarchyAncestors(id,hierarchy.creationParents).find(isContainer)
-    return creationProjection(owner,horizontal,vertical,source,localSource)
+  const imageExtent=extent(mainBackground)!
+  const backgroundReference={...storedOrigin(mainBackground),...imageExtent}
+  const stockBackground={box:calibrateStockConstraintBox(backgroundReference,originFor(mainBackground),backdropUnits),units:backdropUnits}
+  const backgroundResponse=fixedSourceBox(mainBackground,backgroundReference,referenceFrame,contentSize,stockBackground)
+  const backgroundProjection=rectangularProjection(contentSize,referenceFrame)
+  function backgroundUnit(axis:"x"|"y",size:"width"|"height",direction:"horizontal"|"vertical"){
+    const mode=backgroundResponse?.modes[direction],reference=backgroundResponse?.referenceParent[size]??0
+    const factor=mode===LayoutConstraint.Scale && reference>0?contentSize[size]/reference:1
+    const unit=mode===undefined?backgroundProjection[axis].scale:factor*(backgroundResponse?.units?.[axis]??1)
+    return paintsBackdrop?unit/contentScale[axis]:0
   }
-  function creationProjection(owner:string|undefined,horizontal:LayoutAnchor,vertical:LayoutAnchor,source:typeof logicalProjection,localSource=source){
-    if(!owner){
-      const anchored=logoViewProjection(preview,horizontal,vertical)
-      return {x:horizontal===LayoutAnchor.Source?source.x:anchored.x,y:vertical===LayoutAnchor.Source?source.y:anchored.y}
-    }
-    const parent=authoredById.get(owner)?.size??arranging?.sizes.get(owner)
-    const original=containerOriginals[owner]
-    const dx=horizontal===LayoutAnchor.Source?0:((parent?.width??original["layout.width"])-original["layout.width"])*horizontal/2
-    const dy=vertical===LayoutAnchor.Source?0:((parent?.height??original["layout.height"])-original["layout.height"])*vertical/2
-    return {x:horizontal===LayoutAnchor.Source?localSource.x:{scale:scaleX,offset:logicalProjection.x.offset+dx*scaleX},
-      y:vertical===LayoutAnchor.Source?localSource.y:{scale:scaleY,offset:dy*scaleY}}
-  }
-  function projectionFor(image:DesignImageDraw){
-    if(isContainer(image.id))return logicalProjection
-    return placedProjection(image.id,image.horizontal,image.vertical,logoViewProjection(preview,LayoutAnchor.Source,LayoutAnchor.Source),logicalProjection)
-  }
+  const childUnit={x:backgroundUnit("x","width","horizontal"),y:backgroundUnit("y","height","vertical")}
   function captionProjection(id:MovableElement){
     const source=headings.has(id)?{x:{scale:preview.width/640,offset:0},y:logicalProjection.y}:logicalProjection
-    const horizontal=containerFields[id]?.[layoutAnchorX]??containerOriginals[id]?.[layoutAnchorX]??LayoutAnchor.Source
-    const vertical=containerFields[id]?.[layoutAnchorY]??containerOriginals[id]?.[layoutAnchorY]??LayoutAnchor.Source
-    if(horizontal===LayoutAnchor.Source && vertical===LayoutAnchor.Source)return source
-    return placedProjection(id,horizontal,vertical,source)
+    return projectionFor(id,source)
   }
   const spaceToPixels=new DOMMatrix([scaleX,0,0,scaleY,logicalProjection.x.offset,0])
   const pixelsToSpace=spaceToPixels.inverse()
@@ -1718,6 +1856,13 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
     return keyPositions.get(id)??
       (gesture && "members" in gesture?gesture.positions?.get(id):undefined)??basePosition(id)
   }
+  function containerLeading(id:MovableElement,bounds:LayoutBox|undefined):Point{
+    const response=arranging?.constrained.get(id)
+    if(!response)return {x:bounds?.x??0,y:bounds?.y??0}
+    const base=nativePoint(id,basePosition(id))
+    return {x:response.modes.horizontal===undefined?bounds?.x??0:response.reference.x-base.x,
+      y:response.modes.vertical===undefined?bounds?.y??0:response.reference.y-base.y}
+  }
   function projectHierarchy(nativeBoxes?:Map<string,LayoutBox>){
     layerFrames.clear()
     descendantClips.clear()
@@ -1751,23 +1896,34 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
       const at=nativePoint(id,position(id,drag))
       const container=authoredById.get(id)
       const bounds=arranging?.bounds.get(id)
-      const width=values["layout.width"]??0,height=values["layout.height"]??0
-      // Arrangement bounds are canvas pixels; the inherited frame here is in
-      // logical design coordinates. A Container's authored extent is the
-      // stable local pivot in either space.
-      const cx=width>0?width/2:0
-      const cy=height>0?height/2:0
+      const projection=projectionFor(id)
+      const responsive=arranging?.constrained.get(id)
+      const unitX=atScreen(id) && responsive?.modes.horizontal!==undefined?1/scaleX:1
+      const unitY=atScreen(id) && responsive?.modes.vertical!==undefined?1/scaleY:1
+      const projectedOrigin=pixelsToSpace.transformPoint({x:at.x*projection.x.scale+projection.x.offset,
+        y:at.y*projection.y.scale+projection.y.offset})
+      const width=bounds?.width??values["layout.width"]??0,height=bounds?.height??values["layout.height"]??0
+      const leading=containerLeading(id,bounds)
+      const localLeft=leading.x*projection.x.scale/(unitX*scaleX)
+      const localTop=leading.y*projection.y.scale/(unitY*scaleY)
+      const fixedX=axisPolicy(containerFields[id]??{},containerOriginals[id]??{},"width")===1
+      const fixedY=axisPolicy(containerFields[id]??{},containerOriginals[id]??{},"height")===1
+      // A content-derived outline can change when a child is resized or
+      // reparented. Keep the frame's stored pivot stable along those axes.
+      const cx=fixedX?width/2+localLeft:(values["layout.width"]??0)/2
+      const cy=fixedY?height/2+localTop:(values["layout.height"]??0)/2
       // Construct the affine coefficients directly. Chromium's translate()
       // rounds fractional offsets and can undo a source-preserving reparent
       // by a fraction of a texel after its inverse is composed.
       const {a,b,c,d}=new DOMMatrix().rotate(values["transform.rotation"]??0)
         .scale(values["transform.flipX"]?-1:1,values["transform.flipY"]?-1:1)
-      const world=inherited.multiply(new DOMMatrix([a,b,c,d,at.x+cx-a*cx-c*cy,at.y+cy-b*cx-d*cy]))
+      const world=inherited.multiply(new DOMMatrix([a*unitX,b*unitY,c*unitX,d*unitY,
+        projectedOrigin.x+(cx-a*cx-c*cy)*unitX,projectedOrigin.y+(cy-b*cx-d*cy)*unitY]))
       containerWorld.set(id,world)
       if((container?.layout.overflow??values["layout.overflow"])===ImageOverflow.Clip && (bounds || container)){
         const width=bounds?.width??container!.size.width,height=bounds?.height??container!.size.height
         const radius=fittedRadius(container?.layout.surface?.radius??0,width,height)
-        const transform=spaceToPixels.multiply(world).translate(bounds?.x??0,bounds?.y??0)
+        const transform=spaceToPixels.multiply(world).translate(localLeft,localTop)
         const clip=new Path2D()
         clip.addPath(rectangleOutline(width,height,radius),transform)
         clipShapes.set(clip,JSON.stringify([transform.toString(),width,height,radius]))
@@ -1789,12 +1945,16 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   const contentFrame=padded && paintsBackdrop?(backdropFrame??new DOMMatrix())
     .translate(padding.left*preview.width/backdropExtent.width,padding.top*preview.height/backdropExtent.height)
     .scale(contentWidth/backdropExtent.width,contentHeight/backdropExtent.height):backdropFrame
-  const imageExtent=extent(mainBackground)!
   const imagePosition=position(mainBackground,drag)
+  const constrainedBackgroundX=backgroundResponse?.modes.horizontal!==undefined
+  const constrainedBackgroundY=backgroundResponse?.modes.vertical!==undefined
   const backgroundBox=paintsBackdrop?{
-    x:backgroundProjection.x.offset/contentScale.x+imagePosition.x*childUnit.x,
-    y:backgroundProjection.y.offset/contentScale.y+imagePosition.y*childUnit.y,
-    width:imageExtent.width*childUnit.x,height:imageExtent.height*childUnit.y,
+    x:constrainedBackgroundX?backgroundResponse!.box.x/contentScale.x+(imagePosition.x-backgroundResponse!.reference.x)*childUnit.x:
+      imagePosition.x*childUnit.x,
+    y:constrainedBackgroundY?backgroundResponse!.box.y/contentScale.y+(imagePosition.y-backgroundResponse!.reference.y)*childUnit.y:
+      imagePosition.y*childUnit.y,
+    width:constrainedBackgroundX?backgroundResponse!.box.width/contentScale.x:imageExtent.width*childUnit.x,
+    height:constrainedBackgroundY?backgroundResponse!.box.height/contentScale.y:imageExtent.height*childUnit.y,
   }:undefined
   const isolateBackdrop=!!contentFrame || backdrop.groupOpacity!==1 || visualOrder[0]!==mainBackdrop
   const backdropGroup=useMemo(()=>isolateBackdrop?new OffscreenCanvas(preview.width,preview.height):null,
@@ -1802,7 +1962,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   const visibleOverflow=(containerFields[mainBackdrop]?.[imageOverflow]??containerOriginals[mainBackdrop][imageOverflow])===ImageOverflow.Visible
   const spillSurface=useMemo(()=>visibleOverflow && contentFrame?new OffscreenCanvas(preview.width,preview.height):null,
     [visibleOverflow,!!contentFrame,preview.width,preview.height])
-  const viewportKey=JSON.stringify([identity,geometryScope?.design,preview.width,preview.height,zoom,view.panX,view.panY,view.tool,interactionPreview,logoAnchorX,logoAnchorY])
+  const viewportKey=JSON.stringify([identity,geometryScope?.design,preview.width,preview.height,zoom,view.panX,view.panY,view.tool,interactionPreview])
   useEffect(()=>{setMarquee(null)},[identity,revision,viewportKey,interactionPreview])
   const marqueeBox=marquee && dragRectangle(marquee.start,marquee.end)
   function resizeBox(gesture:ResizeGesture){
@@ -1824,12 +1984,19 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   const logoResize=resizeOwner===mainLogo?resized:undefined
   const {x,y}=nativePoint(mainLogo,logoResize??position(mainLogo,drag))
   const logoOrigin={x:x*logoProjection.x.scale+logoProjection.x.offset,y:y*logoProjection.y.scale+logoProjection.y.offset}
+  const logoSize=logoResize??savedLogoSize
+  const logoDestination=logoSize && projectSize(logoSize,logoProjection)
   const projectedImages=authoredImages.map(image=>{
     const adjusted=resizeOwner===image.id?resized:undefined
-    const local=nativePoint(image.id,adjusted??position(image.id,drag)),size=adjusted??image.size,projection=projectionFor(image)
+    const local=nativePoint(image.id,adjusted??position(image.id,drag))
+    const response=arranging?.constrained.get(image.id)
+    const size=adjusted?{...image.size,...adjusted}:
+      isContainer(image.id) && response?{...image.size,width:response.reference.width,height:response.reference.height}:image.size
+    const projection=projectionFor(image.id,logicalProjection,response)
     const bounds=arranging?.bounds.get(image.id)
-    const origin={x:(local.x+(bounds?.x??0))*projection.x.scale+projection.x.offset,y:(local.y+(bounds?.y??0))*projection.y.scale+projection.y.offset}
-    return {image,local,size,projection,origin,destination:{width:size.width*scaleX,height:size.height*scaleY}}
+    const leading=isContainer(image.id)?containerLeading(image.id,bounds):{x:0,y:0}
+    const origin={x:(local.x+leading.x)*projection.x.scale+projection.x.offset,y:(local.y+leading.y)*projection.y.scale+projection.y.offset}
+    return {image,local,size,projection,origin,destination:projectSize(size,projection)}
   })
   const gesturePositions=new Map<MovableElement,Point>()
   for(const row of rows){
@@ -1837,22 +2004,39 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
     if(point.x!==row.x || point.y!==row.y) gesturePositions.set(row.id,point)
   }
   const editedRows=gesturePositions.size?resolveRows(gesturePositions,focused,hovered,pressed):rows
+  function projectCaption(id:MovableElement,point:Point,size:Extent|undefined,top:number,alignment:number){
+    const projection=captionProjection(id),response=arranging?.constrained.get(id)
+    const base=response && nativePoint(id,basePosition(id))
+    const horizontal=response?.modes.horizontal!==undefined,vertical=response?.modes.vertical!==undefined
+    const destination=size && projectSize({width:horizontal?response!.reference.width:size.width,
+      height:vertical?response!.reference.height:size.height},projection)
+    const x=horizontal && base && destination?response!.reference.x+point.x-base.x:point.x
+    const y=vertical && base?response!.reference.y+point.y-base.y:point.y
+    return {origin:{x:x*projection.x.scale+projection.x.offset+(horizontal && destination?destination.width*alignment:0),
+      y:y*projection.y.scale+projection.y.offset-(vertical?top*scaleY:0)},destination}
+  }
   const drawnRows=editedRows.map(row=>{
-    const point=nativePoint(row.id,row),projection=captionProjection(row.id)
-    // Rows share logical coordinates with the original hit bands and highlight.
-    const x=projection.x===logicalProjection.x?point.x:(point.x*projection.x.scale+projection.x.offset-logicalProjection.x.offset)/scaleX
-    const y=projection.y===logicalProjection.y?point.y:(point.y*projection.y.scale+projection.y.offset)/scaleY
-    return x===row.x && y===row.y?row:{...row,x,y}
+    const point=nativePoint(row.id,row),response=arranging?.constrained.get(row.id)
+    if(!response)return point.x===row.x && point.y===row.y?row:{...row,x:point.x,y:point.y}
+    const layout=row.button?.layout??row.presentation?.box??extent(row.id)
+    const {origin,destination:size}=projectCaption(row.id,point,layout,row.button?.top??row.presentation?.top??0,textAlignment(row))
+    const x=(origin.x-logicalProjection.x.offset)/scaleX,y=origin.y/scaleY
+    const dimensions=layout && size && {...layout,width:size.width/scaleX,height:size.height/scaleY}
+    const presentation=row.presentation
+    const typography=presentation?.paint.typography
+    const paint=presentation?.paint
+    const wrap=typography && typography.boxWidth!==undefined && response.modes.horizontal!==undefined && dimensions
+    const resizedPaint=wrap && paint?{...paint,typography:{...typography,boxWidth:dimensions.width}}:paint
+    return {...row,x,y,button:row.button && {...row.button,layout:dimensions??row.button.layout},
+      presentation:presentation && {...presentation,box:dimensions??presentation.box,paint:resizedPaint??presentation.paint}}
   })
   const imagesByOwner=new Map<string,typeof projectedImages[number]>(projectedImages.map(layer=>[layer.image.id,layer]))
   const rowsByOwner=new Map<string,DesignTextRow>(drawnRows.map(row=>[row.id,row]))
   const selectedRow=rowsByOwner.get(selected)
   const selectedImage=imagesByOwner.get(selected)
   const logoVisible=imageLayouts.logo.visible!==false
-  const savedLogoSize=extent(mainLogo)
-  const logoSize=logoResize??savedLogoSize
   const selectionTransform=selected===mainLogo?imageLayouts.logo.transform:selectedImage?.image.layout.transform
-  const resizeSize=selected===mainLogo?savedLogoSize:selectedImage?.image.size
+  const resizeSize=selected===mainLogo?savedLogoSize:selectedImage?.size
   const resizeProjection=selectedImage?.projection??logoProjection
   const bothAxes=(id:string,policy:number)=>(["width","height"] as const).every(axis=>
     axisPolicy(containerFields[id]??{},containerOriginals[id]??{},axis)===policy)
@@ -1864,15 +2048,14 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   const anchor=headingPosition(preview)
   const headingLayers=new Map([...headings].map(([id,heading])=>{
     const point=nativePoint(id,position(id,drag))
-    const projection=captionProjection(id)
-    const headingOrigin={x:point.x*projection.x.scale+projection.x.offset,y:point.y*projection.y.scale+projection.y.offset}
     const typography=heading.paint.typography
     const headingAlignment=typography?alignmentFraction(typography.align):1
     const wrapAnchor=typography && typography.wrapping!==TextWrap.NoWrap?point.x:heading.position.x
     const size=heading.measureAt(wrapAnchor),headingBox=size.box
+    const {origin:headingOrigin,destination}=projectCaption(id,point,headingBox,size.extent?.top??0,headingAlignment)
     const headingBounds=size.extent && headingBox && headingBox.width>0 && headingBox.height>0?{
-      left:headingOrigin.x-headingBox.width*scaleX*headingAlignment,top:headingOrigin.y+size.extent.top*scaleY,
-      width:headingBox.width*scaleX,height:headingBox.height*scaleY,
+      left:headingOrigin.x-destination!.width*headingAlignment,top:headingOrigin.y+size.extent.top*scaleY,
+      ...destination!,
     }:undefined
     return [id,{heading,headingOrigin,typography,headingAlignment,wrapAnchor,headingBox,headingBounds}] as const
   }))
@@ -1893,13 +2076,12 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   }
   type VisualBox=LayoutBox & {matrix?:DOMMatrix}
   const visualBoxes=new Map<string,VisualBox>()
-  function imageBox(id:string,origin:Point,size:Extent,layout:ImageLayout){
+  function imageBox(id:string,origin:Point,size:Extent,destination:Extent,layout:ImageLayout){
     if(layout.visible===false)return
-    const destination={width:size.width*scaleX,height:size.height*scaleY}
     visualBoxes.set(id,{...origin,...destination,matrix:imageRectMatrix(origin,destination,size,layout.transform)})
   }
-  if(logoSize)imageBox(mainLogo,logoOrigin,logoSize,imageLayouts.logo)
-  for(const {image,origin,size} of projectedImages)imageBox(image.id,origin,size,image.layout)
+  if(logoSize && logoDestination)imageBox(mainLogo,logoOrigin,logoSize,logoDestination,imageLayouts.logo)
+  for(const {image,origin,size,destination} of projectedImages)imageBox(image.id,origin,size,destination,image.layout)
   function captionBox(id:string,box:LayoutBox){
     const transform=imageTransformFor({...containerOriginals[id],...containerFields[id]})
     const matrix=imageTransformMatrix({x:box.x+box.width/2,y:box.y+box.height/2},{width:scaleX,height:scaleY},transform)
@@ -1916,12 +2098,15 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
     for(const [id,box] of arranging.bounds){
       if(!structuralContainer(id) || !movable(id) || hidden(id))continue
       const at=nativePoint(id,position(id,drag)),fields={...containerOriginals[id],...containerFields[id]}
-      const origin=spaceToPixels.transformPoint({x:at.x+box.x,y:at.y+box.y})
-      // Match the centre used for descendant placement, including drag and key previews.
-      const pivot=spaceToPixels.transformPoint({x:at.x+(fields["layout.width"]??0)/2,y:at.y+(fields["layout.height"]??0)/2})
-      const matrix=imageTransformMatrix(pivot,{width:scaleX,height:scaleY},
+      const projection=projectionFor(id),responsive=arranging.constrained.get(id)
+      const leading=containerLeading(id,box)
+      const origin={x:(at.x+leading.x)*projection.x.scale+projection.x.offset,y:(at.y+leading.y)*projection.y.scale+projection.y.offset}
+      const unitX=atScreen(id) && responsive?.modes.horizontal!==undefined?1:scaleX
+      const unitY=atScreen(id) && responsive?.modes.vertical!==undefined?1:scaleY
+      const pivot={x:origin.x+box.width*unitX/2,y:origin.y+box.height*unitY/2}
+      const matrix=imageTransformMatrix(pivot,{width:unitX,height:unitY},
         {rotation:fields["transform.rotation"]??0,flipX:!!fields["transform.flipX"],flipY:!!fields["transform.flipY"]})
-      visualBoxes.set(id,{x:origin.x,y:origin.y,width:box.width*scaleX,height:box.height*scaleY,matrix})
+      visualBoxes.set(id,{x:origin.x,y:origin.y,width:box.width*unitX,height:box.height*unitY,matrix})
     }
     projectHierarchy(visualBoxes)
   }
@@ -1932,6 +2117,34 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
     ...backgroundBox,matrix:(contentFrame??new DOMMatrix()).multiply(
       imageRectMatrix(backgroundBox,backgroundBox,imageExtent,imageLayouts.background.transform)??new DOMMatrix()),
   }:undefined
+  useImperativeHandle(constraintCapture,()=>({revision,basis(id,field){
+    const horizontal=field===layoutConstraintX
+    const axis=horizontal?"x":"y",length=horizontal?"width":"height"
+    const layer=arranging?.constrained.get(id)
+    let reference=layer?.reference??arranging?.references.get(id)
+    let actual=layer?.modes[horizontal?"horizontal":"vertical"]!==undefined?layer?.box:undefined
+    const parentId=hierarchy.parents[id]
+    let parent=atScreen(id)?preview:arranging?.sizes.get(parentId)
+    if(id===mainLogo && savedLogoSize && atScreen(id)){
+      reference={x:sourceX,y:sourceY,...savedLogoSize}
+      const [left,top,right,bottom]=logoRect.current
+      actual=Number.isFinite(left) && Number.isFinite(bottom)?{x:left,y:top,width:right-left,height:bottom-top}:visualBoxes.get(id)
+      parent=preview
+    }else if(id===mainBackdrop){
+      reference={...storedOrigin(id),...backdropExtent}
+      actual={x:backdropX,y:backdropY,...backdropSize}
+      parent=preview
+    }else if(id===mainBackground){
+      reference={...storedOrigin(id),...imageExtent}
+      actual=backgroundBox && {x:backgroundBox.x*contentScale.x,y:backgroundBox.y*contentScale.y,
+        width:backgroundBox.width*contentScale.x,height:backgroundBox.height*contentScale.y}
+      parent=contentSize
+    }else if(!actual && reference){
+      actual=atScreen(id)?visualBoxes.get(id):reference
+    }
+    if(!parent || !reference || !actual)return
+    return {parent:parent[length],offset:actual[axis]-reference[axis],sizeOffset:actual[length]-reference[length]}
+  }}))
   const projectedOuterBoxes=new Map<string,LayoutBox>()
   function outerBounds(owner:string){
     if(projectedOuterBoxes.has(owner))return projectedOuterBoxes.get(owner)
@@ -1981,16 +2194,6 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   const handleBounds=interactionPreview?undefined:boundsForSelection(selectionIds)
   const groupBounds=aggregate?handleBounds:undefined
   const singleFrame=selectedBox && (layerFrames.get(selected)??new DOMMatrix()).multiply(selectedBox.matrix??new DOMMatrix())
-  const rotationAnchor=handleBounds && {x:handleBounds.x+handleBounds.width/2,y:handleBounds.y}
-  if(rotationAnchor && !aggregate && selectedBox && singleFrame){
-    // Intersect a vertical line through the centre with the rotated outline.
-    const corners=([[-1,-1],[1,-1],[1,1],[-1,1]] as const).map(handle=>selectionGrip(selectedBox,handle,singleFrame))
-    const crossings=corners.flatMap((a,i)=>{
-      const b=corners[(i+1)%4],t=(rotationAnchor.x-a.x)/(b.x-a.x)
-      return t>=0 && t<=1?[a.y+t*(b.y-a.y)]:[]
-    })
-    if(crossings.length)rotationAnchor.y=Math.min(...crossings)
-  }
   const transformRoots=handleBounds && selectionIds.every(id=>movable(id) && !locked(id) && hierarchy.available.includes(id))?
     hierarchyMoveRoots(hierarchy,selectionIds).filter(movable):[]
   const backdropGrip=selectionIds.length===1 && selected===mainBackdrop
@@ -2022,9 +2225,10 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
         const childFrame=parent.scale(childUnit.x,childUnit.y)
         const origin={x:backgroundBox.x+backgroundBox.width/2,y:backgroundBox.y+backgroundBox.height/2}
         const angle=fields["transform.rotation"]??0
+        const rotationCenter=parent.transformPoint(origin)
         targets.push({id,managed:false,position:basePosition(id),placement:PlacementMode.Explicit,
-          center:gripSpace.transformPoint(parent.transformPoint(origin)),angle,reflected:childFrame.a*childFrame.d-childFrame.b*childFrame.c<0,
-          size:imageExtent,toPosition:linear(childFrame.inverse()).scale(gripUnits.x,gripUnits.y),sizeOffset:new DOMMatrix(),
+          center:gripSpace.transformPoint(rotationCenter),rotationCenter,angle,rotationSpace:childFrame.inverse(),
+          size:imageExtent,toPosition:linear(childFrame.inverse()),sizeOffset:new DOMMatrix(),
           uniform:!!(angle%180 || Math.abs(parent.b)>1e-9 || Math.abs(parent.c)>1e-9 || fields[aspectLock]===1),
           limits:imageSizeBounds(fields),minimum:2*largestRadius(imageLayouts.background.surface?.radius??0)})
         continue
@@ -2045,8 +2249,8 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
       const caption=heading?.headingBounds??row
       const backdropRoot=id===mainBackdrop
       if(!container && !isImage && !caption && !backdropRoot)return []
-      const dimensions=measuredContainer?{...arranging!.sizes.get(id)!,sizing:SizingMode.Fixed}:
-        backdropRoot?backdropExtent:id===mainLogo?savedLogoSize:image?.image.size??(caption?extent(id):undefined)
+      const dimensions=measuredContainer?{...arranging!.constrained.get(id)?.reference??arranging!.sizes.get(id)!,sizing:SizingMode.Fixed}:
+        backdropRoot?backdropExtent:id===mainLogo?savedLogoSize:image?.size??(caption?extent(id):undefined)
       if(!container && (image?.image.layout.visible===false || id===mainLogo && !logoVisible || !dimensions?.width || !dimensions.height))return []
       if(resizing && dimensions?.sizing!==SizingMode.Fixed)return []
       const projection=image?.projection??(id===mainLogo?logoProjection:backdropRoot?backdropProjection:captionProjection(id))
@@ -2057,9 +2261,10 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
       const visual=container && !measuredContainer?undefined:outerBounds(id)
       if(!container && !visual)return []
       const fields={...containerOriginals[id],...containerFields[id]}
-      const center=container && (!resizing || !measuredContainer)?containerWorld.get(id)!.transformPoint({
-        x:fields["layout.width"]>0?fields["layout.width"]/2:0,y:fields["layout.height"]>0?fields["layout.height"]/2:0}):gripSpace.transformPoint({
-        x:visual!.x+visual!.width/2,y:visual!.y+visual!.height/2})
+      const rotationCenter=container && (!resizing || !measuredContainer)?spaceToPixels.multiply(containerWorld.get(id)!).transformPoint({
+        x:fields["layout.width"]>0?fields["layout.width"]/2:0,y:fields["layout.height"]>0?fields["layout.height"]/2:0}):
+        {x:visual!.x+visual!.width/2,y:visual!.y+visual!.height/2}
+      const center=gripSpace.transformPoint(rotationCenter)
       const transform=caption || backdropRoot?imageTransformFor(fields):id===mainLogo?imageLayouts.logo.transform:image?.image.layout.transform
       const angle=container?(containerFields[id]?.["transform.rotation"]??containerOriginals[id]["transform.rotation"]):transform?.rotation??0
       const alignment=isImage || container || backdropRoot?0:heading?.headingAlignment??textAlignment(row)
@@ -2067,8 +2272,14 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
       const limits=hitSizeBounds(id,sizeBounds)
       const proportional=isImage?(image?.image.aspectLocked??logoAspectLocked):fields[aspectLock]===1
       const minimum=isImage?(image?.image.minimumSize??logoMinimumSize):row?.button?.minimumSize??0
-      targets.push({id,managed:arranging?.origins.has(id)??false,position:basePosition(id),placement:containerFields[id]?.["layout.placement"]??containerOriginals[id]["layout.placement"],center,angle,reflected:basis.a*basis.d-basis.b*basis.c<0,size:dimensions,
-        toPosition:local.multiply(linear(basis.inverse())).scale(gripUnits.x,gripUnits.y),sizeOffset:backdropRoot?frame:local.scale(scaleX*(1-2*alignment),scaleY),
+      const destination=backdropRoot?backdropSize:id===mainLogo?logoDestination:image?.destination
+      const paintScaleX=destination && dimensions?.width?destination.width/dimensions.width:scaleX
+      const paintScaleY=destination && dimensions?.height?destination.height/dimensions.height:scaleY
+      if(!paintScaleX || !paintScaleY)return []
+      const rotationSpace=new DOMMatrix().scale(1/paintScaleX,1/paintScaleY).multiply(basis.inverse())
+      const sizeUnits={x:projection.x.sizeScale,y:projection.y.sizeScale}
+      targets.push({id,managed:arranging?.origins.has(id)??false,position:basePosition(id),placement:containerFields[id]?.["layout.placement"]??containerOriginals[id]["layout.placement"],center,rotationCenter,angle,rotationSpace,size:dimensions,
+        toPosition:local.multiply(linear(basis.inverse())),sizeOffset:backdropRoot?frame:local.scale(sizeUnits.x*(1-2*alignment),sizeUnits.y),
         uniform:!!(angle%180 || Math.abs(basis.b)>1e-9 || Math.abs(basis.c)>1e-9 || proportional),
         limits,minimum})
     }
@@ -2077,6 +2288,42 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   const sourceRotation=selectionIds.length===1 && !locked(selected) && (!geometryScope || geometryScope.eligible(selected,"rotate"))?sourceShapes[selected]:undefined
   const rotationTargets=targetsFor(false)
   const resizeTargets=groupBounds?targetsFor(true):[]
+  function planRotation():RotationPlan|undefined{
+    if(!handleBounds)return
+    if(sourceRotation?.angle!==undefined){
+      const {unit,angle,pivot}=sourceRotation
+      const parent=hierarchy.parts[mainBackdrop]?.includes(selected)?contentFrame:undefined
+      const space=new DOMMatrix().scale(1/unit.x,1/unit.y).multiply(parent?.inverse()??new DOMMatrix())
+      if(!Number.isFinite(determinant(space)) || determinant(space)===0)return
+      return {space,pivot:space.transformPoint(pivot),initial:angle,source:selected,targets:[]}
+    }
+    const [first]=rotationTargets
+    if(!first)return
+    if(rotationTargets.length===1){
+      const {rotationSpace:space,rotationCenter,angle}=first
+      if(!Number.isFinite(determinant(space)) || determinant(space)===0)return
+      return {space,pivot:space.transformPoint(rotationCenter),initial:angle,targets:rotationTargets}
+    }
+    // A rigid turn is expressible with angle and position when the members'
+    // rotation spaces differ only by similarity transforms, including mirrors.
+    const commonParent=hierarchy.parents[first.id]
+    const parent=rotationTargets.every(target=>hierarchy.parents[target.id]===commonParent)?containerWorld.get(commonParent):undefined
+    const parentSpace=(parent?.inverse()??new DOMMatrix()).multiply(pixelsToSpace)
+    const space=[parentSpace,first.rotationSpace].find(candidate=>{
+      const toCanvas=candidate.inverse()
+      return rotationTargets.every(target=>similarity(target.rotationSpace.multiply(toCanvas)))
+    })
+    if(!space)return
+    const {x,y,width,height}=handleBounds
+    return {space,pivot:space.transformPoint({x:x+width/2,y:y+height/2}),initial:0,targets:rotationTargets}
+  }
+  const rotationPlan=planRotation()
+  const cornerGrips=[[-1,-1],[1,-1],[1,1],[-1,1]] as const
+  const sourceCorners=sourceRotation?.angle!==undefined && sourceRotation.corners.length===4?sourceRotation.corners:undefined
+  const orientedCorners=selectionIds.length===1 && (!aggregate || !resizeTargets.length)?sourceCorners??(
+    selectedBox && singleFrame?cornerGrips.map(handle=>selectionGrip(selectedBox,handle,singleFrame)):
+    backdropGrip && backdropFrame?cornerGrips.map(handle=>selectionGrip({x:0,y:0,...preview},handle,backdropFrame)):undefined):undefined
+  const rotationCorners=orientedCorners??(handleBounds && cornerGrips.map(handle=>selectionGrip(handleBounds,handle)))
   function captureSnap(ids:readonly string[],handle?:Point,resizeAxes?:SnapScene["resizeAxes"]):SnapScene|undefined{
     if(!view.snapObjects && !view.snapGuides && !view.snapGrid && view.smartGuides===false)return
     const box=boundsForSelection(ids)
@@ -2095,7 +2342,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
     return {box,objects,handle,direction,resizeAxes,viewport:{x:0,y:0,...preview},
       origin:{x:logicalProjection.x.offset,y:0},units:{x:scaleX,y:scaleY},zoom}
   }
-  function beginPointer(canvas:HTMLCanvasElement,event:React.PointerEvent,owner?:string):PointerDelta{
+  function beginPointer(canvas:HTMLCanvasElement,event:Pick<PointerEvent,"pointerId"|"button"|"clientX"|"clientY">,owner?:string):PointerDelta{
     releasedPointer.current=undefined
     return {pointer:event.pointerId,button:event.button,startX:event.clientX,startY:event.clientY,dx:0,dy:0,
       viewport:viewportKey,revision,clientRect:canvas.getBoundingClientRect(),displayScale:window.devicePixelRatio,
@@ -2103,7 +2350,8 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   }
   function captureMove(id:MovableElement):MoveMember{
     const image=authoredById.get(id)
-    const projection=image?projectionFor(image):id===mainLogo?logoProjection:id===mainBackdrop?backdropProjection:captionProjection(id)
+    const projection=image?projectionFor(id):
+      id===mainLogo?logoProjection:id===mainBackdrop?backdropProjection:captionProjection(id)
     const retained=linear(new DOMMatrix(hierarchy.frames[id]?[...hierarchy.frames[id]]:undefined))
     const toLocal=id===mainBackground?
       new DOMMatrix().scale(1/childUnit.x,1/childUnit.y).multiply(linear(contentFrame?.inverse()??new DOMMatrix())):
@@ -2113,13 +2361,24 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   function currentPointer(gesture:Gesture){
     if(gesture.revision!==revision || gesture.viewport!==viewportKey || gesture.displayScale!==window.devicePixelRatio)return false
     const rect=surface.current?.getBoundingClientRect(),start=gesture.clientRect
-    if(!rect || rect.width!==start.width || rect.height!==start.height)return false
-    if(gesture.kind==="pan")return true
+    if(!rect)return false
+    // Chromium can round the transformed rectangle differently as a pan translates it.
+    if(gesture.kind==="pan")return Math.abs(rect.width-start.width)<0.01 && Math.abs(rect.height-start.height)<0.01
+    if(rect.width!==start.width || rect.height!==start.height)return false
     if(rect.left!==start.left || rect.top!==start.top)return false
     const ids=gesture.kind==="selection-transform"?gesture.ids:gesture.kind==="image-resize"?[gesture.element]:gesture.selection?.ids??[gesture.kind]
     return ids.length===selectionIds.length && ids.every(id=>selectionIds.includes(id) && !locked(id))
   }
   function pointerGesture(gesture:Gesture,event:React.PointerEvent):Gesture{
+    if(gesture.kind==="selection-transform" && gesture.handle==="rotate"){
+      const events=event.nativeEvent.getCoalescedEvents?.()??[]
+      const samples=[...events,event.nativeEvent].map(({clientX:x,clientY:y})=>{
+        const screen={x,y}
+        return {screen,local:gesture.clientToLocal.transformPoint(screen)}
+      })
+      const rotation=moveRotation(gesture.rotation,samples,event)
+      return {...gesture,rotation,pastThreshold:rotation.phase==="rotating"}
+    }
     const motion={x:event.clientX-gesture.startX,y:event.clientY-gesture.startY}
     const pastThreshold=gesture.pastThreshold || Math.max(Math.abs(motion.x),Math.abs(motion.y))>=3
     if("members" in gesture && gesture.kind!=="pan" && event.shiftKey)
@@ -2146,6 +2405,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
       setDrag(released?{...gesture,releasedBox:box}:gesture)
       return
     }
+    if(gesture.kind==="selection-transform" && gesture.handle==="rotate")rotationDraft.current=gesture
     setDrag(gesture)
     if(gesture.kind==="pan")return
     if(gesture.kind!=="selection-transform"){
@@ -2155,48 +2415,46 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
     }
     if(!gesture.pastThreshold){previewTransform(gesture.revision);return}
     const command=transformAt(gesture),fields:FieldValues={}
+    if(released && gesture.handle==="rotate"){
+      const source=gesture.plan.source
+      const changed=source?"rotation" in command.transforms[source] && command.transforms[source].rotation!==gesture.plan.initial:
+        gesture.targets.some(target=>{
+          const value=command.transforms[target.id]
+          return "x" in value && (value.x!==target.position.x || value.y!==target.position.y || "rotation" in value && value.rotation!==target.angle)
+        })
+      if(!changed)return
+    }
     for(const [id,edit] of Object.entries(command.transforms)){
       if(!("x" in edit)){
         fields[id]={"transform.rotation":edit.rotation}
         continue
       }
       const {position:origin,placement}=gesture.targets.find(target=>target.id===id)!
-      const explicit=placement===PlacementMode.Automatic && (origin.x!==edit.x || origin.y!==edit.y) ||
-        placement===PlacementMode.AutomaticY && origin.y!==edit.y
+      const explicit=placement===PlacementMode.Automatic && (origin.x!==edit.x || origin.y!==edit.y)
       fields[id]={...(explicit && {"layout.placement":PlacementMode.Explicit}),"layout.x":edit.x,"layout.y":edit.y,...("rotation" in edit?
         {"transform.rotation":edit.rotation}:{"layout.width":edit.width,"layout.height":edit.height})}
     }
     previewTransform(gesture.revision,fields,gesture.shared)
     return command
   }
-  function beginTransform(event:React.PointerEvent,handle:HandleGesture["handle"],targets:TransformTarget[]){
+  function beginTransform(event:React.PointerEvent,handle:ResizeHandle,targets:TransformTarget[]){
     const canvas=surface.current
-    const box=handle==="rotate"?handleBounds:groupBounds
-    if(!canvas || !box || (!targets.length && sourceRotation?.angle===undefined) || drag || marquee || committing.current || held.current || pendingKeys.length || !event.isPrimary || event.button!==0)return
+    const box=groupBounds
+    if(!canvas || !box || !targets.length || !canBeginPointer(event) || event.button!==0)return
     event.preventDefault()
     canvas.focus()
     canvas.setPointerCapture(event.pointerId)
+    holdCursor(event,"resize",resizeCursorFor(handle,true))
     clickHit.current=null;firstClick.current=null
     const rect=canvas.getBoundingClientRect()
-    const rotating=handle==="rotate"?sourceRotation:undefined
-    const basis=rotating?.unit??gripUnits
-    const parent=rotating && hierarchy.parts[mainBackdrop]?.includes(selected)?contentFrame:undefined
-    const local=rotating?new DOMMatrix().scale(1/basis.x,1/basis.y).multiply(parent?.inverse()??new DOMMatrix()):gripSpace
-    const source=rotating?.angle!==undefined?{owner:selected,angle:rotating.angle,pivot:local.transformPoint(rotating.pivot)}:undefined
-    const pointerToLocal=linear(local).scale(preview.width/rect.width,preview.height/rect.height)
-    const start=local.transformPoint({x:(event.clientX-rect.left)*preview.width/rect.width,y:(event.clientY-rect.top)*preview.height/rect.height})
-    const corner=local.transformPoint(box)
-    let snap:SnapScene|undefined,cornerAxes:SnapScene["resizeAxes"]
-    if(handle!=="rotate"){
-      const [hx,hy]=handle
-      const constrained=!hx || !hy || targets.some(t=>t.uniform)
-      const basis={x:{x:box.width,y:0},y:{x:0,y:box.height},handle:{x:hx,y:hy}}
-      if(hx && hy)cornerAxes=basis
-      snap=captureSnap(selectionIds,selectionGrip(box,handle),constrained?basis:undefined)
-    }
-    setDrag({...beginPointer(canvas,event,selected),kind:"selection-transform",handle,targets,source,snap,cornerAxes,ids:[...selectionIds],
-      box:{x:corner.x,y:corner.y,width:box.width/basis.x,height:box.height/basis.y},
-      start,pointerToLocal})
+    const pointerToLocal=linear(gripSpace).scale(preview.width/rect.width,preview.height/rect.height)
+    const corner=gripSpace.transformPoint(box)
+    const [hx,hy]=handle
+    const axes={x:{x:box.width,y:0},y:{x:0,y:box.height},handle:{x:hx,y:hy}}
+    const constrained=!hx || !hy || targets.some(t=>t.uniform)
+    const snap=captureSnap(selectionIds,selectionGrip(box,handle),constrained?axes:undefined)
+    setDrag({...beginPointer(canvas,event,selected),kind:"selection-transform",handle,targets,snap,cornerAxes:hx && hy?axes:undefined,ids:[...selectionIds],
+      box:{x:corner.x,y:corner.y,width:box.width/gripUnits.x,height:box.height/gripUnits.y},pointerToLocal,pixelScale:gripUnits})
   }
   function arrangementMembers():ArrangementMember[]|string{
     if(interactionPreview)return "Turn off Interaction Preview to arrange elements."
@@ -2239,9 +2497,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
     for(const member of members){
       const target=plan.moves[member.id].position,was=member.position
       if(!mainMenuInteractionOwner(member.id) || target.x===was.x && target.y===was.y)continue
-      const before=mainMenuGeometry(member.id,containerFields,containerOriginals,hierarchy)
-      const placement=before.placement===PlacementMode.AutomaticY && target.y===was.y?PlacementMode.AutomaticY:PlacementMode.Explicit
-      proposed[member.id]={...containerFields[member.id],"layout.x":target.x,"layout.y":target.y,"layout.placement":placement}
+      proposed[member.id]={...containerFields[member.id],"layout.x":target.x,"layout.y":target.y,"layout.placement":PlacementMode.Explicit}
     }
     for(const id of hierarchy.movable){
       if(!movable(id) || !mainMenuInteractionOwner(id))continue
@@ -2359,9 +2615,197 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
   const clickHit=useRef<MovableElement|null>(null)
   const firstClick=useRef<MovableElement|null>(null)
   const releasedPointer=useRef<number|undefined>(undefined)
+  const cursorOwner=useRef<{pointer:number;cursor:CanvasCursor}>(undefined)
+  const cursorPointer=useRef<CanvasPointer>(undefined)
+  const cursorRefresh=useRef<()=>void>(undefined)
+  const canvasInteraction=useRef<{
+    resolve:(event:CanvasPointer,target:Element|null)=>CanvasCursor|undefined
+    start:(event:PointerEvent,cursor:CanvasCursor)=>void
+  }>(undefined)
+  function canBeginPointer(event:Pick<CanvasPointer,"isPrimary">){
+    return event.isPrimary && !drag && !rotationDraft.current && !marquee &&
+      !committing.current && !held.current && !pendingKeys.length
+  }
+  function holdCursor({pointerId,pointerType}:Pick<PointerEvent,"pointerId"|"pointerType">,mode:string,value:string){
+    if(pointerType==="touch")return
+    cursorOwner.current={pointer:pointerId,cursor:{mode,value}}
+    cursorRefresh.current?.()
+  }
+  function resizeCursorFor(handle:ResizeHandle,group:boolean){
+    const [x,y]=handle
+    const vector=group?{x,y}:selectionAxes.transformPoint({x,y})
+    const rect=surface.current?.getBoundingClientRect()
+    return resizeCursor(rect?{x:vector.x*rect.width/preview.width,y:vector.y*rect.height/preview.height}:vector)
+  }
+  function resolveCanvasPress(event:CanvasPointer,hit=hitTest(event.clientX,event.clientY)):CanvasPress{
+    if(interactionPreview)return {mode:"preview",hit}
+    const point=canvasPoint(event.clientX,event.clientY)
+    if(event.altKey)return {mode:"cycle"}
+    if(event.ctrlKey && hit)return {mode:"add",hit}
+    if(event.shiftKey || event.ctrlKey)return {mode:"marquee",add:true}
+    const group=groupBounds && !inspectSource && (selectionIds.length>1 || structuralContainer(selected)) && movable(selected) &&
+      point.x>=groupBounds.x && point.x<=groupBounds.x+groupBounds.width &&
+      point.y>=groupBounds.y && point.y<=groupBounds.y+groupBounds.height
+    const id=group?selected:hit
+    if(id && movable(id) && !locked(id)){
+      const selection=movementSelection(id)
+      if(selection!==null){
+        const members=(selection?.roots??[id]).map(captureMove)
+        if(members.every(({toLocal})=>[toLocal.a,toLocal.b,toLocal.c,toLocal.d].every(Number.isFinite)))
+          return {mode:"move",id,hit:group?null:hit,selection,members}
+      }
+    }
+    if(group || hit)return {mode:"select",hit:group?null:hit}
+    return {mode:"marquee",add:false}
+  }
+  function startPan(canvas:HTMLCanvasElement,event:Pick<PointerEvent,"pointerId"|"pointerType"|"button"|"clientX"|"clientY">){
+    canvas.focus()
+    canvas.setPointerCapture(event.pointerId)
+    holdCursor(event,"pan","grabbing")
+    clickHit.current=null;firstClick.current=null
+    setDrag({...beginPointer(canvas,event),kind:"pan",members:[]})
+  }
+  useLayoutEffect(()=>{
+    canvasInteraction.current={
+      resolve(event,target){
+        if(!canBeginPointer(event) || view.tool==="pan" || contextTarget || presetGesture)return
+        const grip=target?.closest<HTMLElement>("[data-resize-handle]")
+        const onSurface=target?.matches("canvas.design-surface, .viewport")
+        if(!grip && !onSurface)return
+        if(event.button===1 || space.current)return {mode:"pan",value:"grab"}
+        if(grip){
+          const handle=resizeHandles.find(handle=>handle.join(",")===grip.dataset.resizeHandle)
+          if(handle)return {mode:"resize",value:resizeCursorFor(handle,!!groupBounds)}
+        }
+        if(rotationPlan && rotationCorners && !interactionPreview && !event.ctrlKey && !event.metaKey && event.pointerType!=="touch"){
+          const rect=surface.current?.getBoundingClientRect()
+          if(rect?.width && rect.height){
+            const corners=rotationCorners.map(({x,y})=>({x:rect.left+x*rect.width/preview.width,y:rect.top+y*rect.height/preview.height}))
+            const index=rotationCornerAt({x:event.clientX,y:event.clientY},corners)
+            if(index!==null)return {mode:"rotate",value:rotationCursor(corners,index)}
+          }
+        }
+        const direct=target===surface.current
+        if(!direct && !target?.hasAttribute("data-authored-pointer-delegate"))return
+        const hit=hitTest(event.clientX,event.clientY)
+        if(!direct && !hit)return
+        const press=resolveCanvasPress(event,hit)
+        if(press.mode==="move")return {mode:"move",value:"move"}
+        if(press.mode==="preview" && press.hit && canActivate(press.hit))return {mode:"preview",value:"pointer"}
+        if(press.mode==="marquee" && press.add)return {mode:"marquee",value:"crosshair"}
+        return {mode:"select",value:"default"}
+      },
+      start(event,cursor){
+        const canvas=surface.current
+        if(!canvas || !canBeginPointer(event))return
+        if(cursor.mode==="pan"){
+          startPan(canvas,event)
+        }else if(rotationPlan){
+          canvas.focus()
+          const base=beginPointer(canvas,event,selected)
+          const rect=base.clientRect,sx=preview.width/rect.width,sy=preview.height/rect.height
+          const clientToCanvas=new DOMMatrix([sx,0,0,sy,-rect.left*sx,-rect.top*sy])
+          const clientToLocal=rotationPlan.space.multiply(clientToCanvas)
+          const screen={x:event.clientX,y:event.clientY}
+          const pivotScreen=clientToLocal.inverse().transformPoint(rotationPlan.pivot)
+          const rotation=beginRotation({pivotLocal:rotationPlan.pivot,pivotScreen,initialRotation:rotationPlan.initial},
+            {screen,local:clientToLocal.transformPoint(screen)})
+          const draft:ActiveRotation={...base,kind:"selection-transform",ids:[...selectionIds],targets:rotationPlan.targets,
+            handle:"rotate",plan:rotationPlan,clientToLocal,rotation}
+          canvas.setPointerCapture(event.pointerId)
+          holdCursor(event,cursor.mode,cursor.value)
+          clickHit.current=null;firstClick.current=null
+          rotationDraft.current=draft
+          setDrag(draft)
+        }else return
+        event.preventDefault()
+        event.stopPropagation()
+      },
+    }
+    cursorRefresh.current?.()
+  })
+  useLayoutEffect(()=>{
+    const host=surface.current?.closest<HTMLElement>(".viewport")
+    if(!host)return
+    let previous:CanvasCursor|undefined
+    function apply(cursor:CanvasCursor|undefined){
+      if(previous?.mode===cursor?.mode && previous?.value===cursor?.value)return
+      previous=cursor
+      if(cursor){
+        host!.dataset.canvasInteraction=cursor.mode
+        host!.style.setProperty("--design-cursor",cursor.value)
+      }else{
+        delete host!.dataset.canvasInteraction
+        host!.style.removeProperty("--design-cursor")
+      }
+    }
+    function refresh(){
+      const held=cursorOwner.current?.cursor
+      setActiveDesignCursor(host!,held?.value)
+      if(held){apply(held);return}
+      const point=cursorPointer.current
+      const target=point && document.elementFromPoint(point.clientX,point.clientY)
+      apply(point && target && host!.contains(target)?canvasInteraction.current?.resolve(point,target):undefined)
+    }
+    function remember(event:PointerEvent,button=event.button){
+      if(!event.isPrimary || event.pointerType==="touch")return
+      const {clientX,clientY,isPrimary,pointerType,altKey,ctrlKey,metaKey,shiftKey}=event
+      cursorPointer.current={clientX,clientY,isPrimary,button,pointerType,altKey,ctrlKey,metaKey,shiftKey}
+      refresh()
+    }
+    function move(event:PointerEvent){remember(event,-1)}
+    function leave(){
+      if(!cursorOwner.current)cursorPointer.current=undefined
+      refresh()
+    }
+    function down(event:PointerEvent){
+      const target=event.target instanceof Element?event.target:null
+      const cursor=canvasInteraction.current?.resolve(event,target)
+      if((cursor?.mode==="rotate" && event.button===0 || cursor?.mode==="pan" && (event.button===0 || event.button===1)))
+        canvasInteraction.current?.start(event,cursor)
+      remember(event,-1)
+    }
+    function up(event:PointerEvent){
+      remember(event,-1)
+    }
+    function modifiers(event:KeyboardEvent){
+      if(!cursorPointer.current)return
+      const {altKey,ctrlKey,metaKey,shiftKey}=event
+      Object.assign(cursorPointer.current,{altKey,ctrlKey,metaKey,shiftKey})
+      refresh()
+    }
+    cursorRefresh.current=refresh
+    host.addEventListener("pointerover",move,true)
+    host.addEventListener("pointermove",move,true)
+    host.addEventListener("pointerdown",down,true)
+    host.addEventListener("pointerup",up,true)
+    host.addEventListener("pointerleave",leave)
+    window.addEventListener("keydown",modifiers)
+    window.addEventListener("keyup",modifiers)
+    return ()=>{
+      cursorRefresh.current=undefined
+      cursorPointer.current=undefined
+      host.removeEventListener("pointerover",move,true)
+      host.removeEventListener("pointermove",move,true)
+      host.removeEventListener("pointerdown",down,true)
+      host.removeEventListener("pointerup",up,true)
+      host.removeEventListener("pointerleave",leave)
+      window.removeEventListener("keydown",modifiers)
+      window.removeEventListener("keyup",modifiers)
+      setActiveDesignCursor(host)
+      apply(undefined)
+    }
+  },[surface,!!error])
+  function updateRotationModifiers(event:React.KeyboardEvent){
+    const draft=rotationDraft.current
+    if(!draft || event.key!=="Alt" && event.key!=="Shift")return false
+    event.preventDefault()
+    if(!committing.current && currentPointer(draft))publishPointer({...draft,rotation:setRotationModifiers(draft.rotation,event)})
+    return true
+  }
   function cancelInput(){
     const pending=press.current
-    const pointer=pointerDraft?.pointer??marquee?.pointer??(pending && "pointer" in pending?pending.pointer:undefined)
+    const pointer=rotationDraft.current?.pointer??pointerDraft?.pointer??marquee?.pointer??(pending && "pointer" in pending?pending.pointer:undefined)
     const canvas=surface.current
     if(pointer!==undefined && canvas?.hasPointerCapture(pointer))canvas.releasePointerCapture(pointer)
     space.current=false
@@ -2372,21 +2816,27 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
     clearKeys()
     clearPress()
     setHovered(undefined)
+    cursorOwner.current=undefined
+    cursorRefresh.current?.()
   }
   const cancelOnBlur=useRef(cancelInput)
   useLayoutEffect(()=>{cancelOnBlur.current=cancelInput})
   useEffect(()=>{
-    const blur=()=>cancelOnBlur.current()
+    const blur=()=>{
+      cursorPointer.current=undefined
+      cancelOnBlur.current()
+    }
     window.addEventListener("blur",blur)
     return ()=>window.removeEventListener("blur",blur)
   },[])
   useLayoutEffect(()=>{
-    if(pointerDraft && !committing.current && !currentPointer(pointerDraft))cancelInput()
+    if(pointerDraft && !committing.current && (error || !currentPointer(pointerDraft)))cancelInput()
+    if(marquee && (error || interactionPreview || revision!==marquee.revision || viewportKey!==marquee.viewport))cancelInput()
     const burst=held.current
     if(burst && (burst.viewport!==viewportKey || selected!==burst.element || locked(selected) ||
         burst.selection && (burst.selection.revision!==revision || burst.selection.ids.length!==selectionIds.length ||
           !burst.selection.ids.every(id=>selectionIds.includes(id)))))cancelInput()
-  },[pointerDraft,revision,viewportKey,selectionIds])
+  },[pointerDraft,marquee,interactionPreview,revision,viewportKey,selectionIds,error])
   function canvasPoint(clientX:number,clientY:number){
     const bounds=surface.current!.getBoundingClientRect()
     return {x:(clientX-bounds.left)*preview.width/bounds.width,y:(clientY-bounds.top)*preview.height/bounds.height}
@@ -2409,11 +2859,14 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
       if(bounds.width && (local.x<bounds.x || local.x>=bounds.x+bounds.width) ||
           bounds.height && (local.y<bounds.y || local.y>=bounds.y+bounds.height))return
     }
-    const projected=spaceToPixels.transformPoint(local)
-    const source=preset==="image"?logoViewProjection(preview,LayoutAnchor.Source,LayoutAnchor.Source):logicalProjection
-    const projection=preset==="container"?logicalProjection:creationProjection(container?parent:undefined,
-      gesture.anchorX,gesture.anchorY,source,logicalProjection)
-    const position={x:(projected.x-projection.x.offset)/projection.x.scale,y:(projected.y-projection.y.offset)/projection.y.scale}
+    const modes=readLayoutConstraints({[layoutConstraintX]:gesture.constraintX,[layoutConstraintY]:gesture.constraintY})
+    const parentExtent=container?arranging?.sizes.get(parent)??authoredById.get(parent)?.size:preview
+    const original=container?containerOriginals[parent]:undefined
+    if(!parentExtent)return
+    const reference=original?{width:original["layout.width"],height:original["layout.height"]}:referenceFrame
+    const point=container?local:pixels
+    const position={x:unresolveConstraintAxis({start:point.x,extent:0},reference.width,parentExtent.width,modes.horizontal).start,
+      y:unresolveConstraintAxis({start:point.y,extent:0},reference.height,parentExtent.height,modes.vertical).start}
     for(const axis of ["x","y"] as const){
       const domain=presetNumbers[preset]["layout."+axis]
       if(!Number.isFinite(position[axis]) || position[axis]<domain.min || position[axis]>domain.max)return
@@ -2859,23 +3312,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
           canvas.dataset.optionsScale=String(row.scale)
         }
       })
-      const drawX=logoAnchorX===LayoutAnchor.Source?x:logoOrigin.x*640/width
-      const drawY=logoAnchorY===LayoutAnchor.Source?y:logoOrigin.y*448/height
-      const start=presenter._studioLogo(width,height,drawX,drawY)/4
-      const stock=presenter.HEAPF32.subarray(start,start+4)
-      // RmlUi snaps its submitted rectangle to pixels. Keep the captured
-      // source draw on untouched axes and retain the authored anchor offset.
-      const anchorDeltaX=logoAnchorX===LayoutAnchor.Source?0:logoOrigin.x-stock[0]
-      const anchorDeltaY=logoAnchorY===LayoutAnchor.Source?0:logoOrigin.y-stock[1]
-      const useStockSize=!logoSize || (logoSize.width===130 && logoSize.height===130)
-      const rect=useStockSize?Array.from(stock):
-        [logoOrigin.x,logoOrigin.y,logoOrigin.x+logoSize.width*scaleX,logoOrigin.y+logoSize.height*scaleY]
-      if(useStockSize){
-        rect[0]+=anchorDeltaX
-        rect[2]+=anchorDeltaX
-        rect[1]+=anchorDeltaY
-        rect[3]+=anchorDeltaY
-      }
+      const rect=[logoOrigin.x,logoOrigin.y,logoOrigin.x+(logoDestination?.width??0),logoOrigin.y+(logoDestination?.height??0)]
       const [left,top,right,bottom]=rect
       logoRect.current=rect
       const origin={x:left,y:top}
@@ -3032,7 +3469,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
     repaint()
     const stop=surface.current && observeDesignViewport(surface.current,repaint)
     return ()=>{active=false;cancelAnimationFrame(animationFrame);stop?.()}
-  },[identity,revision,inspectSource,sourceKey,arranging,visualOrder,hierarchy,containerFields,containerOriginals,x,y,logoOrigin.x,logoOrigin.y,logoAnchorX,logoAnchorY,logoOpacity,images,imageLayouts,authoredImages,backdrop,backdropGroup,spillSurface,highlight,measureHighlight,inspectHighlight,cursor,headings,previousScreen,previousPromptState,previousAudioUnavailable,sourceFocusRow,previousTypeSignature,dictionary,english,rows,drag,keyPreview,pendingKeys,preview,zoom,panX,panY,logoSize?.width,logoSize?.height,interactionPreview,focused,eligibleFocus])
+  },[identity,revision,inspectSource,sourceKey,arranging,visualOrder,hierarchy,containerFields,containerOriginals,x,y,logoOrigin.x,logoOrigin.y,logoOpacity,images,imageLayouts,authoredImages,backdrop,backdropGroup,spillSurface,highlight,measureHighlight,inspectHighlight,cursor,headings,previousScreen,previousPromptState,previousAudioUnavailable,sourceFocusRow,previousTypeSignature,dictionary,english,rows,drag,keyPreview,pendingKeys,preview,zoom,panX,panY,logoSize?.width,logoSize?.height,interactionPreview,focused,eligibleFocus])
   return error ? <p role="alert">{error}</p> :
     <><ContextMenu disabled={interactionPreview || !!drag || !!marquee} onOpenChange={open=>{if(!open)setContextTarget(undefined)}}>
       <ContextMenuTrigger render={<AuthoredCanvas hit={(x,y)=>!!hitTest(x,y)} selected={authoredInstance(selected)} ref={surface} data-authored-screen={hierarchy.parent} width={preview.width} height={preview.height} tabIndex={0} aria-label={hierarchy.parent===mainMenu?"Main Menu Design canvas":"Authored elements"}
@@ -3044,12 +3481,18 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
         if(!selectionIds.includes(target))select(target)
       }} className="design-surface"
       aria-description={interactionPreview?`${focused?focusLabel(focused)??"Menu selection":"No selection"}. Use the arrow keys to move focus and Enter to open the assigned Design screen.`:
-        "Drag empty space to select elements. Shift-drag adds to the selection. After grabbing an element, hold Shift to move along one axis or resize a corner proportionally. Alt during a drag suspends snapping. Alt-click cycles overlapping elements. Use the Elements tree for keyboard selection."}
+        "Drag just outside a selection corner to rotate. Hold Shift for 15-degree steps or Alt for free rotation. Drag empty space to select elements. Use the Elements tree for keyboard selection and Rotation in Properties for precise angles."}
       data-zoom={zoom} data-pan-x={view.panX} data-pan-y={view.panY}
+      data-rotation-eligible={!!rotationPlan}
+      data-rotation-mode={drag?.kind==="selection-transform" && drag.handle==="rotate"?drag.rotation.mode:undefined}
+      data-rotation-raw={drag?.kind==="selection-transform" && drag.handle==="rotate"?drag.rotation.rawRotation:undefined}
+      data-rotation-displayed={drag?.kind==="selection-transform" && drag.handle==="rotate"?drag.rotation.displayedRotation:undefined}
       style={{transform:`translate(-50%, -50%) translate(${panX}px,${panY}px) scale(${zoom})`}}
       onKeyDown={e=>{
         if(e.key==="ContextMenu" || e.shiftKey && e.key==="F10"){keyboardContext.current=true;return}
         if(e.key==="Escape"){cancelInput();return}
+        if(updateRotationModifiers(e))return
+        if(rotationDraft.current){if(e.code==="Space")e.preventDefault();return}
         if(marquee){e.preventDefault();return}
         if(interactionPreview && !e.ctrlKey && !e.altKey && !e.metaKey && !e.nativeEvent.isComposing){
           if(Object.hasOwn(focusDirections,e.key)){
@@ -3072,7 +3515,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
             return
           }
         }
-        if(e.code==="Space"){e.preventDefault();space.current=true;return}
+        if(e.code==="Space"){e.preventDefault();space.current=true;cursorRefresh.current?.();return}
         const dir=directions[e.key]
         if(dir || e.key==="Tab" || e.key==="Enter") samplePointer?.(null)
         if(interactionPreview || !dir || e.nativeEvent.isComposing || e.ctrlKey || e.altKey || e.metaKey || drag || committing.current ||
@@ -3095,6 +3538,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
         setKeyPreview(held.current)
       }}
       onKeyUp={e=>{
+        if(updateRotationModifiers(e))return
         const pending=press.current
         if(pending && "key" in pending && pending.key===e.code){
           e.preventDefault()
@@ -3102,7 +3546,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
           if(interactionPreview && pending.row===focused && canActivate(pending.row))navigate(pending.row)
           return
         }
-        if(e.code==="Space")space.current=false
+        if(e.code==="Space"){space.current=false;cursorRefresh.current?.()}
         const burst=held.current
         if(!burst?.keys.delete(e.key))return
         e.preventDefault()
@@ -3120,6 +3564,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
       }}
       onBlur={cancelInput}
       onPointerCancel={event=>{
+        const drag=rotationDraft.current??pointerDraft
         if(drag && event.pointerId!==drag.pointer || marquee && event.pointerId!==marquee.pointer)return
         if(press.current && "pointer" in press.current && event.pointerId!==press.current.pointer)return
         samplePointer?.(null);cancelInput()
@@ -3127,6 +3572,7 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
       onPointerLeave={()=>{samplePointer?.(null);setHovered(undefined);if(press.current && "pointer" in press.current)setPressed(undefined)}}
       onPointerMove={e=>{
         if(committing.current)return
+        const drag=rotationDraft.current??pointerDraft
         if(marquee){
           if(e.pointerId===marquee.pointer)setMarquee({...marquee,end:canvasPoint(e.clientX,e.clientY)})
           return
@@ -3153,8 +3599,10 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
         }
       }}
       onPointerUp={async e=>{
+        const drag=rotationDraft.current??pointerDraft
         if(marquee){
           if(e.pointerId!==marquee.pointer)return
+          cursorOwner.current=undefined
           releasedPointer.current=e.pointerId
           setMarquee(null)
           if(interactionPreview || revision!==marquee.revision || viewportKey!==marquee.viewport)return
@@ -3179,6 +3627,10 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
           if(!clickHit.current)firstClick.current=null
           clearPress()
           setHovered(inside??undefined)
+          if(cursorOwner.current?.pointer===e.pointerId){
+            cursorOwner.current=undefined
+            cursorRefresh.current?.()
+          }
         }
         if(!drag || committing.current || e.pointerId!==drag.pointer)return
         if(e.button!==drag.button || !currentPointer(drag)){cancelInput();return}
@@ -3187,9 +3639,11 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
         if(released.kind==="pan"){
           changeView({...view,panX:Math.max(-100000,Math.min(100000,view.panX+released.dx)),
             panY:Math.max(-100000,Math.min(100000,view.panY+released.dy))})
-        }else if(released.pastThreshold && (released.dx!==0 || released.dy!==0)){
+        }else if(released.pastThreshold && (released.kind==="selection-transform" && released.handle==="rotate" || released.dx!==0 || released.dy!==0)){
           clickHit.current=null
           committing.current=true
+          cursorOwner.current=undefined
+          cursorRefresh.current?.()
           try{
             const transform=publishPointer(released,true)
             if(released.kind==="selection-transform"){
@@ -3213,9 +3667,11 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
       }}
       onLostPointerCapture={e=>{
         if(releasedPointer.current===e.pointerId){releasedPointer.current=undefined;return}
+        const drag=rotationDraft.current??pointerDraft
         if(!committing.current && (drag?.pointer===e.pointerId || marquee?.pointer===e.pointerId))cancelInput()
         if(press.current && "pointer" in press.current && press.current.pointer===e.pointerId){
-          clearPress();clickHit.current=null;firstClick.current=null
+          cursorOwner.current=undefined
+          clearPress();clickHit.current=null;firstClick.current=null;cursorRefresh.current?.()
         }
       }}
       onAuxClick={e=>{if(e.button===1)e.preventDefault()}}
@@ -3229,67 +3685,50 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
       }}
       onPointerDown={event=>{
         keyboardContext.current=false
-        if(!event.isPrimary || marquee || drag || committing.current || held.current || pendingKeys.length) return
+        if(!canBeginPointer(event))return
         releasedPointer.current=undefined
         clickHit.current=null
         event.currentTarget.focus()
-        const begin=(kind:"pan"|MovableElement)=>{
-          const selection=kind==="pan"?undefined:movementSelection(kind)
-          if(selection===null)return
-          const members=kind==="pan"?[]:(selection?.roots??[kind]).map(captureMove)
-          if(members.some(({toLocal})=>![toLocal.a,toLocal.b,toLocal.c,toLocal.d].every(Number.isFinite)))return
-          event.currentTarget.setPointerCapture(event.pointerId)
-          const snap=kind==="pan"?undefined:captureSnap(selection?.ids??[kind])
-          setDrag({...beginPointer(event.currentTarget,event,kind==="pan"?undefined:kind),kind,selection,members,snap})
-        }
         if(event.button===1 || (event.button===0 && space.current)){
           event.preventDefault()
-          begin("pan")
+          startPan(event.currentTarget,event)
           return
         }
         if(event.button!==0) return
-        const hit=hitTest(event.clientX,event.clientY)
-        if(!interactionPreview){
-          const point=canvasPoint(event.clientX,event.clientY)
-          if(event.altKey){cycleAt(point);return}
-          if(event.ctrlKey && hit){
-            const ids=selectionIds.filter(id=>id!==hierarchy.parent)
-            selectMany(ids.includes(hit)?ids.filter(id=>id!==hit):[...ids,hit])
-            return
-          }
-          if(event.shiftKey || event.ctrlKey){
-            event.currentTarget.setPointerCapture(event.pointerId)
-            setMarquee({start:point,end:point,pointer:event.pointerId,revision,viewport:viewportKey,add:event.shiftKey||event.ctrlKey})
-            return
-          }
-        }
-        if(groupBounds && !inspectSource && (selectionIds.length>1 || structuralContainer(selected)) && movable(selected) && !event.altKey){
-          const rect=event.currentTarget.getBoundingClientRect()
-          const x=(event.clientX-rect.left)*preview.width/rect.width,y=(event.clientY-rect.top)*preview.height/rect.height
-          if(x>=groupBounds.x && x<=groupBounds.x+groupBounds.width && y>=groupBounds.y && y<=groupBounds.y+groupBounds.height){
-            if(!locked(selected))begin(selected)
-            return
-          }
-        }
-        const id=hit
-        if(!interactionPreview && !id){
+        const action=resolveCanvasPress(event)
+        if(action.mode==="cycle"){
+          cycleAt(canvasPoint(event.clientX,event.clientY))
+        }else if(action.mode==="add"){
+          const ids=selectionIds.filter(id=>id!==hierarchy.parent)
+          selectMany(ids.includes(action.hit)?ids.filter(id=>id!==action.hit):[...ids,action.hit])
+        }else if(action.mode==="marquee"){
           const point=canvasPoint(event.clientX,event.clientY)
           event.currentTarget.setPointerCapture(event.pointerId)
-          setMarquee({start:point,end:point,pointer:event.pointerId,revision,viewport:viewportKey,add:false})
-          return
-        }
-        if(interactionPreview){
+          holdCursor(event,"marquee","crosshair")
+          setMarquee({start:point,end:point,pointer:event.pointerId,revision,viewport:viewportKey,add:action.add})
+        }else if(action.mode==="preview"){
+          const id=action.hit
           if(id && movable(id) && !press.current){
             event.currentTarget.setPointerCapture(event.pointerId)
+            if(canActivate(id))holdCursor(event,"preview","pointer")
             press.current={row:id,pointer:event.pointerId}
             setHovered(id)
             setPressed(id)
           }
           if(id && eligibleFocus.includes(id))focusRow(id)
-        }else if(id){
-          clickHit.current=movable(id)?id:null
-          if(!selectionIds.includes(id) || selectionIds.length===1)select(id)
-          if(movable(id) && !locked(id))begin(id)
+        }else{
+          const hit=action.hit
+          if(hit){
+            clickHit.current=movable(hit)?hit:null
+            if(!selectionIds.includes(hit) || selectionIds.length===1)select(hit)
+          }
+          if(action.mode==="move"){
+            const {id,selection,members}=action
+            event.currentTarget.setPointerCapture(event.pointerId)
+            holdCursor(event,"move","move")
+            const snap=captureSnap(selection?.ids??[id])
+            setDrag({...beginPointer(event.currentTarget,event,id),kind:id,selection,members,snap})
+          }
         }
       }}/>} />
       <ContextMenuContent aria-label="Element commands"><ContextMenuGroup>
@@ -3330,31 +3769,28 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
       {alignmentGuides().map(({axis,box})=><span key={axis} aria-hidden="true" className="design-alignment-guide"
         data-axis={axis} style={overlay("",box.x,box.y,box.width,box.height)}/>)}
       {spacingFeedback()}
-      {groupBounds && <div className="design-selection" data-owner={selected} aria-hidden="true"
+      {groupBounds && <div className="design-selection" data-owner={selected} data-oriented={orientedCorners?true:undefined} aria-hidden="true"
         style={overlay("",groupBounds.x,groupBounds.y,groupBounds.width,groupBounds.height)}>
+        {orientedCorners && <svg className="design-oriented-selection" viewBox={`${groupBounds.x} ${groupBounds.y} ${groupBounds.width} ${groupBounds.height}`}>
+          <polygon points={orientedCorners.map(({x,y})=>`${x},${y}`).join(" ")} vectorEffect="non-scaling-stroke"/>
+        </svg>}
         {!!resizeTargets.length && resizeHandles.map(([hx,hy])=><span key={hx+","+hy} className="design-resize-handle" data-resize-handle={hx+","+hy}
-          style={{left:`${50*(hx+1)}%`,top:`${50*(hy+1)}%`,cursor:resizeCursors[(Math.round(Math.atan2(hy,hx)*4/Math.PI)+8)%4]}}
+          style={{left:`${50*(hx+1)}%`,top:`${50*(hy+1)}%`}}
           onPointerDown={event=>beginTransform(event,[hx,hy],resizeTargets)}/>)}
       </div>}
-      {rotationAnchor && (rotationTargets.length>0 || sourceRotation?.angle!==undefined) && <button type="button" aria-label="Rotate selection" className="design-rotation-handle"
-        style={overlay("",rotationAnchor.x-12/zoom,rotationAnchor.y-32/zoom,24/zoom,24/zoom)}
-        onPointerDown={event=>beginTransform(event,"rotate",rotationTargets)}>
-        <RotateCw size={16} aria-hidden="true"/><span className="design-rotation-stem" aria-hidden="true"/>
-      </button>}
       {!aggregate && selectedBox && handleBounds && <div className="design-selection" data-owner={selected} aria-hidden="true"
         style={overlay(selected,selectedBox.x,selectedBox.y,selectedBox.width,selectedBox.height,selectionMatrix)}>{showResize && resizeHandles.map(handle=>{
         const [hx,hy]=handle
-        const direction=selectionAxes.transformPoint({x:hx,y:hy})
-        const cursor=resizeCursors[(Math.round(Math.atan2(direction.y,direction.x)*4/Math.PI)+8)%4]
         const placement={left:`${50*(hx+1)}%`,top:`${50*(hy+1)}%`,transform:`translate(-50%,-50%) ${selectionAxes.inverse()}`}
         return <span className="design-resize-handle" key={handle.join(",")} data-resize-handle={handle.join(",")}
-          style={{...placement,cursor}}
+          style={placement}
           onPointerDown={event=>{
             const canvas=surface.current
-            if(!event.isPrimary || event.button!==0 || !canvas || !movable(selected) || drag || marquee || committing.current || held.current || pendingKeys.length) return
+            if(!canBeginPointer(event) || event.button!==0 || !canvas || !movable(selected))return
             event.preventDefault()
             canvas.focus()
             canvas.setPointerCapture(event.pointerId)
+            holdCursor(event,"resize",resizeCursorFor(handle,false))
             clickHit.current=null
             firstClick.current=null
             const bounds=canvas.getBoundingClientRect()
@@ -3365,8 +3801,9 @@ export function DesignCanvas({insertionSurface:surface,presetGesture,contextComm
               y:selectionAxes.transformPoint({x:0,y:selectedBox.height}),handle:{x:hx,y:hy}}
             setDrag({...beginPointer(canvas,event,selected),kind:"image-resize",element:selected,handle,cornerAxes:hx && hy?resizeAxes:undefined,snap:captureSnap([selected],grip,constrained?resizeAxes:undefined),
               box:{x:saved.x,y:saved.y,width:resizeSize.width,height:resizeSize.height},
-              scaleX:scaleX*bounds.width/preview.width,scaleY:scaleY*bounds.height/preview.height,
-              anchorScale:{x:scaleX/resizeProjection.x.scale,y:scaleY/resizeProjection.y.scale},
+              scaleX:(resizeProjection.x.sizeScale || scaleX)*bounds.width/preview.width,
+              scaleY:(resizeProjection.y.sizeScale || scaleY)*bounds.height/preview.height,
+              anchorScale:{x:resizeProjection.x.sizeScale/resizeProjection.x.scale,y:resizeProjection.y.sizeScale/resizeProjection.y.scale},
               transform:selectionTransform,aspectLocked:selectedImage?.image.aspectLocked??logoAspectLocked,
               minimumSize:selectedImage?.image.minimumSize??logoMinimumSize,limits:hitSizeBounds(selected,selectedImage?.image.bounds??logoSizeBounds)})
           }}/>

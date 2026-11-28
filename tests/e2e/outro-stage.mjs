@@ -16,6 +16,21 @@ try {
   await tree(screen).press("Enter")
   const canvas=page.locator('canvas[aria-label="Outro Design canvas"][data-drawn="true"]')
   await canvas.waitFor({timeout:8000})
+  evidence.step="Check the source canvas cursor during a cancelled middle-button pan"
+  const cursorStyle=()=>canvas.evaluate(target=>getComputedStyle(target).cursor)
+  const idleCursor=await cursorStyle()
+  const beforePan=await canvas.boundingBox()
+  await canvas.hover()
+  await page.mouse.down({button:"middle"})
+  try{
+    await until(async()=>await cursorStyle()==="grabbing","Middle-button pan displays the closed hand")
+    await page.mouse.move(beforePan.x+beforePan.width/2+17,beforePan.y+beforePan.height/2+12,{steps:3})
+    await until(async()=>(await canvas.boundingBox()).x>beforePan.x+12,"Preview the middle-button pan")
+    await page.keyboard.press("Escape")
+    await until(async()=>await cursorStyle()===idleCursor && (await canvas.boundingBox()).x===beforePan.x,
+      "Escape restores the source canvas cursor and position before mouse-up")
+  }finally{await page.mouse.up({button:"middle"})}
+  evidence.checks.push({action:"Middle-button pan cursor and Escape recovery",idleCursor,activeCursor:"grabbing"})
   const original=await fs.readFile(path.join(lease.folder(),"txd","outro.txd"))
   const start=original.indexOf(Buffer.from("outro\0"))-8
   assert.ok(start>=0);assert.equal(original.readUInt32LE(start),8)

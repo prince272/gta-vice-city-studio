@@ -10,7 +10,7 @@ import {standardMenuLayout} from "./standard-screen-layout.ts"
 import {legacyScreens,legacyValueParts} from "./legacy-menu.ts"
 export {ordinaryScreenSpecs,standardMenuLayout,standardMenuLineHeight} from "./standard-screen-layout.ts"
 import type {FieldValues,MenuDocument,MenuEntry,MenuGeometry,Point} from "./menu-document"
-import {PlacementMode} from "./menu-placement.ts"
+import {checkedPlacementMode,PlacementMode} from "./menu-placement.ts"
 import {displayParts,displayScreen,isDisplayMenu} from "./display-settings.ts"
 import {audioParts,audioScreen,audioHelperKey,isAudioMenu,type AudioSample} from "./audio-settings.ts"
 import {formatStudioNumber} from "./number-format.ts"
@@ -174,15 +174,17 @@ export function standardMenuRows(entries:readonly MenuEntry[],overrides?:FieldVa
     // DrawStandardMenus paints the first label separately before positioning
     // the first actual option. Its 100,97 origin never seeds the option list.
     if(index===0 && entry.action==="MENUACTION_LABEL")return {...entry,x:100,y:97,placement:PlacementMode.Explicit,choices:[PlacementMode.Explicit]}
-    const sourceMode=entry.y!==0?PlacementMode.Explicit:entry.x===0?PlacementMode.Automatic:PlacementMode.AutomaticY
-    const sourceX=sourceMode===PlacementMode.Automatic?previousSource?.x??source.x:entry.x
-    const sourceY=sourceMode===PlacementMode.Explicit?entry.y:previousSource?previousSource.y+source.spacing:source.y
+    // Compile a nonzero source X with an omitted Y into its default explicit
+    // pose. Only a source pair of zero coordinates joins the authored flow.
+    const sourceAuto=entry.x===0 && entry.y===0
+    const sourceMode=sourceAuto?PlacementMode.Automatic:PlacementMode.Explicit
+    const sourceX=sourceAuto?previousSource?.x??source.x:entry.x
+    const sourceY=entry.y || (previousSource?previousSource.y+source.spacing:source.y)
     const fields=isStandardRow(entry.id)?overrides?.[entry.id]:undefined
-    const placement=(fields?.["layout.placement"]??sourceMode) as PlacementMode
+    const placement=checkedPlacementMode(fields?.["layout.placement"]??sourceMode)
     const x=placement===PlacementMode.Automatic?previous?.x??start.x:fields?.["layout.x"]??sourceX
     const y=placement===PlacementMode.Explicit?fields?.["layout.y"]??sourceY:previous?previous.y+start.spacing:start.y
-    const choices=previous || sourceMode===PlacementMode.AutomaticY?[PlacementMode.Automatic,PlacementMode.Explicit,PlacementMode.AutomaticY]:
-      [PlacementMode.Automatic,PlacementMode.Explicit]
+    const choices=[PlacementMode.Automatic,PlacementMode.Explicit]
     previousSource={x:sourceX,y:sourceY}
     previous={x,y}
     return {...entry,x,y,placement,choices}
@@ -208,8 +210,7 @@ export function standardPlacementDraft(geometry:MenuGeometry,fields:Record<strin
   const captured:Record<string,number>={}
   for(const axis of ["x","y"] as const){
     const key="layout."+axis
-    const writable=(placement:number)=>placement===PlacementMode.Explicit || placement===PlacementMode.AutomaticY && axis==="x"
-    if(writable(geometry.placement) || !writable(mode) || Object.hasOwn(fields??{},key))continue
+    if(geometry.placement===PlacementMode.Explicit || mode!==PlacementMode.Explicit || Object.hasOwn(fields??{},key))continue
     const value=geometry[axis],{min,max}=limits[key]
     if(value<min || value>max)return {captured,error:`Calculated ${axis.toUpperCase()} is ${formatStudioNumber(value)} px. Adjust the preceding row before changing Placement.`}
     captured[key]=value

@@ -321,21 +321,17 @@ try {
     const original={x:0,y:0,width,height}
     const crop={width:width/2+16,height:height*3/4,x:width-(width/2+16),y:height/4}
     const [x,y,w,h]=cropFields
-    const origin=()=>button(panel(),"Crop Origin"),size=()=>button(panel(),"Crop Size")
-    const isExpanded=control=>control.getAttribute("aria-expanded")
     await search().fill("Image Layout")
-    await until(async()=>await isExpanded(origin())==="true" && await isExpanded(size())==="true","both crop disclosures")
-    await origin().press("Space")
-    await until(async()=>await isExpanded(origin())==="false","collapsed Crop Origin")
-    assert.equal(await isExpanded(size()),"true")
-    await origin().press("Space")
-    await until(async()=>await isExpanded(origin())==="true","reopened Crop Origin")
+    for(const label of ["Crop Origin","Crop Size"])assert.equal(await button(panel(),label).count(),0)
     for(const property of cropFields){
       const field=cropControl(property)
+      await field.waitFor()
+      assert.equal(await field.evaluate(node=>node.closest(".property-compound-body")===null),true)
       assert.equal(await field.inputValue(),String(original[property.axis]))
       assert.equal(await field.getAttribute("aria-description"),"Source texels")
       assert.equal(JSON.parse(await record()).originals[owner][property.field],original[property.axis])
     }
+    evidence.checks.push({id:"direct-crop-fields",owner,fields:cropFields.map(property=>property.field)})
     async function reject(property,number,message,command="set"){
       const saved=await record()
       const request={command,element:owner,field:property.field,value:number,identity:await until(()=>editor.connectionId(),"connected crop owner"),

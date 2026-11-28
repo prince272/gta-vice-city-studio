@@ -191,24 +191,51 @@ async function nudgeSelected(outer){
   await row(quit).click({modifiers:["Control"]})
   await panel().getByLabel("Search Properties").fill("Location")
   const sourceRows=await lease.store()
-  await act("Choose Automatic Y for two source menu rows",async()=>{
+  const editableX=panel().getByLabel("X",{exact:true}),editableY=panel().getByLabel("Y",{exact:true})
+  assert.ok(await editableX.isDisabled())
+  assert.ok(await editableY.isDisabled())
+  assert.equal(await editableY.getAttribute("placeholder"),"Mixed")
+  const captured=await act("Capture both source rows with Explicit placement",async()=>{
     await choose.click()
-    await page.getByRole("option",{name:"Automatic Y",exact:true}).click()
+    const list=await until(()=>choose.getAttribute("aria-controls"),"selection placement options")
+    const popup=page.locator(`[id="${list}"]`)
+    const explicit=popup.getByRole("option",{name:"Explicit",exact:true})
+    await explicit.waitFor()
+    assert.equal(await popup.getByRole("option").count(),2)
+    assert.equal(await popup.getByRole("option",{name:"Automatic",exact:true}).count(),1)
+    note("Inspect supported Placement choices",{owners:[options,quit],choices:["Automatic","Explicit"]})
+    await explicit.click()
   })
-  const editableX=panel().getByLabel("X",{exact:true}),derivedY=panel().getByLabel("Y",{exact:true})
+  for(const id of [options,quit]){
+    assert.equal(captured.overrides[id]["layout.placement"],1)
+    for(const axis of ["layout.x","layout.y"]){
+      assert.equal(captured.overrides[id][axis]??captured.originals[id][axis],sourceRows.originals[id][axis])
+    }
+  }
   assert.ok(await editableX.isEditable())
-  assert.ok(await derivedY.isDisabled())
-  assert.equal(await derivedY.getAttribute("placeholder"),"Mixed")
-  const onlyX=await act("Change only X with two calculated Y coordinates",async()=>{
+  assert.ok(await editableY.isEditable())
+  assert.equal(await editableY.getAttribute("placeholder"),"Mixed")
+  const onlyX=await act("Change only X for both source rows",async()=>{
     await editableX.fill("40.355")
     await editableX.press("Enter")
   })
   for(const id of [options,quit]){
     assert.equal(onlyX.overrides[id]["layout.x"],40.36)
-    assert.equal(onlyX.overrides[id]["layout.y"],sourceRows.overrides[id]?.["layout.y"])
+    assert.equal(onlyX.overrides[id]["layout.y"],captured.overrides[id]["layout.y"])
   }
+  const onlyY=await act("Change only Y for both source rows",async()=>{
+    await editableY.fill("180.125")
+    await editableY.press("Enter")
+  })
+  for(const id of [options,quit]){
+    assert.equal(onlyY.overrides[id]["layout.x"],onlyX.overrides[id]["layout.x"])
+    assert.equal(onlyY.overrides[id]["layout.y"],180.13)
+  }
+  await act("Undo both Y changes",()=>button(page,"Undo").click())
+  assert.deepEqual((await lease.store()).overrides,onlyX.overrides)
   await act("Undo both X changes",()=>button(page,"Undo").click())
-  await act("Undo both Automatic Y changes",()=>button(page,"Undo").click())
+  assert.deepEqual((await lease.store()).overrides,captured.overrides)
+  await act("Undo Explicit placement for both source rows",()=>button(page,"Undo").click())
   assert.deepEqual((await lease.store()).overrides,sourceRows.overrides)
   await opened(outer)
   const innerContainers=(sourceRows.hierarchy?.[main]?.children?.[outer]??[]).filter(id=>sourceRows.overrides[id]?.["core.instance"]?.preset==="container")
@@ -688,17 +715,36 @@ async function run(){
   })
   const {x:px,y:py}=grip
   await act("Drag the outer Container with a nested descendant",async()=>{
-    await page.mouse.move(px,py)
-    await page.mouse.down()
-    assert.equal(await row(outer).getAttribute("aria-selected"),"true","Grab selected the outer Container")
-    await page.mouse.move(px-18,py+12,{steps:6})
-    await until(async()=>{
-      const current=await bounds(outer)
-      evidence.outerDrag={before:containerBox,current,grip}
-      return current && Math.abs(current.x-containerBox.x+18)<0.25 && Math.abs(current.y-containerBox.y-12)<0.25
-    },"continuous subtree motion")
-    assert.deepEqual((await lease.store()).overrides[logo],local)
-    await page.mouse.up()
+    const probe=await canvas().evaluateHandle(node=>{
+      const types=["pointerdown","pointermove","gotpointercapture","lostpointercapture","pointercancel","pointerup"]
+      const events=[]
+      const observe=event=>{
+        const rect=node.getBoundingClientRect()
+        events.push({type:event.type,target:event.target===node?"canvas":event.target?.tagName,
+          pointer:event.pointerId,primary:event.isPrimary,button:event.button,buttons:event.buttons,
+          captured:node.hasPointerCapture(event.pointerId),x:event.clientX,y:event.clientY,
+          revision:node.dataset.designRevision,rect:{x:rect.x,y:rect.y,width:rect.width,height:rect.height},
+          selection:[...document.querySelectorAll('[data-instance-id][aria-selected="true"]')].map(item=>item.dataset.instanceId)})
+      }
+      for(const type of types)document.addEventListener(type,observe,true)
+      return {events,stop(){for(const type of types)document.removeEventListener(type,observe,true)}}
+    })
+    try{
+      await page.mouse.move(px,py)
+      await page.mouse.down()
+      assert.equal(await row(outer).getAttribute("aria-selected"),"true","Grab selected the outer Container")
+      await page.mouse.move(px-18,py+12,{steps:6})
+      await until(async()=>{
+        const current=await bounds(outer)
+        evidence.outerDrag={before:containerBox,current,grip}
+        return current && Math.abs(current.x-containerBox.x+18)<0.25 && Math.abs(current.y-containerBox.y-12)<0.25
+      },"continuous subtree motion")
+      assert.deepEqual((await lease.store()).overrides[logo],local)
+      await page.mouse.up()
+    }finally{
+      evidence.outerDragEvents=await probe.evaluate(record=>{record.stop();return record.events}).catch(()=>[])
+      await probe.dispose()
+    }
   })
   const shifted=await stableBox(logo)
   sameBox(shifted,{...zoomed,x:zoomed.x-18,y:zoomed.y+12},0.25)

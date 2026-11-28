@@ -74,15 +74,15 @@ export function navigationGraph(screens:MenuDocument[],rows:ReadonlyMap<string,B
       if(requiresBindings)condition=[condition,"All required controls have a key binding"].filter(Boolean).join(" · ")
       edges.push({id:[owner,action,target].join("|"),owner,source:screen.id,target,action,label,kind,condition,
         sourceCaption:rows.get(owner)?.entry?.caption??undefined,
-        conditionLine:requiresBindings?5225:undefined,gameState,sourceLine,dispatchLine})
+        conditionLine:requiresBindings?5241:undefined,gameState,sourceLine,dispatchLine})
     }
     function back(owner:string,action:string,label:string,sourceLine?:number){
       // SwitchToNewScreen(-2) uses the current page's previous-page member. DrawFrontEnd
       // resolves NONE to Start or Pause according to whether a game has been loaded.
       if(screen.previous==="MENUPAGE_NONE"){
-        emit(owner,action,label,start,"back",sourceLine,565,"Before a game has loaded","unloaded")
-        emit(owner,action,label,pause,"back",sourceLine,565,"While a game is loaded","loaded")
-      }else emit(owner,action,label,screen.previous,"back",sourceLine,565)
+        emit(owner,action,label,start,"back",sourceLine,573,"Before a game has loaded","unloaded")
+        emit(owner,action,label,pause,"back",sourceLine,573,"While a game is loaded","loaded")
+      }else emit(owner,action,label,screen.previous,"back",sourceLine,573)
     }
     for(const entry of screen.entries){
       const {id,action,sourceLine}=entry
@@ -98,7 +98,7 @@ export function navigationGraph(screens:MenuDocument[],rows:ReadonlyMap<string,B
         case "MENUACTION_CHANGEMENU":
         case "MENUACTION_NO":
         case "MENUACTION_YES":
-          emit(id,action,label,target,action==="MENUACTION_CHANGEMENU"?"forward":"confirmation",sourceLine,4900,
+          emit(id,action,label,target,action==="MENUACTION_CHANGEMENU"?"forward":"confirmation",sourceLine,4916,
             target==="MENUPAGE_NEW_GAME_RELOAD"?"While a game is loaded":undefined,target==="MENUPAGE_NEW_GAME_RELOAD"?"loaded":undefined)
           if(target==="MENUPAGE_NEW_GAME_RELOAD")
             notices.push({owner:id,screen:screen.id,action,sourceLine,message:"Before a game has loaded, starts a game directly."})
@@ -108,21 +108,21 @@ export function navigationGraph(screens:MenuDocument[],rows:ReadonlyMap<string,B
           back(id,action,label,sourceLine)
           break
         case "MENUACTION_LOADRADIO":
-          emit(id,action,label,"MENUPAGE_SOUND_SETTINGS","forward",sourceLine,4974,"Audio provider available")
+          emit(id,action,label,"MENUPAGE_SOUND_SETTINGS","forward",sourceLine,4990,"Audio provider available")
           break
         case "MENUACTION_KEYBOARDCTRLS":
-          emit(id,action,label,"MENUPAGE_KEYBOARD_CONTROLS","forward",sourceLine,5010)
+          emit(id,action,label,"MENUPAGE_KEYBOARD_CONTROLS","forward",sourceLine,5026)
           break
         case "MENUACTION_PLAYERSETUP":
-          emit(id,action,label,"MENUPAGE_SKIN_SELECT","forward",sourceLine,5074)
+          emit(id,action,label,"MENUPAGE_SKIN_SELECT","forward",sourceLine,5090)
           break
         case "MENUACTION_CANCELGAME":
-          emit(id,action,label,"MENUPAGE_OUTRO","lifecycle",sourceLine,5023)
+          emit(id,action,label,"MENUPAGE_OUTRO","lifecycle",sourceLine,5039)
           break
         case "MENUACTION_CHECKSAVE":
           if((entry.saveSlotValue??0)>=2 && (entry.saveSlotValue??0)<=9){
-            if(screen.id==="MENUPAGE_CHOOSE_LOAD_SLOT")emit(id,action,label,"MENUPAGE_LOAD_SLOT_CONFIRM","confirmation",sourceLine,4953,"Valid occupied slot")
-            if(screen.id==="MENUPAGE_CHOOSE_DELETE_SLOT")emit(id,action,label,"MENUPAGE_DELETE_SLOT_CONFIRM","confirmation",sourceLine,4955,"Valid occupied slot")
+            if(screen.id==="MENUPAGE_CHOOSE_LOAD_SLOT")emit(id,action,label,"MENUPAGE_LOAD_SLOT_CONFIRM","confirmation",sourceLine,4969,"Valid occupied slot")
+            if(screen.id==="MENUPAGE_CHOOSE_DELETE_SLOT")emit(id,action,label,"MENUPAGE_DELETE_SLOT_CONFIRM","confirmation",sourceLine,4971,"Valid occupied slot")
           }
           break
         case "MENUACTION_NEWGAME":
@@ -139,7 +139,7 @@ export function navigationGraph(screens:MenuDocument[],rows:ReadonlyMap<string,B
           break
         case "MENUACTION_SAVEGAME":
           if((entry.saveSlotValue??0)>=2 && (entry.saveSlotValue??0)<=9)
-            emit(id,action,label,"MENUPAGE_SAVE_OVERWRITE_CONFIRM","confirmation",sourceLine,4997,"Selected save slot 1–8")
+            emit(id,action,label,"MENUPAGE_SAVE_OVERWRITE_CONFIRM","confirmation",sourceLine,5013,"Selected save slot 1–8")
           break
       }
     }
@@ -149,25 +149,25 @@ export function navigationGraph(screens:MenuDocument[],rows:ReadonlyMap<string,B
     if(screen.id==="MENUPAGE_LOADING_IN_PROGRESS"){
       const notice=(dispatchLine:number,message:string)=>notices.push({owner:screen.id+"/process-file-actions",
         screen:screen.id,action:"ProcessFileActions",sourceLine:screen.sourceLine,dispatchLine,message})
-      notice(5668,"Valid save data requests loading the selected game.")
+      notice(5684,"Valid save data requests loading the selected game.")
       if(profile.features.MISSION_REPLAY){
-        notice(5646,"Skipping a mission closes the menu.")
-        notice(5650,"A pending mission retry invokes restart before the save slot is checked.")
+        notice(5662,"Skipping a mission closes the menu.")
+        notice(5666,"A pending mission retry invokes restart before the save slot is checked.")
       }
-      lifecycle("MENUPAGE_NEW_GAME",5670,"Invalid save data")
+      lifecycle("MENUPAGE_NEW_GAME",5686,"Invalid save data")
     }
     if(screen.id==="MENUPAGE_DELETING_IN_PROGRESS"){
-      lifecycle("MENUPAGE_DELETE_SUCCESSFUL",5685,"Delete succeeded")
-      lifecycle("MENUPAGE_SAVE_CUSTOM_WARNING",5687,"Delete failed")
+      lifecycle("MENUPAGE_DELETE_SUCCESSFUL",5701,"Delete succeeded")
+      lifecycle("MENUPAGE_SAVE_CUSTOM_WARNING",5703,"Delete failed")
     }
     if(screen.id==="MENUPAGE_SAVING_IN_PROGRESS"){
       if(profile.features.XBOX_MESSAGE_SCREEN){
         notices.push({owner:screen.id,screen:screen.id,action:"ProcessFileActions",sourceLine:screen.sourceLine,
           message:"A successful save dismisses the save dialog and closes the menu."})
-        lifecycle("MENUPAGE_SAVE_CUSTOM_WARNING",5718,"Save failed")
+        lifecycle("MENUPAGE_SAVE_CUSTOM_WARNING",5734,"Save failed")
       }else{
-        lifecycle("MENUPAGE_SAVE_SUCCESSFUL",5744,"Save succeeded")
-        lifecycle("MENUPAGE_SAVE_CUSTOM_WARNING",5740,"Save failed")
+        lifecycle("MENUPAGE_SAVE_SUCCESSFUL",5760,"Save succeeded")
+        lifecycle("MENUPAGE_SAVE_CUSTOM_WARNING",5756,"Save failed")
       }
     }
   }
@@ -182,7 +182,7 @@ export function navigationGraph(screens:MenuDocument[],rows:ReadonlyMap<string,B
       continue
     }
     edges.push({id:[owner,action,target].join("|"),owner,source:row.screen.id,target,action,label:row.label,
-      kind:"forward",dispatchLine:4900,
+      kind:"forward",dispatchLine:4916,
       ...(target==="MENUPAGE_NEW_GAME_RELOAD"?{condition:"While a game is loaded",gameState:"loaded" as const}:{})})
   }
   const byId=new Map(nodes.map(node=>[node.id,node]))
@@ -246,7 +246,7 @@ export function stoppedMenuDestination(graph:NavigationGraph,owner:string,sample
     if(edge.gameState && edge.gameState!==sample.gameState)return false
     if(edge.action==="MENUACTION_LOADRADIO" && !sample.audioAvailable)return false
     if(edge.action==="MENUACTION_CHECKSAVE" && sample.slot!=="occupied")return false
-    if(edge.conditionLine===5225 && !sample.bindingsComplete)return false
+    if(edge.conditionLine===5241 && !sample.bindingsComplete)return false
     return true
   })
   if(candidates.length===1)return candidates[0].target

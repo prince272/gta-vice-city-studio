@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {button,chooseZoom,designRaster,editorFailure,expectedNumber,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {constraintAxes,horizontal,optionOrder,response,vertical} from "./constraint-journey.mjs"
 
 const output=process.argv[2], profile=path.join(path.dirname(output),"image-geometry-profile")
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -14,13 +15,12 @@ const background=backdrop+"/image", cursor=screen+"/cursor", sprite=cursor+"/spr
 const frames=["left","top","bottom","right"].map(side=>backdrop+"/frame/"+side)
 const rotation="transform.rotation", flipX="transform.flipX", flipY="transform.flipY"
 const overflow="layout.overflow", aspectLock="layout.aspectLock", fit="image.fit"
-const anchorX="layout.anchorX",anchorY="layout.anchorY"
 const alignX="image.alignX",alignY="image.alignY",address="image.address",mask="image.mask"
 const cursorImage="sp.cursor.image.texture"
 const labels={
   [rotation]:"Rotation",[flipX]:"Flip Horizontally",[flipY]:"Flip Vertically",
   [overflow]:"Overflow",[aspectLock]:"Lock Aspect Ratio",[fit]:"Image Fit",
-  [anchorX]:"Horizontal Anchor",[anchorY]:"Vertical Anchor",
+  [horizontal]:"Horizontal Constraint",[vertical]:"Vertical Constraint",
   [alignX]:"Horizontal Alignment",[alignY]:"Vertical Alignment",[address]:"Texture Addressing",
   [mask]:"Mask",[cursorImage]:"Cursor Image",
   "image.cropX":"Crop X","image.cropY":"Crop Y","image.cropWidth":"Crop Width","image.cropHeight":"Crop Height",
@@ -756,56 +756,86 @@ async function previewSize(width,height){
   await until(async()=>await surface().getAttribute("data-raster")===`${width}x${height}`,"Selected preview size")
 }
 
-async function anchors(){
+async function constraints(){
   await select(logo)
-  await search().clear()
-  const horizontal=await property(anchorX).boundingBox(),vertical=await property(anchorY).boundingBox()
-  assert.ok(horizontal && vertical && vertical.x>horizontal.x && Math.abs(horizontal.y-vertical.y)<1,
-    "Both anchor strips share the Position row")
+  await search().fill("Constraints")
+  const diagram=()=>panel().getByRole("group",{name:"Constraint diagram",exact:true})
   const unchanged=await lease.journal()
   for(const theme of ["Light","Dark"]){
     await button(page,"Theme").click()
     const choice=page.getByRole("menuitemradio",{name:theme,exact:true})
     await choice.click()
     await choice.waitFor({state:"hidden"})
-    await button(property(anchorX),"Left").press("ArrowRight")
-    const focused=button(property(anchorX),"Center")
+    const focused=button(diagram(),"Right")
+    await focused.press("Shift")
     assert.ok(await focused.evaluate(node=>node===document.activeElement && node.matches(":focus-visible")))
     assert.deepEqual(await lease.journal(),unchanged)
-    const file="logo-anchor-strips-"+theme.toLowerCase()+".png"
+    const file="logo-constraints-"+theme.toLowerCase()+".png"
     await page.screenshot({path:path.join(path.dirname(output),file)})
-    evidence.checks.push({id:"anchor-strip-focus",theme,file})
+    evidence.checks.push({id:"constraint-diagram-focus",theme,file})
   }
-  for(const [field,axis,width,height,options] of [
-    [anchorX,"x",1280,720,["Left","Center","Right"]],
-    [anchorY,"y",800,600,["Top","Middle","Bottom"]],
+  for(const [field,width,height] of [
+    [horizontal,1280,720],
+    [vertical,1280,720],
   ]){
     await previewSize(width,height)
-    const original=await readOrigin(), stock=await raster()
-    const bounds=await readBounds()
-    const reference=axis==="x"?640:448,extent=axis==="x"?width:height
-    const scale=Math.min(width/640,height/448)
-    const project=value=>bounds[axis]*scale+(extent-reference*scale)*value/2
-    let authored=stock
-    for(const [value,name] of options.entries()){
-      await search().fill(labels[field])
-      await transaction(logo,{[field]:value},()=>button(property(field),name).press("Space"))
-      assert.equal(await button(property(field),name).getAttribute("aria-pressed"),"true")
-      await until(async()=>Math.abs((await readOrigin())[axis]-project(value))<0.002,"Anchored logo origin")
-      const next=await readOrigin()
-      assert.equal(next[axis==="x"?"y":"x"],original[axis==="x"?"y":"x"])
-      assert.deepEqual(await readBounds(),bounds)
-      authored=await changed(authored,"Anchor moves the actual artwork")
+    const axis=constraintAxes[field].start
+    const reference=axis==="x"?800:600,extent=axis==="x"?width:height
+    async function editConstraint(mode,action,command,step=1){
+      const before=await lease.store()
+      await action()
+      const after=await until(async()=>{
+        const result=await lease.store()
+        assert.ok(result.revision<=before.revision+1,"One transaction for the constraint edit")
+        return result.revision===before.revision+1 && result
+      },`Publish ${labels[field]}`)
+      assert.equal(after.cursor,before.cursor+step)
+      assert.equal(after.history[Math.min(before.cursor,after.cursor)].command,command)
+      assert.equal(after.overrides[logo]?.[field]??after.originals[logo][field],mode)
+      const withoutConstraint=state=>Object.fromEntries(Object.entries(state.overrides).map(([id,data])=>[id,
+        id===logo?Object.fromEntries(Object.entries(data).filter(([key])=>!key.startsWith("layout.constraint"))):data])
+        .filter(([,data])=>Object.keys(data).length))
+      assert.deepEqual(withoutConstraint(after),withoutConstraint(before))
+      assert.deepEqual(after.originals,before.originals)
+      await until(async()=>await surface().getAttribute("data-design-revision")===String(after.revision),"Paint constraint revision")
     }
-    const saved=await lease.journal()
+    await search().fill(labels[field])
+    const axisSelect=property(field).getByRole("combobox",{name:labels[field],exact:true}),beforeMenu=await lease.journal()
+    const options=await openChoice(axisSelect,labels[field])
+    assert.deepEqual(await options.getByRole("option").allTextContents(),optionOrder(field))
+    await page.keyboard.press("Escape")
+    assert.deepEqual(await lease.journal(),beforeMenu)
+    for(const [value,name] of constraintAxes[field].choices.entries()){
+      if(value===0)continue
+      await previewSize(800,600)
+      const referenceOrigin=await readOrigin(),bounds=await readBounds()
+      await editConstraint(value,async()=>{
+        const choices=await openChoice(axisSelect,labels[field])
+        await choices.getByRole("option",{name,exact:true}).click()
+      },"set")
+      assert.equal(await diagram().getAttribute("data-constraint-"+constraintAxes[field].direction.toLowerCase()),String(value))
+      await until(async()=>Math.abs((await readOrigin())[axis]-referenceOrigin[axis])<0.002,"Changing constraints preserves the logo at the reference size")
+      await previewSize(width,height)
+      const expected=response({...bounds,...referenceOrigin},field,value,reference,extent)
+      await until(async()=>Math.abs((await readOrigin())[axis]-expected[axis])<0.002,`Resolve logo position with ${name}`)
+    }
+    const saved=await lease.journal(),authored=await raster()
     await editor.close()
     await launch()
     await select(logo)
+    await previewSize(width,height)
     assert.deepEqual(await lease.journal(),saved)
-    await same(authored,"Anchoring reopens on the same viewport")
-    await reset(logo,field,2,{before:stock,after:authored})
-    observe(logo,field,editFacets.filter(facet=>facet!=="cancel"),options)
+    await same(authored,"The responsive logo reopens on the same viewport")
+    await search().fill(labels[field])
+    await editConstraint(0,()=>button(page,"Reset constraints").click(),"reset-constraints")
+    await same(authored,"Reset preserves the logo's current projection")
+    await editConstraint(4,()=>button(page,"Undo").click(),"reset-constraints",-1)
+    await same(authored,"Undo restores the responsive logo")
+    await editConstraint(0,()=>button(page,"Redo").click(),"reset-constraints")
+    await same(authored,"Redo preserves the current logo")
+    observe(logo,field,editFacets,optionOrder(field))
   }
+  await previewSize(640,448)
 }
 
 async function surfaces(){
@@ -971,7 +1001,7 @@ async function completeGeometry(){
   await cursorImageLayout()
   assert.deepEqual((await lease.store()).overrides,baseline.overrides)
   await proportionalLogo()
-  await anchors()
+  await constraints()
   await surfaces()
   await textureMapping()
   await sizeLimits()

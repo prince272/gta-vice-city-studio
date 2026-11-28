@@ -18,6 +18,7 @@ export function SourceCanvas({sourceInteraction=false,...props}:CanvasProps & {s
   const at=(event:{clientX:number;clientY:number})=>!sourceInteraction && (layer?.current?.hit(event.clientX,event.clientY)??false)
   if(!layer)return <canvas {...props}/>
   return <canvas {...props}
+    data-authored-pointer-delegate={sourceInteraction?undefined:""}
     onPointerDown={event=>{
       if(!event.isPrimary)return props.onPointerDown?.(event)
       const foreground=event.button===0 && at(event)

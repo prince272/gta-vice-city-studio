@@ -154,12 +154,12 @@
     },
     {
       "treatment": "Expandable compound",
-      "decision": "Directional focus neighbours. Show Auto or a summary of assigned directions. Expand to four separately labelled target choices. Each target keeps its own automatic fallback and validation.",
+      "decision": "Focus Directions. Show Automatic or a summary of assigned and mixed directions. Expand to four separately labelled target choices in Up, Down, Left, Right order. Pair the choices when space permits. Each target keeps its own automatic fallback and validation.",
       "fields": [
         "focus.up",
-        "focus.right",
         "focus.down",
-        "focus.left"
+        "focus.left",
+        "focus.right"
       ],
       "firstPhase": 6,
       "case": "PROP-UX-03"
@@ -209,7 +209,7 @@
     },
     {
       "treatment": "Independent field",
-      "decision": "Place the Placement and Sizing labels above their controls, before the corresponding location and dimensions. Preserve Automatic Y, Content and Fixed on their actual owners.",
+      "decision": "Place the Placement and Sizing labels above their controls, before the corresponding location and dimensions. Offer Automatic and Explicit where supported. Automatic calculates both axes and Explicit allows both axes to be edited. Preserve Content and Fixed on their actual owners.",
       "fields": [
         "layout.placement",
         "layout.sizing"
@@ -239,10 +239,10 @@
     },
     {
       "treatment": "Directly visible pair or strip",
-      "decision": "Anchor. Keep both three-way axis controls visible together. A nine-position visual summary is possible on a compatible owner after layout approval. Keep the axis labels concise. Describe the source setting accessibly and show mixed selections explicitly.",
+      "decision": "Constraints. Pair the five horizontal and vertical choices with a labelled keyboard-operable diagram. Distinguish mixed values from original placement and retain each axis reset. Hide these controls when the parent supplies placement through Auto Layout.",
       "fields": [
-        "layout.anchorX",
-        "layout.anchorY"
+        "layout.constraintX",
+        "layout.constraintY"
       ],
       "firstPhase": 6,
       "case": "PROP-UX-04"
@@ -258,8 +258,8 @@
       "case": "PROP-UX-04"
     },
     {
-      "treatment": "Expandable compound",
-      "decision": "Minimum Size. Show W/H together, retaining Unset, explicit zero and measured values independently.",
+      "treatment": "Directly visible pair or strip",
+      "decision": "Pair Min Width and Min Height directly, retaining Unset, explicit zero and measured values independently.",
       "fields": [
         "layout.minWidth",
         "layout.minHeight"
@@ -268,8 +268,8 @@
       "case": "PROP-UX-03"
     },
     {
-      "treatment": "Expandable compound",
-      "decision": "Maximum Size. Show W/H together, retaining Unset, explicit zero and measured values independently.",
+      "treatment": "Directly visible pair or strip",
+      "decision": "Pair Max Width and Max Height directly, retaining Unset, explicit zero and measured values independently.",
       "fields": [
         "layout.maxWidth",
         "layout.maxHeight"
@@ -321,7 +321,7 @@
     },
     {
       "treatment": "Directly visible pair or strip",
-      "decision": "Resizing. Put each axis policy beside its own W or H value. Check Hug/Fill Parent circular dependencies per axis.",
+      "decision": "Resizing. Put each axis policy beside its own W or H value. Check Hug Contents and Fill Container dependencies per axis.",
       "fields": [
         "layout.widthPolicy",
         "layout.heightPolicy"
@@ -331,7 +331,7 @@
     },
     {
       "treatment": "One picker per value",
-      "decision": "Child Alignment. One labelled nine-position picker for the children in this container, with a keyboard equivalent. Anchors, text alignment and one-shot canvas alignment have other owners.",
+      "decision": "Child Alignment. One labelled nine-position picker for the children in this container, with a keyboard equivalent. Constraints, text alignment and one-shot canvas alignment have other owners.",
       "fields": [
         "layout.childAlignment"
       ],
@@ -340,10 +340,20 @@
     },
     {
       "treatment": "Related controls with independent values",
-      "decision": "Spacing and Gap. Keep the spacing mode with its numeric gap. Show the value appropriate for fixed or distributed spacing.",
+      "decision": "Spacing and Gap. Show the signed gap in Fixed spacing. A negative gap overlaps adjacent child boxes.",
       "fields": [
         "layout.spacing",
         "layout.gap"
+      ],
+      "firstPhase": 6,
+      "case": "PROP-UX-04"
+    },
+    {
+      "treatment": "Related controls with independent values",
+      "decision": "Show Wrap in Row and Column. Show Wrap Gap while Wrap is on. The gap separates rows in Row and columns in Column.",
+      "fields": [
+        "layout.wrap",
+        "layout.wrapGap"
       ],
       "firstPhase": 6,
       "case": "PROP-UX-04"
@@ -370,7 +380,7 @@
     },
     {
       "treatment": "Independent field",
-      "decision": "Absolute child. Keep the child participation toggle visible on the eligible child.",
+      "decision": "Ignore Auto Layout. Show the participation toggle on eligible children of an Auto Layout container. Reveal Constraints when the child is freely positioned.",
       "fields": [
         "layout.absolute"
       ],
@@ -428,8 +438,8 @@
       "case": "PROP-UX-03"
     },
     {
-      "treatment": "Expandable compound",
-      "decision": "Font Scale. Pair horizontal and vertical factors, with their actual units and per-axis inherited or Mixed values.",
+      "treatment": "Directly visible pair or strip",
+      "decision": "Font Scale. Pair horizontal and vertical factors directly, with their units and per-axis inherited or Mixed values.",
       "fields": [
         "text.scaleX",
         "text.scaleY"
@@ -480,8 +490,8 @@
       "case": "PROP-UX-04"
     },
     {
-      "treatment": "Expandable compound",
-      "decision": "Slant Reference. Show an X/Y pair under the active slant policy.",
+      "treatment": "Directly visible pair or strip",
+      "decision": "Slant Reference. Show its X/Y fields together under the active slant policy.",
       "fields": [
         "text.slantRefX",
         "text.slantRefY"
@@ -530,8 +540,8 @@
       "case": "PROP-UX-03"
     },
     {
-      "treatment": "Expandable compound",
-      "decision": "Heading Shadow Pass Offset. Show X/Y together on the separate heading pass.",
+      "treatment": "Directly visible pair or strip",
+      "decision": "Heading Shadow Pass Offset. Pair its X/Y fields on the separate heading pass.",
       "fields": [
         "header.passX",
         "header.passY"
@@ -578,8 +588,8 @@
       "case": "PROP-UX-04"
     },
     {
-      "treatment": "Expandable compound",
-      "decision": "Crop Origin. Show source X/Y in texels and a crop preview with the selected source raster.",
+      "treatment": "Directly visible pair or strip",
+      "decision": "Pair Crop X and Crop Y in source texels. The selected raster still previews the crop.",
       "fields": [
         "image.cropX",
         "image.cropY"
@@ -588,8 +598,8 @@
       "case": "PROP-UX-03"
     },
     {
-      "treatment": "Expandable compound",
-      "decision": "Crop Size. Show source W/H in texels. Validate the rectangle against the real source. Keep destination geometry and normalized UVs in their own coordinate spaces.",
+      "treatment": "Directly visible pair or strip",
+      "decision": "Pair Crop Width and Crop Height in source texels. Validate the rectangle against the real source. Keep destination geometry and normalized UVs in their own coordinate spaces.",
       "fields": [
         "image.cropWidth",
         "image.cropHeight"
@@ -1079,8 +1089,8 @@
       "case": "PROP-UX-04"
     },
     {
-      "treatment": "Expandable compound",
-      "decision": "Source Height Range. Map the first and end parameters to the meter ramp on this owner.",
+      "treatment": "Directly visible pair or strip",
+      "decision": "Source Height Range. Pair First Height and Last Height on the segmented meter.",
       "fields": [
         "sp.bars.smallHeight",
         "sp.bars.bigHeight"
@@ -1229,7 +1239,7 @@
       "case": "PROP-UX-04"
     },
     {
-      "treatment": "Expandable compound",
+      "treatment": "Directly visible pair or strip",
       "decision": "Back control placement. Pair its right/bottom insets with explicit anchor labels. Preserve individual draw and hit offsets.",
       "fields": [
         "sp.bindings.backRight",
@@ -1239,8 +1249,8 @@
       "case": "PROP-UX-03"
     },
     {
-      "treatment": "Expandable compound",
-      "decision": "Keyboard panel insets. Use L/T/R/B on the table viewport, with a preview.",
+      "treatment": "Directly visible pair or strip",
+      "decision": "Keyboard panel insets. Show four direct fields on the table viewport, with the Design preview.",
       "fields": [
         "sp.bindings.panel.left",
         "sp.bindings.panel.top",
@@ -1307,8 +1317,8 @@
       "case": "PROP-UX-04"
     },
     {
-      "treatment": "Expandable compound",
-      "decision": "Skin list viewport. Summarize its L/T/R/B panel insets independently from the model viewport.",
+      "treatment": "Directly visible pair or strip",
+      "decision": "Skin list viewport. Show its four labelled panel insets beside each other as space allows.",
       "fields": [
         "sp.skin.panel.left",
         "sp.skin.panel.top",
@@ -1352,8 +1362,8 @@
       "case": "PROP-UX-04"
     },
     {
-      "treatment": "Expandable compound",
-      "decision": "Model Position. A single X/Y/Z compound in camera space. Z has a positive-depth constraint. The screen viewport retains its own 2D dimensions.",
+      "treatment": "Directly visible pair or strip",
+      "decision": "Model Position. Group its direct X/Y/Z fields in camera space. Z has a positive-depth constraint. The screen viewport retains its own 2D dimensions.",
       "fields": [
         "sp.skin.preview.x",
         "sp.skin.preview.y",
@@ -1496,8 +1506,8 @@
       "case": "PROP-UX-04"
     },
     {
-      "treatment": "Expandable compound",
-      "decision": "Statistics Fade Bounds. Pair upper and lower anchors.",
+      "treatment": "Directly visible pair or strip",
+      "decision": "Statistics Fade Bounds. Pair the directly editable upper and lower anchors.",
       "fields": [
         "sp.stats.fadeTop",
         "sp.stats.fadeBottom"
@@ -1596,8 +1606,8 @@
       "case": "PROP-UX-04"
     },
     {
-      "treatment": "Expandable compound",
-      "decision": "Legend Heading Location. X/Y on the heading.",
+      "treatment": "Directly visible pair or strip",
+      "decision": "Legend Heading Location. Pair X/Y directly on the heading.",
       "fields": [
         "sp.legend.headingX",
         "sp.legend.headingY"
@@ -1807,8 +1817,8 @@
       "case": "PROP-UX-03"
     },
     {
-      "treatment": "Expandable compound",
-      "decision": "Highlight Jitter. Present X/Y spans with their unit and discrete-domain bounds.",
+      "treatment": "Directly visible pair or strip",
+      "decision": "Highlight Jitter. Pair X/Y spans directly with their unit and discrete-domain bounds.",
       "fields": [
         "sp.highlight.jitterX",
         "sp.highlight.jitterY"
@@ -1874,8 +1884,8 @@
       "case": "PROP-UX-04"
     },
     {
-      "treatment": "Expandable compound",
-      "decision": "Cursor Size. Share the W/H editor across eligible cursor instances.",
+      "treatment": "Directly visible pair or strip",
+      "decision": "Cursor Size. Pair the W/H editors across eligible cursor instances.",
       "fields": [
         "sp.cursor.width",
         "sp.cursor.height"
@@ -1884,8 +1894,8 @@
       "case": "PROP-UX-03"
     },
     {
-      "treatment": "Expandable compound",
-      "decision": "Cursor Hotspot. Pair X/Y, validating each against its matching extent.",
+      "treatment": "Directly visible pair or strip",
+      "decision": "Cursor Hotspot. Pair the directly editable X/Y fields, validating each against its matching extent.",
       "fields": [
         "sp.cursor.hotX",
         "sp.cursor.hotY"
@@ -1894,8 +1904,8 @@
       "case": "PROP-UX-03"
     },
     {
-      "treatment": "Expandable compound",
-      "decision": "Cursor Shadow Offset. Pair offsets on the shadow part. Keep the sprite as the texture owner.",
+      "treatment": "Directly visible pair or strip",
+      "decision": "Cursor Shadow Offset. Pair offsets directly on the shadow part. Keep the sprite as the texture owner.",
       "fields": [
         "sp.cursor.shadowX",
         "sp.cursor.shadowY"

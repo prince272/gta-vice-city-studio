@@ -14,11 +14,11 @@ SDL = "src/video/emscripten/SDL_emscriptenevents.c"
 
 # Domains belong to the named consumer. A source location is not a behavioral receipt.
 ABI = {
-    "StudioInitializeRevision": "Nondecreasing nonnegative signed revision, finite logo and row positions within ±16384, exactly nine floats (three rows) and scales 0.01–16. Reject before applying.",
+    "StudioInitializeRevision": "Nondecreasing nonnegative signed revision, finite stock positions within ±16384 and exactly 14 floats. Three rows use font scales 0.01–16. A 0–3 mask marks responsive logo axes with finite positions within ±1e9 and extents within 0–16384. Reject before applying.",
     "StudioSuspendFrame": "Integer mapped to boolean; ignore unchanged state or a session without frames. Suspend timers/audio, clear pads and flush keyboard through wheel events.",
     "StudioMenuRequest": "Diagnostic sequence, expected screen and command. Only a settled active Main Menu → Options or Options → Back with a newer sequence may queue.",
     "StudioInspectMenuCaption": "Diagnostic slot -1 or a valid menu slot; require active screen, a real action and key. Copies a bounded caption and source identity for inspection.",
-    "studioArrangeContainer": "Pointer-backed float structures, nonnegative finite extents, whole columns ≥1, supported flow/alignment/spacing/track, signed margins, definite fill axes. Invalid input returns 0.",
+    "studioArrangeContainer": "Pointer-backed float structures with four child size bounds. Finite nonnegative extents and minimums, maximum −1 or at least the minimum, whole columns ≥1, supported flow/alignment/spacing/track, signed stack gap and margins, wrap flag 0 or 1, nonnegative wrap gap and definite fill axes. Invalid input returns 0.",
     "studioDesignFace": "Font byte buffer with positive length and nonnegative collection index. Return a handle only when both font readers accept the exact face.",
     "studioDesignCoverage": "Registered face handle and array of up to 4096 unsigned Unicode values. Replace each with its coverage result.",
     "studioText": "Explicit UTF-8 byte length, font handle, raster dimensions, position, design size, scale, fixed-spacing flag and tracking. Select supported glyphs from the registered face.",
@@ -232,7 +232,7 @@ def indirect_inputs(root=ROOT):
         },
         "src/studio/runtime-host/server.cjs": {
             "http.createServer(":"Check method, exact host/origin, fetch site and per-session path before dispatch.",
-            'key === "revision"':"Serialize the current logo, three row positions/scales, revision identity and preview pair.",
+            'key === "revision"':"Serialize the current logo, responsive logo axes, three row positions and font scales, revision identity and preview frame.",
             'key === "ViceAssets"':"Expose the approved runtime listing with a 4 MiB threshold for streaming.",
             "function extent(":"Validate single byte ranges for GET/HEAD; send 416 for malformed or unsatisfiable ranges.",
         },

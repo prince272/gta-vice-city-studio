@@ -388,6 +388,8 @@ def verify_editor(area=None, *additional_areas, resume=False, plan=False, accept
         invocation = ["node", "--experimental-strip-types", script, str(output)]
         if name in LEASED_AREAS:
             invocation.append("--require-qa-lease")
+        if acceptance and name == "main-menu-selection-transforms":
+            invocation.append("--require-native-cursor")
         exit_code, observed, runner_error = editor_child(invocation, output)
         journey_finished = time.monotonic()
         player_after = player_state()

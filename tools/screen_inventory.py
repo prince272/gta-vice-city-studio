@@ -160,13 +160,9 @@ def geometry_contract(field, entry, specs, original, part):
     logo = part == "image/vc_logo"
     heading = part == "heading"
     placement = ["Explicit"] if logo else ["Automatic", "Explicit"]
-    if entry and entry["slot"] > 0:
-        placement.append("Automatic Y")
     base = dict(reset="Reset to Original at this instance and field", scope="instance")
     if field == "layout.placement":
-        mode = "Explicit" if logo or (entry and (entry["x"], entry["y"]) != (0, 0)) else "Automatic"
-        if entry and entry["slot"] and entry["x"] and not entry["y"]:
-            mode = "Automatic Y"
+        mode = "Explicit" if logo or original.get(field, 0) == 1 else "Automatic"
         base.update(control="Select", options=placement, default=mode, unit=None,
                     editableWhen="Never (fixed source anchor)" if logo else "Writable instance in stopped Design")
         if logo:
@@ -198,9 +194,9 @@ def geometry_contract(field, entry, specs, original, part):
             rule = "Captured logo destination extent" if logo else "Stock caption measured at original typography"
             calculated = ["Content"]
         else:
-            condition = "Explicit or Automatic Y" if field == "layout.x" and "Automatic Y" in placement else "Explicit"
+            condition = "Explicit"
             rule = "Source title anchor" if heading else "Source placement point" if logo else "Source row declaration, evaluated with first/previous row and spacing"
-            calculated = [mode for mode in placement if mode == "Automatic" or mode == "Automatic Y" and field == "layout.y"]
+            calculated = [mode for mode in placement if mode == "Automatic"]
         base.update(control="PropertyNumberField / calculated readout", unit="design px", limits=[spec["min"], spec["max"]],
                     editableWhen=condition + " on a writable instance in stopped Design", calculatedIn=calculated, originalRule=rule)
         if "original" in spec:
@@ -263,7 +259,7 @@ def image_resource_contract(field, owner, resources):
 
 def image_geometry_contract(field, spec, original, scope, part):
     base = dict(scope=scope, reset="Reset to Original at this owner and field", calculatedIn=[],
-                recordedOriginal=original.get(field, spec["original"]),
+                recordedOriginal=original.get(field, spec.get("original")),
                 editableWhen="Writable source owner in stopped Design")
     if field == "transform.rotation":
         return dict(base, control="PropertyNumberField", unit="degrees clockwise", default=0,
@@ -291,10 +287,12 @@ def image_geometry_contract(field, spec, original, scope, part):
                     limits={"Clamp": [0, 1], "Wrap": [spec["min"], spec["max"]]},
                     editableWhen="A compatible image is assigned. Only repeatable unmasked images support Wrap.",
                     designEffect="Remap this corner of the cropped source through the rectangle's two triangles.")
-    if field in ("layout.anchorX", "layout.anchorY"):
-        return dict(base, control="ToggleGroup", immediate=True, default="Source projection",
-                    options=["Left", "Center", "Right"] if field.endswith("X") else ["Top", "Middle", "Bottom"],
-                    designEffect="Place the same parent-local location in the selected viewport band.")
+    if field in ("layout.constraintX", "layout.constraintY"):
+        options=["Left", "Right", "Left and right", "Center", "Scale"] if field.endswith("X") else ["Top", "Bottom", "Top and bottom", "Center", "Scale"]
+        return dict(base, control="Select", visualSelector="Constraint diagram", immediate=True, default=options[0],
+                    options=options, dependentFields=True,
+                    editableWhen="Freely positioned in the immediate parent, including Ignore Auto Layout.",
+                    designEffect="Resolve the saved parent-local position and size when that parent resizes.")
     axis = "horizontally" if field == "transform.flipX" else "vertically"
     return dict(base, control="Switch", immediate=True, options=["Off", "On"], default="Off",
                 designEffect=f"Reflect the owner {axis} about the same center used by Rotation.")
@@ -700,7 +698,7 @@ def main_menu_details(index, menu, accepted_editor=None):
         fields[key] = dict(line=line, domain="Inspector blueprint", observation=observation)
         return key
 
-    transforms = {named(key, "| Position | Group eligible horizontal anchor", effect) for key, effect in {
+    transforms = {named(key, "| Position | Show a Constraints section for freely positioned layers", effect) for key, effect in {
         "transform.rotation":"Rotate around the same pivot in both hosts.",
         "transform.flipX":"Reflect horizontally, including the transformed child bounds.",
         "transform.flipY":"Reflect vertically, including the transformed child bounds."}.items()}
@@ -841,12 +839,12 @@ def main_menu_details(index, menu, accepted_editor=None):
     _, position_checks = editor_evidence(accepted, "A/field/layout.x", "background-position")
     position_observations = {(check["owner"], check["field"], check["scope"]): check
                              for check in position_checks if check.get("id") == "property-observations"}
-    backdrop_anchor_area, backdrop_anchor_checks = editor_evidence(accepted, "A/field/layout.anchorX", "backdrop-anchors")
-    backdrop_anchor_observations = {(check["owner"], check["field"], check["scope"]): check
-                                    for check in backdrop_anchor_checks if check.get("id") == "property-observations"}
-    caption_anchor_area, caption_anchor_checks = editor_evidence(accepted, "A/field/layout.anchorX", "caption-anchors")
-    caption_anchor_observations = {(check["owner"], check["field"], check["scope"]): check
-                                   for check in caption_anchor_checks if check.get("id") == "property-observations"}
+    backdrop_constraint_area, backdrop_constraint_checks = editor_evidence(accepted, "A/field/layout.constraintX", "backdrop-anchors")
+    backdrop_constraint_observations = {(check["owner"], check["field"], check["scope"]): check
+                                        for check in backdrop_constraint_checks if check.get("id") == "property-observations"}
+    caption_constraint_area, caption_constraint_checks = editor_evidence(accepted, "A/field/layout.constraintX", "caption-anchors")
+    caption_constraint_observations = {(check["owner"], check["field"], check["scope"]): check
+                                       for check in caption_constraint_checks if check.get("id") == "property-observations"}
     caption_bounds_area, caption_bounds_checks = editor_evidence(accepted, "A/field/layout.minWidth", "caption-size-limits")
     caption_bounds_observations = {(check["owner"], check["field"], check["scope"]): check
                                    for check in caption_bounds_checks if check.get("id") == "property-observations"}
@@ -1273,7 +1271,7 @@ def main_menu_details(index, menu, accepted_editor=None):
                         if part in {"image/vc_logo","backdrop/image","cursor/sprite"}:
                             geometry_spec = geometry_spec or image_geometry["overflow"].get(field) or sprite_uvs.get(field)
                         if part == "image/vc_logo":
-                            geometry_spec = geometry_spec or image_geometry["logoAnchors"].get(field)
+                            geometry_spec = geometry_spec or image_geometry["layoutConstraints"].get(field)
                         if part in {"backdrop/image", "image/vc_logo", "cursor"}:
                             geometry_spec = geometry_spec or image_geometry["sizeLimits"].get(field)
                     if scope == "editor" and part in {"backdrop/image","image/vc_logo","cursor"}:
@@ -1441,15 +1439,15 @@ def main_menu_details(index, menu, accepted_editor=None):
                                         designEffect="Transform caption paint and explicit hit bounds around the measured box center. Preserve the source row hit band.")
                         observation = transform_observations.get((id_, field, scope), {})
                         journey = dict(contract=contract, editorJourney=property_journey(contract, observation))
-                    caption_anchor = (typography_owner and state == "normal" and scope in {"instance", "shared-definition"}
-                                      and field in image_geometry["logoAnchors"])
-                    if caption_anchor:
-                        spec = image_geometry["logoAnchors"][field]
+                    caption_constraint = (typography_owner and state == "normal" and scope in {"instance", "shared-definition"}
+                                          and field in image_geometry["layoutConstraints"])
+                    if caption_constraint:
+                        spec = image_geometry["layoutConstraints"][field]
                         contract = image_geometry_contract(field, spec, recorded_originals.get(id_, {}), scope, part)
-                        contract.update(editableWhen="Free or absolute placement on a writable caption." if scope == "instance"
+                        contract.update(editableWhen="Freely positioned caption, including Ignore Auto Layout." if scope == "instance"
                                         else "Editing a caption or Button Shared Design.",
                                         reset="Reset to Original or Shared" if scope == "instance" else "Reset to Creation Defaults")
-                        observation = caption_anchor_observations.get((id_, field, scope), {})
+                        observation = caption_constraint_observations.get((id_, field, scope), {})
                         journey = dict(contract=contract, editorJourney=property_journey(contract, observation))
                     caption_limit = family in {"Button","Text"} and state == "normal" and (
                         field in image_geometry["sizeLimits"] and scope in {"instance","shared-definition"}
@@ -1473,14 +1471,12 @@ def main_menu_details(index, menu, accepted_editor=None):
                                 pending=["Verify remaining options, local overrides, per-owner paint and recovery."]))
                     if caption_position:
                         modes = ["Automatic","Explicit"]
-                        if id_ in entries and part != "entry/0":
-                            modes.append("Automatic Y")
                         if field == "layout.placement":
                             contract = dict(control="Select", options=modes, calculatedIn=[])
                         else:
                             spec = baseline_fields[id_][field]
                             contract = dict(control="PropertyNumberField", unit="design px", limits=[spec["min"],spec["max"]],
-                                            calculatedIn=["Automatic","Automatic Y"] if field == "layout.y" and "Automatic Y" in modes else ["Automatic"])
+                                            calculatedIn=["Automatic"])
                         contract.update(default="Instance Value", scope=scope, reset="Reset to Creation Defaults",
                                         designEffect="Position inheriting captions and resolve dependent source rows.")
                         journey = dict(contract=contract, editorJourney=property_journey(contract, caption_positions.get((id_,field), {})))
@@ -1526,11 +1522,11 @@ def main_menu_details(index, menu, accepted_editor=None):
                                             default="Instance Value" if shared else spec["original"],
                                             reset="Reset to Creation Defaults" if shared else "Reset to Shared or Original",
                                             editableWhen="Editing an Image Shared Design" if shared else "Unlocked Background Image and backdrop",
-                                            designEffect="Position the image in its parent coordinates using its effective anchors.")
+                                            designEffect="Set the image position in its immediate parent's coordinates.")
                         observed = position_observations.get((id_, field, scope), {})
                         journey = dict(contract=contract, editorJourney=property_journey(contract, observed))
-                    backdrop_anchor = (part in {"backdrop", "backdrop/image"} and state == "normal" and field in image_geometry["logoAnchors"]
-                                       and (scope == "instance" or part == "backdrop/image" and scope == "shared-definition"))
+                    backdrop_constraint = (part in {"backdrop", "backdrop/image"} and state == "normal" and field in image_geometry["layoutConstraints"]
+                                           and (scope == "instance" or part == "backdrop/image" and scope == "shared-definition"))
                     backdrop_size = (part == "backdrop" and state == "normal" and
                                      (scope == "instance" and field in {"layout.sizing", "layout.width", "layout.height", *image_geometry["sizeLimits"]}
                                       or scope == "editor" and field == "layout.aspectLock"))
@@ -1547,14 +1543,14 @@ def main_menu_details(index, menu, accepted_editor=None):
                         contract.update(reset="Reset to Original", editableWhen="Unlocked backdrop and parts; Fixed for dimensions and limits.",
                                         designEffect="Size the viewport image and framing together on the backdrop's design grid. Preserve authored part geometry.")
                         journey = dict(contract=contract, editorJourney=property_journey(contract, backdrop_size_observations.get(field, {})))
-                    if backdrop_anchor:
-                        contract = image_geometry_contract(field, image_geometry["logoAnchors"][field], recorded_originals.get(id_, {}), scope, part)
+                    if backdrop_constraint:
+                        contract = image_geometry_contract(field, image_geometry["layoutConstraints"][field], recorded_originals.get(id_, {}), scope, part)
                         contract.update(editableWhen="Writable backdrop with unlocked parts or editable Background Image." if scope == "instance"
                                         else "Editing an Image Shared Design.",
                                         reset="Reset to Creation Defaults" if scope == "shared-definition" else
                                               "Reset to Original or Shared" if part == "backdrop/image" else "Reset to Original",
-                                        designEffect="Pin the source design rectangle to the selected edge or center of its parent on this axis.")
-                        observed = backdrop_anchor_observations.get((id_, field, scope), {})
+                                        designEffect="Resolve the source rectangle's position and size on this axis after its immediate parent resizes.")
+                        observed = backdrop_constraint_observations.get((id_, field, scope), {})
                         journey = dict(contract=contract, editorJourney=property_journey(contract, observed))
                     if blend_readout:
                         journey = dict(contract=dict(control="Readout", scope=scope, reset=None, default="Normal",
@@ -1981,7 +1977,7 @@ def main_menu_details(index, menu, accepted_editor=None):
                             (fixed_logo_placement or image_placement) and journey["editorJourney"]["outcome"]=="Passed"),
                         nameConsumer=field=="core.name",lockConsumer=field=="editor.lock",
                         editorImplementation=("Implemented" if source_style_control else "Open") if source_style_scope else "Implemented" if supported or registered_geometry or registered_caption or registered_colour or registered_resource or registered_tint or registered_backdrop_colour or backdrop_motion or registered_face or registered_state_font or registered_frame or shared_frame or registered_highlight or registered_cursor or heading_property or caption_typography or identity_readout or source_readout
-                            or shared_association or shared_font or font_axis or shared_caption_paint or shared_metric or shared_wrap or caption_effect or shared_image or shared_content or caption_position or caption_size or owned_image_size or image_placement or geometry_spec or caption_limit or caption_anchor or backdrop_overflow or backdrop_size or backdrop_anchor or caption_transform or backdrop_transform or registered_rectangle or shared_padding or caption_overflow
+                            or shared_association or shared_font or font_axis or shared_caption_paint or shared_metric or shared_wrap or caption_effect or shared_image or shared_content or caption_position or caption_size or owned_image_size or image_placement or geometry_spec or caption_limit or caption_constraint or backdrop_overflow or backdrop_size or backdrop_constraint or caption_transform or backdrop_transform or registered_rectangle or shared_padding or caption_overflow
                             or hierarchy_field or registered_interaction or visual_condition or registered_button or bound_visual_state or derived_image_size or field in {"core.name","editor.lock"} else "Open",
                         editorVerification="Passed" if identity_proven or source_verified else journey.get("editorJourney",{}).get("outcome","Pending"),
                         runtimeIntegration=("Partial" if supported and part.startswith("entry/") and field in {"layout.x","layout.y"}
@@ -2043,14 +2039,14 @@ def main_menu_details(index, menu, accepted_editor=None):
         numericEvidence=dict(run=observations.get("run"),build=observations.get("studio"),engine=observations.get("engine"),
             path="out/test-runs/embedded-engine/observations.json",currentStudioBuild=False),
         readoutEvidence=dict(current=bool(checked_owners),receipts=identity_receipts),
-        sourceEvidence=source_area, placementEvidence=placement_area, captionAnchorEvidence=caption_anchor_area, captionTransformEvidence=transform_area,
+        sourceEvidence=source_area, placementEvidence=placement_area, captionConstraintEvidence=caption_constraint_area, captionTransformEvidence=transform_area,
         screenPropertiesEvidence=layout_area,
         sizingEvidence=sizing_area, captionBoundsEvidence=caption_bounds_area, hitAreaEvidence=hit_area,
         paddingEvidence=padding_area, captionEvidence=caption_area, appearanceEvidence=appearance_area,
         logoAppearanceEvidence=logo_appearance_area,
         backdropOpacityEvidence=backdrop_opacity_area,
         backdropTintsEvidence=backdrop_tints_area,
-        backdropMotionEvidence=backdrop_motion_area, backdropTransformEvidence=backdrop_transform_area, backdropAnchorEvidence=backdrop_anchor_area, backdropSizeEvidence=backdrop_size_area, backdropPaddingEvidence=backdrop_padding_area, backdropOverflowEvidence=backdrop_overflow_area,
+        backdropMotionEvidence=backdrop_motion_area, backdropTransformEvidence=backdrop_transform_area, backdropConstraintEvidence=backdrop_constraint_area, backdropSizeEvidence=backdrop_size_area, backdropPaddingEvidence=backdrop_padding_area, backdropOverflowEvidence=backdrop_overflow_area,
         frameEvidence=frame_area, sharedFrameEvidence=shared_frame_area, hierarchyEvidence=hierarchy_area, containerEvidence=container_area,
         hierarchyOptionObservations=[check for checks in hierarchy_options.values() for check in checks],
         hierarchySelectionObservations=hierarchy_selections,

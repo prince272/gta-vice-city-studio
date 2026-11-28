@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/"src/services"))
-from authoring import (AUTOMATIC, AUTOMATIC_Y, CONTENT, ELEMENT_BOUNDS, EXPLICIT, FIXED,
+from authoring import (AUTOMATIC, CONTENT, ELEMENT_BOUNDS, EXPLICIT, FIXED,
                        FRAME_AXES, FRAME_OWNERS, FRAME_UVS, HIGHLIGHT_OWNER,
                        HEIGHT, HIT_AREA, MENU_SCREENS, INSET_BOTTOM, INSET_HIT, INSET_LEFT, INSET_RIGHT,
                        INSET_TOP, MAIN, PAD_BOTTOM, PAD_LEFT, PAD_RIGHT, PAD_TOP, PADDING,
@@ -478,8 +478,8 @@ class AuthoringTransactions(unittest.TestCase):
         original = primary.read_text(encoding="utf-8")
         backup = (folder / "installation.previous.json").read_bytes()
         invalid = [
-            original.replace('"schema": 2', '"schema": 1, "schema": 2', 1),
-            original.replace('"schema": 2', '"schema": 2.0', 1),
+            original.replace('"schema": 4', '"schema": 1, "schema": 4', 1),
+            original.replace('"schema": 4', '"schema": 4.0', 1),
             original.replace('"command": "rename"', '"command": "rename", "owners": []', 1),
             original.replace('"command": "rename"', '"command": "rename", "owners": "row"', 1),
             original.replace('"command": "rename"', '"command": "rename", "field": []', 1),
@@ -1707,7 +1707,7 @@ class AuthoringTransactions(unittest.TestCase):
             edit("shared-set",design=design,field=WIDTH,value=450)
         self.assertEqual(journal.read_bytes(),before)
         edit("shared-set",design=design,field=SIZING,value=FIXED)
-        edits={X:18.25,Y:42.75,WIDTH:400,HEIGHT:280,"layout.anchorX":1,"layout.anchorY":1,
+        edits={X:18.25,Y:42.75,WIDTH:400,HEIGHT:280,"layout.constraintX":1,"layout.constraintY":1,
                "transform.rotation":31.25,"transform.flipX":1,"transform.flipY":1,
                "layout.minWidth":120,"layout.maxWidth":600,"layout.minHeight":85,"layout.maxHeight":420,
                "layout.overflow":1,PAD_LEFT:18,PAD_RIGHT:9,PAD_TOP:10,PAD_BOTTOM:12}
@@ -1783,8 +1783,11 @@ class AuthoringTransactions(unittest.TestCase):
             captured={}
             for field in descriptor["fields"]:
                 source_field = image_source_field(owner) if kind == "radio-station" and field == "image.source" else field
-                source=json.loads(journal.read_bytes())["originals"][owner][source_field]
-                if kind == "radio-station" and field in radio_sample:
+                original = json.loads(journal.read_bytes())["originals"][owner]
+                if field in ("layout.constraintX", "layout.constraintY"):
+                    self.assertEqual(original[field], 0)
+                    value = 4 if field == "layout.constraintX" else 3
+                elif kind == "radio-station" and field in radio_sample:
                     value = radio_sample[field]
                 elif field == "sp.map.viewportClip":
                     value = 0
@@ -1806,12 +1809,12 @@ class AuthoringTransactions(unittest.TestCase):
                     value=1
                 elif field=="surface.opacity":
                     value=0.68
-                elif field in ("layout.anchorX","layout.anchorY","layout.overflow"):
+                elif field == "layout.overflow":
                     value=0
                 elif field.startswith("layout.max"):
                     value=800 if kind=="backdrop" else 100
                 else:
-                    value=source+1
+                    value=original[source_field]+1
                 state=edit("shared-set",design=design,field=field,value=value)
                 if kind=="slider" and field=="meter.gap":
                     captured.pop("sp.bars.width", None)
@@ -2309,22 +2312,21 @@ class AuthoringTransactions(unittest.TestCase):
 
     def test_shared_caption_positions_keep_automatic_rows_and_local_axes(self):
         folder, edit = self.journal_fixture("shared-row-positions")
-        first, middle, last = ROW_IDS
+        _, middle, last = ROW_IDS
         journal = folder / "installation.json"
         design = edit("shared-create",element=middle,value="Row position")["history"][-1]["element"]
         for owner in (middle,last):
             edit("shared-apply",element=owner,design=design)
-        state = edit("shared-set",design=design,field=PLACEMENT,value=AUTOMATIC_Y)
+        state = edit("shared-set", design=design, field=PLACEMENT, value=AUTOMATIC)
         for owner in (middle,last):
-            self.assertEqual(state["sharedInherited"][owner][PLACEMENT],AUTOMATIC_Y)
+            self.assertEqual(state["sharedInherited"][owner][PLACEMENT], AUTOMATIC)
         raw = journal.read_bytes()
-        for command,fields in (("shared-set",dict(design=design,field=Y,value=98)),
-                               ("shared-apply",dict(element=first,design=design))):
+        for field in (X, Y):
             with self.assertRaises(ValueError):
-                edit(command,**fields)
+                edit("shared-set", design=design, field=field, value=98)
             self.assertEqual(journal.read_bytes(),raw)
-        edit("shared-set",design=design,field=X,value=88.125)
-        state = edit("shared-set",design=design,field=PLACEMENT,value=EXPLICIT)
+        edit("shared-set",design=design,field=PLACEMENT,value=EXPLICIT)
+        state = edit("shared-set",design=design,field=X,value=88.125)
         self.assertEqual(state["sharedInherited"][middle][X],88.13)
         edit("shared-set",design=design,field=Y,value=144)
         state = edit("move",element=middle,position={"x":320,"y":144})
@@ -2341,6 +2343,65 @@ class AuthoringTransactions(unittest.TestCase):
         self.assertNotIn(Y,state["sharedInherited"][middle])
         edit("undo")
         self.assertEqual(edit("redo")["sharedDesigns"],state["sharedDesigns"])
+
+    def test_unsupported_placement_is_rejected_without_rewriting_records(self):
+        identity = "unsupported-placement"
+        folder, edit = self.journal_fixture(identity)
+        journal = folder / "installation.json"
+        _, middle, last = ROW_IDS
+        source = "MENUPAGE_DISPLAY_SETTINGS/entry/10"
+        previous = folder / "installation.previous.json"
+        edit("set", element=middle, field=PLACEMENT, value=EXPLICIT)
+        design = edit("shared-create", element=middle, value="Shared placement")["history"][-1]["element"]
+        edit("shared-apply", element=last, design=design)
+
+        before, backup = journal.read_bytes(), previous.read_bytes()
+        for command, owner in (("set", {"element": source}), ("set", {"element": last}),
+                               ("set", {"elements": [middle, last]}), ("shared-set", {"design": design})):
+            with self.subTest(command=command, owner=owner), self.assertRaisesRegex(ValueError, "(?i)placement"):
+                edit(command, field=PLACEMENT, value=2, **owner)
+            self.assertEqual(journal.read_bytes(), before)
+
+        for target in ("originals", "overrides", "shared fields", "shared baseline", "history"):
+            with self.subTest(target=target):
+                invalid = json.loads(before)
+                record = {"originals": invalid["originals"][source], "overrides": invalid["overrides"][middle],
+                          "shared fields": invalid["sharedDesigns"][design]["fields"],
+                          "shared baseline": invalid["sharedDesigns"][design]["baseline"],
+                          "history": invalid["history"][0]["after"]}[target]
+                record[PLACEMENT] = 2
+                old_bytes = (" \n" + json.dumps(invalid)).encode("utf-8")
+                journal.write_bytes(old_bytes)
+                with self.assertRaisesRegex(ValueError, "(?i)placement"):
+                    open_record(folder, identity)
+                self.assertEqual(journal.read_bytes(), old_bytes)
+                self.assertEqual(previous.read_bytes(), backup)
+
+    def test_compiled_row_with_native_x_and_no_y_uses_explicit_source_baseline(self):
+        from authoring import effective_geometry_overrides
+        identity = "compiled-explicit-position"
+        folder, edit = self.journal_fixture(identity)
+        source = "MENUPAGE_DISPLAY_SETTINGS/entry/10"
+        predecessor = "MENUPAGE_DISPLAY_SETTINGS/entry/9"
+
+        def effective(owner):
+            state = open_record(folder, identity)
+            return geometry(owner, effective_geometry_overrides(state), state["originals"])
+
+        self.assertEqual(effective(source), (EXPLICIT, 320, 328))
+        edit("set", element=predecessor, field=PLACEMENT, value=EXPLICIT)
+        _, previous_x, previous_y = effective(predecessor)
+        edit("set", element=predecessor, field=X, value=previous_x + 12)
+        edit("set", element=predecessor, field=Y, value=previous_y + 10)
+        self.assertEqual(effective(source), (EXPLICIT, 320, 328))
+        edit("set", element=source, field=PLACEMENT, value=AUTOMATIC)
+        self.assertEqual(effective(source), (AUTOMATIC, previous_x + 12, 338))
+        edit("reset", element=source, field=PLACEMENT)
+        self.assertEqual(effective(source), (EXPLICIT, 320, 328))
+        edit("undo")
+        self.assertEqual(effective(source), (AUTOMATIC, previous_x + 12, 338))
+        edit("redo")
+        self.assertEqual(effective(source), (EXPLICIT, 320, 328))
 
     def test_shared_position_reset_preserves_dormant_coordinates_and_detaches(self):
         from authoring import effective_geometry_overrides
@@ -2364,16 +2425,15 @@ class AuthoringTransactions(unittest.TestCase):
         self.assertEqual(state["overrides"][row][PLACEMENT],AUTOMATIC)
         self.assertEqual((state["overrides"][row][X],state["overrides"][row][Y]), (55,42))
         state = edit("undo")
-        edit("shared-set",design=design,field=PLACEMENT,value=AUTOMATIC_Y)
         state = open_record(folder,"shared-position-reset")
         _,x,y = geometry(row,effective_geometry_overrides(state),state["originals"])
         state = edit("move",element=row,position={"x":x+1,"y":y})
-        self.assertNotIn(PLACEMENT,state["overrides"][row])
-        self.assertEqual(state["overrides"][row][Y],42)
-        self.assertEqual(state["overrides"][row][X],56)
+        self.assertEqual(state["overrides"][row][PLACEMENT], EXPLICIT)
+        self.assertEqual(state["overrides"][row][Y], y)
+        self.assertEqual(state["overrides"][row][X], x + 1)
         edit("shared-set",design=design,field=PLACEMENT,value=EXPLICIT)
         persisted = open_record(folder,"shared-position-reset")
-        self.assertEqual(geometry(row,effective_geometry_overrides(persisted),persisted["originals"]),(EXPLICIT,56,42))
+        self.assertEqual(geometry(row,effective_geometry_overrides(persisted),persisted["originals"]), (EXPLICIT, x + 1, y))
 
     def test_shared_row_rules_validate_dependent_rows_and_parent_frames(self):
         from authoring import effective_geometry_overrides, layout_frames
@@ -2696,40 +2756,41 @@ class AuthoringTransactions(unittest.TestCase):
         verify_record(older, older["base"])
         self.assertTrue(all(older["originals"][group][edge] == 0 for edge in PADDING))
 
-    def test_backdrop_anchors_follow_part_locking_and_image_shared_scope(self):
+    def test_backdrop_constraints_follow_part_locking_and_image_shared_scope(self):
         from authoring import BACKDROP_OWNER, LOGO
-        folder, edit = self.journal_fixture("backdrop-anchors")
+        folder, edit = self.journal_fixture("backdrop-constraints")
         journal = folder / "installation.json"
         image = BACKDROP_OWNER + "/image"
-        anchor_x, anchor_y = "layout.anchorX", "layout.anchorY"
-        changed = edit("set", elements=[BACKDROP_OWNER, LOGO], field=anchor_x, value=2)
-        self.assertEqual(changed["overrides"][BACKDROP_OWNER], {anchor_x: 2})
-        self.assertEqual(changed["overrides"][LOGO], {anchor_x: 2})
-        edit("set", element=image, field=anchor_y, value=1)
+        horizontal, vertical = "layout.constraintX", "layout.constraintY"
+        changed = edit("set", elements=[BACKDROP_OWNER, LOGO], field=horizontal, value=2)
+        self.assertEqual(changed["overrides"][BACKDROP_OWNER], {horizontal: 2})
+        self.assertEqual(changed["overrides"][LOGO], {horizontal: 2})
+        edit("set", element=image, field=vertical, value=1)
         edit("lock", element=image, value=True)
         frozen = journal.read_bytes()
-        for command, fields in (("set", dict(field=anchor_y, value=2)), ("reset", {})):
+        for command, fields in (("set", dict(field=vertical, value=2)), ("reset", {})):
             with self.assertRaises(ValueError):
                 edit(command, element=BACKDROP_OWNER, **fields)
             self.assertEqual(journal.read_bytes(), frozen)
         edit("lock", element=image, value=False)
         created = edit("shared-create", element=image, value="Background geometry")
         design = created["history"][-1]["element"]
-        self.assertEqual(created["sharedDesigns"][design]["baseline"][anchor_y], 1)
-        self.assertNotIn(anchor_x, created["sharedDesigns"][design]["baseline"])
+        self.assertEqual(created["sharedDesigns"][design]["baseline"][vertical], 1)
+        self.assertNotIn(horizontal, created["sharedDesigns"][design]["baseline"])
         edit("shared-apply", element=image, design=design)
-        edit("reset", element=image, field=anchor_y, resetTarget="shared")
-        inherited = edit("shared-set", design=design, field=anchor_y, value=2)
-        self.assertEqual(inherited["sharedInherited"][image][anchor_y], 2)
-        pinned = edit("reset", element=image, field=anchor_y, resetTarget="baseline")
-        self.assertNotIn(anchor_y, pinned["sharedInherited"][image])
+        edit("reset", element=image, field=vertical, resetTarget="shared")
+        inherited = edit("shared-set", design=design, field=vertical, value=2)
+        self.assertEqual(inherited["sharedInherited"][image][vertical], 2)
+        pinned = edit("reset-constraints", element=image)
+        self.assertNotIn(vertical, pinned["sharedInherited"][image])
+        self.assertEqual(pinned["overrides"][image][vertical], 0)
         restored = edit("undo")
-        self.assertEqual(restored["sharedInherited"][image][anchor_y], 2)
+        self.assertEqual(restored["sharedInherited"][image][vertical], 2)
         frozen = journal.read_bytes()
         with self.assertRaises(ValueError):
-            edit("set", element=BACKDROP_OWNER, field=anchor_x, value=3)
+            edit("set", element=BACKDROP_OWNER, field=horizontal, value=5)
         self.assertEqual(journal.read_bytes(), frozen)
-        self.assertEqual(open_record(folder, "backdrop-anchors")["revision"], restored["revision"])
+        self.assertEqual(open_record(folder, "backdrop-constraints")["revision"], restored["revision"])
 
     def test_source_backdrop_transform_keeps_parts_and_siblings_independent(self):
         from authoring import BACKDROP_OWNER, FRAME_OWNERS, HEADING
@@ -3360,20 +3421,20 @@ class AuthoringTransactions(unittest.TestCase):
         edit("set", element=row, field=PAD_TOP, value=3)
         edit("reset", element=row, field=PAD_TOP)
 
-    def test_caption_anchor_scopes_preserve_placement_and_history(self):
+    def test_caption_constraint_scopes_preserve_placement_and_history(self):
         from authoring import HEADING, HUD_CAPTIONS
-        identity = "caption-anchor-scopes"
+        identity = "caption-constraint-scopes"
         folder, edit = self.journal_fixture(identity)
         path = folder / "installation.json"
-        horizontal, vertical = "layout.anchorX", "layout.anchorY"
+        horizontal, vertical = "layout.constraintX", "layout.constraintY"
         owners = [HEADING, *ROW_IDS]
         changed = edit("set", elements=owners, field=horizontal, value=2)
         for owner in owners:
             self.assertEqual(changed["overrides"][owner], {horizontal: 2})
-            self.assertEqual(changed["originals"][owner][horizontal], 3)
+            self.assertEqual(changed["originals"][owner][horizontal], 0)
         edit("set", element=ROW_IDS[0], field=vertical, value=1)
         for source, preset in ((HEADING, "text"), (ROW_IDS[0], "button"), (ROW_IDS[1], "menu-text-button")):
-            created = edit("shared-create", element=source, value="Anchored " + preset)
+            created = edit("shared-create", element=source, value="Constrained " + preset)
             design = created["history"][-1]["element"]
             baseline = created["sharedDesigns"][design]["fields"]
             self.assertEqual(baseline[horizontal], 2)
@@ -3385,10 +3446,11 @@ class AuthoringTransactions(unittest.TestCase):
             edit("shared-set", design=design, field=horizontal, value=0)
             released = edit("reset", element=child, field=horizontal, resetTarget="shared")
             self.assertEqual(released["sharedInherited"][child][horizontal], 0)
-            edit("shared-reset", design=design, field=horizontal)
-            self.assertEqual(open_record(folder, identity)["sharedDesigns"][design]["fields"][horizontal], 2)
+            edit("shared-set", design=design, field=horizontal, value=4)
+            edit("reset-constraints", design=design)
+            self.assertEqual(open_record(folder, identity)["sharedDesigns"][design]["fields"][horizontal], 0)
             for command, args in (("set", {"element": child}), ("shared-set", {"design": design})):
-                for value in (3, -1, 0.5):
+                for value in (5, -1, 0.5):
                     before = path.read_bytes()
                     with self.assertRaises(ValueError):
                         edit(command, field=horizontal, value=value, **args)
@@ -3400,30 +3462,30 @@ class AuthoringTransactions(unittest.TestCase):
                 edit("set", elements=selection, field=vertical, value=2)
             self.assertEqual(before, path.read_bytes())
         edit("lock", element=ROW_IDS[2], value=False)
-        restored = edit("reset", elements=owners, field=horizontal)
+        restored = edit("reset-constraints", elements=owners)
         for owner in owners:
             self.assertNotIn(horizontal, restored["overrides"].get(owner, {}))
-        self.assertEqual(restored["overrides"][ROW_IDS[0]][vertical], 1)
+        self.assertNotIn(vertical, restored["overrides"].get(ROW_IDS[0], {}))
         edit("undo")
         self.assertEqual(open_record(folder, identity)["overrides"][HEADING][horizontal], 2)
         edit("redo")
         self.assertNotIn(horizontal, open_record(folder, identity)["overrides"].get(HEADING, {}))
 
-    def test_caption_anchor_creation_legacy_and_arranged_children(self):
+    def test_caption_constraint_creation_legacy_and_arranged_children(self):
         from authoring import creation_defaults
-        folder, edit = self.journal_fixture("caption-anchor-parents")
-        horizontal, vertical = "layout.anchorX", "layout.anchorY"
+        folder, edit = self.journal_fixture("caption-constraint-parents")
+        horizontal, vertical = "layout.constraintX", "layout.constraintY"
         parent = edit("insert", parent=MAIN, preset="container")["history"][-1]["element"]
         children = []
         for preset in ("text", "button", "menu-text-button"):
             state = edit("insert", parent=parent, preset=preset)
             child = state["history"][-1]["element"]
             children.append(child)
-            item = open_record(folder, "caption-anchor-parents")["overrides"][child]["core.instance"]
+            item = open_record(folder, "caption-constraint-parents")["overrides"][child]["core.instance"]
             self.assertEqual([item["creation"][axis] for axis in (horizontal, vertical)], [0, 0])
             previous = {key: value for key, value in item["creation"].items() if key not in (horizontal, vertical)}
             old = creation_defaults({**item, "creation":previous})
-            self.assertEqual([old[axis] for axis in (horizontal, vertical)], [3, 3])
+            self.assertEqual([old[axis] for axis in (horizontal, vertical)], [0, 0])
         edit("set", elements=children, field=horizontal, value=2)
         edit("set", element=parent, field="layout.flow", value=1)
         path = folder / "installation.json"
@@ -3433,10 +3495,256 @@ class AuthoringTransactions(unittest.TestCase):
         self.assertEqual(before, path.read_bytes())
         edit("set", element=children[0], field="layout.absolute", value=1)
         edit("set", element=children[0], field=vertical, value=2)
-        saved = open_record(folder, "caption-anchor-parents")
+        saved = open_record(folder, "caption-constraint-parents")
         for child in children:
             self.assertEqual(saved["overrides"][child][horizontal], 2)
         self.assertEqual(saved["overrides"][children[0]][vertical], 2)
+
+    def test_constraint_capture_survives_selection_history_and_copy(self):
+        from authoring import CONSTRAINT_BASIS
+        identity = "constraint-pose-capture"
+        folder, edit = self.journal_fixture(identity)
+        horizontal = "layout.constraintX"
+        parent = edit("insert", parent=MAIN, preset="container")["history"][-1]["element"]
+        children = [edit("insert", parent=parent, preset="container")["history"][-1]["element"] for _ in range(2)]
+        captures = {
+            children[0]: {"parent": 720, "offset": -25, "sizeOffset": 47.125},
+            children[1]: {"parent": 700, "offset": 14, "sizeOffset": -10},
+        }
+        journal = folder / "installation.json"
+        saved = journal.read_bytes()
+        for bad in ({children[0]: captures[children[0]]}, {**captures, children[0]: {**captures[children[0]], "parent": -1}}):
+            with self.assertRaises(ValueError):
+                edit("set", elements=children, field=horizontal, value=3, constraintBasis=bad)
+            self.assertEqual(journal.read_bytes(), saved)
+        changed = edit("set", elements=children, field=horizontal, value=3, constraintBasis=captures)
+        self.assertEqual(changed["history"][-1]["owners"], children)
+        persisted = open_record(folder, identity)
+        for child, capture in captures.items():
+            self.assertEqual(persisted["overrides"][child][horizontal], 3)
+            self.assertEqual([persisted["overrides"][child][key] for key in CONSTRAINT_BASIS[horizontal]], list(capture.values()))
+        self.assertEqual(edit("set", element=children[0], field=horizontal, value=3)["revision"], changed["revision"])
+        undone = edit("undo")
+        for child in children:
+            self.assertTrue({horizontal, *CONSTRAINT_BASIS[horizontal]}.isdisjoint(undone["overrides"].get(child, {})))
+        edit("redo")
+        duplicated = edit("duplicate", element=children[0])
+        clip = apply(folder.parent, dict(command="copy-elements", identity=identity,
+                                         revision=duplicated["revision"], elements=children[:1]))
+        pasted = edit("paste", parent=parent, clipboard=clip)
+        for copied in (duplicated["history"][-1]["element"], pasted["history"][-1]["element"]):
+            record = open_record(folder, identity)["overrides"][copied]
+            self.assertEqual([record[key] for key in CONSTRAINT_BASIS[horizontal]], list(captures[children[0]].values()))
+        reset = edit("reset-constraints", elements=children)
+        for child in children:
+            self.assertTrue({horizontal, *CONSTRAINT_BASIS[horizontal]}.isdisjoint(reset["overrides"].get(child, {})))
+        persisted = journal.read_bytes()
+        with self.assertRaises(ValueError):
+            edit("set", element=children[0], field="layout.anchorX", value=1)
+        self.assertEqual(journal.read_bytes(), persisted)
+
+    def test_reset_constraints_is_one_selection_edit_and_recaptures_start_axes(self):
+        from authoring import CONSTRAINT_BASIS, HEADING
+        identity = "reset-selected-constraints"
+        folder, edit = self.journal_fixture(identity)
+        horizontal, vertical = "layout.constraintX", "layout.constraintY"
+        edit("set", element=HEADING, field=horizontal, value=1)
+        design = edit("shared-create", element=HEADING, value="Heading constraints")["history"][-1]["element"]
+        edit("shared-set", design=design, field=vertical, value=4)
+        edit("shared-apply", element=HEADING, design=design)
+        child = edit("insert", parent=MAIN, preset="container")["history"][-1]["element"]
+        edit("set", element=child, field=X, value=37)
+        owners = [HEADING, child]
+        capture = {owner: {"parent": 680, "offset": 12, "sizeOffset": -5} for owner in owners}
+        edit("set", elements=owners, field=horizontal, value=4, constraintBasis=capture)
+        edit("set", element=HEADING, field=vertical, value=3, constraintBasis={HEADING: capture[HEADING]})
+        captures = {
+            HEADING: {horizontal: {"parent": 840, "offset": 17, "sizeOffset": 8},
+                      vertical: {"parent": 480, "offset": -13, "sizeOffset": -4}},
+            child: {horizontal: {"parent": 840, "offset": 5, "sizeOffset": 3},
+                    vertical: {"parent": 480, "offset": 0, "sizeOffset": 0}},
+        }
+        journal = folder / "installation.json"
+        edit("lock", element=child, value=True)
+        frozen = journal.read_bytes()
+        for fields in (dict(elements=owners), dict(element=HEADING, design=design),
+                       dict(element=HEADING, resetTarget="shared"), dict(element=MAIN)):
+            with self.assertRaises(ValueError):
+                edit("reset-constraints", **fields)
+            self.assertEqual(journal.read_bytes(), frozen)
+        edit("lock", element=child, value=False)
+        before = open_record(folder, identity)
+        frozen = journal.read_bytes()
+        for bad in ({HEADING: captures[HEADING]}, {**captures, child: {horizontal: captures[child][horizontal]}}):
+            with self.assertRaises(ValueError):
+                edit("reset-constraints", elements=owners, constraintBases=bad)
+            self.assertEqual(journal.read_bytes(), frozen)
+        with self.assertRaisesRegex(ValueError, "Reset Constraints"):
+            edit("reset", element=child, field=horizontal, resetTarget="baseline")
+        reset = edit("reset-constraints", elements=owners, constraintBases=captures)
+        event = reset["history"][-1]
+        self.assertEqual((event["command"], event["owners"], event["fields"]), ("reset-constraints", owners, [horizontal, vertical]))
+        self.assertEqual(reset["revision"], before["revision"] + 1)
+        self.assertEqual(reset["overrides"][child][X], 37)
+        self.assertEqual([reset["originals"][child][key] for key in (horizontal, vertical)], [0, 0])
+        self.assertTrue({horizontal, vertical}.isdisjoint(reset["sharedInherited"][HEADING]))
+        saved = open_record(folder, identity)["overrides"]
+        for owner, axes in captures.items():
+            for field, basis in axes.items():
+                self.assertEqual(saved[owner][field], 0)
+                self.assertEqual([saved[owner][key] for key in CONSTRAINT_BASIS[field]], list(basis.values()))
+        self.assertEqual(edit("reset-constraints", elements=owners, constraintBases=captures)["revision"], reset["revision"])
+        edit("undo")
+        self.assertEqual(open_record(folder, identity)["overrides"], before["overrides"])
+        edit("redo")
+        self.assertEqual(open_record(folder, identity)["overrides"], saved)
+        edit("undo")
+        one = edit("reset-constraints", element=child)
+        self.assertEqual(one["overrides"][child], {X: 37})
+        self.assertEqual(one["overrides"][HEADING][horizontal], 4)
+
+    def test_reset_constraints_sets_shared_start_modes_without_resetting_other_fields(self):
+        from authoring import HEADING
+        identity = "reset-shared-constraints"
+        folder, edit = self.journal_fixture(identity)
+        horizontal, vertical = "layout.constraintX", "layout.constraintY"
+        edit("set", element=HEADING, field=horizontal, value=1)
+        design = edit("shared-create", element=HEADING, value="Heading constraints")["history"][-1]["element"]
+        edit("shared-set", design=design, field=horizontal, value=3)
+        edit("shared-set", design=design, field=vertical, value=4)
+        before = edit("shared-set", design=design, field="transform.rotation", value=15)
+        reset = edit("reset-constraints", design=design)
+        self.assertEqual(reset["revision"], before["revision"] + 1)
+        event = reset["history"][-1]
+        self.assertEqual((event["command"], event["element"], event["fields"]), ("reset-constraints", design, [horizontal, vertical]))
+        self.assertEqual(reset["sharedDesigns"][design]["fields"][horizontal], 0)
+        self.assertEqual(reset["sharedDesigns"][design]["fields"][vertical], 0)
+        self.assertEqual(reset["sharedDesigns"][design]["baseline"][horizontal], 1)
+        self.assertEqual(reset["sharedDesigns"][design]["fields"]["transform.rotation"], 15)
+        self.assertEqual(edit("undo")["sharedDesigns"], before["sharedDesigns"])
+        self.assertEqual(edit("redo")["sharedDesigns"], reset["sharedDesigns"])
+        self.assertEqual(open_record(folder, identity)["history"][-1]["scope"], "shared")
+
+    @staticmethod
+    def previous_layout_bytes(state):
+        """Build a schema-2 fixture from a normal journal using only the former modes."""
+        from authoring import snapshot_id
+        previous = {"layout.constraintX": "layout.anchorX", "layout.constraintY": "layout.anchorY"}
+
+        def fields(value):
+            if isinstance(value, dict):
+                return {previous.get(key, key): fields(child) for key, child in value.items()}
+            if isinstance(value, list):
+                return [fields(child) for child in value]
+            return previous.get(value, value) if isinstance(value, str) else value
+
+        migrated = fields(state)
+        migrated["schema"] = 2
+        for owner in (ROW_IDS[0], ROW_IDS[1]):
+            migrated["originals"][owner].update(dict.fromkeys(previous.values(), 3))
+        if "design-snapshots" in migrated:
+            digests = {key: snapshot_id(record) for key, record in migrated["design-snapshots"].items()}
+            migrated["design-snapshots"] = {digests[key]: record for key, record in migrated["design-snapshots"].items()}
+            for point in migrated["named-checkpoints"].values():
+                point["snapshot"] = digests[point["snapshot"]]
+            for event in migrated["history"]:
+                if event["command"] == "checkpoint-rollback":
+                    event.update(before=digests[event["before"]], after=digests[event["after"]])
+        return json.dumps(migrated).encode()
+
+    def test_migrate_constraints_retains_checkpoints_pending_redo_and_raw_archives(self):
+        from authoring import PROJECT_SCHEMA
+        identity = "constraint-schema-cutover"
+        folder, edit = self.journal_fixture(identity)
+        horizontal, vertical = "layout.constraintX", "layout.constraintY"
+        first, second, _ = ROW_IDS
+        edit("set", elements=[first, second], field=horizontal, value=2)
+        created = edit("shared-create", element=first, value="Layout defaults")
+        design = created["history"][-1]["element"]
+        edit("shared-apply", element=second, design=design)
+        edit("set", element=second, field=horizontal, value=0)
+        edit("checkpoint-create", name="Keep position")
+        edit("set", element=first, field=vertical, value=1)
+        edit("checkpoint-rollback", name="Keep position")
+        edit("undo")
+        paths = [folder / name for name in ("installation.json", "installation.previous.json")]
+        current = open_record(folder, identity)
+        raw = {path: self.previous_layout_bytes(json.loads(path.read_bytes())) for path in paths}
+        for path, data in raw.items():
+            path.write_bytes(data)
+        changed = self.previous_layout_bytes({**current, "overrides": {first: {horizontal: 9}}})
+        paths[0].write_bytes(changed)
+        with self.assertRaisesRegex(ValueError, "Invalid previous layout mode"):
+            open_record(folder, identity)
+        self.assertEqual(paths[0].read_bytes(), changed)
+        self.assertEqual(paths[1].read_bytes(), raw[paths[1]])
+        self.assertFalse(list(folder.glob("*.pre-layout-constraints-*.json")))
+
+        paths[0].write_bytes(raw[paths[0]])
+        migrated = open_record(folder, identity)
+        self.assertEqual(migrated, current)
+        self.assertEqual(migrated["schema"], PROJECT_SCHEMA)
+        for path, data in raw.items():
+            archive = folder / f"{path.name}.pre-layout-constraints-{hashlib.sha256(data).hexdigest()}.json"
+            self.assertEqual(archive.read_bytes(), data)
+            self.assertNotIn(b"layout.anchor", path.read_bytes())
+        restored = edit("redo")
+        self.assertEqual(restored["overrides"][first], {horizontal: 2})
+        self.assertEqual(restored["overrides"][second][horizontal], 0)
+        self.assertEqual(edit("undo")["overrides"][first][vertical], 1)
+
+    def test_migrate_constraints_can_retry_an_interrupted_previous_schema_edit(self):
+        from authoring import JournalWriteFailed, PENDING_WRITE, repair_write
+        identity = "constraint-pending-cutover"
+        folder, edit = self.journal_fixture(identity)
+        owner = ROW_IDS[0]
+        horizontal, vertical = "layout.constraintX", "layout.constraintY"
+        edit("set", element=owner, field=horizontal, value=1)
+        primary = folder / "installation.json"
+        pending = folder / PENDING_WRITE
+        with patch("authoring.write_authoring_bytes", side_effect=OSError("previous copy is unavailable")):
+            with self.assertRaises(JournalWriteFailed) as failed:
+                edit("set", element=owner, field=vertical, value=2)
+        primary_raw = self.previous_layout_bytes(json.loads(primary.read_bytes()))
+        primary.write_bytes(primary_raw)
+        item = json.loads(pending.read_bytes())
+        item["state"] = json.loads(self.previous_layout_bytes(item["state"]))
+        item["baseHash"] = hashlib.sha256(primary_raw).hexdigest()
+        pending.write_text(json.dumps(item), encoding="utf-8")
+        restored = repair_write(folder.parent, dict(identity=identity, revision=1, token=failed.exception.prepared), False, None)
+        self.assertEqual(restored["revision"], 2)
+        self.assertEqual(restored["overrides"][owner], {horizontal: 1, vertical: 2})
+        self.assertFalse(pending.exists())
+        self.assertEqual(open_record(folder, identity)["overrides"][owner], restored["overrides"][owner])
+
+    def test_migrate_schema_three_constraints_fills_start_defaults_and_keeps_legacy_redo(self):
+        from authoring import PROJECT_SCHEMA
+        identity = "constraint-defaults-cutover"
+        folder, edit = self.journal_fixture(identity)
+        horizontal, vertical = "layout.constraintX", "layout.constraintY"
+        owner = ROW_IDS[0]
+        edit("set", element=owner, field=horizontal, value=2)
+        edit("reset-constraints", element=owner)
+        edit("undo")
+        before = open_record(folder, identity)
+        before["schema"] = 3
+        for values in before["originals"].values():
+            for field in (horizontal, vertical):
+                values.pop(field, None)
+        event = before["history"][-1]
+        event.pop("fields")
+        event.update(command="reset", field=horizontal)
+        primary = folder / "installation.json"
+        raw = json.dumps(before).encode()
+        primary.write_bytes(raw)
+        current = open_record(folder, identity)
+        self.assertEqual(current["schema"], PROJECT_SCHEMA)
+        self.assertEqual([current["originals"][owner][key] for key in (horizontal, vertical)], [0, 0])
+        self.assertEqual(current["overrides"][owner][horizontal], 2)
+        archive = folder / f"installation.json.pre-constraint-defaults-{hashlib.sha256(raw).hexdigest()}.json"
+        self.assertEqual(archive.read_bytes(), raw)
+        redone = edit("redo")
+        self.assertNotIn(horizontal, redone["overrides"].get(owner, {}))
 
     def test_rectangular_corners_keep_uniform_radius_and_independent_shared_pins(self):
         from authoring import LOGO, CURSOR_SPRITE
@@ -3614,6 +3922,177 @@ class AuthoringTransactions(unittest.TestCase):
         self.assertEqual(open_record(folder, identity)["overrides"][child]["core.instance"],
                          initial["overrides"][child]["core.instance"])
         verify_record(open_record(folder, identity), identity)
+
+    def test_container_wrap_and_signed_gaps_validate_local_selection_and_shared_edits(self):
+        from authoring import COLUMN, FLOW, GRID, ROW, WRAP, WRAP_GAP
+        identity = "container-wrap"
+        folder, edit = self.journal_fixture(identity)
+        journal = folder / "installation.json"
+        gap = "layout.gap"
+
+        def rejected(message, command, **fields):
+            before = journal.read_bytes()
+            with self.assertRaisesRegex(ValueError, message):
+                edit(command, **fields)
+            self.assertEqual(journal.read_bytes(), before)
+
+        row = edit("insert", parent=MAIN, preset="container")["history"][-1]["element"]
+        column = edit("insert", parent=MAIN, preset="container")["history"][-1]["element"]
+        rejected("Row or Column", "set", element=row, field=WRAP, value=1)
+        edit("set", element=row, field=FLOW, value=ROW)
+        edit("set", element=column, field=FLOW, value=COLUMN)
+        pair = [row, column]
+        rejected("Enable Wrap", "set", elements=pair, field=WRAP_GAP, value=6)
+        rejected("supported property option", "set", element=row, field=WRAP, value=0.5)
+        rejected("between", "set", element=row, field=gap, value=-16384.001)
+        tracked = edit("set", elements=pair, field=gap, value=-7.125)
+        self.assertEqual([tracked["overrides"][owner][gap] for owner in pair], [-7.13, -7.13])
+
+        edit("set", element=row, field=WRAP, value=1)
+        rejected("Enable Wrap", "set", elements=pair, field=WRAP_GAP, value=6)
+        edit("set", elements=pair, field=WRAP, value=1)
+        rejected("between", "set", element=row, field=WRAP_GAP, value=-0.001)
+        spaced = edit("set", elements=pair, field=WRAP_GAP, value=6.125)
+        self.assertEqual([spaced["overrides"][owner][WRAP_GAP] for owner in pair], [6.13, 6.13])
+        self.assertNotIn(WRAP_GAP, edit("undo")["overrides"][column])
+        self.assertEqual(edit("redo")["overrides"], spaced["overrides"])
+
+        design = edit("shared-create", element=row, value="Wrapping row")["history"][-1]["element"]
+        linked = edit("insert", parent=MAIN, preset="container", sharedDesign=design)
+        peer = linked["history"][-1]["element"]
+        self.assertEqual({key: linked["sharedInherited"][peer][key] for key in (WRAP, WRAP_GAP, gap)},
+                         {WRAP: 1, WRAP_GAP: 6.13, gap: -7.13})
+        edited = edit("shared-set", design=design, field=WRAP_GAP, value=14)
+        self.assertEqual(edited["sharedInherited"][peer][WRAP_GAP], 14)
+        override = edit("set", element=peer, field=WRAP_GAP, value=4)
+        self.assertEqual(override["overrides"][peer][WRAP_GAP], 4)
+        baseline = edit("reset", element=peer, field=WRAP_GAP, resetTarget="baseline")
+        self.assertNotIn(WRAP_GAP, baseline["sharedInherited"][peer])
+        inherited = edit("reset", element=peer, field=WRAP_GAP, resetTarget="shared")
+        self.assertEqual(inherited["sharedInherited"][peer][WRAP_GAP], 14)
+        edit("shared-set", design=design, field=WRAP, value=0)
+        rejected("Enable Wrap", "shared-set", design=design, field=WRAP_GAP, value=2)
+        edit("shared-reset", design=design, field=WRAP_GAP)
+        edit("shared-reset", design=design, field=WRAP)
+        edit("shared-set", design=design, field="layout.spacing", value=2)
+        rejected("Fixed spacing", "shared-set", design=design, field=gap, value=-9)
+        edit("shared-set", design=design, field=FLOW, value=GRID)
+        rejected("Row or Column", "shared-set", design=design, field=WRAP, value=0)
+        saved = open_record(folder, identity)
+        self.assertEqual(saved["sharedDesigns"][design]["fields"][WRAP_GAP], 6.13)
+        self.assertEqual(saved["sharedDesigns"][design]["fields"][WRAP], 1)
+        self.assertEqual(saved["overrides"][column][gap], -7.13)
+
+    def test_container_wrap_defaults_reopen_historical_sparse_creation_without_rewrite(self):
+        from authoring import FLOW, ROW, WRAP, WRAP_GAP, creation_defaults
+        identity = "historical-container-wrap-defaults"
+        folder, edit = self.journal_fixture(identity)
+        journal = folder / "installation.json"
+        owner = edit("insert", parent=MAIN, preset="container")["history"][-1]["element"]
+        record = json.loads(journal.read_bytes())
+        for snapshot in (record["overrides"][owner], record["history"][0]["after"]):
+            del snapshot["core.instance"]["creation"][WRAP]
+            del snapshot["core.instance"]["creation"][WRAP_GAP]
+        journal.write_text(json.dumps(record), encoding="utf-8")
+        before = journal.read_bytes()
+
+        saved = open_record(folder, identity)
+        creation = saved["overrides"][owner]["core.instance"]
+        self.assertNotIn(WRAP, creation["creation"])
+        self.assertEqual(creation_defaults(creation)[WRAP], 0)
+        self.assertEqual(creation_defaults(creation)[WRAP_GAP], 0)
+        self.assertEqual(journal.read_bytes(), before)
+        edit("set", element=owner, field=FLOW, value=ROW)
+        edit("set", element=owner, field=WRAP, value=1)
+        edit("set", element=owner, field=WRAP_GAP, value=9)
+        duplicate = edit("duplicate", element=owner)["history"][-1]["element"]
+        copied = open_record(folder, identity)["overrides"][duplicate]["core.instance"]["creation"]
+        self.assertEqual((copied[WRAP], copied[WRAP_GAP]), (1, 9))
+        reset = edit("reset", element=owner, field=WRAP)
+        self.assertNotIn(WRAP, reset["overrides"][owner])
+        self.assertEqual(reset["overrides"][owner][WRAP_GAP], 9)
+        self.assertEqual(open_record(folder, identity)["overrides"][duplicate]["core.instance"]["creation"], copied)
+
+    def opposing_wrap_fixture(self, identity, *, nested=False):
+        from authoring import COLUMN, FILL_PARENT, FLOW, HUG, ROW, SIZE_POLICY, WRAP
+        folder, edit = self.journal_fixture(identity)
+
+        def insert(parent):
+            return edit("insert", parent=parent, preset="container")["history"][-1]["element"]
+
+        outer = insert(MAIN)
+        edit("set", element=outer, field=FLOW, value=ROW)
+        parent = insert(outer) if nested else outer
+        inner = insert(parent)
+        for owner in ((parent, inner) if nested else (inner,)):
+            edit("set", element=owner, field=SIZE_POLICY[WIDTH], value=HUG)
+            edit("set", element=owner, field=SIZE_POLICY[HEIGHT], value=FILL_PARENT)
+        edit("set", element=inner, field=FLOW, value=COLUMN)
+        insert(inner)
+        insert(inner)
+        edit("set", element=inner, field=WRAP, value=1)
+        return folder, edit, insert, outer, inner
+
+    def test_opposing_wrap_allocation_rejects_new_layout_and_hierarchy_cycles(self):
+        from authoring import ABSOLUTE, FIXED, SIZE_POLICY, WRAP
+        identity = "opposing-wrap-allocation"
+        folder, edit, insert, outer, inner = self.opposing_wrap_fixture(identity)
+        journal = folder / "installation.json"
+
+        def rejected(command, **fields):
+            before = journal.read_bytes()
+            with self.assertRaisesRegex(ValueError, "Opposing Wrap directions"):
+                edit(command, **fields)
+            self.assertEqual(journal.read_bytes(), before)
+
+        edit("set", element=outer, field=WRAP, value=1)
+        rejected("insert", parent=outer, preset="container")
+        peer = insert(MAIN)
+        rejected("hierarchy", elements=[peer], parent=outer, index=1)
+        edit("set", element=outer, field=WRAP, value=0)
+        edit("hierarchy", elements=[peer], parent=outer, index=1)
+        rejected("set", element=outer, field=WRAP, value=1)
+        design = edit("shared-create", element=outer, value="Wrapping row")["history"][-1]["element"]
+        edit("shared-apply", element=outer, design=design)
+        rejected("shared-set", design=design, field=WRAP, value=1)
+        edit("set", element=inner, field=ABSOLUTE, value=1)
+        edit("shared-set", design=design, field=WRAP, value=1)
+        rejected("reset", element=inner, field=ABSOLUTE)
+        edit("reset", element=inner, field=SIZE_POLICY[HEIGHT])
+        edit("reset", element=inner, field=ABSOLUTE)
+        saved = open_record(folder, identity)
+        self.assertEqual(saved["sharedDesigns"][design]["fields"][WRAP], 1)
+        self.assertEqual(saved["overrides"][inner]["core.instance"]["creation"][SIZE_POLICY[HEIGHT]], FIXED)
+
+    def test_opposing_wrap_keeps_earlier_cycles_recoverable_through_history(self):
+        from authoring import WRAP, validate_flow_tree
+        identity = "legacy-opposing-wrap"
+        folder, edit, insert, outer, inner = self.opposing_wrap_fixture(identity, nested=True)
+        journal = folder / "installation.json"
+        insert(outer)
+        before = journal.read_bytes()
+        with self.assertRaisesRegex(ValueError, "Opposing Wrap directions"):
+            edit("set", element=outer, field=WRAP, value=1)
+        self.assertEqual(journal.read_bytes(), before)
+
+        # Earlier builds persisted the conflicting layout with two-pass rendering.
+        with patch("authoring.wrapped_axis_conflicts", return_value=set()):
+            edit("set", element=outer, field=WRAP, value=1)
+        legacy = journal.read_bytes()
+        self.assertEqual(validate_flow_tree(open_record(folder, identity)), {(outer, inner)})
+        self.assertEqual(journal.read_bytes(), legacy)
+        edit("set", element=outer, field="layout.gap", value=-2)
+        revision = open_record(folder, identity)["revision"]
+        edit("checkpoint-create", name="Earlier layout", expectedRevision=revision)
+        edit("set", element=inner, field=WRAP, value=0)
+        self.assertFalse(validate_flow_tree(open_record(folder, identity)))
+        edit("undo")
+        self.assertEqual(validate_flow_tree(open_record(folder, identity)), {(outer, inner)})
+        edit("redo")
+        self.assertFalse(validate_flow_tree(open_record(folder, identity)))
+        revision = open_record(folder, identity)["revision"]
+        edit("checkpoint-rollback", name="Earlier layout", expectedRevision=revision)
+        self.assertEqual(validate_flow_tree(open_record(folder, identity)), {(outer, inner)})
 
     def test_panel_size_limits_share_explicit_zero_and_protect_atomic_resizing(self):
         folder, edit = self.journal_fixture("panel")
@@ -3814,6 +4293,50 @@ class AuthoringTransactions(unittest.TestCase):
                  frame[1]*centre[0]+frame[3]*centre[1]+frame[5])
         self.assertAlmostEqual(point[0], 202)
         self.assertAlmostEqual(point[1], 70)
+
+    def test_rotation_keeps_flow_managed_children_in_their_authored_positions(self):
+        identity = "managed-child-rotation"
+        folder, edit = self.journal_fixture(identity)
+        parent = edit("insert", parent=MAIN, preset="container")["history"][-1]["element"]
+        children = [edit("insert", parent=parent, preset=preset)["history"][-1]["element"]
+                    for preset in ("image", "container")]
+        for child in children:
+            edit("set", element=child, field=X, value=28.25)
+            edit("set", element=child, field=Y, value=-10.75)
+        edit("set", element=parent, field="transform.rotation", value=19)
+        edit("set", element=parent, field="transform.flipX", value=1)
+        edit("set", element=parent, field="layout.flow", value=1)
+        before = open_record(folder, identity)
+        field = "transform.rotation"
+        transforms = {child: {"x": 28.25, "y": -10.75, "rotation": angle}
+                      for child, angle in zip(children, (90, -45))}
+
+        result = edit("rotate-selection", elements=children, transforms=transforms)
+        rotated = open_record(folder, identity)
+        self.assertEqual(result["revision"], before["revision"] + 1)
+        self.assertEqual(set(result["history"][-1]["owners"]), set(children))
+        self.assertEqual(rotated.get("hierarchy"), before.get("hierarchy"))
+        self.assertEqual(rotated["overrides"][parent], before["overrides"][parent])
+        for child in children:
+            self.assertEqual(rotated["overrides"][child],
+                             {**before["overrides"][child], field: transforms[child]["rotation"]})
+        for difference in (0, 0.001):
+            same_rotation = {child: {**pose, "rotation": pose["rotation"] + difference}
+                             for child, pose in transforms.items()}
+            self.assertEqual(edit("rotate-selection", elements=children, transforms=same_rotation)["revision"],
+                             result["revision"])
+
+        journal = folder / "installation.json"
+        unchanged = journal.read_bytes()
+        for bad_position in (29, True):
+            with self.assertRaises(ValueError):
+                edit("rotate-selection", elements=children,
+                     transforms={**transforms, children[1]: {**transforms[children[1]], "x": bad_position}})
+            self.assertEqual(journal.read_bytes(), unchanged)
+        edit("undo")
+        self.assertEqual(open_record(folder, identity)["overrides"], before["overrides"])
+        edit("redo")
+        self.assertEqual(open_record(folder, identity)["overrides"], rotated["overrides"])
 
     def test_container_surface_persists_and_resets_contextually(self):
         with tempfile.TemporaryDirectory() as temp, patch("authoring.discover", return_value={"languages": []}):
@@ -6968,7 +7491,7 @@ class AuthoringTransactions(unittest.TestCase):
             self.assertEqual(state["revision"], revision)
             self.assertEqual(state["overrides"][first]["text.scaleX"], 0.83)
 
-    def test_shared_image_anchors_and_size_limits(self):
+    def test_shared_image_constraints_and_size_limits(self):
         from authoring import LOGO
         backdrop = MAIN + "/backdrop/image"
         identity = "shared-layout-bounds"
@@ -6996,23 +7519,23 @@ class AuthoringTransactions(unittest.TestCase):
                 return edit("shared-set", design=design, field=field, value=value)
 
             minimum, maximum = "layout.minWidth", "layout.maxWidth"
-            for key in (minimum, maximum, "layout.anchorX", "layout.anchorY"):
+            for key in (minimum, maximum, "layout.constraintX", "layout.constraintY"):
                 self.assertNotIn(key, open_record(folder, identity)["sharedDesigns"][design]["baseline"])
             shared(minimum, 0)
             shared(maximum, 123.456)
             reject("Min Width", "shared-set", design=design, field=minimum, value=124)
-            reject("Reset", "shared-set", design=design, field="layout.anchorY", value=3)
-            shared("layout.anchorX", 2)
-            shared("layout.anchorY", 1)
+            reject("supported", "shared-set", design=design, field="layout.constraintY", value=5)
+            shared("layout.constraintX", 2)
+            shared("layout.constraintY", 1)
             edit("shared-apply", element=backdrop, design=design)
             edit("shared-apply", element=LOGO, design=design)
             placed, = edit("insert", parent=MAIN, preset="image", sharedDesign=design)["instances"]
             ui = edit("set", element=placed, field=WIDTH, value=120)
-            for field in (minimum, maximum, "layout.anchorX", "layout.anchorY"):
+            for field in (minimum, maximum, "layout.constraintX", "layout.constraintY"):
                 self.assertEqual(ui["sharedInherited"][backdrop][field], ui["sharedInherited"][placed][field])
             self.assertEqual(ui["originals"][backdrop][SIZING], CONTENT)
             reject("Fixed sizing", "set", element=backdrop, field=WIDTH, value=100)
-            for field in (minimum, maximum, "layout.anchorX", "layout.anchorY"):
+            for field in (minimum, maximum, "layout.constraintX", "layout.constraintY"):
                 self.assertIn(field, ui["sharedInherited"][placed])
             reject("size limits", "set", element=placed, field=WIDTH, value=124)
             reject("size limits", "resize", element=placed, box=dict(x=0, y=0, width=124, height=32))
@@ -7021,7 +7544,7 @@ class AuthoringTransactions(unittest.TestCase):
             owners = [LOGO, placed]
             def selected(command, field, **fields):
                 return edit(command, elements=owners, expectedRevision=revision, field=field, **fields)
-            selected("set", "layout.anchorX", value=1)
+            selected("set", "layout.constraintX", value=1)
             ui = selected("reset", minimum, resetTarget="baseline")
             self.assertTrue(all(minimum in ui["sharedBaseline"][key] for key in owners))
             shared(minimum, 20)
@@ -7311,7 +7834,7 @@ class AuthoringTransactions(unittest.TestCase):
             self.assertEqual(effective(state, second), (AUTOMATIC, 320, 219))
             self.assertEqual(effective(state, third), (AUTOMATIC, 320, 248))
             before = path.read_bytes()
-            for element, field, value in [(first, PLACEMENT, AUTOMATIC_Y), (second, Y, 10),
+            for element, field, value in [(first, PLACEMENT, 2), (second, Y, 10),
                                           (second, PLACEMENT, True), (second, PLACEMENT, 4)]:
                 with self.assertRaises(ValueError):
                     command("set", element, field, value=value)
@@ -7320,11 +7843,7 @@ class AuthoringTransactions(unittest.TestCase):
             self.assertEqual(state["revision"], 1)
             self.assertEqual(path.read_bytes(), before)
 
-            state = command("set", second, PLACEMENT, value=AUTOMATIC_Y)
-            self.assertEqual(effective(state, second), (AUTOMATIC_Y, 320, 219))
             state = command("move", second, position={"x":0, "y":219})
-            self.assertEqual(effective(state, second), (AUTOMATIC_Y, 0, 219))
-            state = command("set", second, PLACEMENT, value=EXPLICIT)
             self.assertEqual(effective(state, second), (EXPLICIT, 0, 219))
             state = command("set", second, Y, value=0)
             self.assertEqual(effective(state, second), (EXPLICIT, 0, 0))

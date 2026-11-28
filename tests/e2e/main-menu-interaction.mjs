@@ -21,6 +21,7 @@ const actions=()=>page.getByRole("region",{name:"Selected actions"})
 const canvas=()=>page.locator('canvas[aria-label="Main Menu Design canvas"][data-drawn="true"]')
 const field=(label,role="combobox",within=panel())=>within.getByRole(role,{name:label==="Default Selection"?"Default Focus Default Selection":label,exact:true})
 const rankInput=()=>panel().getByLabel("Focus Order",{exact:true})
+const directionsTrigger=()=>button(panel(),"Focus Directions")
 const option=label=>page.getByRole("option",{name:label,exact:true})
 const observe=(action,details={})=>evidence.checks.push({action,...details})
 const read=lease.store
@@ -50,6 +51,76 @@ async function inspect(id,query){
   await tree(id).click()
   await page.getByRole("tab",{name:"Properties",exact:true}).click()
   await panel().getByLabel("Search Properties").fill(query)
+}
+async function directionSummary(){
+  const id=await directionsTrigger().getAttribute("aria-describedby")
+  assert.ok(id,"Focus Directions describes its current values")
+  return (await panel().locator(`[id="${id}"]`).textContent()).trim()
+}
+async function auditDirectionArrangement(owners,checkWidths=false){
+  evidence.step="Check the Focus Directions arrangement"
+  const before=await lease.journal()
+  const heading=button(panel(),"Navigation"),trigger=directionsTrigger()
+  if(await heading.getAttribute("aria-expanded")==="false")await heading.click()
+  assert.equal(await trigger.getAttribute("aria-expanded"),"false")
+  assert.equal(await directionSummary(),"Automatic")
+  assert.equal(await field("Focusable","switch").isVisible(),true)
+  assert.equal(await rankInput().isVisible(),true)
+  for(const direction of directions)assert.equal(await field("Focus "+direction).isVisible(),false)
+  const section=panel().locator('[data-slot="accordion-item"]').filter({has:button(page,"Navigation")})
+  if(checkWidths)await section.screenshot({path:path.join(path.dirname(output),"focus-directions-collapsed.png")})
+
+  await trigger.press("Enter")
+  assert.equal(await trigger.getAttribute("aria-expanded"),"true")
+  const id=await trigger.getAttribute("aria-controls")
+  assert.ok(id,"Focus Directions controls its compound editor")
+  const editor=panel().locator(`[id="${id}"]`)
+  const rows=editor.locator('[data-property-id^="focus."]')
+  assert.deepEqual(await rows.evaluateAll(elements=>elements.map(element=>element.dataset.propertyId)),
+    directions.map(direction=>"focus."+direction.toLowerCase()))
+  for(const direction of directions)assert.equal((await field("Focus "+direction).innerText()).trim(),"Automatic")
+
+  async function resize(width){
+    const current=(await panel().boundingBox()).width
+    if(Math.abs(current-width)<=1)return
+    const handle=await page.getByRole("separator",{name:"Resize Properties pane"}).boundingBox()
+    const x=handle.x+handle.width/2,y=handle.y+handle.height/2
+    await page.mouse.move(x,y)
+    await page.mouse.down()
+    await page.mouse.move(x+current-width,y,{steps:8})
+    await page.mouse.up()
+    await until(async()=>Math.abs((await panel().boundingBox()).width-width)<=1,"Resize Navigation inspector to "+width)
+  }
+  const originalWidth=(await panel().boundingBox()).width
+  if(checkWidths)for(const width of [520,224]){
+    await resize(width)
+    const bounds=await Promise.all(directions.map(direction=>field("Focus "+direction).boundingBox()))
+    const [up,down,left,right]=bounds
+    const sameLine=(first,second)=>Math.abs(first.y-second.y)<=1 && first.x+first.width<=second.x+1
+    const nextLine=(first,second)=>first.y+first.height<=second.y+1 && Math.abs(first.x-second.x)<=1
+    assert.ok(width===520?sameLine(up,down) && sameLine(left,right) && nextLine(up,left):
+      nextLine(up,down) && nextLine(down,left) && nextLine(left,right),JSON.stringify({width,bounds}))
+    const overflow=await editor.evaluate(element=>element.scrollWidth-element.clientWidth)
+    assert.ok(overflow<=1,JSON.stringify({width,overflow}))
+    observe("Focus Directions reflows in the established field order",{owners,width,bounds,overflow})
+    await section.screenshot({path:path.join(path.dirname(output),`focus-directions-${width}.png`)})
+  }
+  await field("Focus Up").focus()
+  await page.keyboard.press("Escape")
+  assert.equal(await trigger.getAttribute("aria-expanded"),"false")
+  assert.equal(await trigger.evaluate(element=>element===document.activeElement),true)
+
+  if(checkWidths)await resize(520)
+  await panel().getByLabel("Search Properties").fill("focus.left")
+  await field("Focus Left").waitFor()
+  assert.deepEqual(await rows.evaluateAll(elements=>elements.map(element=>element.dataset.propertyId)),["focus.left"])
+  const match=await rows.boundingBox(),body=await editor.locator(".property-compound-fields").boundingBox()
+  assert.ok(Math.abs(match.x-body.x)<=1 && Math.abs(match.width-body.width)<=1,JSON.stringify({match,body}))
+  assert.equal(await trigger.getAttribute("aria-expanded"),"true")
+  if(checkWidths)await resize(originalWidth)
+  await panel().getByLabel("Search Properties").fill("")
+  assert.deepEqual(await lease.journal(),before)
+  observe("Focus Directions disclosure, Escape and exact field search preserve the journal",{owners,match,body})
 }
 async function transact(owner,label,operation,change=1){
   evidence.step=label
@@ -91,9 +162,11 @@ const expectVisible=(id,shown)=>until(async()=>{
   const ids=JSON.parse(await canvas().getAttribute("data-visible-rows")??"null")
   return ids?.includes(id)===shown
 },"Design visibility "+id)
-async function preview(){
+async function preview(enabled){
   await button(page,"View Options").click()
-  await page.getByRole("menuitemcheckbox",{name:"Interaction Preview",exact:true}).click()
+  const item=page.getByRole("menuitemcheckbox",{name:"Interaction Preview",exact:true})
+  if(enabled===undefined || (await item.getAttribute("aria-checked")==="true")!==enabled)await item.click()
+  else await item.press("Escape")
 }
 async function phase(label,alpha){
   await button(page,"View Options").click()
@@ -160,6 +233,8 @@ async function auditInteraction(){
   await canvas().waitFor()
   await expectOrder(originals)
   const clean=await read()
+  await inspect(start,"")
+  await auditDirectionArrangement([start],true)
   for(const [index,id] of originals.entries()){
     await tree(id).click()
     await page.getByRole("tab",{name:"Actions",exact:true}).click()
@@ -171,7 +246,7 @@ async function auditInteraction(){
   }
   assert.deepEqual(await read(),clean)
   await tree(main).click()
-  await preview()
+  await preview(true)
   await expectFocus(start)
   const startingFocus=await designRaster(page)
   await canvas().press("ArrowLeft")
@@ -189,7 +264,8 @@ async function auditInteraction(){
   await until(async()=>await tab(targets[1]).getAttribute("aria-selected")==="true","Enter opens Options Design")
   assert.deepEqual(await read(),clean)
   await tree(main).click()
-  await preview()
+  await preview(false)
+  await expectFocus()
   observe("Pointer selection and arrow traversal preview open only a Design document")
 
   for (const [index,id] of originals.entries()){
@@ -290,6 +366,7 @@ async function auditInteraction(){
   await until(async()=>await tab(targets[1]).getAttribute("aria-selected")==="true","authored Button opens Options Design")
   assert.deepEqual(await read(),boundPreview)
   await tree(main).click()
+  await preview(true)
   await expectFocus(authored)
   await inspect(authored,"Runtime Enabled")
   await toggle(authored,"Runtime Enabled")
@@ -309,6 +386,9 @@ async function auditInteraction(){
 
   await inspect(start,"Focus Right")
   await transact(start,"Route Right to Quit Game",()=>choose(field("Focus Right"),"Quit Game"))
+  assert.match(await directionSummary(),/Right/i)
+  await panel().getByLabel("Search Properties").fill("focus.left")
+  assert.match(await directionSummary(),/Right/i)
   await canvas().press("ArrowRight")
   await expectFocus(quit)
   await canvas().press("ArrowDown")
@@ -453,6 +533,8 @@ async function auditSelectionNavigation(){
     for(const id of ids)assert.equal(await tree(id).getAttribute("aria-selected"),"true")
   }
   const paint=async()=>JSON.parse(await canvas().getAttribute("data-visual-order"))
+  await select([start,options],"")
+  await auditDirectionArrangement([start,options])
   await select([start,options],"Navigation")
   assert.equal(await rankInput().getAttribute("placeholder"),"Mixed")
   for(const dir of directions)assert.equal((await field("Focus "+dir).innerText()).trim(),"Automatic")
@@ -663,6 +745,7 @@ async function auditSelectionNavigation(){
   assert.deepEqual(new Set(copyTargets.values()),new Set([options,quit]))
   await select(copies,"Focus Right")
   assert.equal((await field("Focus Right").innerText()).trim(),"Mixed")
+  assert.match(await directionSummary(),/Mixed/)
   await transact(copies,"Set Automatic over two copied neighbors",()=>choose(field("Focus Right"),"Automatic"))
   const copyReset=()=>button(panel(),"Reset Focus Right to Creation Defaults")
   await transact(copies,"Restore distinct copied neighbor baselines",()=>copyReset().click())

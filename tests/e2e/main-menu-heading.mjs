@@ -286,24 +286,17 @@ async function journey(){
   evidence.checks.push({id:"source-heading",owner,stock,dark,measured,anchor:{right:10,top:10}})
   for(const field of ["source.placement","source.bounds"]) observe(field,["control","effective-value"])
 
-  const beforeDisclosures=await record()
-  await search().fill("")
-  for(const [name,child,expected] of [["Font Scale","text.scaleY","X 1× · Y 2×"],["Pass Offset","header.passY","X -7 px · Y 7 px"]]){
-    const trigger=button(panel(),name)
-    if(await trigger.getAttribute("aria-expanded")==="true")await trigger.press("Enter")
-    assert.match(await trigger.innerText(),new RegExp(expected))
-    assert.equal(await row(child).count(),0)
-    await trigger.press("Space")
-    await row(child).waitFor({state:"visible"})
-    await trigger.press("Enter")
-    await search().fill(child)
-    await row(child).waitFor({state:"visible"})
-    assert.equal(await trigger.getAttribute("aria-expanded"),"true")
-    await search().fill("")
-    assert.equal(await trigger.getAttribute("aria-expanded"),"false")
-    evidence.checks.push({action:"Signed compound summary and child-ID search restore the previous disclosure",name,expected})
+  const beforePairSearch=await record()
+  for(const [name,fields] of [["Font Scale",["text.scaleX","text.scaleY"]],["Pass Offset",["header.passX","header.passY"]]]){
+    await search().fill(fields[1])
+    assert.equal(await button(panel(),name).count(),0)
+    for(const field of fields){
+      await row(field).waitFor({state:"visible"})
+      assert.equal(await row(field).evaluate(node=>node.parentElement.classList.contains("property-axes")),true)
+    }
+    evidence.checks.push({action:"Child-ID search reveals both directly editable numeric fields",name,fields})
   }
-  assert.deepEqual(await record(),beforeDisclosures)
+  assert.deepEqual(await record(),beforePairSearch)
 
   for(const [field,label,original,draft,value,invalid] of numbers){
     evidence.step=label+" draft"

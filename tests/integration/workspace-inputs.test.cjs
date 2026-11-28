@@ -14,6 +14,14 @@ const screens = [{id:main, name:"Main Menu", entries:rows.map(id=>({id}))}]
 const authored = {instances:{},sharedDesigns:{wording:{kind:"button-caption",fields:{},baseline:{}}}}
 const batch = JSON.stringify(rows)
 
+test("preview workspaces retain custom frame dimensions and recover unsupported values", () => {
+  const restore=previewSize=>restoreDocuments({tabs:[main],active:main,previewSize},screens,authored).previewSize
+  assert.equal(restore("ultrawide"),"ultrawide")
+  assert.deepEqual(restore({width:913,height:637,extra:true}),{width:913,height:637})
+  for(const invalid of [{width:4096,height:4096},{width:913,height:239},{width:913.2,height:637}])
+    assert.equal(restore(invalid),"standard")
+})
+
 test("navigation can identify the owners of an unfinished localized edit", () => {
   assert.deepEqual(draftSelection("text.literal@custom@locale@"+batch), {
     field:"text.literal@custom@locale",ids:rows,

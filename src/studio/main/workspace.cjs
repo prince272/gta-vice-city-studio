@@ -13,7 +13,7 @@ const audioLayout = require("../../../resources/catalogue/audio-settings.json")
 const settingBars = require("../../../resources/catalogue/setting-bars.json")
 const { owners: frontendImageOwners } = require("../../../resources/catalogue/frontend-image-resources.json")
 const menuAppearance = require("../../../resources/catalogue/main-menu-appearance.json")
-const previewSizes = require("../../../resources/catalogue/preview-sizes.json")
+const {readPreviewSize} = require("../../core/preview-frame.ts")
 const {draftSelection} = require("../../core/workspace-drafts.ts")
 const {supportsLayoutExpression,geometryDraftLimit} = require("../../core/number-format.ts")
 const {outroScreen,outroParts,outroPaintProperty} = require("../../core/outro-stage.ts")
@@ -433,7 +433,7 @@ function restoreDocuments(saved, screens, authored) {
       if(authored.captionOriginals?.[id])restoreCaptionDrafts(owner,id+"/")
     }
   }
-  const previewSize=typeof saved?.previewSize==="string" && Object.hasOwn(previewSizes,saved.previewSize)?saved.previewSize:"standard"
+  const previewSize=readPreviewSize(saved?.previewSize)
   return {tabs,active,selection,...(tabScrollLeft && {tabScrollLeft}),...(inspectingScreen && {inspectingScreen:true}),selectionBatch,elementsExpanded,numericDrafts,previewSize}
 }
 module.exports = {restoreDocuments,validCamera,cameraValues,restoreCameras}

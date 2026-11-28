@@ -4,7 +4,12 @@ const fs = require("node:fs/promises")
 const { randomBytes } = require("node:crypto")
 const { pipeline } = require("node:stream/promises")
 const fields=require("../../../resources/catalogue/main-menu-fields.json")
+const {imageGeometry:{sizeLimits}}=require("../../../resources/catalogue/main-menu-appearance.json")
+const {readStockConstraintBasis,resolveConstraintBox,stockLogoConstraintBox}=require("../../core/layout-constraints.ts")
 const {runtimeEntries,gameRevision} = require("./guest/wire.ts")
+
+const mainScreen="MENUPAGE_START_MENU",mainLogo=mainScreen+"/image/vc_logo"
+const originalLogo=Object.fromEntries(["x","y","width","height"].map(key=>[key,fields[mainLogo]["layout."+key].original]))
 
 const headers = {
   "Cross-Origin-Opener-Policy": "same-origin",
@@ -24,6 +29,21 @@ function extent(value, size) {
   const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1
   if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end) return null
   return { start, end, status: 206 }
+}
+
+function logoRevision(data,preview){
+  const values={...data.originals?.[mainLogo],...data.sharedInherited?.[mainLogo],...data.overrides[mainLogo]}
+  const number=key=>values[key]??fields[mainLogo][key]?.original??sizeLimits[key]?.original
+  const logoX=number("layout.x"),logoY=number("layout.y")
+  const source={x:logoX,y:logoY,width:number("layout.width"),height:number("layout.height")}
+  const parent=data.hierarchy?.parents?.[mainLogo]??mainScreen
+  if(parent!==mainScreen)return {logoX,logoY}
+  const limits={min:{width:number("layout.minWidth"),height:number("layout.minHeight")},
+    max:{width:number("layout.maxWidth"),height:number("layout.maxHeight")}}
+  const {authored,referenceParent,modes}=readStockConstraintBasis(values,source,stockLogoConstraintBox(source,originalLogo))
+  const box=resolveConstraintBox(authored,referenceParent,preview,modes,limits)
+  const logoLayout={horizontal:{start:box.x,extent:box.width},vertical:{start:box.y,extent:box.height}}
+  return {logoX,logoY,logoLayout}
 }
 
 async function openHost({ base, manifest, workspace }) {
@@ -57,13 +77,12 @@ async function openHost({ base, manifest, workspace }) {
       if (key === "revision") {
         const data = manifest.authored
         const effective=(id,key)=>data.overrides[id]?.[key]??fields[id][key].original
-        const logo="MENUPAGE_START_MENU/image/vc_logo"
         const mainRows=[0,1,2].map(slot=>{
-          const id="MENUPAGE_START_MENU/entry/"+slot
+          const id=mainScreen+"/entry/"+slot
           return {x:effective(id,"layout.x"),y:effective(id,"layout.y"),scale:effective(id,"text.scaleX")}
         })
         const revision=gameRevision({
-          revision:data.runtimeRevision??data.revision,preview:manifest.preview,logoX:effective(logo,"layout.x"),logoY:effective(logo,"layout.y"),
+          revision:data.runtimeRevision??data.revision,preview:manifest.preview,...logoRevision(data,manifest.preview),
           mainRows,
         })
         res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(revision))

@@ -1,5 +1,5 @@
 {
-  "specification": "e255a323a992e0367e32fd607b0b372a48ec1c4f4e3d4b1646ce231dbf686fd3",
+  "specification": "7783c331cf2fc77567e50cf9a8913ed7371af033a6b7d43d6aea1206928cfed4",
   "source": "Prompt.md (one-based lines; full rows/sections define applicability and expected result)",
   "targets": {
     "A": "Windows Electron Studio, isolated Design and embedded adapted reVC",
@@ -9688,7 +9688,9 @@
         "src/studio/renderer/canvas-layers.tsx"
       ],
       "tests": [
+        "tests/integration/container-layout.test.mjs",
         "tests/integration/test_authoring.py",
+        "tests/e2e/container-flow.mjs",
         "tests/e2e/document-insertion.mjs"
       ],
       "evidence": [],
@@ -10922,9 +10924,9 @@
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test."
     },
-    "A/field/layout.anchorX": {
+    "A/field/layout.constraintX": {
       "gate": "A",
-      "name": "layout.anchorX",
+      "name": "layout.constraintX",
       "source": [
         4141
       ],
@@ -10943,9 +10945,9 @@
         "outcome": "Unmapped"
       }
     },
-    "B/field/layout.anchorX": {
+    "B/field/layout.constraintX": {
       "gate": "B",
-      "name": "layout.anchorX",
+      "name": "layout.constraintX",
       "source": [
         4141
       ],
@@ -10958,9 +10960,9 @@
       "result": "Not Run",
       "next": "Map each applicable assertion to its consumer and executable test."
     },
-    "A/field/layout.anchorY": {
+    "A/field/layout.constraintY": {
       "gate": "A",
-      "name": "layout.anchorY",
+      "name": "layout.constraintY",
       "source": [
         4142
       ],
@@ -10979,9 +10981,9 @@
         "outcome": "Unmapped"
       }
     },
-    "B/field/layout.anchorY": {
+    "B/field/layout.constraintY": {
       "gate": "B",
-      "name": "layout.anchorY",
+      "name": "layout.constraintY",
       "source": [
         4142
       ],

@@ -121,13 +121,12 @@ async function sample(id) {
   return page.locator('.design-selection[data-owner="' + id + '"]').evaluate(outline => {
     const canvas = document.querySelector("canvas.design-surface")
     const rect = canvas.getBoundingClientRect(), box = outline.getBoundingClientRect()
-    const scale = canvas.height * Number(canvas.dataset.zoom)
     const px = (box.left - rect.left + box.width / 2) * canvas.width / rect.width
     const py = (box.top - rect.top + box.height / 2) * canvas.height / rect.height
     return {
-      x:320 + (box.left - rect.left - rect.width / 2) * 480 / scale,
-      y:(box.top - rect.top) * 448 / scale,
-      width:box.width * 480 / scale, height:box.height * 448 / scale,
+      x:(box.left - rect.left) * canvas.width / rect.width,
+      y:(box.top - rect.top) * canvas.height / rect.height,
+      width:box.width * canvas.width / rect.width, height:box.height * canvas.height / rect.height,
       rgba:Array.from(canvas.getContext("2d").getImageData(Math.floor(px), Math.floor(py), 1, 1).data),
     }
   })
@@ -246,7 +245,7 @@ async function anchoredGeometry(fixture, positions, parentHeight, label) {
   assert.equal(await input("Width").inputValue(), "160")
   assert.equal((await input("Height").textContent()).trim(), expectedNumber(parentHeight))
   assert.equal(await choiceText(input("Width Policy")), "Fixed")
-  assert.equal(await choiceText(input("Height Policy")), "Hug")
+  assert.equal(await choiceText(input("Height Policy")), "Hug Contents")
   await geometry(fixture, positions, label)
   evidence.checks.at(-1).measuredParent = parent
 }
@@ -324,7 +323,7 @@ async function anchoredColumn() {
   }
   const fixture = {parent, children, x, y, childSizes}
   await choose(parent, "layout.flow", "Flow", "Column", 1)
-  await axisPolicy(parent, "Height", "Hug", 0)
+  await axisPolicy(parent, "Height", "Hug Contents", 0)
   await choose(parent, "layout.childAlignment", "Child Alignment", "Top Right", 2)
   await openPadding(parent)
   await paddingMode("Sides").click()
@@ -389,18 +388,18 @@ async function flow(fixture) {
   await choose(parent, "layout.flow", "Flow", "Column", 1)
   await choose(parent, "layout.childAlignment", "Child Alignment", "Top Left", 0)
   await setNumber(parent, "layout.gap", "Gap", 6.126, 6.13)
-  await reject(parent, "Gap", "-1")
+  await reject(parent, "Gap", "-Infinity")
   const column = [[0, 0], [0, 26.13], [0, 52.26]]
   await geometry(fixture, column, "Column uses one fixed gap between ordered children")
   await choose(parent, "layout.flow", "Flow", "Row", 2)
   const row = [[0, 0], [46.13, 0], [92.26, 0]]
   await geometry(fixture, row, "Row uses horizontal gaps")
-  await select(children[1], "Absolute")
+  await select(children[1], "Ignore Auto Layout")
   await commit("Keep the middle child's explicit position", "set", () =>
-    props().getByRole("switch", {name:"Absolute", exact:true}).press("Space"), [children[1]])
+    props().getByRole("switch", {name:"Ignore Auto Layout", exact:true}).press("Space"), [children[1]])
   await geometry(fixture, [[0, 0], free[1], [46.13, 0]], "Absolute child keeps its free coordinates outside the row spacing calculation")
-  await select(children[1], "Absolute")
-  await commit("Restore flow participation", "reset", () => button(props(), "Reset Absolute to Creation Defaults").click(), [children[1]])
+  await select(children[1], "Ignore Auto Layout")
+  await commit("Restore flow participation", "reset", () => button(props(), "Reset Ignore Auto Layout to Creation Defaults").click(), [children[1]])
   await geometry(fixture, row, "Restored middle child participates in the row")
   await select(children[2], "Visual Order")
   const order = input("Visual Order")
@@ -435,30 +434,98 @@ async function flow(fixture) {
   assert.equal(await designRaster(page), initial)
 }
 
+const wrappedColumn = [[0, 0], [0, 45], [47, 0]]
+
+async function wrap(fixture) {
+  const {parent} = fixture
+  await select(parent, "Wrap")
+  assert.equal(await props().getByRole("switch", {name:"Wrap", exact:true}).count(), 0)
+  await choose(parent, "layout.flow", "Flow", "Row", 2)
+  await setNumber(parent, "layout.gap", "Gap", -8)
+  await geometry(fixture, [[0, 0], [32, 0], [64, 0]], "Signed gap overlaps the participating layout boxes")
+  await setNumber(parent, "layout.gap", "Gap", 25)
+  await select(parent, "Wrap")
+  const control = props().getByRole("switch", {name:"Wrap", exact:true})
+  assert.equal(await control.getAttribute("aria-checked"), "false")
+  assert.equal(await input("Wrap Gap").count(), 0)
+  const enabled = await commit("Enable Wrap via the keyboard", "set", () => control.press("Space"), [parent])
+  assert.equal(enabled.overrides[parent]["layout.wrap"], 1)
+  await setNumber(parent, "layout.wrapGap", "Wrap Gap", 7)
+  await reject(parent, "Wrap Gap", "-1")
+  await geometry(fixture, [[0, 0], [65, 0], [0, 27]], "Row Wrap starts a new line at the configured cross gap")
+  const beforeColumn = (await lease.store()).overrides
+  await choose(parent, "layout.flow", "Flow", "Column", 1)
+  await geometry(fixture, wrappedColumn, "Column Wrap starts a new column at the configured cross gap")
+  const undone = await commit("Undo the direction change with Wrap enabled", "set", () => button(page, "Undo").click(), [parent], -1)
+  assert.deepEqual(undone.overrides, beforeColumn)
+  await geometry(fixture, [[0, 0], [65, 0], [0, 27]], "Undo restores the wrapped row")
+  await commit("Redo the wrapped column", "set", () => button(page, "Redo").click(), [parent])
+  await select(parent, "Wrap")
+  const beforeReset = (await lease.store()).overrides
+  await commit("Reset Wrap to its creation default", "reset", () =>
+    button(props(), "Reset Wrap to Creation Defaults").click(), [parent])
+  await search("Wrap Gap")
+  assert.equal(await input("Wrap Gap").count(), 0)
+  const undoReset = await commit("Undo Wrap Reset", "reset", () => button(page, "Undo").click(), [parent], -1)
+  assert.deepEqual(undoReset.overrides, beforeReset)
+  await geometry(fixture, wrappedColumn, "Undo Reset restores the wrapped column")
+}
+
+async function nestedWrap(fixture) {
+  const child = await insert(fixture.parent, "Container")
+  for (let index = 0; index < 3; index++) {
+    const item = await insert(child, "Container")
+    await setNumber(item, "layout.width", "Width", 60)
+    await setNumber(item, "layout.height", "Height", 10)
+  }
+  await choose(child, "layout.flow", "Flow", "Row", 2)
+  await axisPolicy(child, "Width", "Fill Container", 2)
+  await axisPolicy(child, "Height", "Hug Contents", 0)
+  await setNumber(child, "layout.gap", "Gap", 10)
+  await select(child, "Wrap")
+  await commit("Enable Wrap on the nested Fill-width Row", "set", () =>
+    props().getByRole("switch", {name:"Wrap", exact:true}).press("Space"), [child])
+  await setNumber(child, "layout.wrapGap", "Wrap Gap", 7)
+  await select(child, "Visual Order")
+  await commit("Move the nested Row before the second Column child", "hierarchy", async () => {
+    const order = input("Visual Order")
+    await order.fill("1")
+    await order.press("Enter")
+  }, [])
+  const parent = await sample(fixture.parent), nested = await sample(child), following = await sample(fixture.children[1])
+  assertBox(parent, [fixture.x, fixture.y, 160, 111], "Hug parent measures the allocated Row")
+  assertBox(nested, [fixture.x + 8, fixture.y + 35, 136, 27], "Nested Row wraps after its Fill allocation")
+  assertBox(following, [fixture.x + 84, fixture.y + 72, 60, 30], "Following child uses the resolved height")
+  evidence.checks.push({action:"Nested Wrap resolves Fill before sizing the Hug parent and placing the following child",
+    owner:fixture.parent, child, parent, nested, following})
+}
+
 try {
   await launch()
   await chooseZoom(page, 75)
   const focus = await canvas().getAttribute("data-focus-order")
-  const containers = []
   const fixture = await build("Container", 56, 265)
-  containers.push(fixture)
   await flow(fixture)
+  await wrap(fixture)
   assert.equal(await canvas().getAttribute("data-focus-order"), focus)
   const anchored = await anchoredColumn()
   assert.equal(await canvas().getAttribute("data-focus-order"), focus)
   const finalRaster = await designRaster(page), bytes = await lease.journal()
   await editor.close()
   await launch()
-  for (const fixture of containers) {
-    await expand(fixture.parent)
-    await geometry(fixture, free, "Reopened free placement and identity")
-  }
+  await expand(fixture.parent)
+  await geometry(fixture, wrappedColumn, "Reopened the wrapped column with the same child identities")
+  await select(fixture.parent, "Wrap")
+  assert.equal(await props().getByRole("switch", {name:"Wrap", exact:true}).getAttribute("aria-checked"), "true")
+  assert.equal(await input("Wrap Gap").inputValue(), "7")
   await expand(anchored.parent)
   await anchoredGeometry(anchored, [[104, 5], [84, 35]], 74, "Reopened the Prompt fixture with both original child identities")
   await paddingViews(anchored, [8, 5, 16, 9])
   assert.equal(await canvas().getAttribute("data-focus-order"), focus)
   assert.deepEqual(await lease.journal(), bytes)
   assert.equal(await designRaster(page), finalRaster)
+  await nestedWrap(anchored)
+  assert.equal(await canvas().getAttribute("data-focus-order"), focus)
   evidence.outcome = "Passed"
 } catch (error) {
   evidence.error = String(error.stack ?? error)

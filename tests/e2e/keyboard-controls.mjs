@@ -59,9 +59,49 @@ async function inventory(classic){
   assert.equal(observed.filter(item=>!["unused","combo"].includes(item.action)).length,classic?41:34)
   evidence.checks.push({method:classic?"Classic":"Standard",observed})
 }
+async function backPlacement(){
+  const baseline=await lease.journal()
+  const group=button(props(),"Back Placement")
+  const right=props().getByLabel("Back Right Inset",{exact:true}),bottom=props().getByLabel("Back Bottom Inset",{exact:true})
+  const search=props().getByLabel("Search Properties")
+  async function resize(width){
+    const current=(await props().boundingBox()).width
+    if(Math.abs(current-width)<=1)return
+    const handle=await page.getByRole("separator",{name:"Resize Properties pane"}).boundingBox()
+    const x=handle.x+handle.width/2,y=handle.y+handle.height/2
+    await page.mouse.move(x,y)
+    await page.mouse.down()
+    await page.mouse.move(x+current-width,y,{steps:8})
+    await page.mouse.up()
+    await until(async()=>Math.abs((await props().boundingBox()).width-width)<=1,"Resize the keyboard properties")
+  }
+  const originalWidth=(await props().boundingBox()).width
+  assert.equal(await group.count(),0)
+  assert.equal(await right.inputValue(),"35")
+  assert.equal(await bottom.inputValue(),"82")
+  const boxes=[]
+  for(const width of [520,224]){
+    await resize(width)
+    const [r,b]=await Promise.all([right.boundingBox(),bottom.boundingBox()])
+    assert.ok(r && b)
+    if(width===520)assert.ok(Math.abs(r.y-b.y)<=1 && r.x+r.width<b.x)
+    else assert.ok(Math.abs(r.x-b.x)<=1 && r.y+r.height<b.y)
+    boxes.push({width,right:r,bottom:b})
+  }
+  await search.fill("Back Placement")
+  await right.waitFor();await bottom.waitFor()
+  await search.fill("sp.bindings.backBottom")
+  await bottom.waitFor();await right.waitFor({state:"hidden"})
+  await search.fill("")
+  await resize(originalWidth)
+  assert.deepEqual(await lease.journal(),baseline)
+  evidence.checks.push({action:"Group Back Placement, reflow its fields and find one inset without writing",owner:table,boxes})
+}
 try{
-  evidence.step="Open the stopped table and adjust column geometry"
+  evidence.step="Check the Back Placement layout before authoring"
   await connect()
+  await backPlacement()
+  evidence.step="Adjust column geometry"
   const baseline=await lease.store(),original=await designRaster(page)
   const field="sp.bindings.columnWidth",label="Binding Column Width"
   const input=props().getByLabel(label,{exact:true})
@@ -72,7 +112,7 @@ try{
   await input.press("Escape")
   await input.fill("178.125")
   await input.press("Enter")
-  const authored=await until(async()=>{const s=await lease.store();return s.overrides[table]?.[field]===178.125 && s},"Retain full column width")
+  const authored=await until(async()=>{const s=await lease.store();return s.overrides[table]?.[field]===178.13 && s},"Save the column width at two-decimal precision")
   const edited=await until(async()=>{const r=await designRaster(page);return r!==original && r},"Paint edited selection width")
   await editor.close()
   await connect()

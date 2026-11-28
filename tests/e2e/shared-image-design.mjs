@@ -145,7 +145,12 @@ async function sharedMapping(design,linked,baseline){
   }
   await transaction("Restore per-image source addressing","shared-reset",()=>button(page,"Reset Texture Addressing to Creation Defaults").click())
   await same(baseline,"Reset preserves the original sampler on each image")
-  await button(page,"Crop Size").click()
+  for(const label of ["Crop Origin","Crop Size"])assert.equal(await button(page,label).count(),0)
+  for(const label of ["Crop X","Crop Y","Crop Width","Crop Height"]){
+    const input=field(label)
+    await input.waitFor()
+    assert.equal(await input.evaluate(node=>node.closest(".property-compound-body")===null),true)
+  }
   async function crop(label,key,value){
     const input=field(label),pixels=await raster(),bytes=await lease.journal()
     await input.fill(String(value))
@@ -161,7 +166,6 @@ async function sharedMapping(design,linked,baseline){
   await field("Crop Width").press("Escape")
   await crop("Crop Width","image.cropWidth",128)
   await crop("Crop Height","image.cropHeight",96)
-  await button(page,"Crop Origin").click()
   await crop("Crop X","image.cropX",32)
   await crop("Crop Y","image.cropY",24)
   for(const label of ["Crop X","Crop Y","Crop Width","Crop Height"]){
@@ -174,43 +178,57 @@ async function sharedBounds(design,linked){
   await select(logo)
   const canvas=page.locator("canvas.design-surface")
   const box=async()=>JSON.parse(await canvas.getAttribute("data-logo-bounds"))
+  const logoOrigin=async()=>JSON.parse(await canvas.getAttribute("data-logo-origin"))
   const sizing=async(w,h)=>{
     await button(page,"Preview Size").click()
     await page.getByRole("menuitemradio",{name:`${w} × ${h}`,exact:true}).click()
     await until(async()=>await canvas.getAttribute("data-raster")===`${w}x${h}`,"Apply preview size")
   }
   const savedViewport=(await canvas.getAttribute("data-raster")).split("x").map(Number)
-  const initial=await lease.store(), geometry=await box()
+  await sizing(800,600)
+  const initial=await lease.store(), geometry=await box(), calibrated=await logoOrigin()
   await button(page,"Edit Shared").click()
-  for(const [key,axis,w,h,options] of [
-    ["layout.anchorX","x",1280,720,["Left","Center","Right"]],
-    ["layout.anchorY","y",800,600,["Top","Middle","Bottom"]],
+  for(const [key,axis,direction,w,h,options] of [
+    ["layout.constraintX","x","Horizontal",1280,720,["Left","Center","Right","Left and right","Scale"]],
+    ["layout.constraintY","y","Vertical",1280,720,["Top","Center","Bottom","Top and bottom","Scale"]],
   ]){
     await sizing(w,h)
-    const pixels=await raster(), extent=axis==="x"?w:h, reference=axis==="x"?640:448, scale=Math.min(w/640,h/448)
+    const pixels=await raster(), extent=axis==="x"?w:h, reference=axis==="x"?800:600
+    const control=page.locator(`[data-property-id="${key}"]`).getByRole("combobox")
+    const diagram=page.getByRole("group",{name:"Constraint diagram",exact:true})
+    const origin=async()=>(await logoOrigin())[axis]
+    assert.equal(await control.locator('[data-slot="select-value"]').innerText(),options[0])
+    assert.equal(await diagram.getAttribute(`data-constraint-${direction.toLowerCase()}`),"0")
+    await until(async()=>Math.abs(await origin()-calibrated[axis])<0.002,"Keep the default margin")
     for(const [value,option] of options.entries()){
-      const strip=page.locator(`[data-property-id="${key}"]`)
-      const state=await transaction("Anchor linked images to "+option,"shared-set",()=>button(strip,option).press("Space"))
+      if(value===0)continue
+      await sizing(800,600)
+      const target=value===1?`${direction} center`:value===2?option:undefined
+      const state=await transaction(`Set ${direction.toLowerCase()} constraint to ${option}`,"shared-set",()=>
+        target?button(diagram,target).press("Space"):selectChoice(`${direction} Constraint`,option))
       assert.equal(state.sharedDesigns[design].fields[key],value)
-      const expected=geometry[axis]*scale+(extent-reference*scale)*value/2
-      await until(async()=>Math.abs(JSON.parse(await canvas.getAttribute("data-logo-origin"))[axis]-expected)<0.002,
-        "Project the source logo with "+option)
-      assert.deepEqual(await box(),geometry)
+      assert.equal(await control.locator('[data-slot="select-value"]').innerText(),option)
+      assert.equal(await diagram.getAttribute(`data-constraint-${direction.toLowerCase()}`),String(value))
+      await until(async()=>Math.abs(await origin()-calibrated[axis])<0.002,"Keep the logo position at its reference size")
+      await sizing(w,h)
+      const expected=value===4?calibrated[axis]*extent/reference:calibrated[axis]+(value===1?(extent-reference)/2:value===2?extent-reference:0)
+      await until(async()=>Math.abs(await origin()-expected)<0.002,"Resolve the source logo with "+option)
       recordInherited(state,design,[logo,linked],key,["Saved "+option+" on the definition",
-        "Both image links remained inherited","Observed the projected logo origin at "+w+" × "+h])
+        "Both images inherit the same mode","Observed the resolved logo origin at "+w+" × "+h])
     }
-    const reset=await transaction("Restore each image anchor","shared-reset",()=>button(page,
-      "Reset "+(axis==="x"?"Horizontal":"Vertical")+" Anchor to Creation Defaults").click())
-    assert.equal(reset.sharedDesigns[design].fields[key],undefined)
-    await same(pixels,"The source anchor and the creation anchor are restored")
+    const reset=await transaction(`Restore the ${direction.toLowerCase()} constraint`,"reset-constraints",()=>
+      button(page,"Reset constraints").click())
+    for(const axisField of ["layout.constraintX","layout.constraintY"])assert.equal(reset.sharedDesigns[design].fields[axisField],undefined)
+    await same(pixels,"The original image layouts are restored")
   }
   await sizing(...savedViewport)
-  await button(page,"Minimum Size").click()
-  await button(page,"Maximum Size").click()
+  for(const label of ["Minimum Size","Maximum Size"])assert.equal(await button(page,label).count(),0)
   const inputs=[["layout.minWidth","Min Width",0],["layout.minHeight","Min Height",30],
     ["layout.maxWidth","Max Width",145.46],["layout.maxHeight","Max Height",151.75]]
   for(const [key,label,value] of inputs){
     const input=field(label)
+    await input.waitFor()
+    assert.equal(await input.evaluate(node=>node.closest(".property-compound-body")===null),true)
     assert.equal(await input.getAttribute("placeholder"),"Unset")
     await input.fill(String(value))
     const state=await transaction("Set shared "+label,"shared-set",()=>input.press("Enter"))
@@ -264,7 +282,6 @@ async function sharedBounds(design,linked){
   assert.equal(await minimumWidth().inputValue(),"0")
   await select(linked)
   await button(page,"Edit Shared").click()
-  for(const group of ["Minimum Size","Maximum Size"])await button(page,group).click()
   for(const [key,label] of inputs){
     const state=await transaction("Reset shared "+label,"shared-reset",()=>button(page,"Reset "+label+" to Creation Defaults").click())
     assert.equal(state.sharedDesigns[design].fields[key],undefined)
@@ -509,6 +526,7 @@ async function sharedEffects(design,linked){
   await same(fitted,"Both linked images return to their own sampling coordinates")
   await search().fill("Crop Width")
   const crop=field("Crop Width")
+  assert.equal(await crop.evaluate(node=>node.closest(".property-compound-body")===null),true)
   assert.equal(await crop.getAttribute("placeholder"),"Mixed")
   await crop.fill("128")
   const cropped=await changed(fitted,"Selected crop previews both source regions")
@@ -569,12 +587,14 @@ async function cursorPartJourney(){
     for(const [owner,group,fields] of projections){
       await select(owner)
       await search().fill(fields[1])
-      const pair=button(page,group)
-      await until(async()=>await pair.getAttribute("aria-expanded")==="true","Search reveals "+group)
-      const panel=properties().locator(".property-compound-body:visible")
-      const shown=await panel.locator("[data-property-id]").evaluateAll(nodes=>nodes.map(node=>node.dataset.propertyId))
+      assert.equal(await button(page,group).count(),0)
+      const first=properties().locator(`[data-property-id="${fields[0]}"]`)
+      await first.waitFor()
+      const pair=first.locator("xpath=..")
+      assert.ok((await pair.getAttribute("class")).split(/\s+/).includes("property-axes"))
+      const shown=await pair.locator("[data-property-id]").evaluateAll(nodes=>nodes.map(node=>node.dataset.propertyId))
       assert.deepEqual(shown,fields)
-      assert.equal(await panel.getByRole("textbox").count(),2)
+      assert.equal(await pair.getByRole("textbox").count(),2)
       evidence.checks.push({id:"cursor-geometry-projection",owner,scope:"instance",group,fields:shown})
     }
     await select(sprite)
@@ -625,30 +645,26 @@ async function cursorPartJourney(){
       },"Paint the shadow at "+xOffset+", "+yOffset+" with the source pointer fixed")
     }
     async function sharedPair(){
-      const pair=button(page,"Shadow Offset")
-      if(await pair.getAttribute("aria-expanded")!=="true")await pair.click()
+      assert.equal(await button(page,"Shadow Offset").count(),0)
+      await field(xLabel).waitFor()
+      await field(yLabel).waitFor()
+      for(const label of [xLabel,yLabel])assert.equal(await field(label).evaluate(node=>
+        node.closest("[data-property-id]").parentElement.classList.contains("property-axes")),true)
     }
     async function number(label,value){
       await field(label).fill(value)
       await field(label).press("Enter")
     }
-    evidence.step="Read the closed shared offset, search for either child and exercise its disclosure"
+    evidence.step="Read the direct shared offsets, search by one axis, and verify responsive editing"
     const sharedPanel=page.getByRole("region",{name:"Shared Design Properties"})
     const query=sharedPanel.getByLabel("Search Properties")
-    const disclosure=button(page,"Shadow Offset")
     const untouched=await lease.journal()
-    assert.equal(await disclosure.getAttribute("aria-expanded"),"false")
-    assert.equal(await disclosure.locator(".property-summary").innerText(),"X 60 px · Y 3 px")
+    await sharedPair()
     await query.fill(yLabel)
     assert.equal(await field(yLabel).isVisible(),true)
     assert.equal(await sharedPanel.getByRole("combobox",{name:"Mask",exact:true}).count(),0)
     await query.fill("")
-    await until(async()=>await disclosure.getAttribute("aria-expanded")==="false","Restore the closed offset")
-    await disclosure.press("Space")
-    await field(xLabel).press("Escape")
-    await until(async()=>await disclosure.evaluate(node=>node===document.activeElement) &&
-      await disclosure.getAttribute("aria-expanded")==="false","Escape returns focus to the offset disclosure")
-    await disclosure.press("Enter")
+    await sharedPair()
     assert.equal(await field(xLabel).inputValue(),"60")
     assert.equal(await field(yLabel).inputValue(),"3")
     assert.equal(await sharedPanel.locator(`[data-property-id="${x}"]`).getAttribute("data-origin"),"Instance Value")
@@ -683,7 +699,6 @@ async function cursorPartJourney(){
     const narrow=await measure()
     assert.ok(narrow.second.y>=narrow.first.y+narrow.first.height-1 &&
       Math.abs(narrow.first.x-narrow.second.x)<=1,JSON.stringify(narrow))
-    await disclosure.click()
     await sharedPair()
     assert.equal(await field(yLabel).inputValue(),"-16384.01")
     assert.equal(await field(yLabel).getAttribute("aria-invalid"),"true")
@@ -691,8 +706,8 @@ async function cursorPartJourney(){
     await field(yLabel).press("Escape")
     await position(60,3)
     assert.deepEqual(await lease.journal(),untouched)
-    evidence.checks.push({id:"cursor-offset-disclosure",owner:shadow,scope:"shared-definition",
-      ordinary,narrow,searchByChild:true,focusReturned:true,invalidDraftRetained:true,authoredWrites:0})
+    evidence.checks.push({id:"cursor-offset-editors",owner:shadow,scope:"shared-definition",
+      ordinary,narrow,searchByChild:true,invalidDraftRetained:true,authoredWrites:0})
     await field(yLabel).fill("-7.555")
     await position(60,-7.56)
     assert.deepEqual(await lease.journal(),untouched)
@@ -702,13 +717,10 @@ async function cursorPartJourney(){
     assert.equal(first.sharedDesigns[design].fields[x],45.13)
     assert.equal(first.overrides[shadow][x],60)
     await position(60,3)
-    await disclosure.click()
-    const offsets=disclosure.locator("[data-summary-value]")
-    assert.equal(await offsets.nth(0).getAttribute("data-modified"),"true")
-    assert.equal(await offsets.nth(1).getAttribute("data-modified"),"false")
-    assert.equal(await offsets.nth(0).evaluate(node=>getComputedStyle(node).fontWeight),"700")
-    assert.equal(await offsets.nth(1).evaluate(node=>getComputedStyle(node).fontWeight),"400")
-    await disclosure.click()
+    assert.equal(await sharedPanel.locator(`[data-property-id="${x}"]`).getAttribute("data-modified"),"true")
+    assert.equal(await sharedPanel.locator(`[data-property-id="${y}"]`).getAttribute("data-modified"),"false")
+    assert.equal(await field(xLabel).evaluate(node=>getComputedStyle(node).fontWeight),"700")
+    assert.equal(await field(yLabel).evaluate(node=>getComputedStyle(node).fontWeight),"400")
     const second=await transaction("Set shared Y with signed two-decimal precision","shared-set",()=>number(yLabel,"-7.555"))
     assert.equal(second.sharedDesigns[design].fields[y],-7.56)
     await position(60,-7.56)

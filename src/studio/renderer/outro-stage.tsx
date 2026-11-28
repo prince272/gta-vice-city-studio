@@ -1,5 +1,6 @@
 import {SourceCanvas} from "./canvas-layers"
 import {useEffect,useRef,useState} from "react"
+import {useSourcePanCursor} from "./pan-surface"
 import type {CanvasView} from "../../core/menu-document"
 import {tintImage} from "../../designer/menu-image"
 import type {AppearanceValues,Rgba8} from "../../core/menu-appearance"
@@ -26,7 +27,14 @@ export function OutroDesignCanvas({identity,preview,view,zoom,alpha,selected,col
   const [art,setArt]=useState<ImageBitmap|OffscreenCanvas>()
   const metadata=frontendImages[image as ImageId]
   const [error,setError]=useState("")
-  const [pan,setPan]=useState<{x:number;y:number;dx:number;dy:number}>()
+  const [pan,setPan]=useState<{pointer:number;x:number;y:number;dx:number;dy:number}>()
+  const pointer=pan?.pointer
+  function cancelPan(){
+    const canvas=surface.current
+    if(pointer!==undefined && canvas?.hasPointerCapture(pointer))canvas.releasePointerCapture(pointer)
+    setPan(undefined)
+  }
+  useSourcePanCursor(surface,pointer,cancelPan)
   const panX=view.panX+(pan?.dx??0),panY=view.panY+(pan?.dy??0)
   const paintFor=(owner:string):Rgba8=>{
     const property=outroPaintProperty(owner)!
@@ -90,20 +98,24 @@ export function OutroDesignCanvas({identity,preview,view,zoom,alpha,selected,col
     {error && <p role="alert" className="absolute top-2 left-2 z-10 rounded bg-popover p-2">{error}</p>}
     <SourceCanvas ref={surface} aria-label="Outro Design canvas" tabIndex={0} width={width} height={height}
       className="design-surface" data-raster={width+"x"+height} data-outro-alpha={alpha} data-zoom={zoom}
+      data-source-cursor={pan?"grabbing":undefined}
+      data-source-gesture={pan?"":undefined}
       style={{transform:`translate(-50%, -50%) translate(${panX}px,${panY}px) scale(${zoom})`}}
       onPointerDown={event=>{
-        if(event.button!==1)return
+        if(event.button!==1 || pan)return
         event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId)
-        setPan({x:event.clientX,y:event.clientY,dx:0,dy:0})
+        setPan({pointer:event.pointerId,x:event.clientX,y:event.clientY,dx:0,dy:0})
       }}
-      onPointerMove={event=>{if(pan)setPan({...pan,dx:event.clientX-pan.x,dy:event.clientY-pan.y})}}
+      onPointerMove={event=>{if(pan?.pointer===event.pointerId)setPan({...pan,dx:event.clientX-pan.x,dy:event.clientY-pan.y})}}
       onPointerUp={event=>{
-        if(!pan || event.button!==1)return
+        if(pan?.pointer!==event.pointerId || event.button!==1)return
         const clamp=(n:number)=>Math.min(100000,Math.max(-100000,n))
         changeView({...view,panX:clamp(view.panX+event.clientX-pan.x),panY:clamp(view.panY+event.clientY-pan.y)})
-        setPan(undefined)
+        cancelPan()
       }}
-      onLostPointerCapture={()=>setPan(undefined)}
+      onPointerCancel={event=>{if(pointer===event.pointerId)cancelPan()}}
+      onLostPointerCapture={event=>{if(pointer===event.pointerId)cancelPan()}}
+      onBlur={cancelPan}
       onAuxClick={event=>{if(event.button===1)event.preventDefault()}}
       onClick={event=>{
         const bounds=event.currentTarget.getBoundingClientRect()

@@ -4,7 +4,8 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {navigationGraph,resolveDesignNavigationTarget,stoppedEntryOnArrival} from "../../src/core/navigation-graph.ts"
 import {menuSourceOwners} from "../e2e/menu-source-owners.mjs"
-import {hasStandardMenuPreview,standardMenuTextRole} from "../../src/core/standard-menu-preview.ts"
+import {hasStandardMenuPreview,isStandardRow,standardMenuRows,standardMenuTextRole} from "../../src/core/standard-menu-preview.ts"
+import {PlacementMode} from "../../src/core/menu-placement.ts"
 import {menuEntryTextRole,sourceFontRole} from "../../src/core/font-resources.ts"
 const catalogue=new URL("../../resources/catalogue/",import.meta.url)
 const menu=JSON.parse(fs.readFileSync(new URL("wasm-menus.json",catalogue)))
@@ -54,6 +55,40 @@ test("Every standard menu text owner has the role used by the stopped renderer",
   for(const [id,role] of Object.entries({...expected,...dedicatedText}))assert.equal(standardMenuTextRole(id),role)
   assert.equal(standardMenuTextRole("MENUPAGE_DISABLED/heading"),undefined)
 })
+
+test("Compiled rows with a nonzero X and omitted Y keep their original explicit pose",()=>{
+  const poses={}
+  for(const screen of screens){
+    const rows=standardMenuRows(screen.entries)
+    for(const [index,source] of screen.entries.entries()){
+      if(!source.x || source.y!==0 || !isStandardRow(source.id))continue
+      const row=rows[index]
+      assert.equal(row.placement,PlacementMode.Explicit)
+      assert.deepEqual(row.choices,[PlacementMode.Automatic,PlacementMode.Explicit])
+      poses[row.id]=[row.x,row.y]
+    }
+  }
+  assert.deepEqual(poses,{
+    "MENUPAGE_DISPLAY_SETTINGS/entry/10":[320,328],
+    "MENUPAGE_DISPLAY_SETTINGS/entry/11":[320,353],
+    "MENUPAGE_CONTROLLER_PC/entry/3":[320,237],
+    "MENUPAGE_CONTROLLER_PC/entry/4":[320,266],
+    "MENUPAGE_MOUSE_CONTROLS/entry/4":[320,286],
+    "MENUPAGE_GRAPHICS_SETTINGS/entry/10":[320,328],
+    "MENUPAGE_GRAPHICS_SETTINGS/entry/11":[320,353],
+  })
+})
+
+test("Explicit stock rows keep both coordinates until the user chooses Automatic",()=>{
+  const {entries}=screens.find(screen=>screen.id==="MENUPAGE_MOUSE_CONTROLS")
+  const predecessor=entries[3].id, adjusted=entries[4].id
+  const fields={[predecessor]:{"layout.placement":PlacementMode.Explicit,"layout.x":150,"layout.y":130}}
+  const pose=overrides=>{const {x,y}=standardMenuRows(entries,overrides)[4];return [x,y]}
+  assert.deepEqual(pose(fields),[320,286])
+  assert.deepEqual(pose({...fields,[adjusted]:{"layout.placement":PlacementMode.Automatic}}),[150,159])
+  assert.throws(()=>pose({...fields,[adjusted]:{"layout.placement":2}}),/Choose Automatic or Explicit/)
+})
+
 const main="MENUPAGE_START_MENU",options="MENUPAGE_OPTIONS",pause="MENUPAGE_PAUSE_MENU",image=main+"/image/vc_logo"
 const rows=new Map([[image,{screen:screens.find(s=>s.id===main),label:"Vice City Logo"}]])
 test("Options reassigns compiled navigation rows without losing specialized Audio dispatch",()=>{

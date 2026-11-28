@@ -1,9 +1,11 @@
+import {isLayoutConstraint,layoutConstraintX,layoutConstraintY} from "./layout-constraints"
+export {isLayoutConstraint,layoutConstraintX,layoutConstraintY,LayoutConstraint} from "./layout-constraints"
 import {authoredInstance,documentScreens,type InstanceId} from "./document-identity"
 export {authoredInstance,type InstanceId} from "./document-identity"
 import compiledMenus from "../../resources/catalogue/wasm-menus.json" with {type:"json"}
 import visualCommands from "../../resources/catalogue/menu-commands.json" with {type:"json"}
 import {compiledMenuTargets} from "./navigation-graph"
-import {PlacementMode} from "./menu-placement.ts"
+import {checkedPlacementMode,isPlacementMode,PlacementMode} from "./menu-placement.ts"
 import {displaySetting,settingSliders} from "./display-settings.ts"
 import {graphicsSetting} from "./graphics-settings.ts"
 import {ordinaryScreenSpecs} from "./standard-screen-layout.ts"
@@ -125,9 +127,9 @@ export function interactionReferences(original:InteractionReferences|undefined,o
 }
 export const containerLayout=appearance.containerLayout
 export type ContainerField=keyof typeof containerLayout.container|keyof typeof containerLayout.axis|
-  "layout.paddingLeft"|"layout.paddingTop"|"layout.paddingRight"|"layout.paddingBottom"|typeof imageOverflow
+  "layout.paddingLeft"|"layout.paddingTop"|"layout.paddingRight"|"layout.paddingBottom"|typeof imageOverflow|typeof layoutConstraintX|typeof layoutConstraintY
 export function isSharedContainerField(field:string):field is ContainerField{
-  return field===imageOverflow || Object.hasOwn(containerLayout.container,field) || Object.hasOwn(containerLayout.axis,field) || Object.values<string>(paddingFields).includes(field)
+  return field===imageOverflow || isLayoutConstraint(field) || Object.hasOwn(containerLayout.container,field) || Object.hasOwn(containerLayout.axis,field) || Object.values<string>(paddingFields).includes(field)
 }
 export const imageSizeLimits=appearance.imageGeometry.sizeLimits
 export const sharedImageProperties=appearance.imageGeometry.sharedFields
@@ -174,12 +176,6 @@ export function imageSizeBounds(values:FrameNumbers):ImageSizeBounds {
     max:{width:limit("layout.maxWidth"),height:limit("layout.maxHeight")}}
 }
 export const aspectLock = "layout.aspectLock"
-export const layoutAnchorX = "layout.anchorX"
-export const layoutAnchorY = "layout.anchorY"
-export function isLayoutAnchor(field:string):field is typeof layoutAnchorX|typeof layoutAnchorY {
-  return field===layoutAnchorX || field===layoutAnchorY
-}
-export enum LayoutAnchor { Start = 0, Center = 1, End = 2, Source = 3 }
 export const surfaceCorner = "surface.corner"
 export const surfaceRadius = "surface.radius"
 export enum ImageOverflow { Visible = 0, Clip = 1 }
@@ -519,10 +515,10 @@ const artworkNumbers={
   [textureAddress]:{...fields[mainLogo][textureAddress],original:TextureAddress.Clamp,choices:[TextureAddress.Clamp,TextureAddress.Wrap]},
 }
 export const presetNumbers:Record<string,Record<string,NumberSpec>>=Object.fromEntries((Object.keys(presets) as ElementPresetId[]).map(id=>[id,
-  id==="container"?{...containerNumbers,...childNumbers,...Object.fromEntries(Object.entries({...sourceNumbers[mainLogo],...imageAppearanceNumbers,...imageGeometry.aspectLock,...imageSizeLimits})
+  id==="container"?{...containerNumbers,...childNumbers,...imageGeometry.layoutConstraints,...Object.fromEntries(Object.entries({...sourceNumbers[mainLogo],...imageAppearanceNumbers,...imageGeometry.aspectLock,...imageSizeLimits})
     .filter(([field])=>Object.hasOwn(presets.container.defaults,field)))}:
-  id==="image"?{...visualPermissions,...childNumbers,...sourceNumbers[mainLogo],...imageAppearanceNumbers,...imageGeometry.aspectLock,...imageGeometry.logoAnchors,...imageSizeLimits}:
-  {...childNumbers,...imageGeometry.transform,...imageGeometry.overflow,...imageGeometry.logoAnchors,...Object.fromEntries(Object.entries(fields["MENUPAGE_START_MENU/entry/0"])
+  id==="image"?{...visualPermissions,...childNumbers,...sourceNumbers[mainLogo],...imageAppearanceNumbers,...imageGeometry.aspectLock,...imageGeometry.layoutConstraints,...imageSizeLimits}:
+  {...childNumbers,...imageGeometry.transform,...imageGeometry.overflow,...imageGeometry.layoutConstraints,...Object.fromEntries(Object.entries(fields["MENUPAGE_START_MENU/entry/0"])
     .filter(([field])=>Object.hasOwn(presets[id].defaults,field))),...captionTypographyNumbers,...imageSizeLimits,...imageGeometry.aspectLock,...visibilityNumber,[surfaceOpacity]:buttonNumbers[surfaceOpacity],
     ...(presets[id].type==="ButtonElement"?{...interactionNumbers,...buttonNumbers,...artworkNumbers}:visualPermissions)}]))
 export function containerElementNumbers(){return presetNumbers.container}
@@ -552,16 +548,16 @@ export function elementNumbers(id:string,preset:ElementPresetId="text"):Record<s
   if (hudBankOwner(id)) return {"text.size":hudBankFontSize}
   if (authoredInstance(id)) return presetNumbers[preset]
   if (Object.hasOwn(frameFields,id)) return {...sourceNumbers[id],...frameFields[id],...imagePartNumbers}
-  if (id===mainBackdrop) return {...sourceNumbers[id],...imageGeometry.overflow,...imageGeometry.aspectLock,...imageSizeLimits,...imageGeometry.logoAnchors,...imageGeometry.transform,...backdropMotionNumbers,...visibilityNumber}
-  if (id===mainHeading) return {...visualPermissions,...childNumbers,...imageGeometry.transform,...imageGeometry.overflow,...imageGeometry.logoAnchors,...sourceNumbers[id],...visibilityNumber,...imageSizeLimits,...imageGeometry.aspectLock}
+  if (id===mainBackdrop) return {...sourceNumbers[id],...imageGeometry.overflow,...imageGeometry.aspectLock,...imageSizeLimits,...imageGeometry.layoutConstraints,...imageGeometry.transform,...backdropMotionNumbers,...visibilityNumber}
+  if (id===mainHeading) return {...visualPermissions,...childNumbers,...imageGeometry.transform,...imageGeometry.overflow,...imageGeometry.layoutConstraints,...sourceNumbers[id],...visibilityNumber,...imageSizeLimits,...imageGeometry.aspectLock}
   if (highlightOwners.has(id)) return {...highlightNumbers,...visibilityNumber}
   if (highlightShadows.has(id)) return {...highlightShadowNumbers,...visibilityNumber}
   if (id===mainCursor) return {...cursorNumbers,...imageGeometry.aspectLock,...imageSizeLimits}
   if (id===mainCursorSprite) return {...cursorSpriteNumbers,...imageAppearanceNumbers}
   if (id===mainCursorShadow) return {...cursorShadowNumbers,...imagePartNumbers}
-  if (id===mainBackground || id===mainLogo) return {...sourceNumbers[id],...imageGeometry.logoAnchors,...imageAppearanceNumbers,
+  if (id===mainBackground || id===mainLogo) return {...sourceNumbers[id],...imageGeometry.layoutConstraints,...imageAppearanceNumbers,
     ...imageGeometry.aspectLock,...imageSizeLimits,...(id===mainLogo?{...childNumbers,...visualPermissions}:{})}
-  if (mainMenuInteractionOwner(id)) return {...childNumbers,...imageGeometry.transform,...imageGeometry.overflow,...imageGeometry.logoAnchors,...sourceNumbers[id],...captionTypographyNumbers,...interactionNumbers,...buttonNumbers,...artworkNumbers,...imageSizeLimits,...imageGeometry.aspectLock}
+  if (mainMenuInteractionOwner(id)) return {...childNumbers,...imageGeometry.transform,...imageGeometry.overflow,...imageGeometry.layoutConstraints,...sourceNumbers[id],...captionTypographyNumbers,...interactionNumbers,...buttonNumbers,...artworkNumbers,...imageSizeLimits,...imageGeometry.aspectLock}
   return Object.hasOwn(sourceNumbers,id)?sourceNumbers[id]:undefined
 }
 export type MenuTextRow={id:Exclude<MovableElement,typeof mainLogo|typeof mainHeading>;caption:CaptionLines;x:number;y:number;scale:number;size:number;colour:string;face?:number|null}
@@ -589,13 +585,6 @@ export interface RowHitSettings { mode:HitArea; insets:HitInsets }
 export interface HitRegion { mode:HitArea; left:number; top:number; right:number; bottom:number }
 export interface LayoutSize { width:number; height:number }
 export type LayoutBox=Point & LayoutSize
-export function logoViewProjection(view:LayoutSize, horizontal:LayoutAnchor, vertical:LayoutAnchor) {
-  const uniform=Math.min(view.width/640,view.height/448)
-  const axis=(extent:number,reference:number,anchor:LayoutAnchor)=>anchor===LayoutAnchor.Source
-    ?{scale:extent/reference,offset:0}
-    :{scale:uniform,offset:(extent-reference*uniform)*anchor/2}
-  return {x:axis(view.width,640,horizontal),y:axis(view.height,448,vertical)}
-}
 export interface SizeMeasurement {
   face?:import("./font-resources").FontFaceId
   width:number
@@ -682,11 +671,11 @@ export function selectionLayoutEdit(owners:readonly string[],field:string,value:
     if(value===undefined){delete next[field];clearMainMenuRowFlow(next,field);continue}
     if(field==="layout.placement"){
       if(!movable(owner))return {fields,error:"Select elements with editable positions."}
+      if(!isPlacementMode(value))return {fields,error:"Choose Automatic or Explicit placement."}
       const current=mainMenuGeometry(owner,overrides,originals,hierarchy)
       for(const axis of ["x","y"] as const){
         const key="layout."+axis
-        const writable=(mode:number)=>mode===PlacementMode.Explicit || axis==="x" && mode===PlacementMode.AutomaticY
-        if(writable(current.placement) || !writable(value) || Object.hasOwn(next,key))continue
+        if(current.placement===PlacementMode.Explicit || value!==PlacementMode.Explicit || Object.hasOwn(next,key))continue
         const spec=elementNumbers(owner)[key],coordinate=current[axis]
         if(coordinate<spec.min || coordinate>spec.max)return {fields,error:
           `Calculated ${axis.toUpperCase()} is ${formatStudioNumber(coordinate)} px. Adjust the preceding row before changing Placement.`}
@@ -724,8 +713,8 @@ function mainMenuAutomaticPoint(slot:number,overrides:FieldValues,originals:Fiel
 export function mainMenuGeometry(element:MovableElement, overrides:FieldValues, originals:FieldValues,hierarchy?:MenuHierarchy):MenuGeometry {
   const source = originals[element]
   const values = overrides[element] ?? {}
-  const {Automatic, Explicit, AutomaticY} = PlacementMode
-  const placement = (values["layout.placement"] ?? source["layout.placement"]) as PlacementMode
+  const {Automatic, Explicit} = PlacementMode
+  const placement = checkedPlacementMode(values["layout.placement"] ?? source["layout.placement"])
   const x = values["layout.x"] ?? source["layout.x"]
   const y = values["layout.y"] ?? source["layout.y"]
   if(element===mainHeading){
@@ -733,10 +722,10 @@ export function mainMenuGeometry(element:MovableElement, overrides:FieldValues, 
     return {placement,choices:[Automatic,Explicit],x:point.x,y:point.y}
   }
   const slot = mainRowIds.indexOf(element)
-  const choices = slot < 0 ? [Explicit] : slot === 0 ? [Automatic, Explicit] : [Automatic, Explicit, AutomaticY]
+  const choices = slot < 0 ? [Explicit] : [Automatic, Explicit]
   if (placement === Explicit || slot < 0) return {placement, choices, x, y}
   const point=localLayoutPoint(element,mainMenuAutomaticPoint(slot,overrides,originals,hierarchy),hierarchy)
-  return {placement,choices,x:placement===AutomaticY?x:point.x,y:point.y}
+  return {placement,choices,x:point.x,y:point.y}
 }
 
 export function mainMenuSize(element:MovableElement, overrides:FieldValues, originals:FieldValues,
@@ -834,7 +823,7 @@ export interface DocumentWorkspace {
   elementsExpanded: string[]
   numericDrafts: Record<string,Record<string,string>>
   selectionBatch?:{primary:string;ids:string[]}
-  previewSize: keyof typeof import("../../resources/catalogue/preview-sizes.json")
+  previewSize: import("./preview-frame").PreviewSize
 }
 export interface CanvasView {
   tool?:"selection"|"pan"
@@ -932,8 +921,8 @@ export interface AuthoredRevision {
 }
 export type CaptionPositionField="layout.placement"|"layout.x"|"layout.y"
 type CaptionSizeField="layout.sizing"|"layout.width"|"layout.height"
-export type SharedCaptionField=MapHeadingField|RadioField|RadioColour|ValueLayoutField|typeof togglePresentation|ToggleImage|HelperInset|CaptionWordingField|CaptionPositionField|CaptionSizeField|TransformField|PaddingField|typeof imageOverflow|typeof layoutAnchorX|typeof layoutAnchorY|keyof typeof imageSizeLimits|SharedCaptionLayoutField|CaptionEffectNumber|"header.passColor"|"text.size"|"text.face"|StateField<"text.size">|StateField<"text.face">|SharedButtonField
-export type SharedCaptionFields=Partial<Record<RadioColour,Rgba8> & Record<MapHeadingField|RadioField,number> & Record<CaptionWordingField,string>> & Partial<Record<ValueLayoutField|typeof togglePresentation|HelperInset|CaptionPositionField|CaptionSizeField|TransformField|PaddingField|typeof imageOverflow|typeof layoutAnchorX|typeof layoutAnchorY|keyof typeof imageSizeLimits|SharedCaptionLayoutField|CaptionEffectNumber|"text.size"|StateField<"text.size">|ButtonNumberField|ButtonStateNumber|ButtonSamplerField,number> &
+export type SharedCaptionField=MapHeadingField|RadioField|RadioColour|ValueLayoutField|typeof togglePresentation|ToggleImage|HelperInset|CaptionWordingField|CaptionPositionField|CaptionSizeField|TransformField|PaddingField|typeof imageOverflow|typeof layoutConstraintX|typeof layoutConstraintY|keyof typeof imageSizeLimits|SharedCaptionLayoutField|CaptionEffectNumber|"header.passColor"|"text.size"|"text.face"|StateField<"text.size">|StateField<"text.face">|SharedButtonField
+export type SharedCaptionFields=Partial<Record<RadioColour,Rgba8> & Record<MapHeadingField|RadioField,number> & Record<CaptionWordingField,string>> & Partial<Record<ValueLayoutField|typeof togglePresentation|HelperInset|CaptionPositionField|CaptionSizeField|TransformField|PaddingField|typeof imageOverflow|typeof layoutConstraintX|typeof layoutConstraintY|keyof typeof imageSizeLimits|SharedCaptionLayoutField|CaptionEffectNumber|"text.size"|StateField<"text.size">|ButtonNumberField|ButtonStateNumber|ButtonSamplerField,number> &
   Record<"text.face"|StateField<"text.face">,import("./font-resources").FontFaceId> & Record<SharedButtonColour|"header.passColor",Rgba8> &
   Record<ToggleImage|Exclude<ButtonResourceField,"image.mask"|StateField<"image.mask">>,ImageId|null> & Record<"image.mask"|StateField<"image.mask">,MaskId|null>>
 export interface SharedCaptionDesign {
@@ -967,7 +956,7 @@ export function sourceStyleKind(owner:string){
 export type SourceStyleColour=typeof stationTints[number]|MapColour|KeyboardColour|SkinColour|keyof typeof barLayout.colours|"surface.borderColor"|keyof typeof appearance.backdrop.colours|keyof typeof appearance.highlight.colours|keyof typeof appearance.highlight.shadowColours
 type HighlightCorner="topLeft"|"topRight"|"bottomLeft"|"bottomRight"
 export type SourceStyleNumber=MapField|KeyboardField|SkinCameraField|SkinListField|keyof typeof barLayout.fields|`sp.highlight.${HighlightCorner}.delta${"X"|"Y"}`|`sp.highlight.inset${"Left"|"Top"|"Right"|"Bottom"}`|
-  "sp.highlight.geometry"|keyof typeof appearance.frames.numbers|`uv.${HighlightCorner}${"U"|"V"}`|Exclude<CaptionPositionField,"layout.placement">|CaptionSizeField|TransformField|PaddingField|typeof imageOverflow|typeof layoutAnchorX|typeof layoutAnchorY|"motion.style"|"surface.opacity"|keyof typeof appearance.backdrop.motionNumbers|
+  "sp.highlight.geometry"|keyof typeof appearance.frames.numbers|`uv.${HighlightCorner}${"U"|"V"}`|Exclude<CaptionPositionField,"layout.placement">|CaptionSizeField|TransformField|PaddingField|typeof imageOverflow|typeof layoutConstraintX|typeof layoutConstraintY|"motion.style"|"surface.opacity"|keyof typeof appearance.backdrop.motionNumbers|
   keyof typeof appearance.highlight.motionNumbers|keyof typeof appearance.highlight.numbers|
   keyof typeof appearance.highlight.shadowNumbers|Exclude<keyof typeof appearance.cursor.numbers,"runtime.visible">|keyof typeof imageSizeLimits
 export type SourceStyleField="image.source"|"image.mask"|typeof selectedStationArt|SourceStyleNumber|SourceStyleColour|SkinResource|keyof typeof barLayout.images|"surface.backImage"
@@ -1009,6 +998,9 @@ type ReplaceColourCommand={command:"replace-colour";elements:string[];expectedRe
 type SharedReplaceColourCommand={command:"shared-replace-colour";design:string;sample:AppearanceSample;source:Rgba8;fields:AppearanceField[]} &
   ({value:Rgba8}|{resetTarget:"baseline"})
 export type EditCommand = {command:"checkpoint-create"|"checkpoint-remove"|"checkpoint-rollback";name:string;expectedRevision:number} |
+  ({command:"reset-constraints";constraintBases?:Record<string,
+    Record<typeof layoutConstraintX|typeof layoutConstraintY,import("./layout-constraints").ConstraintBasis>>} &
+    ({element:string}|{elements:string[];expectedRevision:number}|{design:string})) |
   {command:"set";element:string;field:SkinResource;value:string;measurement?:SizeMeasurement} |
   ({command:"set";field:"behavior.setting";value:string;expectedRevision:number;measurements?:Record<string,SizeMeasurement>} &
     ({element:string;measurement?:SizeMeasurement}|{elements:string[]})) |
@@ -1059,6 +1051,7 @@ export type EditCommand = {command:"checkpoint-create"|"checkpoint-remove"|"chec
   position?:Point
   moves?:Record<string,{position:Point;measurement?:SizeMeasurement}>
   preserveRowFlow?:true
+  constraintBasis?:Record<string,import("./layout-constraints").ConstraintBasis>
   measurements?:Record<string,SizeMeasurement>
   elements?:string[]
   expectedRevision?:number

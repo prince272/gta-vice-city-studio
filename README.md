@@ -64,7 +64,7 @@ For starting or resuming Windows editor checks, choosing a focused run, and meas
 
 For a flash or jump during a pointer or keyboard release, capture the [frames around the gesture release](docs/development.md#gesture-release-observations).
 
-For property ranges, layout calculations, colour entry, caption drafts and the per-owner input inventory, see the [control reference](docs/input-validation.md). Run `python tools/control_inventory.py` after installing the locked dependencies to generate the searchable local matrix.
+For property ranges, layout calculations, colour entry, caption drafts and the per-owner input inventory, see the [control reference](docs/input-validation.md). Run `python tools/control_inventory.py` after installing the locked dependencies to generate the searchable local matrix. See [Layout constraints](docs/layout-constraints.md), [Container layout architecture](docs/layout-architecture.md) and [Design rotation](docs/rotation.md) for responsive geometry, saved-project recovery and gesture rules.
 
 Start with [the active screen and task](docs/continuation.md). The [product goal](Goal.txt) supplies the resumable `/goal` instruction. Use the generated screen status for current development and the [coverage index](docs/coverage.json) to look up original IDs in Prompt.md. Run these from the integration checkout.
 

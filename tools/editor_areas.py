@@ -93,7 +93,7 @@ EDITOR_AREAS = {
         *(f"field/sp.cursor.{field}" for field in ("width", "height", "hotX", "hotY", "shadowX", "shadowY")))),
     "shared-image-design": ("tests/e2e/shared-image-design.mjs",
                             ("case/SHARED-01", "case/SHARED-02", "case/SHARED-03", "case/ASSET-UX-01",
-                             *(f"field/layout.{field}" for field in ("anchorX","anchorY","minWidth","minHeight","maxWidth","maxHeight")),
+                             *(f"field/layout.{field}" for field in ("constraintX","constraintY","minWidth","minHeight","maxWidth","maxHeight")),
                              *(f"field/surface.{field}" for field in ("fill","color","backImage","border","borderColor",
                                  "borderWidth","borderStyle","corner","radius")),
                              "field/core.shared", "field/image.source", "field/image.fit", "field/image.alignX",
@@ -328,7 +328,7 @@ EDITOR_AREAS = {
     "shared-backdrop-layout": ("tests/e2e/shared-backdrop-layout.mjs", (
         "family/backdrop-menu-backdrop-preset","field/core.shared","field/layout.sizing","field/layout.width","field/layout.height",
         "field/layout.minWidth","field/layout.maxWidth","field/layout.minHeight","field/layout.maxHeight",
-        "field/layout.x","field/layout.y","field/layout.anchorX","field/layout.anchorY","case/PROP-UX-06",
+        "field/layout.x","field/layout.y","field/layout.constraintX","field/layout.constraintY","case/PROP-UX-06",
         "case/THMB-10","case/KBD-07","field/layout.overflow","field/layout.paddingLeft",
         "field/layout.paddingRight","field/layout.paddingTop","field/layout.paddingBottom","case/SHARED-02","case/PROP-UX-04")),
     "source-part-styles": ("tests/e2e/source-part-styles.mjs", (
@@ -358,15 +358,15 @@ EDITOR_AREAS = {
         "field/layout.sizing", "field/layout.width", "field/layout.height", "field/layout.aspectLock",
         "field/layout.minWidth", "field/layout.minHeight", "field/layout.maxWidth", "field/layout.maxHeight",
         "case/PROP-UX-04", "case/PROP-UX-05", "case/THMB-10")),
-    "backdrop-anchors": ("tests/e2e/backdrop-anchors.mjs", (
-        "field/layout.anchorX", "field/layout.anchorY", "field/core.shared", "case/PROP-UX-04", "case/PROP-UX-05", "case/SHARED-02")),
+    "backdrop-anchors": ("tests/e2e/backdrop-constraints.mjs", (
+        "field/layout.constraintX", "field/layout.constraintY", "field/core.shared", "case/PROP-UX-04", "case/PROP-UX-05", "case/SHARED-02")),
     "backdrop-transforms": ("tests/e2e/backdrop-transforms.mjs", (
         "field/layout.x", "field/layout.y", "field/layout.placement", "case/PROP-UX-06", "case/THMB-10", "case/KBD-07")),
     "caption-transforms": ("tests/e2e/caption-transforms.mjs", (
         "field/layout.placement", "field/input.hitBounds", "field/core.shared",
         "case/THMB-10", "case/PROP-UX-03", "case/PROP-UX-04", "case/SHARED-02")),
-    "caption-anchors": ("tests/e2e/caption-anchors.mjs", (
-        "field/layout.anchorX", "field/layout.anchorY", "field/layout.placement",
+    "caption-anchors": ("tests/e2e/caption-constraints.mjs", (
+        "field/layout.constraintX", "field/layout.constraintY", "field/layout.placement",
         "case/PROP-UX-04", "case/PROP-UX-05", "case/SHARED-02")),
     "caption-size-limits": ("tests/e2e/caption-size-limits.mjs", (
         "family/text-screen-title-prompt-helper-text", "family/button-source-menu-text-preset-through-its-stable-adapter",
@@ -466,7 +466,7 @@ EDITOR_AREAS = {
     "image-visibility-recovery": ("tests/e2e/main-menu-image-geometry.mjs", ("field/editor.visible", "field/runtime.visible", "case/PROP-UX-06")),
     "cursor-flip-recovery": ("tests/e2e/main-menu-image-geometry.mjs", ("case/PROP-UX-03", "case/PROP-UX-06")),
     "main-menu-image-geometry": ("tests/e2e/main-menu-image-geometry.mjs", (
-        "field/layout.aspectLock", "field/layout.overflow", "field/layout.anchorX", "field/layout.anchorY",
+        "field/layout.aspectLock", "field/layout.overflow", "field/layout.constraintX", "field/layout.constraintY",
         "field/layout.minWidth", "field/layout.maxWidth", "field/layout.minHeight", "field/layout.maxHeight",
         "field/runtime.visible", "field/editor.visible",
         *(f"field/uv.{corner}{axis}" for corner in ("topLeft", "topRight", "bottomLeft", "bottomRight") for axis in "UV"),

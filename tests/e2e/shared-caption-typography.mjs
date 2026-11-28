@@ -77,10 +77,13 @@ async function revealFont(label){
   }
   if(await trigger.isVisible() && await trigger.getAttribute("aria-expanded")==="false")await trigger.press("Enter")
 }
-async function revealVector(name){
-  const trigger=button(page,name)
-  if(await trigger.getAttribute("aria-expanded")==="false")await trigger.press("Enter")
-  await until(async()=>await trigger.getAttribute("aria-expanded")==="true","Open "+name)
+async function checkNumericPair(name,labels){
+  assert.equal(await button(page,name).count(),0)
+  for(const label of labels){
+    const input=field(label)
+    await input.waitFor()
+    assert.equal(await input.evaluate(node=>node.closest("[data-property-id]").parentElement.classList.contains("property-axes")),true)
+  }
 }
 async function insert(label){
   await button(page,"Add Element").click()
@@ -202,7 +205,7 @@ async function headingColour(){
   await transact("Restore shared opacity","shared-reset",()=>button(page,"Reset Opacity to Creation Defaults").click())
   await until(async()=>await designRaster(page)===pixels,"Restore heading shadow and text composition")
   const vertical="Vertical Font Scale"
-  await revealVector("Font Scale")
+  await checkNumericPair("Font Scale",["Horizontal Font Scale",vertical])
   assert.equal(created.sharedDesigns[design].baseline["text.scaleY"],created.originals[heading]["text.scaleY"])
   const beforeVertical=await record()
   await field(vertical).fill("1.456")
@@ -284,14 +287,10 @@ async function selectedMetrics(first,second){
     assert.equal(state.history.at(-1).owners.length,2)
     await expectValue(label,String(value))
     if(id==="text.scaleY"){
-      const trigger=button(properties(),"Font Scale")
-      assert.equal(await trigger.getAttribute("aria-expanded"),"true")
-      const summary=await trigger.locator(".property-summary").innerText()
-      assert.equal(summary,"X 1.14× · Y 1.37×")
-      const horizontal=properties().locator('[data-property-id="text.scaleX"]').getByLabel("Horizontal Font Scale",{exact:true})
-      assert.ok(await horizontal.isVisible())
+      await checkNumericPair("Font Scale",["Horizontal Font Scale","Vertical Font Scale"])
+      const horizontal=field("Horizontal Font Scale")
       assert.equal(await horizontal.inputValue(),"1.14")
-      evidence.checks.push({action:"One selected Font Scale pair follows both normalized journal values",owners:[first,second],summary})
+      evidence.checks.push({action:"Selected Font Scale editors follow both normalized journal values",owners:[first,second],values:["1.14","1.37"]})
     }
   }
   await search().fill("Line Spacing")
@@ -693,10 +692,9 @@ async function sharedDefinitionMetrics({first,second,design,search}){
     await search(label)
     if(id==="text.scaleY" || id==="text.slantRefX"){
       const name=id==="text.scaleY"?"Font Scale":"Slant Reference"
-      const trigger=button(page,name)
-      assert.equal(await trigger.getAttribute("aria-expanded"),"true")
-      assert.match(await trigger.innerText(),/X .+ · Y .+/)
-      evidence.checks.push({action:"Shared definition exposes both eligible axes on child search",name,summary:await trigger.innerText()})
+      const labels=id==="text.scaleY"?["Horizontal Font Scale","Vertical Font Scale"]:["Slant Reference X","Slant Reference Y"]
+      await checkNumericPair(name,labels)
+      evidence.checks.push({action:"Shared definition exposes both eligible axes on child search",name,labels})
     }
     const before=await record(), raster=await captionSamples(), beforeWidth=await width(first)
     const input=field(label)
@@ -1215,7 +1213,7 @@ async function headingPasses(){
   for(const key of ["header.passColor","header.passX","header.passY"])assert.equal(await effectRow(key).count(),0)
   await select(heading);await search("");await enterSharedScope()
   const owners=[heading,copy],ink=[34,211,91,255],shade=[38,73,230,255]
-  await revealVector("Pass Offset")
+  await checkNumericPair("Pass Offset",["Heading Shadow X","Heading Shadow Y"])
   const linked=await saved()
   for(const id of [...owners,generic])assert.equal(linked.overrides[id]["core.shared"],design)
   observeEffects(owners,"core.shared","normal","instance",["effective-value"])
@@ -1282,7 +1280,7 @@ async function headingPasses(){
   const savedView=await paintState()
   evidence.step="Reopen the saved heading passes"
   await editor.close();await open(false);await select(heading);await enterSharedScope()
-  await revealVector("Pass Offset")
+  await checkNumericPair("Pass Offset",["Heading Shadow X","Heading Shadow Y"])
   assert.deepEqual(await record(),bytes)
   const reopened=await bounds(), reopenCapture=await captureEffect("heading-reopened-passes")
   evidence.checks.push({action:"Compare both painted headings after reopen",moved,reopened,movedCapture,reopenCapture,
@@ -1332,7 +1330,7 @@ async function journey(){
   assert.equal(await page.getByRole("list",{name:"Shared Design Uses"}).getByRole("listitem").count(),2)
   const beforeScale=await record()
   const horizontal="Horizontal Font Scale"
-  await revealVector("Font Scale")
+  await checkNumericPair("Font Scale",[horizontal,"Vertical Font Scale"])
   const input=field(horizontal)
   await input.fill("1.246")
   const scaledWidth=await until(async()=>{const w=await width(first);return w>beforeWidth && w},"shared horizontal scale preview")
@@ -1569,17 +1567,30 @@ async function inspectorVisualPickers(){
   await expanded(button(page,"Layout"),false)
   await expanded(button(page,"Content"),false)
   await expanded(font,true)
-  await expanded(button(page,"Font Scale"),true)
+  await checkNumericPair("Font Scale",["Horizontal Font Scale","Vertical Font Scale"])
+  evidence.disclosureProbes=[]
   for(const theme of ["Light","Dark"]){
     await button(page,"Theme").click()
     await page.getByRole("menuitemradio",{name:theme,exact:true}).click()
     for(const pixels of [520,320]){
       await width(pixels)
-      const hoveredStyle=node=>({cursor:getComputedStyle(node).cursor,decoration:getComputedStyle(node).textDecorationLine})
+      async function hoveredStyle(target,phase){
+        const probe=await target.evaluate(node=>{
+          const style=getComputedStyle(node),rect=node.getBoundingClientRect()
+          const name=element=>element?.getAttribute("aria-label") || element?.getAttribute("data-slot") || element?.tagName
+          return {style:{cursor:style.cursor,decoration:style.textDecorationLine},label:node.textContent.trim(),
+            hovered:node.matches(":hover"),focusVisible:node.matches(":focus-visible"),active:name(document.activeElement),
+            bounds:{x:rect.x,y:rect.y,width:rect.width,height:rect.height},
+            hoveredElements:[...document.querySelectorAll(":hover")].slice(-4).map(name),
+            centerHit:name(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2))}
+        })
+        evidence.disclosureProbes.push({theme,pixels,phase,...probe})
+        return probe.style
+      }
       await font.hover()
-      assert.deepEqual(await font.evaluate(hoveredStyle),{cursor:"pointer",decoration:"none"})
+      assert.deepEqual(await hoveredStyle(font,"Font pointer hover"),{cursor:"pointer",decoration:"none"})
       await typography.hover()
-      const hover=await typography.evaluate(hoveredStyle)
+      const hover=await hoveredStyle(typography,"Typography pointer hover")
       assert.deepEqual(hover,{cursor:"pointer",decoration:"none"})
       await panel.getByLabel("Search Properties").hover()
       await typography.focus()
@@ -1594,10 +1605,11 @@ async function inspectorVisualPickers(){
           size:parseFloat(style.fontSize),focus:node.matches(":focus-visible"),ring:style.boxShadow,
           focusIcon:getComputedStyle(icon).backgroundColor,keyboard:style.textDecorationLine}
       })
+      evidence.disclosureProbes.push({theme,pixels,phase:"Typography keyboard focus",...header})
       assert.ok(header.focus && header.keyboard.includes("underline") && header.ring==="none" && header.iconLeft-header.left<18)
       assert.notEqual(header.focusIcon,header.background)
       await typography.hover()
-      assert.deepEqual(await typography.evaluate(hoveredStyle),{cursor:"pointer",decoration:"none"})
+      assert.deepEqual(await hoveredStyle(typography,"Typography keyboard focus and pointer hover"),{cursor:"pointer",decoration:"none"})
       const hoveredFocus=await typography.evaluate(node=>{
         // Chromium snaps a one-CSS-pixel outline to the display's physical pixels.
         const reference=document.createElement("span")
@@ -1633,7 +1645,7 @@ async function inspectorVisualPickers(){
             stacked:value.top-box.bottom>=-0.5 && value.top-box.bottom<=9 && Math.abs(value.left-box.left)<=1}
         })
       })
-      assert.deepEqual(aligned.map(row=>row.name),["Family","Weight","Style","Size","Style Preset","X","Y"])
+      assert.deepEqual(aligned.map(row=>row.name),["Family","Weight","Style","Size","Style Preset","Scale X","Scale Y"])
       assert.ok(aligned.every(row=>row.labelHeight<=row.line+1 && row.size<header.size && row.contained),JSON.stringify(aligned))
       assert.ok(aligned.slice(1,-1).every((row,i)=>row.top>=aligned[i].bottom-1),JSON.stringify(aligned))
       const fontRows=aligned.filter(row=>row.inFont)

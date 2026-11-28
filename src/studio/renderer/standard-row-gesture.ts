@@ -80,9 +80,14 @@ export function useStandardRowGesture(edit:RowPlacement,selected:string,viewport
     if(release)end(false)
     return true
   }
+  function canBegin(owner:string){
+    return !pending.current && !held.current && edit.eligible(owner)
+  }
   return {
+    canBegin,
+    hasActivePointer:()=>held.current?.input.kind==="pointer",
     begin(event:PointerEvent<HTMLCanvasElement>,owner:string,start:Point){
-      if(pending.current || held.current || !event.isPrimary || event.button!==0 || !edit.eligible(owner))return
+      if(!event.isPrimary || event.button!==0 || !canBegin(owner))return
       const canvas=event.currentTarget
       canvas.focus()
       canvas.setPointerCapture(event.pointerId)

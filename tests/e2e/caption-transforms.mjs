@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 import {button,elementOption,chooseZoom,designRaster,editorFailure,privateAuthoringLease,stoppedEditor,until} from "./stopped-editor.mjs"
+import {dragRotation} from "./rotation-gesture.mjs"
 
 const output=process.argv[2],directory=path.dirname(output)
 const evidence={outcome:"Failed",gameplaySessionsStarted:null,checks:[]}
@@ -65,6 +66,12 @@ const option=name=>page.getByRole("option",{name,exact:true})
 async function choose(label,name){
   await combo(label).click()
   await option(name).click()
+}
+async function previewInteraction(enabled){
+  await button(page,"View Options").click()
+  const item=page.getByRole("menuitemcheckbox",{name:"Interaction Preview",exact:true})
+  if((await item.getAttribute("aria-checked")==="true")!==enabled)await item.click()
+  else await item.press("Escape")
 }
 const rotation="transform.rotation", flipX="transform.flipX", flipY="transform.flipY"
 const labels={[rotation]:"Rotation",[flipX]:"Flip Horizontally",[flipY]:"Flip Vertically"}
@@ -143,27 +150,30 @@ async function member(owner,id,scope="instance"){
 async function gestureAndHit(){
   await chooseZoom(page,50);const owner=rows[2]
   await select(owner);const input=await control(rotation),original=await lease.store(),pixels=await designRaster(page)
-  const grip=button(page,"Rotate selection"),box=await grip.boundingBox()
-  assert.ok(box)
-  const x=box.x+box.width/2,y=box.y+box.height/2
-  assert.ok(await grip.evaluate((node,{x,y})=>node.contains(document.elementFromPoint(x,y)),{x,y}))
-  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+21,y+8,{steps:5})
-  const draft=await changed(pixels,"Rotation grip previews the stock caption")
+  await dragRotation(page,21,-12)
+  const draft=await changed(pixels,"Corner rotation previews the stock caption")
   const angle=Number(await input.inputValue())
   assert.notEqual(angle,0);assert.deepEqual(await lease.store(),original)
   const saved=await commit("Drag stock row rotation","rotate-selection",()=>page.mouse.up())
   assert.deepEqual(saved.overrides[owner],{...original.overrides[owner],[rotation]:angle})
-  await same(draft,"Grip release preserves exact preview")
+  await same(draft,"Corner rotation release preserves exact preview")
   const frame=await canvas().evaluate((c,id)=>JSON.parse(c.dataset.buttonFrames)[id],owner)
   const surface=await canvas().boundingBox()
   await tree(main).click()
+  await previewInteraction(true)
   const bytes=await lease.journal()
   await page.mouse.click(surface.x+surface.width*.16,surface.y+surface.height*(frame.hit.top+9)/448)
-  await until(async()=>await tree(owner).getAttribute("aria-selected")==="true","Source band remains available outside the rotated row")
+  await until(async()=>await canvas().getAttribute("data-focused-row")===owner,"Source band remains available outside the rotated row")
   assert.deepEqual(await lease.journal(),bytes)
   observe(owner,rotation,"instance-gesture",["source-band","preview","grip","single-commit","placement-preserved"])
+  await previewInteraction(false)
+  await select(owner)
   await reset(rotation,"Original","reset")
   const authored=await add("Button")
+  await page.getByRole("tab",{name:"Actions",exact:true}).click()
+  await choose("Action","Change Menu")
+  await commit("Bind the rotated Button for Interaction Preview","behavior",()=>choose("Target Screen","Options"))
+  await page.getByRole("tab",{name:"Properties",exact:true}).click()
   await select(authored);await search("Hit Area")
   if((await combo("Hit Area").innerText()).trim()!=="Element Bounds")await commit("Explicit bounds","set",()=>choose("Hit Area","Element Bounds"))
   const initial=await outline(authored).boundingBox()
@@ -173,12 +183,20 @@ async function gestureAndHit(){
   const center={x:rotated.x+rotated.width/2,y:rotated.y+rotated.height/2}
   assert.ok(Math.abs(center.x-initial.x-initial.width/2)<.6 && Math.abs(center.y-initial.y-initial.height/2)<.6)
   assert.ok(rotated.height>initial.height+3 && initial.width>rotated.width+3)
+  const startFrame=await canvas().evaluate((c,id)=>JSON.parse(c.dataset.buttonFrames)[id],rows[0])
+  await previewInteraction(true)
+  const rotatedBytes=await lease.journal()
   async function probe(x,y,wanted){
-    await tree(main).click();await page.mouse.click(x,y)
-    assert.equal(await tree(authored).getAttribute("aria-selected")==="true",wanted)
+    await page.mouse.click(surface.x+surface.width*.16,surface.y+surface.height*(startFrame.hit.top+9)/448)
+    await until(async()=>await canvas().getAttribute("data-focused-row")===rows[0],"Focus Start Game before testing the rotated hit bounds")
+    await page.mouse.click(x,y)
+    if(wanted)await until(async()=>await canvas().getAttribute("data-focused-row")===authored,"Pick inside the rotated element bounds")
+    else assert.notEqual(await canvas().getAttribute("data-focused-row"),authored)
   }
   await probe(center.x,center.y+(rotated.height+initial.height)/4,true)
   await probe(center.x+(rotated.width+initial.width)/4,center.y,false)
+  assert.deepEqual(await lease.journal(),rotatedBytes)
+  await previewInteraction(false)
   observe(authored,rotation,"instance-gesture",["center-pivot","inverse-hit","explicit-bounds"],{initial,rotated})
 }
 async function selectionAndInheritance(){

@@ -86,10 +86,9 @@ async function leave() {
   await page.getByRole("menuitemradio", {name:"This Screen", exact:true}).click()
 }
 
-async function openBounds() {
-  for (const [group, label] of [["Minimum Size", "Min Width"], ["Maximum Size", "Max Width"]]) {
-    if (!await input(label).isVisible()) await button(page, group).click()
-  }
+async function showBounds() {
+  for (const {label} of limits) await input(label).waitFor()
+  for (const label of ["Minimum Size", "Maximum Size"])assert.equal(await button(page,label).count(),0)
 }
 
 async function reject(label, text) {
@@ -128,7 +127,7 @@ async function createLinkedContainers() {
 
 async function sharedLimits({first, second, design}) {
   await button(page, "Edit Shared").click()
-  await openBounds()
+  await showBounds()
   const initial = await lease.store(), original = await raster()
   for (const {key, label, typed, value} of limits) {
     assert.equal(initial.sharedDesigns[design].fields[key], undefined)
@@ -317,7 +316,7 @@ async function recoverLimits({first, second, design}, stock) {
   await change("Restore the first Container's shared minimum", "reset", () => scopeReset("Min Width", "Shared"))
   await search("")
   await button(page, "Edit Shared").click()
-  await openBounds()
+  await showBounds()
   for (const {key, label, value} of limits) {
     const reset = await change("Reset definition " + label, "shared-reset", () => button(page, "Reset " + label + " to Creation Defaults").click())
     assert.equal(reset.sharedDesigns[design].fields[key], undefined)

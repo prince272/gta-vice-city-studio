@@ -35,6 +35,20 @@
       },
       "layout.gap": {
         "original": 0,
+        "min": -16384,
+        "max": 16384
+      },
+      "layout.wrap": {
+        "original": 0,
+        "min": 0,
+        "max": 1,
+        "choices": [
+          0,
+          1
+        ]
+      },
+      "layout.wrapGap": {
+        "original": 0,
         "min": 0,
         "max": 16384
       },
@@ -556,8 +570,8 @@
     },
     "spriteUvBias": 0.0009765625,
     "sharedFields": {
-      "layout.anchorX": "Horizontal Anchor",
-      "layout.anchorY": "Vertical Anchor",
+      "layout.constraintX": "Horizontal Constraint",
+      "layout.constraintY": "Vertical Constraint",
       "layout.x": "X",
       "layout.y": "Y",
       "layout.sizing": "Sizing",
@@ -698,28 +712,18 @@
         "max": 16384
       }
     },
-    "logoAnchors": {
-      "layout.anchorX": {
-        "original": 3,
+    "layoutConstraints": {
+      "layout.constraintX": {
+        "original": 0,
         "min": 0,
-        "max": 3,
-        "choices": [
-          0,
-          1,
-          2,
-          3
-        ]
+        "max": 4,
+        "choices": [0, 1, 2, 3, 4]
       },
-      "layout.anchorY": {
-        "original": 3,
+      "layout.constraintY": {
+        "original": 0,
         "min": 0,
-        "max": 3,
-        "choices": [
-          0,
-          1,
-          2,
-          3
-        ]
+        "max": 4,
+        "choices": [0, 1, 2, 3, 4]
       }
     },
     "rectangleAppearance": {
@@ -1230,8 +1234,8 @@
         "layout.maxHeight",
         "layout.x",
         "layout.y",
-        "layout.anchorX",
-        "layout.anchorY",
+        "layout.constraintX",
+        "layout.constraintY",
         "layout.overflow",
         "layout.paddingLeft",
         "layout.paddingRight",

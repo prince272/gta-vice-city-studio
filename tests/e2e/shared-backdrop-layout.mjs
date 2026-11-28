@@ -69,7 +69,7 @@ const fields=[
   ["layout.minWidth","Min Width",40],["layout.maxWidth","Max Width",580],
   ["layout.minHeight","Min Height",30],["layout.maxHeight","Max Height",410],
   ["layout.x","X",16.25],["layout.y","Y",19.5],
-  ["layout.anchorX","Horizontal Anchor",1,"Center"],["layout.anchorY","Vertical Anchor",1,"Middle"],
+  ["layout.constraintX","Horizontal Constraint",1,"Center"],["layout.constraintY","Vertical Constraint",1,"Center"],
   ["transform.rotation","Rotation",16.25],["transform.flipX","Flip Horizontally",1],["transform.flipY","Flip Vertically",1],
   ["layout.overflow","Overflow",0,"Visible"],
   ["layout.paddingLeft","Padding Left",22],["layout.paddingRight","Padding Right",8],
@@ -98,11 +98,21 @@ async function update(design,key,label,value,choice){
   const control=field(key),bytes=await lease.journal(),before=await lease.store(),plain=await raster()
   const facets=["control","effective-value","setter","single-commit","sibling-preserved"]
   let result,preview
-  if(key.startsWith("layout.anchor")){
-    const options=key==="layout.anchorX"?["Left","Center","Right"]:["Top","Middle","Bottom"]
-    for(const item of options)assert.ok(await button(control,item).isEnabled())
-    result=await commit("Set shared "+label,"shared-set",()=>button(control,choice).press("Space"))
-    assert.equal(await button(control,choice).getAttribute("aria-pressed"),"true")
+  if(key.startsWith("layout.constraint")){
+    const horizontal=key==="layout.constraintX"
+    const options=horizontal?["Left","Right","Left and right","Center","Scale"]:["Top","Bottom","Top and bottom","Center","Scale"]
+    const diagram=page.getByRole("group",{name:"Constraint diagram",exact:true})
+    const direction=horizontal?"horizontal":"vertical"
+    for(const item of horizontal?["Left","Right","Horizontal center"]:["Top","Bottom","Vertical center"]){
+      assert.ok(await button(diagram,item).isEnabled())
+    }
+    const select=control.getByRole("combobox")
+    await select.click()
+    assert.deepEqual((await page.getByRole("option").allTextContents()).map(text=>text.trim()),options)
+    if(!horizontal)await page.keyboard.press("Escape")
+    result=await commit("Set shared "+label,"shared-set",()=>horizontal?option(choice).click():button(diagram,"Vertical center").press("Space"))
+    assert.equal(await select.locator('[data-slot="select-value"]').innerText(),choice)
+    assert.equal(await diagram.getAttribute(`data-constraint-${direction}`),String(value))
   }else if(key.startsWith("transform.flip")){
     const sw=control.getByRole("switch")
     assert.equal(await sw.getAttribute("aria-checked"),"false")
@@ -128,10 +138,11 @@ async function update(design,key,label,value,choice){
   }
   if(key==="layout.maxWidth"){
     const inspector=page.getByRole("region",{name:"Shared Design Properties"})
-    const disclosure=button(inspector,"Maximum Size")
-    assert.equal(await disclosure.getAttribute("aria-expanded"),"true")
+    await search("Maximum Size")
+    assert.equal(await button(inspector,"Maximum Size").count(),0)
+    await number("layout.maxHeight").waitFor()
     const metrics=await field(key).evaluate(row=>{
-      const fields=row.closest(".property-compound-fields"),body=fields.closest(".property-compound-body")
+      const fields=row.closest(".property-axes")
       const bounds=node=>{const {x,y,width,height}=node.getBoundingClientRect();return {x,y,width,height}}
       const context=document.createElement("canvas").getContext("2d")
       const cells=[...fields.querySelectorAll("[data-property-id]")].map(cell=>{
@@ -140,30 +151,33 @@ async function update(design,key,label,value,choice){
         return {id:cell.dataset.propertyId,value:input.value,box:bounds(cell),
           available:input.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight),text:context.measureText(input.value).width}
       })
-      return {panel:bounds(row.closest(".properties-panel")),body:bounds(body),fields:bounds(fields),cells}
+      return {panel:bounds(row.closest(".properties-panel")),fields:bounds(fields),cells}
     })
     assert.deepEqual(metrics.cells.map(cell=>[cell.id,cell.value]),[["layout.maxWidth","580"],["layout.maxHeight","16384"]])
-    assert.ok(Math.abs(metrics.fields.x-metrics.body.x)<=1 && Math.abs(metrics.fields.width-metrics.body.width)<=1,JSON.stringify(metrics))
     for(const cell of metrics.cells){
       assert.ok(cell.available+0.5>=cell.text,JSON.stringify(cell))
-      assert.ok(cell.box.y+cell.box.height<=metrics.body.y+metrics.body.height+1,JSON.stringify(metrics))
+      assert.ok(cell.box.x>=metrics.fields.x-1 && cell.box.x+cell.box.width<=metrics.fields.x+metrics.fields.width+1,JSON.stringify(metrics))
+      assert.ok(cell.box.y+cell.box.height<=metrics.fields.y+metrics.fields.height+1,JSON.stringify(metrics))
     }
     const [width,height]=metrics.cells.map(cell=>cell.box)
     assert.ok(width.x+width.width<=height.x+1 || width.y+width.height<=height.y+1,JSON.stringify(metrics))
-    await inspector.screenshot({path:path.join(directory,"maximum-size-expanded.png")})
-    evidence.checks.push({action:"Read both complete Maximum Size values",...metrics})
+    await inspector.screenshot({path:path.join(directory,"maximum-size-fields.png")})
+    evidence.checks.push({action:"Read both complete Maximum Size values directly",...metrics})
+    await search(label)
   }
   assert.equal(result.sharedDesigns[design].fields[key],value)
   assert.deepEqual(result.overrides,before.overrides);assert.deepEqual(result.hierarchy,before.hierarchy)
   const final=await raster()
   if(final!==plain)facets.push("design")
-  await commit("Reset shared "+label,"shared-reset",()=>button(control,"Reset "+label+" to Creation Defaults").click())
+  const isConstraint=key.startsWith("layout.constraint"),resetCommand=isConstraint?"reset-constraints":"shared-reset"
+  const resetButton=isConstraint?button(page,"Reset constraints"):button(control,"Reset "+label+" to Creation Defaults")
+  await commit("Reset shared "+label,resetCommand,()=>resetButton.click())
   await same(plain,"Reset shared "+label)
-  await commit("Undo shared Reset "+label,"shared-reset",()=>button(page,"Undo").click(),-1)
+  await commit("Undo shared Reset "+label,resetCommand,()=>button(page,"Undo").click(),-1)
   await same(final,"Undo shared Reset restores "+label)
-  await commit("Redo shared Reset "+label,"shared-reset",()=>button(page,"Redo").click())
+  await commit("Redo shared Reset "+label,resetCommand,()=>button(page,"Redo").click())
   await same(plain,"Redo shared Reset restores baseline "+label)
-  await commit("Keep shared "+label,"shared-reset",()=>button(page,"Undo").click(),-1)
+  await commit("Keep shared "+label,resetCommand,()=>button(page,"Undo").click(),-1)
   return {id:"property-observations",owner,field:key,scope:"shared-definition",state:"normal",verified:[...facets,"undo-redo","scoped-reset"]}
 }
 try{

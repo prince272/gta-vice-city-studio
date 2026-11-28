@@ -2,7 +2,7 @@
 from copy import deepcopy
 
 
-PROJECT_SCHEMA = 2
+CAPTION_MODE_SCHEMA = 2
 MODE = "text.mode"
 MODES = "text.languageModes"
 INHERITED_LANGUAGES = "text.sharedModeLanguages"
@@ -169,5 +169,5 @@ def local_caption_modes(state, *, source_modes, caption_presets, valid_language)
         elif event.get("field") == MODE and event.get("resetTarget") == "shared":
             event["command"] = "set"
             event.pop("resetTarget")
-    result["schema"] = PROJECT_SCHEMA
+    result["schema"] = CAPTION_MODE_SCHEMA
     return result

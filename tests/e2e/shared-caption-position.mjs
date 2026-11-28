@@ -99,19 +99,18 @@ async function stockOwner(owner,index){
   const original=await lease.store(),record=original.sharedDesigns[design]
   const hierarchy=original.hierarchy,independent=await independentPaint()
   for(const key of ["layout.placement","layout.x","layout.y"])assert.equal(record.baseline[key],undefined)
-  const options=["Automatic","Explicit",...(index>=2?["Automatic Y"]:[])]
+  const options=["Automatic","Explicit"]
   const initial=(await placement().innerText()).trim(),bytes=await lease.journal(),stock=await designRaster(page)
   await placement().click()
   for(const item of options)assert.ok(await option(item).isEnabled())
-  if(index===1)assert.ok(await option("Automatic Y").isDisabled())
+  assert.equal(await page.getByRole("option").count(),options.length)
   await page.keyboard.press("Escape");assert.deepEqual(await lease.journal(),bytes);await same(stock,"Cancel Placement")
-  const ordered=initial==="Explicit"?["Automatic",...(index>=2?["Automatic Y"]:[]),"Explicit"]:
-    ["Explicit","Automatic",...(index>=2?["Automatic Y"]:[]),"Explicit"]
+  const ordered=initial==="Explicit"?["Automatic","Explicit"]:["Explicit","Automatic","Explicit"]
   for(const label of ordered){
     const state=await mode(label)
-    assert.equal(state.sharedDesigns[design].fields["layout.placement"],["Automatic","Explicit","Automatic Y"].indexOf(label))
+    assert.equal(state.sharedDesigns[design].fields["layout.placement"],options.indexOf(label))
     for(const axis of ["X","Y"]){
-      const calculated=label==="Automatic" || label==="Automatic Y" && axis==="Y"
+      const calculated=label==="Automatic"
       if(calculated)assert.ok(Number.isFinite(Number(await readout(axis).innerText())))
       else assert.ok(await axisInput(axis).isEnabled())
     }
@@ -186,7 +185,9 @@ async function severalUses(design,name){
   assert.equal((await placement().innerText()).trim(),"Mixed")
   assert.equal((await readout("Y").innerText()).trim(),"Mixed")
   const untouched=await lease.journal()
-  await placement().click();assert.ok(await option("Automatic Y").isDisabled())
+  await placement().click()
+  await option("Explicit").waitFor()
+  assert.equal(await page.getByRole("option").count(),2)
   await page.keyboard.press("Escape");assert.deepEqual(await lease.journal(),untouched)
   const automatic=await mode("Automatic")
   for(const id of rows)assert.equal(automatic.overrides[id]["layout.placement"],undefined)
@@ -211,7 +212,8 @@ async function severalUses(design,name){
   await select(owner);await search("Location")
   assert.equal(Number(await axisInput("X").inputValue()),246.25)
   await shared(owner);await placement().click()
-  for(const label of ["Automatic","Automatic Y"])assert.ok(await option(label).isDisabled())
+  assert.ok(await option("Automatic").isDisabled())
+  assert.equal(await page.getByRole("option").count(),2)
   await page.keyboard.press("Escape");await instanceScope()
 }
 try{

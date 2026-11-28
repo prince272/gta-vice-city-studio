@@ -76,7 +76,14 @@ nav { display: flex; flex-direction: column; align-items: center; flex: 0 0 48px
 .work-area, .viewport { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .viewport { position: relative; flex: 1; justify-content: center; align-items: center; }
 .viewport { overflow:hidden; }
-.design-surface { position:absolute; left:50%; top:50%; display:block; max-width:none; touch-action:none; }
+.design-surface { position:absolute; left:50%; top:50%; display:block; max-width:none; touch-action:none;
+  cursor:var(--design-cursor,var(--source-cursor,auto)); }
+.design-surface[data-source-cursor=grabbing] { --source-cursor:grabbing; }
+.design-surface[data-source-cursor=grab] { --source-cursor:grab; }
+.design-surface[data-source-cursor=move] { --source-cursor:move; }
+.design-surface[data-source-cursor=pointer] { --source-cursor:pointer; }
+.design-surface[data-source-cursor=not-allowed] { --source-cursor:not-allowed; }
+.design-surface[data-source-gesture] { cursor:var(--source-cursor,auto); }
 .design-surface:focus-visible { outline:2px solid var(--ring); outline-offset:-2px; }
 .design-surface[data-detail=true] { opacity:0; }
 .design-detail { position:absolute; pointer-events:none; max-width:none; }
@@ -110,15 +117,14 @@ nav { display: flex; flex-direction: column; align-items: center; flex: 0 0 48px
 }
 .design-marquee { position:absolute; pointer-events:none; border:1px solid var(--primary); background:color-mix(in srgb,var(--primary) 14%,transparent); }
 .design-selection { position:absolute; pointer-events:none; outline:1px solid var(--primary); box-shadow:0 0 0 2px var(--background); }
+.design-selection[data-oriented] { outline:none; box-shadow:none; }
+.design-oriented-selection { display:block; width:100%; height:100%; overflow:visible; fill:none; stroke:var(--primary); }
 .design-resize-handle { position:absolute; width:8px; height:8px; transform:translate(-50%,-50%); pointer-events:auto;
   touch-action:none; border:1px solid var(--primary); background:var(--background); }
-.design-rotation-handle { position:absolute; display:grid; place-items:center; color:var(--foreground); background:var(--background);
-  border:1px solid var(--foreground); border-radius:50%; cursor:grab; touch-action:none; padding:0; }
-.design-rotation-handle:active { cursor:grabbing; }
-.design-rotation-handle:focus-visible { outline:2px solid var(--ring); outline-offset:2px; }
-.design-rotation-handle svg,.design-rotation-stem { pointer-events:none; }
-.design-rotation-stem { position:absolute; top:calc(100% + 1px); left:50%; width:1px; height:8px; transform:translateX(-50%);
-  background:var(--foreground); box-shadow:0 0 0 1px var(--background); }
+.viewport[data-canvas-interaction],
+.viewport[data-canvas-interaction] .design-resize-handle { cursor:var(--design-cursor); }
+:root[data-active-design-cursor],
+:root[data-active-design-cursor] :where(body *) { cursor:var(--active-design-cursor) !important; }
 .design-resize-size { position:absolute; bottom:12px; left:50%; transform:translateX(-50%); pointer-events:none;
   padding:2px 6px; border-radius:4px; color:var(--foreground); background:var(--background); font-size:12px; }
 .design-hit-region { position:absolute; pointer-events:none; outline:1px dashed var(--ring); }
@@ -260,7 +266,6 @@ nav { display: flex; flex-direction: column; align-items: center; flex: 0 0 48px
 .property-grid,
 .property-axes,
 .property-vector,
-.property-anchor-strips,
 .property-alignment-axes,
 .property-stroke-measures,
 .property-appearance-measures,
@@ -271,11 +276,101 @@ nav { display: flex; flex-direction: column; align-items: center; flex: 0 0 48px
   gap:var(--property-field-gap) var(--property-column-gap);
   min-width:0;
 }
-.property-anchor-strips { --property-cell-min:8rem; }
-.property-alignment-axes { --property-cell-min:8rem; }
+.property-alignment-axes, .property-focus-directions { --property-cell-min:8rem; }
 .property-stroke-measures { --property-cell-min:8rem; }
-.property-anchor-options, .property-anchor-buttons { display:flex; align-items:center; gap:var(--property-action-gap); }
-.property-anchor-options { flex:none; }
+.property-constraint-controls {
+  display:grid;
+  grid-template-columns:clamp(4.25rem,25cqi,5.25rem) minmax(0,1fr);
+  align-items:center;
+  gap:var(--property-column-gap);
+  min-width:0;
+}
+.property-constraint-selects { display:grid; grid-auto-rows:1fr; gap:var(--property-column-gap); min-width:0; }
+.property-constraint-selects .property-constraint-choice { align-content:stretch; }
+.property-constraint-choice .constraint-select-trigger {
+  width:100%;
+  min-width:0;
+  height:100%;
+  min-height:var(--property-height);
+  padding:4px 6px;
+}
+.property-constraint-choice .constraint-select-trigger [data-slot=select-value] {
+  display:block;
+  overflow:visible;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  line-height:1.25;
+  -webkit-line-clamp:unset;
+}
+.constraint-select-trigger > svg { width:13px; height:13px; }
+.constraint-mode-icon { position:relative; flex:none; width:14px; height:12px; border:1px solid currentColor; border-radius:2px; }
+.constraint-mode-icon[data-axis=vertical] { transform:rotate(90deg); }
+.constraint-mode-icon > span { position:absolute; inset-block:2px; width:3px; border:1px solid currentColor; border-radius:1px; }
+.constraint-mode-icon[data-mode=start] > span { left:1px; background:currentColor; }
+.constraint-mode-icon[data-mode=end] > span { right:1px; background:currentColor; }
+.constraint-mode-icon[data-mode=center] > span { left:50%; transform:translateX(-50%); background:currentColor; }
+.constraint-mode-icon[data-mode=opposite] > span { left:1px; right:1px; width:auto; }
+.constraint-mode-icon[data-mode=scale] > span { left:1px; right:1px; width:auto; border-style:dashed; }
+.constraint-mode-icon:not([data-mode]) > span { display:none; }
+.constraint-diagram {
+  position:relative;
+  isolation:isolate;
+  aspect-ratio:1;
+  min-width:0;
+  --constraint-guide:color-mix(in oklab,var(--foreground) 44%,var(--muted));
+}
+.constraint-diagram > svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.constraint-parent, .constraint-child { fill:var(--background); stroke:var(--constraint-guide); stroke-width:1; vector-effect:non-scaling-stroke; }
+.constraint-child { fill:var(--muted); }
+.constraint-line { stroke:var(--constraint-guide); stroke-width:1; stroke-linecap:round; vector-effect:non-scaling-stroke; }
+.constraint-line:is([data-state=selected],[data-state=scale]) { stroke:var(--foreground); stroke-width:2; }
+.constraint-line[data-state=scale] { stroke-dasharray:3 3; }
+.constraint-line[data-disabled=true] { opacity:0.5; }
+.properties-panel .constraint-diagram .constraint-hit[aria-pressed] {
+  position:absolute;
+  z-index:1;
+  margin:0;
+  padding:0;
+  border:0;
+  border-radius:3px;
+  outline-offset:-1px;
+  background:transparent;
+  box-shadow:none;
+  cursor:pointer;
+  touch-action:manipulation;
+}
+.properties-panel .constraint-diagram .constraint-hit[aria-pressed]::before { content:none; }
+.properties-panel .constraint-diagram .constraint-hit[aria-pressed]:hover:not(:disabled) { background:color-mix(in oklab,var(--foreground) 9%,transparent); }
+.properties-panel .constraint-diagram .constraint-hit[aria-pressed]:active:not(:disabled) { background:color-mix(in oklab,var(--foreground) 16%,transparent); }
+.properties-panel .constraint-diagram .constraint-hit:disabled { cursor:default; }
+.constraint-hit[data-guide=left] { inset:30% 74% 30% 0; }
+.constraint-hit[data-guide=right] { inset:30% 0 30% 74%; }
+.constraint-hit[data-guide=top] { inset:0 30% 74% 30%; }
+.constraint-hit[data-guide=bottom] { inset:74% 30% 0 30%; }
+.constraint-hit[data-guide=horizontal-center] { inset:25% 36% 49% 36%; }
+.constraint-hit[data-guide=vertical-center] { inset:36% 26% 36% 26%; }
+/* The perpendicular guides meet at one joint. The vertical line remains clickable at both ends. */
+.properties-panel .constraint-diagram .constraint-hit[data-guide=horizontal-center]::after {
+  content:"";
+  position:absolute;
+  inset-inline:0;
+  inset-block-start:126%;
+  height:64%;
+}
+.constraint-diagram:has(.constraint-hit[data-guide=left]:is(:hover,:focus-visible):not(:disabled)) .constraint-line[data-guide=left],
+.constraint-diagram:has(.constraint-hit[data-guide=right]:is(:hover,:focus-visible):not(:disabled)) .constraint-line[data-guide=right],
+.constraint-diagram:has(.constraint-hit[data-guide=top]:is(:hover,:focus-visible):not(:disabled)) .constraint-line[data-guide=top],
+.constraint-diagram:has(.constraint-hit[data-guide=bottom]:is(:hover,:focus-visible):not(:disabled)) .constraint-line[data-guide=bottom],
+.constraint-diagram:has(.constraint-hit[data-guide=horizontal-center]:is(:hover,:focus-visible):not(:disabled)) .constraint-line[data-guide=horizontal-center],
+.constraint-diagram:has(.constraint-hit[data-guide=vertical-center]:is(:hover,:focus-visible):not(:disabled)) .constraint-line[data-guide=vertical-center] {
+  stroke:var(--foreground);
+  stroke-width:2;
+}
+@media (forced-colors:active) {
+  .constraint-diagram { --constraint-guide:GrayText; }
+  .constraint-line:is([data-state=selected],[data-state=scale]) { stroke:ButtonText; }
+  .properties-panel .constraint-diagram .constraint-hit[aria-pressed]:focus-visible { outline:1px solid Highlight; }
+}
 .property-fields { padding:0 12px 12px; }
 .property-fields > p { padding:8px 0; color:var(--muted-foreground); }
 .property-fields > button { margin-top:8px; }
@@ -405,7 +500,7 @@ canvas[data-preview-kind=mask] {
 .property-boolean > .property-value-action > button { position:relative; z-index:1; }
 .property-boolean-label { min-width:0; overflow-wrap:anywhere; }
 .property-boolean-status { display:block; color:var(--muted-foreground); }
-:is(.property-fields,.asset-properties) :is([data-slot=field-label],[data-slot=field-legend],.property-row dt,.property-strip-label,.property-compound-trigger > span:first-child,.property-alignment > span) {
+:is(.property-fields,.asset-properties) :is([data-slot=field-label],[data-slot=field-legend],.property-row dt,.property-compound-trigger > span:first-child,.property-alignment > span) {
   color:var(--property-label-color);
   font-size:var(--property-text-size);
   line-height:1.35;
@@ -414,7 +509,6 @@ canvas[data-preview-kind=mask] {
 }
 .properties-panel [data-slot=field-legend] { margin-block-end:var(--property-label-gap); }
 .properties-panel [data-slot=field-set]:has(> [data-slot=field-legend]) { row-gap:var(--property-field-gap); }
-.property-fields .property-strip { gap:var(--property-label-gap); }
 .property-fields [data-slot=field-description] { font-size:var(--text-xs); color:var(--property-label-color); }
 .properties-panel .property-row[data-invalid=true] > [data-slot=field-label] { color:var(--destructive); }
 .property-row dd, .property-row > [data-property-readout] { user-select:text; overflow-wrap:anywhere; }

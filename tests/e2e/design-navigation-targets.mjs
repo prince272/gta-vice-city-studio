@@ -44,6 +44,31 @@ try{
   await owner.dblclick();await active(skin).waitFor()
   assert.equal(await tabs.locator('[data-screen-id="'+skin+'"]').count(),1)
   evidence.checks.push({action:"Actions, tree context menu and double-click share the fixed Player Setup target",owner:options+"/entry/4",target:skin})
+  evidence.step="Inspect the direct skin viewport and model position fields"
+  const properties=page.getByRole("region",{name:"Selected properties"})
+  const search=properties.getByLabel("Search Properties")
+  if(await tree(skin).getAttribute("aria-expanded")==="false")await tree(skin).locator(".disclosure").click()
+  for(const [owner,section,groupName,labels,values] of [
+    [skin+"/skin-list","Layout","Panel Insets",["Left Inset","Top Inset","Right Inset","Bottom Inset"],["200","58","36","95"]],
+    [skin+"/player-preview","Preview","Model Position",["Model X","Model Y","Model Z"],["1.35","0.35","7.73"]],
+  ]){
+    await tree(owner).press("Enter")
+    await page.getByRole("tab",{name:"Properties",exact:true}).click()
+    await search.fill("")
+    const heading=button(properties,section)
+    if(await heading.getAttribute("aria-expanded")==="false")await heading.press("Enter")
+    assert.equal(await button(properties,groupName).count(),0)
+    const controls=labels.map(label=>properties.getByLabel(label,{exact:true}))
+    assert.deepEqual(await Promise.all(controls.map(control=>control.inputValue())),values)
+    await search.fill(groupName)
+    for(const control of controls)await control.waitFor()
+    await search.fill(labels.at(-1))
+    await controls.at(-1).waitFor()
+    await controls[0].waitFor({state:"hidden"})
+    assert.deepEqual(await lease.journal(),original)
+    evidence.checks.push({action:"Inspect a grouped source value and find one field without writing",owner,group:groupName,fields:labels})
+  }
+  await search.fill("")
   for(const [screen,slot,reason] of [[options,5,/Back depends/],[options,1,/Audio provider available/i],
     ["MENUPAGE_NEW_GAME",0,/game is loaded/i]]){
     const source=await inspect(screen,slot)

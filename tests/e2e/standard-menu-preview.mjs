@@ -124,6 +124,37 @@ try{
   await sample("Paused Sample")
   assert.deepEqual(await readFile(record),before)
   evidence.checks.push({emptyBriefs,populatedBriefs,pausedStats,providerViewJournalUnchanged:true})
+
+  const statistics="MENUPAGE_STATS/statistics"
+  const elements=page.getByLabel("Search Elements",{exact:true})
+  await elements.fill(statistics)
+  await tree(statistics).click()
+  await page.getByRole("tab",{name:"Properties",exact:true}).click()
+  const statsProperties=page.getByRole("region",{name:"Selected properties"})
+  const statsSearch=statsProperties.getByLabel("Search Properties",{exact:true})
+  await statsSearch.fill("")
+  const statsLayout=button(statsProperties,"Layout"),fadeBounds=button(statsProperties,"Fade Bounds")
+  if(await statsLayout.getAttribute("aria-expanded")==="false") await statsLayout.press("Enter")
+  const upper=statsProperties.getByLabel("Upper Fade Anchor",{exact:true})
+  const lower=statsProperties.getByLabel("Lower Fade Anchor",{exact:true})
+  const length=statsProperties.getByLabel("Fade Length",{exact:true})
+  assert.equal(await fadeBounds.count(),0)
+  assert.equal(await upper.inputValue(),"135")
+  assert.equal(await lower.inputValue(),"300")
+  await length.waitFor()
+  await statsSearch.fill("Fade Bounds")
+  await upper.waitFor()
+  await lower.waitFor()
+  await statsSearch.fill("Lower Fade Anchor")
+  await lower.waitFor()
+  assert.equal(await upper.isVisible(),false)
+  assert.equal(await length.isVisible(),false)
+  await statsSearch.fill("")
+  await elements.fill("")
+  assert.deepEqual(await readFile(record),before)
+  evidence.checks.push({action:"Statistics Fade Bounds show two direct anchors and filter them independently",owner:statistics,
+    fields:["sp.stats.fadeTop","sp.stats.fadeBottom","sp.stats.fadeLength"],journalUnchanged:true})
+
   for(const id of ["MENUPAGE_CHOOSE_LOAD_SLOT","MENUPAGE_CHOOSE_DELETE_SLOT","MENUPAGE_CHOOSE_SAVE_SLOT"]){
     const row=id+"/entry/0"
     await page.getByLabel("Search Elements",{exact:true}).fill(row)

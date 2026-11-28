@@ -17,7 +17,7 @@ const {preferencesFile} = require("./preferences-file.cjs")
 const {dictionary: frontendDictionary,radioDictionary,hudDictionary} = require("../../../resources/catalogue/frontend-image-resources.json")
 const menuAppearance = require("../../../resources/catalogue/main-menu-appearance.json")
 const fontFaceFields = new Set(["text.face", ...menuAppearance.states.map(({id})=>`state.${id}.text.face`)])
-const previewSizes = require("../../../resources/catalogue/preview-sizes.json")
+const {previewFrame,readPreviewSize} = require("../../core/preview-frame.ts")
 const log = require("pino")({ name: "vice-city-studio" })
 
 const workspace = path.resolve(__dirname, "../../..")
@@ -387,7 +387,7 @@ expose("disconnect",session=>{
 expose("play", async rect => {
   if (!connection || starting || connecting || editing || dialogLease) throw new Error("Connect a compatible installation and close its dialog before playing")
   const preview=prefs.workspaces[connection.folderId]?.previewSize
-  connection.manifest.preview=previewSizes[Object.hasOwn(previewSizes,preview)?preview:"standard"]
+  connection.manifest.preview=previewFrame(readPreviewSize(preview))
   if (guest) {
     await guest.webContents.executeJavaScript("globalThis.studioReady.then(() => globalThis.studioApplyRevision())")
     bounds(rect); guest.setVisible(true); guest.webContents.setAudioMuted(false); guest.webContents.focus(); return

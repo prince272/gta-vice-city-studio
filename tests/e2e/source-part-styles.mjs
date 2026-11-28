@@ -149,6 +149,21 @@ async function sourceJourney(part,properties){
   await link(owner,name);await shared(owner)
   const initial=await lease.store()
   assert.deepEqual(initial.sharedDesigns[design].baseline,{})
+  if(part==="highlight"){
+    const before=await lease.journal(),jitter=button(page,"Highlight Jitter")
+    assert.equal(await jitter.count(),0)
+    assert.equal(await number("sp.highlight.jitterX").inputValue(),"10")
+    assert.equal(await number("sp.highlight.jitterY").inputValue(),"7")
+    await search("Highlight Jitter")
+    assert.equal(await number("sp.highlight.jitterX").inputValue(),"10")
+    assert.equal(await number("sp.highlight.jitterY").inputValue(),"7")
+    assert.equal(await field("sp.highlight.interval").count(),0)
+    await search("sp.highlight.jitterX")
+    assert.equal(await number("sp.highlight.jitterX").inputValue(),"10")
+    assert.equal(await field("sp.highlight.jitterY").count(),0)
+    assert.deepEqual(await lease.journal(),before)
+    evidence.checks.push({action:"Shared Highlight Jitter exposes both spans directly and supports axis search",owner})
+  }
   const observations=[]
   for(const [key,value] of Object.entries(properties))observations.push(await setStyle(owner,design,key,value))
   const saved=await lease.journal(),ink=await raster()

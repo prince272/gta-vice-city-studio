@@ -214,13 +214,21 @@ const write=(id,label,value,fields)=>transact(id,`Set ${label} to ${value}`,asyn
 const undo=(id,fields)=>transact(id,"Undo",()=>button(page,"Undo").click(),-1,fields)
 const redo=(id,fields)=>transact(id,"Redo",()=>button(page,"Redo").click(),1,fields)
 
-async function choose(id,label,value){
+async function choose(id,label,value,supported){
   await inspect(id,label)
   await transact(id,`Choose ${value} for ${label}`,async()=>{
     const control=picker(label)
     await control.click()
     const list=await until(()=>control.getAttribute("aria-controls"),"picker list")
-    await page.locator(`[id="${list}"]`).getByRole("option",{name:value,exact:true}).click()
+    const popup=page.locator(`[id="${list}"]`)
+    const option=popup.getByRole("option",{name:value,exact:true})
+    await option.waitFor()
+    if(supported){
+      assert.equal(await popup.getByRole("option").count(),supported.length)
+      for(const name of supported)assert.equal(await popup.getByRole("option",{name,exact:true}).count(),1)
+      observe("Inspect supported Placement choices",{owner:id,choices:supported})
+    }
+    await option.click()
   })
 }
 
@@ -314,8 +322,14 @@ async function seedSavedLayout(){
 
 try {
   await connect()
+  assert.equal((await read()).revision,0,"The lease opens a fresh project")
   const initialJournal=await lease.journal()
   await checkConnectedScreenLayouts()
+  await selectScreen(display)
+  await elementsSearch().fill("")
+  if(await tree(display).getAttribute("aria-expanded")==="false")await tree(display).locator(".disclosure").click()
+  await location(display+"/entry/10","Explicit",320,328)
+  await location(display+"/entry/11","Explicit",320,353)
   assert.deepEqual(await lease.journal(),initialJournal,"Screen inspection and search preserve the journal")
   await selectScreen(main)
   await elementsSearch().fill("")
@@ -371,12 +385,12 @@ try {
   assert.deepEqual(await read(),beforeHitTests)
   await location(start,"Automatic",240,0)
   await location(quit,"Automatic",240,96)
-  await choose(options,"Placement","Automatic Y")
-  await location(options,"Automatic Y",240,48)
+  await choose(options,"Placement","Explicit",["Automatic","Explicit"])
+  await location(options,"Explicit",240,48)
   await write(options,"X",0,["layout.x"])
   await optionsAt(0,48)
   await location(quit,"Automatic",0,96)
-  await choose(options,"Placement","Explicit")
+  await location(options,"Explicit",0,48)
   await write(options,"Y",0,["layout.y"])
   await optionsAt(0,0)
   await location(quit,"Automatic",0,48)
